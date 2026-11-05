@@ -15,8 +15,8 @@ export function axisFor(direction: ExtrusionDirection, heading: Heading): Vec3 {
   const [x, z] = heading;
   switch (direction) {
     case 'forward': return [x, 0, z];
-    case 'left': return [-z, 0, x];
-    case 'right': return [z, 0, -x];
+    case 'left': return [z === 0 ? 0 : -z, 0, x];
+    case 'right': return [z, 0, x === 0 ? 0 : -x];
     case 'up': return [0, 1, 0];
     case 'down': return [0, -1, 0];
   }
