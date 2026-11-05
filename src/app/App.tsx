@@ -39,11 +39,9 @@ async function openAssembly(): Promise<string> {
 }
 
 function ProjectTree() {
-  const { document, selectedWireId, selectWire } = useEditor((s) => ({
-    document: s.document,
-    selectedWireId: s.selectedWireId,
-    selectWire: s.selectWire,
-  }));
+  const document = useEditor((s) => s.document);
+  const selectedWireId = useEditor((s) => s.selectedWireId);
+  const selectWire = useEditor((s) => s.selectWire);
   const [expanded, setExpanded] = useState({ board: true, components: true, nets: true, wires: true });
 
   const toggle = (key: keyof typeof expanded) =>
