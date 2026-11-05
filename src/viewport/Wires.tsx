@@ -100,7 +100,7 @@ function DirectionHandle({ wire, direction }: {
     if (stepsRef.current > 0) extendActiveWire(direction, stepsRef.current);
     stepsRef.current = 0;
     setPreview(0);
-    try { event.target.releasePointerCapture(event.pointerId); } catch { /* pointer already released */ }
+    try { (event.target as Element | null)?.releasePointerCapture(event.pointerId); } catch { /* pointer already released */ }
   }
 
   const previewPoint = preview > 0
@@ -116,7 +116,7 @@ function DirectionHandle({ wire, direction }: {
         quaternion={arrowQuaternion}
         onPointerDown={(event) => {
           event.stopPropagation();
-          event.target.setPointerCapture(event.pointerId);
+          (event.target as Element | null)?.setPointerCapture(event.pointerId);
           drag.current = true;
           stepsRef.current = 1;
           setPreview(1);
@@ -133,7 +133,7 @@ function DirectionHandle({ wire, direction }: {
         quaternion={arrowQuaternion}
         onPointerDown={(event) => {
           event.stopPropagation();
-          event.target.setPointerCapture(event.pointerId);
+          (event.target as Element | null)?.setPointerCapture(event.pointerId);
           drag.current = true;
           stepsRef.current = 1;
           setPreview(1);
