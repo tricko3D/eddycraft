@@ -1,0 +1,38 @@
+# ProtoCad AI engineering contract
+
+Read this file before modifying any code. The repository owner delegates technical development, but ownership does not excuse untested claims.
+
+## Product invariants
+
+- Windows desktop, not a browser-hosted product. Tauri 2 / React / Three.js.
+- The sole physical editing viewport is 3D. A read-only KiCad schematic viewer is planned.
+- SolidWorks-inspired left project tree, middle-mouse orbit, configurable inverted wheel zoom, rectangular S shortcut bar, W wiring tool.
+- Wires are defined by structured geometry, never by Three.js mesh objects.
+- Wire extension is constrained to five endpoint-local directions: forward, left, right, up, down. A screen-space drag changes length, not arbitrary XYZ.
+- Incomplete wires are allowed and saved. Diagnostics must never silently discard user geometry.
+- Crossing conductors do not electrically connect automatically. Soldered taps and through-hole transitions must be explicit.
+- Wire colour belongs to the electrical net when known.
+- KiCad files are read-only inputs. Rust owns KiCad parsing, model/footprint mapping, source snapshotting, project diffing and filesystem watching.
+- Source edits in KiCad cannot silently delete component placements or wires in ProtoCad; show a reviewable change set.
+- No autorouter in V1. Ordinary wire extrusion already supports power buses and branches.
+- GLB export preserving mesh hierarchy and materials is a V1 goal.
+- Coordinate units for physical data are millimetres. World axes: X and Z on board, +Y above the component face.
+
+## Code boundaries
+
+- src/domain: pure TypeScript document types, geometry, validity rules, commands; no React or Three.js dependencies.
+- src/viewport: 3D rendering and interaction; never owns authoritative project state.
+- src/app: UI, tool states, keyboard handling, presentation.
+- src-tauri/src/kicad: Rust-only KiCad import and source changes, with test fixtures.
+- Rust/native functions must not run on every pointer move.
+- Use stable IDs and schema versions in persisted projects. Do not derive electrical identity from display references alone.
+
+## Development discipline
+
+- Prefer vertical slices that can be demonstrated and regression-tested.
+- Keep commits focused and describe limitations honestly.
+- Unit-test coordinate math, wire edits, parsers and changesets; validate Tauri builds on Windows.
+- Record architecture decisions in docs/decisions.
+- Never present unverified code as integrated, functional, or tested.
+- Avoid introducing new libraries without a clear feature need; consider Windows packaging and licensing.
+- No destructive migrations or KiCad overwrites.
