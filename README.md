@@ -30,6 +30,7 @@ Checks:
 
 Windows package (once the native build is verified):
 
+    npm run tauri:icon
     npm run tauri:build
 
 ## Project governance
