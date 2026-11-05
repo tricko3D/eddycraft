@@ -18,7 +18,7 @@ function Scene() {
         makeDefault
         target={[0, 0, 0]}
         mouseButtons={{
-          LEFT: -1,
+          LEFT: -1 as THREE.MOUSE,
           MIDDLE: THREE.MOUSE.ROTATE,
           RIGHT: THREE.MOUSE.PAN,
         }}
