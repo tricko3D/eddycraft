@@ -1,0 +1,134 @@
+import { create } from 'zustand';
+import {
+  createDocument, holePosition,
+  type BoardHole, type ProjectDocument, type WirePath,
+} from '../domain/document';
+import {
+  extendPoint, nextHeading, samePoint,
+  type ExtrusionDirection,
+} from '../domain/geometry';
+
+export type ActiveTool = 'select' | 'wire';
+
+interface EditorState {
+  document: ProjectDocument;
+  history: ProjectDocument[];
+  future: ProjectDocument[];
+  tool: ActiveTool;
+  activeWireId: string | null;
+  selectedWireId: string | null;
+  hoveredHole: BoardHole | null;
+  selectedHole: BoardHole | null;
+  shortcutOpen: boolean;
+  notice: string | null;
+  setTool: (tool: ActiveTool) => void;
+  setHoveredHole: (hole: BoardHole | null) => void;
+  startWire: (hole: BoardHole) => void;
+  extendActiveWire: (direction: ExtrusionDirection, steps: number) => boolean;
+  selectWire: (id: string) => void;
+  finishWire: () => void;
+  setShortcutOpen: (open: boolean) => void;
+  setNotice: (notice: string | null) => void;
+  setDocument: (document: ProjectDocument) => void;
+  undo: () => void;
+  redo: () => void;
+}
+
+function pushDocument(state: EditorState, document: ProjectDocument) {
+  return { document, history: [...state.history, state.document].slice(-100), future: [] };
+}
+
+export const useEditor = create<EditorState>((set, get) => ({
+  document: createDocument(),
+  history: [],
+  future: [],
+  tool: 'select',
+  activeWireId: null,
+  selectedWireId: null,
+  hoveredHole: null,
+  selectedHole: null,
+  shortcutOpen: false,
+  notice: null,
+
+  setTool: (tool) => set({
+    tool, activeWireId: tool === 'wire' ? get().activeWireId : null, shortcutOpen: false,
+  }),
+  setHoveredHole: (hole) => set({ hoveredHole: hole }),
+  setNotice: (notice) => set({ notice }),
+  setShortcutOpen: (shortcutOpen) => set({ shortcutOpen }),
+  startWire: (hole) => set((state) => {
+    if (state.tool !== 'wire') return { selectedHole: hole };
+    const [x, , z] = holePosition(state.document.board, hole);
+    const wire: WirePath = {
+      id: crypto.randomUUID(),
+      netId: null,
+      points: [[x, 0.06, z], [x, 1.3, z]],
+      heading: [1, 0],
+      start: { kind: 'boardHole', hole },
+      end: { kind: 'open' },
+    };
+    return {
+      ...pushDocument(state, {
+        ...state.document, wires: [...state.document.wires, wire],
+      }),
+      activeWireId: wire.id,
+      selectedWireId: wire.id,
+      selectedHole: hole,
+      notice: 'Drag a directional arrow to extend the open wire.',
+    };
+  }),
+  extendActiveWire: (direction, steps) => {
+    const state = get();
+    const wire = state.document.wires.find((w) => w.id === state.activeWireId);
+    if (!wire || !Number.isInteger(steps) || steps < 1) return false;
+    const end = extendPoint(
+      wire.points[wire.points.length - 1], wire.heading,
+      direction, steps, state.document.board.pitchMm,
+    );
+    if (!end || samePoint(end, wire.points[wire.points.length - 1])) {
+      set({ notice: 'Cannot pass through the board. Explicit through-hole routing is planned.' });
+      return false;
+    }
+    const updated: WirePath = {
+      ...wire,
+      points: [...wire.points, end],
+      heading: nextHeading(direction, wire.heading),
+    };
+    set({
+      ...pushDocument(state, {
+        ...state.document,
+        wires: state.document.wires.map((w) => w.id === wire.id ? updated : w),
+      }),
+      notice: null,
+    });
+    return true;
+  },
+  selectWire: (id) => set({ selectedWireId: id, activeWireId: get().tool === 'wire' ? id : null }),
+  finishWire: () => set({ activeWireId: null, tool: 'select', shortcutOpen: false }),
+  setDocument: (document) => set({
+    document, history: [], future: [], selectedWireId: null,
+    activeWireId: null, selectedHole: null, tool: 'select', notice: null,
+  }),
+  undo: () => set((state) => {
+    if (!state.history.length) return {};
+    const previous = state.history[state.history.length - 1];
+    return {
+      document: previous,
+      history: state.history.slice(0, -1),
+      future: [state.document, ...state.future],
+      activeWireId: previous.wires.some((wire) => wire.id === state.activeWireId)
+        ? state.activeWireId : null,
+    };
+  }),
+  redo: () => set((state) => {
+    if (!state.future.length) return {};
+    const next = state.future[0];
+    return {
+      document: next,
+      history: [...state.history, state.document],
+      future: state.future.slice(1),
+      activeWireId: next.wires.some((wire) => wire.id === state.activeWireId)
+        ? state.activeWireId : null,
+    };
+  }),
+}));
