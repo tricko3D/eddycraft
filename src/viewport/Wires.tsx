@@ -137,7 +137,7 @@ function GizmoHandle({ wire, direction, board, onPreview }: {
   const forward: Vec3 = [wire.heading[0], 0, wire.heading[1]];
   const visualOffset: Vec3 = vertical
     ? [forward[0] * 1.6, 0, forward[2] * 1.6]
-    : [0, 0, 0];
+    : [axis[0] * 0.55, 0, axis[2] * 0.55];
   const arrowLength = vertical ? 2.0 : 2.6;
   const arrowQuaternion = useMemo(
     () => new THREE.Quaternion().setFromUnitVectors(

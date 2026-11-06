@@ -84,7 +84,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       activeWireId: wire.id,
       selectedWireId: wire.id,
       selectedHole: null,
-      notice: 'Drag a directional arrow to extend the open wire.',
+      notice: 'Four arrows bend or raise/lower the wire. Drag the bright tip to extend straight.',
     };
   }),
   extendActiveWire: (direction, signedSteps) => {
