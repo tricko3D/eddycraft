@@ -34,7 +34,6 @@ export function isStagedOffBoard(
   return Math.abs(x)>halfW || Math.abs(z)>halfD;
 }
 
-export const MAGNET_RADIUS_MM = 0.55;
 export const PAD_SNAP_TOLERANCE_MM = 0.2;
 const BODY_CLEARANCE_MM = 0.3;
 
