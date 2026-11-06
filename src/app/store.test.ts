@@ -32,6 +32,56 @@ describe('editor document commands', () => {
     expect(useEditor.getState().document.wires).toHaveLength(0);
   });
 
+  it('keeps the current wire active when another board hole is clicked', () => {
+    useEditor.getState().setTool('wire');
+    useEditor.getState().startWire({ column: 1, row: 1 });
+    const id = useEditor.getState().activeWireId;
+    useEditor.getState().startWire({ column: 10, row: 9 });
+    expect(useEditor.getState().document.wires).toHaveLength(1);
+    expect(useEditor.getState().activeWireId).toBe(id);
+  });
+
+  it('finishes only the wire with Space semantics, retaining the W tool for another route', () => {
+    useEditor.getState().setTool('wire');
+    useEditor.getState().startWire({ column: 1, row: 1 });
+    const first = useEditor.getState().activeWireId;
+    useEditor.getState().finishCurrentWire();
+    expect(useEditor.getState().tool).toBe('wire');
+    expect(useEditor.getState().activeWireId).toBeNull();
+    useEditor.getState().startWire({ column: 10, row: 9 });
+    expect(useEditor.getState().document.wires).toHaveLength(2);
+    expect(useEditor.getState().activeWireId).not.toBe(first);
+    useEditor.getState().finishWire();
+    expect(useEditor.getState().tool).toBe('select');
+  });
+
+  it('prevents switching active wires without explicitly finishing', () => {
+    useEditor.getState().setTool('wire');
+    useEditor.getState().startWire({ column: 1, row: 1 });
+    useEditor.getState().finishCurrentWire();
+    useEditor.getState().startWire({ column: 2, row: 1 });
+    const editing = useEditor.getState().activeWireId;
+    const firstId = useEditor.getState().document.wires[0].id;
+    useEditor.getState().selectWire(firstId);
+    useEditor.getState().resumeWire(firstId);
+    useEditor.getState().selectBoard();
+    expect(useEditor.getState().activeWireId).toBe(editing);
+    expect(useEditor.getState().selectedWireId).toBe(editing);
+  });
+
+  it('supports de-extrusion and one undo action per completed edit', () => {
+    useEditor.getState().setTool('wire');
+    useEditor.getState().startWire({ column: 1, row: 1 });
+    useEditor.getState().extendActiveWire('forward', 4);
+    useEditor.getState().extendActiveWire('forward', -2);
+    expect(useEditor.getState().document.wires[0].points).toHaveLength(3);
+    const finalX = useEditor.getState().document.wires[0].points[2][0];
+    useEditor.getState().undo();
+    expect(useEditor.getState().document.wires[0].points[2][0]).toBeCloseTo(finalX + 2 * 2.54);
+    useEditor.getState().redo();
+    expect(useEditor.getState().document.wires[0].points[2][0]).toBeCloseTo(finalX);
+  });
+
   it('renames the project without mutating the previous document history', () => {
     const initial = useEditor.getState().document.name;
     useEditor.getState().renameProject('Test board');
