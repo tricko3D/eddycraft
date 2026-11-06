@@ -6,20 +6,27 @@ import {
 } from './assembly-view-settings';
 
 describe('3D viewport visibility and shading preferences',()=>{
-  it('defaults all independent layers to visible and shading enabled',()=>{
-    expect(ASSEMBLY_LAYERS).toEqual(['footprints','components','wires','board','grid']);
+  it('defaults footprint solder side on and component side off, with shaded rendering',()=>{
+    expect(ASSEMBLY_LAYERS).toEqual([
+      'footprintComponentSide','footprintSolderSide','components','wires','board','grid',
+    ]);
     expect(DISPLAY_STYLES).toEqual([
       'shaded','unshaded','wireframe','transparent-edges',
     ]);
     expect(loadAssemblyViewSettings(()=>null)).toEqual(DEFAULT_ASSEMBLY_VIEW);
   });
-  it('hiding footprints does not hide the components, wires, board or grid',()=>{
-    const changed=toggleAssemblyLayer(DEFAULT_ASSEMBLY_VIEW,'footprints');
-    expect(changed.visibility).toEqual({
-      footprints:false,components:true,wires:true,board:true,grid:true,
+  it('independently enables both footprint sides without changing other layers',()=>{
+    expect(DEFAULT_ASSEMBLY_VIEW.visibility.footprintSolderSide).toBe(true);
+    expect(DEFAULT_ASSEMBLY_VIEW.visibility.footprintComponentSide).toBe(false);
+    const both=toggleAssemblyLayer(DEFAULT_ASSEMBLY_VIEW,'footprintComponentSide');
+    expect(both.visibility).toEqual({
+      footprintComponentSide:true,footprintSolderSide:true,
+      components:true,wires:true,board:true,grid:true,
     });
-    expect(DEFAULT_ASSEMBLY_VIEW.visibility.footprints).toBe(true);
-    expect(toggleAssemblyLayer(changed,'footprints').visibility.footprints).toBe(true);
+    const hiddenSolder=toggleAssemblyLayer(both,'footprintSolderSide');
+    expect(hiddenSolder.visibility.footprintComponentSide).toBe(true);
+    expect(hiddenSolder.visibility.footprintSolderSide).toBe(false);
+    expect(DEFAULT_ASSEMBLY_VIEW.visibility.footprintSolderSide).toBe(true);
   });
   it('each layer has its own visibility without altering any other layer',()=>{
     for(const layer of ASSEMBLY_LAYERS) {
@@ -43,12 +50,25 @@ describe('3D viewport visibility and shading preferences',()=>{
     expect(loadAssemblyViewSettings(()=>'{invalid json')).toEqual(DEFAULT_ASSEMBLY_VIEW);
     expect(loadAssemblyViewSettings(()=>{throw new Error('blocked');})).toEqual(DEFAULT_ASSEMBLY_VIEW);
     const partial=parseAssemblyViewSettings({
-      style:'wireframe',visibility:{footprints:false,wires:'wrong',extra:false},
+      style:'wireframe',visibility:{footprintSolderSide:false,wires:'wrong',extra:false},
     });
     expect(partial.style).toBe('wireframe');
     expect(partial.visibility).toEqual({
-      footprints:false,components:true,wires:true,board:true,grid:true,
+      footprintComponentSide:false,footprintSolderSide:false,
+      components:true,wires:true,board:true,grid:true,
     });
+    expect(parseAssemblyViewSettings({
+      style:'shaded',visibility:{footprints:false},
+    }).visibility).toEqual({
+      footprintComponentSide:false,footprintSolderSide:false,
+      components:true,wires:true,board:true,grid:true,
+    });
+    // The old single Footprints preference migrates onto the solder side.
+    const migrated=parseAssemblyViewSettings({
+      visibility:{footprints:true,footprintComponentSide:true},
+    });
+    expect(migrated.visibility.footprintSolderSide).toBe(true);
+    expect(migrated.visibility.footprintComponentSide).toBe(true);
     expect(parseAssemblyViewSettings({style:'unsupported',visibility:42}).style).toBe('shaded');
     expect(()=>saveAssemblyViewSettings(DEFAULT_ASSEMBLY_VIEW,()=>{
       throw new Error('blocked');
