@@ -1,12 +1,12 @@
 import { useEffect, useRef } from 'react';
 import {
-  Box, CircuitBoard, FlipHorizontal2, Focus, MapPin, MousePointer2,
+  Box, CircuitBoard, FlipHorizontal2, Focus, MapPin,
   RotateCcw,
 } from 'lucide-react';
 import type { KiCadComponent } from '../domain/document';
 
 export type ComponentMenuAction =
-  | 'schematic' | 'board' | 'browser' | 'place' | 'model' | 'flip' | 'unplace';
+  | 'schematic' | 'board' | 'browser' | 'model' | 'flip' | 'unplace';
 
 export interface ComponentMenuTarget {
   kind: 'component';
@@ -29,7 +29,7 @@ export function ComponentContextMenu({
   const root = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const focusable = root.current?.querySelector<HTMLButtonElement>('button:not(:disabled)');
+    const focusable = root.current?.querySelector<HTMLButtonElement>('button');
     focusable?.focus();
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') { event.preventDefault(); onClose(); }
@@ -59,22 +59,15 @@ export function ComponentContextMenu({
           <strong>{component.reference}</strong>
           <span>{component.value || 'No value'}</span>
         </div>
-        <button role="menuitem" onClick={() => action('schematic')}
-          disabled={!hasSchematicLocation}
-          title={hasSchematicLocation ? 'Locate the symbol in its KiCad sheet' : 'No schematic location mapped'}>
+        {hasSchematicLocation && <button role="menuitem" onClick={() => action('schematic')}>
           <CircuitBoard size={15}/> Find in schematic
-        </button>
-        <button role="menuitem" onClick={() => action('board')} disabled={!placed}
-          title={placed ? 'Frame this component on the board' : 'This component is not on the board'}>
+        </button>}
+        {placed && <button role="menuitem" onClick={() => action('board')}>
           <Focus size={15}/> Find in board
-        </button>
+        </button>}
         {menu.source === 'viewport' &&
           <button role="menuitem" onClick={() => action('browser')}>
             <MapPin size={15}/> Find in assembly browser
-          </button>}
-        {menu.source === 'browser' && !placed &&
-          <button role="menuitem" onClick={() => action('place')}>
-            <MousePointer2 size={15}/> Place on board
           </button>}
         <div className="context-divider"/>
         <button role="menuitem" onClick={() => action('model')}>
