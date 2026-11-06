@@ -7,7 +7,7 @@ import { axisFor, type ExtrusionDirection } from '../domain/geometry';
 import { validatePlacement, type PlacementValidation } from '../domain/placement-validation';
 import { dragWireRoute } from '../domain/route-drag';
 
-export type ActiveTool = 'select' | 'wire' | 'place';
+export type ActiveTool = 'select' | 'wire' | 'move';
 
 export interface PlacementGesture {
   componentId: string;
@@ -42,6 +42,7 @@ interface EditorState {
   selectedComponentId: string | null;
   placementGesture: PlacementGesture | null;
   selectComponent: (id: string) => void;
+  clearSelection: () => void;
   placeSelectedComponent: (hole: BoardHole) => void;
   rotateSelectedComponent: () => void;
   flipSelectedComponent: () => void;
@@ -108,15 +109,26 @@ export const useEditor = create<EditorState>((set, get) => ({
 
   setTool: (tool) => set({
     placementGesture: null,
-    tool, activeWireId: tool === 'wire' ? get().activeWireId : null, shortcutOpen: false,
-    notice: tool === 'place' && !get().selectedComponentId
-      ? 'Select a KiCad component before placing it.' : null,
+    tool: tool==='move' && !(get().document.placements??[])
+      .some(p=>p.componentId===get().selectedComponentId) ? 'select' : tool,
+    activeWireId: tool==='wire'?get().activeWireId:null,
+    shortcutOpen:false, notice:null,
   }),
   setHoveredHole: (hole) => set({ hoveredHole: hole }),
   selectComponent: (id) => set((state) => {
     if (!state.document.kicad?.components.some(component => component.id === id)) return {};
-    return { selectedComponentId: id, selectedWireId: null, selectedHole: null };
+    return {
+      selectedComponentId:id,selectedWireId:null,selectedHole:null,
+      tool: state.tool==='move' &&
+        !(state.document.placements??[]).some(p=>p.componentId===id)
+        ? 'select' : state.tool,
+    };
   }),
+  clearSelection: () => set(state => state.activeWireId
+    ? {} : {
+        selectedComponentId:null,selectedWireId:null,selectedHole:null,
+        placementGesture:null,tool:state.tool==='move'?'select':state.tool,
+      }),
   beginPlacementGesture: (componentId, source) => {
     const state = get();
     if (!state.document.kicad?.components.some(c => c.id===componentId)) return false;
@@ -142,7 +154,10 @@ export const useEditor = create<EditorState>((set, get) => ({
     if (old?.anchorHole.column===candidate?.anchorHole.column
       && old?.anchorHole.row===candidate?.anchorHole.row
       && old?.rotationQuarterTurns===candidate?.rotationQuarterTurns
-      && old?.side===candidate?.side && gesture.overBoard===Boolean(candidate)) return {};
+      && old?.side===candidate?.side
+      && old?.freePositionMm?.[0]===candidate?.freePositionMm?.[0]
+      && old?.freePositionMm?.[1]===candidate?.freePositionMm?.[1]
+      && gesture.overBoard===Boolean(candidate)) return {};
     return {
       placementGesture: { ...gesture, candidate, overBoard:Boolean(candidate),
         validation:candidate?validatePlacement(state.document,candidate):null },
@@ -155,8 +170,8 @@ export const useEditor = create<EditorState>((set, get) => ({
     const placement = gesture.candidate;
     const issues = placement && validatePlacement(state.document,placement);
     if (!placement || !gesture.overBoard || !issues?.canPlace) {
-      set({ placementGesture:null, tool:'select',
-        notice:issues?.errors.join('; ')||null });
+      set({ placementGesture:null,tool:gesture.source==='move'||gesture.source==='rotate'
+        ? 'move':'select',notice:issues?.errors.join('; ')||null });
       return false;
     }
     const existing = state.document.placements??[];
@@ -164,8 +179,12 @@ export const useEditor = create<EditorState>((set, get) => ({
     if (previous && previous.anchorHole.column===placement.anchorHole.column
       && previous.anchorHole.row===placement.anchorHole.row
       && previous.rotationQuarterTurns===placement.rotationQuarterTurns
-      && previous.side===placement.side) {
-      set({placementGesture:null,tool:'select',notice:null});
+      && previous.side===placement.side
+      && previous.freePositionMm?.[0]===placement.freePositionMm?.[0]
+      && previous.freePositionMm?.[1]===placement.freePositionMm?.[1]) {
+      set({placementGesture:null,
+        tool:gesture.source==='move'||gesture.source==='rotate'?'move':'select',
+        notice:null});
       return true;
     }
     set({
@@ -173,13 +192,15 @@ export const useEditor = create<EditorState>((set, get) => ({
         ...state.document,
         placements:[...existing.filter(p=>p.componentId!==gesture.componentId),placement],
       }),
-      placementGesture:null,tool:'select',activeWireId:null,selectedWireId:null,
+      placementGesture:null,
+      tool:gesture.source==='move'||gesture.source==='rotate'?'move':'select',
+      activeWireId:null,selectedWireId:null,
       notice:placementWarningText(issues.warnings),
     });
     return true;
   },
   cancelPlacementGesture: () => set(state=>state.placementGesture ? {
-    placementGesture:null, tool:state.tool==='place'?'select':state.tool,
+    placementGesture:null, tool:state.tool==='move'?'move':'select',
     notice:null,
   } : {}),
   placeSelectedComponent: (hole) => set((state) => {
@@ -284,20 +305,6 @@ export const useEditor = create<EditorState>((set, get) => ({
   setNotice: (notice) => set({ notice }),
   setShortcutOpen: (shortcutOpen) => set({ shortcutOpen }),
   startWire: (hole) => {
-    if (get().tool === 'place') {
-      const gesture = get().placementGesture;
-      if (gesture) {
-        const previous = gesture.candidate;
-        get().updatePlacementGesture({
-          componentId:gesture.componentId,anchorHole:{...hole},
-          side:previous?.side??'top',rotationQuarterTurns:previous?.rotationQuarterTurns??0,
-        });
-        get().commitPlacementGesture();
-      } else {
-        get().placeSelectedComponent(hole);
-      }
-      return;
-    }
     set((state) => {
     if (state.tool !== 'wire') {
       return { selectedHole: hole, selectedWireId: null, activeWireId: null };
@@ -362,13 +369,15 @@ export const useEditor = create<EditorState>((set, get) => ({
     return {
       selectedWireId: id,
       selectedComponentId: null,
+      tool: state.tool==='move'?'select':state.tool,
       selectedHole: null,
       activeWireId: state.tool === 'wire' ? id : null,
     };
   }),
   selectBoard: () => set((state) => state.activeWireId
     ? { notice: 'Press Space to finish the current wire before selecting the board.' }
-    : { selectedWireId: null, selectedComponentId: null, selectedHole: null, activeWireId: null }),
+    : { selectedWireId:null, selectedComponentId:null, selectedHole:null,
+        activeWireId:null,tool:state.tool==='move'?'select':state.tool }),
   resumeWire: (id) => set((state) => {
     if (!state.document.wires.some((wire) => wire.id === id)) return {};
     if (state.activeWireId && state.activeWireId !== id) {
