@@ -17,11 +17,12 @@ export interface ComponentMenuTarget {
 }
 
 export function ComponentContextMenu({
-  menu, component, placed, hasSchematicLocation, onAction, onClose,
+  menu, component, placed, staged = false, hasSchematicLocation, onAction, onClose,
 }: {
   menu: ComponentMenuTarget;
   component: KiCadComponent;
   placed: boolean;
+  staged?: boolean;
   hasSchematicLocation: boolean;
   onAction: (action: ComponentMenuAction, id: string) => void;
   onClose: () => void;
@@ -63,7 +64,7 @@ export function ComponentContextMenu({
           <CircuitBoard size={15}/> Find in schematic
         </button>}
         {placed && <button role="menuitem" onClick={() => action('board')}>
-          <Focus size={15}/> Find in board
+          <Focus size={15}/> {staged?'Find in workspace':'Find in board'}
         </button>}
         {menu.source === 'viewport' &&
           <button role="menuitem" onClick={() => action('browser')}>
