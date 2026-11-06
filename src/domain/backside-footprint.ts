@@ -1,3 +1,16 @@
+export type FootprintLegendFace = 'component'|'solder';
+export const FOOTPRINT_SURFACE_OFFSET_MM=0.075;
+
+/** Local Y is measured outward from the mounted component side. The
+ * componentFrame normal mirrors the two faces for underside mounting. */
+export function footprintLegendLocalY(
+  thicknessMm:number,face:FootprintLegendFace,
+):number {
+  return face==='component'
+    ?FOOTPRINT_SURFACE_OFFSET_MM
+    :-thicknessMm-FOOTPRINT_SURFACE_OFFSET_MM;
+}
+
 import type {
   KiCadComponent, PhysicalFootprint, PhysicalGraphic, PhysicalPad,
 } from './document';
