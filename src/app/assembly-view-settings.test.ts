@@ -31,9 +31,10 @@ describe('3D viewport visibility and shading preferences',()=>{
   it('each layer has its own visibility without altering any other layer',()=>{
     for(const layer of ASSEMBLY_LAYERS) {
       const view=toggleAssemblyLayer(DEFAULT_ASSEMBLY_VIEW,layer);
-      expect(view.visibility[layer]).toBe(false);
+      expect(view.visibility[layer]).toBe(!DEFAULT_ASSEMBLY_VIEW.visibility[layer]);
       for(const other of ASSEMBLY_LAYERS)
-        if(other!==layer) expect(view.visibility[other]).toBe(true);
+        if(other!==layer)
+          expect(view.visibility[other]).toBe(DEFAULT_ASSEMBLY_VIEW.visibility[other]);
     }
   });
   it('stores the selected style and hidden layers across app restarts',()=>{
