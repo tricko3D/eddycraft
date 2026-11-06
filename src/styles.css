@@ -680,3 +680,26 @@ button svg { flex: 0 0 auto; }
 .component-context-menu button:disabled { opacity:.42; cursor:default; }
 .component-context-menu button:hover:disabled { background:transparent; }
 .component-context-menu button:focus-visible { background:var(--blue-soft); }
+
+
+/* Phase 3: visual ghost, board-plane gizmos and placement warnings. */
+.tree-line[data-component-id] { cursor:grab; touch-action:none; }
+.tree-line[data-component-id]:active { cursor:grabbing; }
+.placement-gizmo-controls { display:flex; gap:3px; padding:4px; border-radius:6px;
+  border:1px solid #a8b7cc; background:#ffffffeb; box-shadow:0 2px 11px #1b365638;
+  pointer-events:auto; user-select:none; cursor:default; }
+.placement-gizmo-controls button { width:29px; height:29px; display:grid;
+  place-items:center; border:1px solid transparent; background:transparent;
+  border-radius:4px; color:#405a78; cursor:grab; touch-action:none; }
+.placement-gizmo-controls button:hover { background:#edf3fd; border-color:#bdd1ee; }
+.placement-gizmo-controls button:active { cursor:grabbing; background:#e0ecff; }
+.placement-gizmo-controls .placement-gizmo-rotate { color:#ac741e; }
+.placement-gizmo-controls .placement-gizmo-flip { color:#50726d; cursor:pointer; }
+.placement-gesture-hud { position:absolute; right:18px; bottom:58px; z-index:4;
+  max-width:min(360px,calc(100% - 40px)); pointer-events:none;
+  display:flex; flex-direction:column; gap:5px; background:#fffefaed;
+  border:1px solid #d1d8e1; border-radius:5px; padding:11px 13px;
+  font-size:11px; color:#5c6a7d; box-shadow:0 3px 14px #14284320; }
+.placement-gesture-hud strong { font-size:12px; color:#334a62; }
+.placement-gesture-hud span { color:#74859a; }
+.placement-issue { color:#a16a21; font-size:11px; line-height:1.45; }
