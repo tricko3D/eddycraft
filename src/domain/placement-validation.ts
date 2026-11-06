@@ -3,6 +3,8 @@ import {
   type PhysicalFootprint, type ProjectDocument,
 } from './document';
 import { componentFrame, padWorldPositionForPad } from './physical-placement';
+import { componentLeadAttachments, MAX_LEAD_BEND_MM,
+  STRAIGHT_LEAD_TOLERANCE_MM } from './component-leads';
 
 export interface PlacementValidation {
   /** Hard geometry failures. Warnings describe questionable but manually
@@ -119,23 +121,15 @@ function overlap(a: Extent, b: Extent, clearance = 0): boolean {
 }
 function key(hole: BoardHole): string { return `${hole.column},${hole.row}`; }
 
-/** Through-hole occupancy shared by top and underside. The closest drilled
- * perfboard hole must be within 0.2 mm of each through-hole pad center. */
+/** Component leads can be bent slightly toward a nearby hole; the same
+ * assignment drives both the rendered solder and physical collision warnings.
+ * Non-plated mounting holes and staged off-board parts are excluded. */
 export function drilledHoles(
   board: BoardDefinition, placement: ComponentPlacement,
   footprint: PhysicalFootprint,
 ): BoardHole[] {
-  const result: BoardHole[] = [];
-  for (const pad of footprint.pads) {
-    if (!pad.drillMm) continue;
-    const world = padWorldPositionForPad(board,placement,footprint,pad);
-    if (!world) continue;
-    const nearest = nearestBoardHole(board,world[0],world[2]);
-    if (!nearest) continue;
-    const pos = holePosition(board,nearest);
-    if (Math.hypot(world[0]-pos[0],world[2]-pos[2]) <= PAD_SNAP_TOLERANCE_MM) result.push(nearest);
-  }
-  return result;
+  return componentLeadAttachments(board,placement,footprint)
+    .map(attachment=>attachment.hole);
 }
 
 export function validatePlacement(
@@ -177,29 +171,33 @@ export function validatePlacement(
       if (!staging) warnings.push('Component outline extends beyond board edges');
 
     const assigned = new Set<string>();
+    const leadAttachments=componentLeadAttachments(board,candidate,footprint);
+    const leadByPad=new Map(leadAttachments.map(a=>[a.padIndex,a]));
     if (staging) {
       // Loose parts on the work area are not inserted into the board: no
       // drill alignment or occupancy checks until they approach it.
       return {errors:[],warnings:[],canPlace:true};
     }
-    for (const pad of footprint.pads.filter(p=>p.drillMm !== null)) {
-      const position = padWorldPositionForPad(board,candidate,footprint,pad);
-      if (!position) continue;
-      const nearest = nearestBoardHole(board,position[0],position[2]);
+    for (let i=0;i<footprint.pads.length;i++) {
+      const pad=footprint.pads[i];
+      if (!pad.drillMm || pad.kind==='np_thru_hole') continue;
+      const position=padWorldPositionForPad(board,candidate,footprint,pad);
+      const nearest=nearestBoardHole(board,position[0],position[2]);
+      const label=pad.number || '(unmarked)';
+      const attachment=leadByPad.get(i);
       if (!nearest) {
-        warnings.push(`Pad ${pad.number || '(unmarked)'} lies outside drilled board holes`);
-        continue;
-      }
-      const [px,,pz] = holePosition(board,nearest);
-      if (Math.hypot(px-position[0],pz-position[2])>PAD_SNAP_TOLERANCE_MM) {
-        warnings.push(`Pad ${pad.number || '(unmarked)'} does not align to a hole`);
+        warnings.push(`Pad ${label} lies outside drilled board holes`);
+      } else if (!attachment) {
+        warnings.push(`Pad ${label} does not align to a hole (lead bend exceeds ${MAX_LEAD_BEND_MM} mm or drill is too large)`);
       } else {
-        if (assigned.has(key(nearest)))
-          warnings.push(`Two pads occupy board hole C${nearest.column+1} R${nearest.row+1}`);
-        assigned.add(key(nearest));
+        if (attachment.offsetMm>STRAIGHT_LEAD_TOLERANCE_MM)
+          warnings.push(`Pad ${label} needs a ${attachment.offsetMm.toFixed(2)} mm bent lead to reach its hole`);
+        if (assigned.has(key(attachment.hole)))
+          warnings.push(`Two pads occupy board hole C${attachment.hole.column+1} R${attachment.hole.row+1}`);
+        assigned.add(key(attachment.hole));
       }
-      if (Math.max(...pad.drillMm!) > board.holeRadiusMm*2+0.1)
-        warnings.push(`Pad ${pad.number || '(unmarked)'} drill exceeds perfboard hole diameter`);
+      if (Math.max(...pad.drillMm) > board.holeRadiusMm*2+0.1)
+        warnings.push(`Pad ${label} drill exceeds perfboard hole diameter`);
     }
 
     const candidateHoles = new Set(drilledHoles(board,candidate,footprint).map(key));
