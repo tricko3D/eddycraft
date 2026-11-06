@@ -1,10 +1,11 @@
 import { create } from 'zustand';
 import {
   createDocument, holePosition, DEFAULT_WIRE_DIAMETER,
-  type BoardHole, type ProjectDocument, type WirePath, type KiCadImport, type MissingFootprint, type PhysicalFootprint, type ComponentPlacement,
+  type BoardDefinition, type BoardHole, type ProjectDocument, type WirePath, type KiCadImport, type MissingFootprint, type PhysicalFootprint, type ComponentPlacement,
 } from '../domain/document';
 import { axisFor, type ExtrusionDirection } from '../domain/geometry';
 import { validatePlacement, type PlacementValidation } from '../domain/placement-validation';
+import {boardHasHole} from '../domain/perfboard-library';
 import { dragWireRoute } from '../domain/route-drag';
 
 export type ActiveTool = 'select' | 'wire' | 'move';
@@ -79,6 +80,7 @@ interface EditorState {
   finishWire: () => void;
   setShortcutOpen: (open: boolean) => void;
   setNotice: (notice: string | null) => void;
+  changeBoard: (board:BoardDefinition) => boolean;
   setDocument: (document: ProjectDocument, path?: string | null) => void;
   undo: () => void;
   redo: () => void;
@@ -345,6 +347,28 @@ export const useEditor = create<EditorState>((set, get) => ({
       notice: null,
     };
   }),
+  changeBoard: (board) => {
+    const state=get();
+    const current=state.document;
+    // Wires rely on drilled-hole references: do not silently move or destroy
+    // a connection when the replacement substrate has fewer holes.
+    if(current.wires.some(w=>
+      !boardHasHole(board,w.start.hole.column,w.start.hole.row) ||
+      w.throughHoles?.some(j=>!boardHasHole(board,j.hole.column,j.hole.row)))) return false;
+    const placements=(current.placements??[]).map(p=>{
+      if(boardHasHole(board,p.anchorHole.column,p.anchorHole.row)) return p;
+      // Retain the real-world X/Z staging position when a board shrinks.
+      const [x,,z]=holePosition(current.board,p.anchorHole);
+      return {...p,freePositionMm:p.freePositionMm??[x,z] as [number,number],
+        anchorHole:{column:Math.max(0,Math.min(board.columns-1,p.anchorHole.column)),
+          row:Math.max(0,Math.min(board.rows-1,p.anchorHole.row))}};
+    });
+    set({...pushDocument(state,{...current,board,placements}),
+      placementGesture:null,wireHandleDragging:false,activeWireId:null,
+      selectedHole:null,hoveredHole:null,tool:'select',
+      notice:'Board changed. Review placed components and existing wiring for physical fit.'});
+    return true;
+  },
   setNotice: (notice) => set({ notice }),
   setShortcutOpen: (shortcutOpen) => set({ shortcutOpen }),
   startWire: (hole) => {
