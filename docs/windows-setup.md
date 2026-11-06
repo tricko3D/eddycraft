@@ -61,6 +61,20 @@ npm run tauri:dev
 
 The `doctor` command checks Node, Cargo, the Rust MSVC target, and Microsoft C++ toolchain detection before launching. `npm run tauri:dev` also runs the same check automatically, so you get actionable errors rather than an opaque `cargo metadata` failure.
 
+Local verification, without uploading or running any GitHub Actions, is available through:
+
+```powershell
+npm run test:local
+```
+
+This runs prerequisite diagnostics, Vitest, TypeScript/production frontend build and Rust unit tests. To run all checks **and then launch** the native application only if they pass:
+
+```powershell
+npm run tauri:dev:checked
+```
+
+Cargo uses the local build cache, so repeated tests avoid recompiling unchanged Rust dependencies. The GitHub workflow is temporarily stored as `.github/workflows/verify.yml.bak` and is not active.
+
 First native compilation may take longer than frontend startup because Cargo builds the Rust dependency graph. Subsequent builds reuse its compiled outputs.
 
 Frontend-only preview, **without native Open/Save**, can use:
