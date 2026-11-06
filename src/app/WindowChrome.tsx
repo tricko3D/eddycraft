@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { MouseEvent } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -9,9 +9,8 @@ import { Copy, Minus, Square, X } from 'lucide-react';
  * title initiate window dragging; the CAD menus and window buttons do not.
  */
 export function WindowChrome({ projectName }: { projectName: string }) {
-  const native = isTauri();
   const [maximized, setMaximized] = useState(false);
-  const appWindow = native ? getCurrentWindow() : null;
+  const appWindow = useMemo(() => isTauri() ? getCurrentWindow() : null, []);
 
   useEffect(() => {
     if (!appWindow) return;
