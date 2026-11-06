@@ -4,7 +4,7 @@ ProtoCad is a Windows-first, 3D-first electronics prototyping CAD application. K
 
 ## Status
 
-Early development (0.1 workspace prototype). Includes a 3D perfboard, manual wire geometry and a light-first CAD interface. **KiCad import, electrical connectivity, and manufacturing validation are not yet implemented.** Do not use prototype wiring to manufacture a circuit.
+Early development (0.1 workspace prototype). Includes a 3D perfboard, manual wire geometry and a light-first CAD interface. **KiCad read-only schematic import and a preliminary physical placement workflow are implemented, but electrical connectivity and manufacturing validation are not yet implemented.** Do not use prototype wiring to manufacture a circuit.
 
 ## Windows setup
 
@@ -42,3 +42,7 @@ Tauri 2 + Rust native backend, React 19 + TypeScript frontend and Three.js / Rea
 Read AGENTS.md, docs/architecture.md and docs/product.md before making changes. See docs/roadmap.md for current milestones.
 
 This repository remains separate from Perfboard Studio. All code or assets reused from other projects require a license review.
+
+## Current physical placement limitation
+
+The initial placement flow saves component anchors to perfboard holes and displays generic 3D placeholders. It does not yet resolve KiCad footprint coordinates, pad geometry or actual cached KiCad 3D models into the scene. Model conversion still requires a native KiCad installation; a successful CI build does not establish that real models have been converted on the user's machine.
