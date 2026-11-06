@@ -48,3 +48,10 @@ Read this file before modifying any code. The repository owner delegates technic
 
 - Vertical arrows must share the active wire tip's exact X/Z axis; do not visually move them sideways. The viewport can locally fade a small wire section when a gizmo overlaps it.
 - Solder graphics fill each occupied drilled hole with a barrel and fillets on both top and bottom pads, including the wire starting hole. They are visual geometry, not automatic KiCad net joins.
+
+## Document lifecycle & recovery
+
+- A document is dirty when any serialized field differs from the last successful manual Save/Open snapshot. Undo can make it clean again.
+- New, Open and Close must ask Save / Don't Save / Cancel if dirty, and failing or canceling manual Save must leave the document intact.
+- Automatically write a separate recovery snapshot in app data after every document mutation with a short debounce, using the stable project ID in its filename. Manual Save always remains a distinct operation to the selected .protocad file.
+- All native recovery filenames are validated server-side. No restore screen is implemented yet. Never silently overwrite a manually saved project with recovery data.
