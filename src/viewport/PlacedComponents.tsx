@@ -38,12 +38,15 @@ function PlacedMarker({ component, placement, board }: {
 
 export function PlacedComponents() {
   const board = useEditor(state => state.document.board);
-  const components = useEditor(state => state.document.kicad?.components ?? []);
-  const placements = useEditor(state => state.document.placements ?? []);
-  const byId = new Map(components.map(component => [component.id, component]));
+  // A Zustand selector must return a stable snapshot for unchanged state.
+  // Never use `?? []` inside the selector: it creates a fresh array on each
+  // call and triggers an infinite React render loop for new assemblies.
+  const components = useEditor(state => state.document.kicad?.components);
+  const placements = useEditor(state => state.document.placements);
+  const byId = new Map((components ?? []).map(component => [component.id, component]));
   return (
     <group>
-      {placements.map(placement => {
+      {(placements ?? []).map(placement => {
         const component = byId.get(placement.componentId);
         if (!component) return null;
         return <PlacedMarker key={placement.componentId}
