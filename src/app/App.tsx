@@ -14,6 +14,7 @@ import { useEditor } from './store';
 import { createDocument, holePosition, isProjectDocument } from '../domain/document';
 import type { WirePath } from '../domain/document';
 import { Workspace3D } from '../viewport/Workspace3D';
+import { WindowChrome } from './WindowChrome';
 import type { CameraCommand, ViewPreset } from '../viewport/Workspace3D';
 
 type RibbonTab = 'Assembly' | 'Wiring' | 'Inspect' | 'View' | 'Tools';
@@ -273,8 +274,7 @@ function Header({ onCommand, showGrid, browserOpen, inspectorOpen }: {
           </div>
         ))}
       </nav>
-      <div className="header-spacer" />
-      <div className="document-name" title={name}>{name}<span className="doc-extension">.protocad</span></div>
+      <WindowChrome projectName={name} />
     </header>
   );
 }
