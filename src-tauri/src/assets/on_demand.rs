@@ -1,7 +1,7 @@
 //! Prepare only the 3D models referenced by one placed KiCad footprint.
 //! This avoids the multi-hour whole-library operation during normal use.
 use std::{env, fs, path::{Path, PathBuf}};
-use crate::kicad::footprint;
+use crate::kicad::{footprint, library_resolver};
 use serde::Serialize;
 use tauri::AppHandle;
 
@@ -97,7 +97,7 @@ fn prepare(
     let install = catalog::detect_installation(
         super::resolve_cli_override(&base, None).as_deref())?;
     let project = PathBuf::from(project_path);
-    let Some(footprint_file) = footprint::find_footprint_path(&install, &project, footprint) else {
+    let Some(footprint_file) = library_resolver::find_footprint(app, &project, footprint, &install) else {
         return Ok(ComponentModels { status: "no-footprint".into(), models: vec![], errors: vec![], footprint: None });
     };
     let source = fs::read_to_string(&footprint_file).map_err(|e| e.to_string())?;
