@@ -45,3 +45,14 @@ export function shortestAngleDelta(next:number,previous:number):number {
   else if(delta< -Math.PI) delta+=Math.PI*2;
   return delta;
 }
+
+/** Screen-space ring drag also works when the camera is almost level with
+ * the ring plane. Ray/plane intersection is unstable in that view. */
+export function angleFromScreenPointer(
+  pointerX:number,pointerY:number,centerX:number,centerY:number,
+):number|null {
+  const x=pointerX-centerX,y=pointerY-centerY;
+  if(!Number.isFinite(x)||!Number.isFinite(y)||Math.hypot(x,y)<2)
+    return null;
+  return Math.atan2(y,x);
+}
