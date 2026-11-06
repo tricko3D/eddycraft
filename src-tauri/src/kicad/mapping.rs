@@ -275,7 +275,14 @@ fn physical_length(raw: &str) -> Option<f64> {
     (value.is_finite() && value > 0.0).then_some(value)
 }
 fn svg_dimensions(svg: &str) -> Option<SvgDimensions> {
-    let xml = roxmltree::Document::parse(svg).ok()?;
+    // KiCad's SVG 1.1 plotter emits <!DOCTYPE svg PUBLIC ...>.
+    // These are CLI-exported pages, so permit the standard declaration but
+    // disable any custom entity resolver and bound XML node expansion.
+    let xml = roxmltree::Document::parse_with_options(svg, roxmltree::ParsingOptions {
+        allow_dtd: true,
+        nodes_limit: 300_000,
+        ..roxmltree::ParsingOptions::default()
+    }).ok()?;
     let root = xml.root_element();
     if root.tag_name().name() != "svg" { return None; }
     let width_mm = physical_length(root.attribute("width")?)?;
@@ -428,6 +435,18 @@ mod tests {
         let found = map_symbols(&sheet, SVG, &[component("/sheet:J5", "J5")]).unwrap();
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].reference, "J5");
+    }
+    #[test]
+    fn accepts_kicad_svg_11_doctype_and_mm_dimensions() {
+        let svg = r#"<?xml version="1.0" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns="http://www.w3.org/2000/svg"
+ width="297.0000mm" height="210.0000mm" viewBox="0 0 297.000 210.000"></svg>"#;
+        let locations = map_symbols(SCH, svg, &[component("root:component-uuid", "U1")])
+            .expect("KiCad's normal SVG 1.1 export must support source mapping");
+        assert_eq!(locations.len(), 1);
+        assert!((locations[0].x - 100.0 / 297.0).abs() < 1e-8);
     }
     #[test]
     fn normalizes_inches_and_offset_viewbox_coordinates() {
