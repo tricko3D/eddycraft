@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { Box, Check, ChevronDown, Eye, EyeOff, Layers3 } from 'lucide-react';
+import { Box, Check, ChevronDown, Eye, EyeOff } from 'lucide-react';
 import {
   ASSEMBLY_LAYERS, DISPLAY_STYLES,
   type AssemblyLayer, type AssemblyDisplayStyle, type AssemblyViewSettings,
 } from './assembly-view-settings';
 
 const LABELS: Record<AssemblyLayer,string>={
-  footprints:'Footprints',
+  footprintComponentSide:'Footprint component side',
+  footprintSolderSide:'Footprint solder side',
   components:'Components',
   wires:'Wires',
   board:'Board',
@@ -103,9 +104,6 @@ export function AssemblyViewControls({settings,onToggleLayer,onSetStyle}:{
             <small>{STYLES[style].description}</small>
           </span>
         </button>)}
-        <div className="assembly-view-menu-footnote">
-          <Layers3 size={12}/> Feature edges omit most tessellation triangles
-        </div>
       </div>}
     </div>
   </div>;
