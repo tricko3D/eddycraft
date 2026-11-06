@@ -5,6 +5,8 @@ import type {
   PhysicalFootprint, PhysicalGraphic, PhysicalModel, PhysicalPad,
 } from '../domain/document';
 import type { ModelRecord, LoadedPart } from './model-assets';
+import type { AssemblyDisplayStyle } from '../app/assembly-view-settings';
+import { FEATURE_EDGE_MATERIAL, featureEdgesFor, makeDisplayMaterial } from './display-material';
 
 const RAD = Math.PI / 180;
 // GLB/glTF uses metres; ProtoCad's CAD world uses millimetres.
