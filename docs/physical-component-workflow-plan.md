@@ -75,6 +75,31 @@ Add browser context actions: `Find in schematic`, `Find in board`, `Place on boa
 
 `Find in schematic` selects the appropriate sheet and symbol; `Find in board` focuses/frames the placed component without moving it; `Find in assembly browser` scrolls to and selects its row. These commands should not alter physical placements or the source schematic.
 
+### Phase 3 soldered component leads
+
+- Committed placed KiCad through-hole components automatically show a
+  narrow metallic lead through each assigned drilled perfboard hole, plus
+  solder fillets on both faces. Joint shapes match the existing Wiring
+  model's solder rendering and remain non-pickable in Wire mode.
+- Footprint-pad coordinates determine physical hole assignment. Short
+  bent lead segments are visualized when pads have a slight pitch mismatch
+  (e.g. a 3.5 mm radial capacitor lead pitch on a 2.54 mm perfboard).
+  A bend is permitted only within **1.15 mm**, clamped below half the
+  actual board pitch. The validation warning describes the bend but does
+  not prevent placement.
+- No automatic solder is drawn for large offsets, oversized drills,
+  unplated mounting holes, surface-mount pads or staged off-board parts.
+  Do not silently create incorrect pad-to-hole connectivity. Existing
+  wire-hole solder caps are reused instead of stacking a second set,
+  and repeated component-pad holes are flagged as possible conflicts.
+- Imported manufacturer 3D models are not physically deformed, so the
+  bent metal segment is an **illustrative visualization** aligned to the
+  actual footprint pad center. This does not provide electrical/net
+  connectivity or manufacturing-grade lead-forming verification.
+- Regression tests cover 3.5 mm / 2.54 mm offset mapping, all four
+  rotations, underside placement, off-board staging, NPTH/SMD exclusion,
+  drill size and excessive bending.
+
 ### Phase 3 usability fixes: context menus and wire gizmo drag
 
 - The standard WebView **Reload / Inspect Element** context menu is
