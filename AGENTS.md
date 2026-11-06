@@ -6,7 +6,7 @@ Read this file before modifying any code. The repository owner delegates technic
 
 - Windows desktop, not a browser-hosted product. Tauri 2 / React / Three.js.
 - The sole physical editing viewport is 3D. A read-only KiCad schematic viewer is planned.
-- SolidWorks-inspired left project tree, middle-mouse orbit, configurable inverted wheel zoom, rectangular S shortcut bar, W wiring tool.
+- SolidWorks-inspired left project tree, configurable inverted wheel zoom, rectangular S shortcut bar, W wiring tool. **Never overwrite mouse navigation for trackpads:** Mouse mode preserves middle-mouse orbit/right-button pan. Trackpad mode uses primary-button orbit/right-button pan. Settings has Auto, Mouse and Trackpad choices persisted across sessions. Auto uses Rust native device enumeration (Apple HID/Windows PnP) with a mouse-first mixed-device rule and a manual override, because WebView events cannot reliably identify which device produced an individual synthesized click.
 - Wires are defined by structured geometry, never by Three.js mesh objects.
 - Wire extrusion exposes six bidirectional endpoint-axis arrows (forward/backward/left/right/up/down). Dragging is constrained to axes, never freehand.
 - Incomplete wires are allowed and saved. Diagnostics must never silently discard user geometry.
