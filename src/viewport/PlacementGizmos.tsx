@@ -4,8 +4,11 @@ import { Html, Line } from '@react-three/drei';
 import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useEditor } from '../app/store';
-import { holePosition, type BoardDefinition, type ComponentPlacement, type PhysicalFootprint } from '../domain/document';
-import { normalizedQuarterTurn, projectedAxisSteps } from '../domain/gizmo-movement';
+import { type BoardDefinition, type ComponentPlacement, type PhysicalFootprint } from '../domain/document';
+import { componentFrame } from '../domain/physical-placement';
+import { snapComponent } from '../domain/placement-validation';
+import { type GizmoLayout } from './component-gizmo-layout';
+import { normalizedQuarterTurn, projectedAxisOffsetMm } from '../domain/gizmo-movement';
 
 type Handle = 'x+' | 'x-' | 'z+' | 'z-' | 'rotate' | 'flip';
 type Drag = {
@@ -96,23 +99,20 @@ function ArrowHandle({ axis, color, direction, distance, active, onHover, onPoin
  * coloured board-plane arrows move along X/Z, a 3D ring rotates about Y,
  * and a distinct two-face puck flips mounting side. No floating HTML toolbar
  * and no free vertical movement or pitch/roll. */
-export function PlacementGizmos({ componentId, placement, board, footprint }: {
+export function PlacementGizmos({ componentId, placement, board, footprint, layout }: {
   componentId: string;
   placement: ComponentPlacement;
   board: BoardDefinition;
   footprint?: PhysicalFootprint;
+  layout: GizmoLayout;
 }) {
   const { gl, camera } = useThree();
   const dragRef = useRef<Drag | null>(null);
   const [hovered, setHovered] = useState<Handle | null>(null);
-  const [x, , z] = holePosition(board, placement.anchorHole);
-  const faceY = placement.side === 'top' ? 0 : -board.thicknessMm;
-  const y = faceY + (placement.side === 'top' ? 2.6 : -2.6);
-  const span = footprint
-    ? Math.max(footprint.boundsMm[2] - footprint.boundsMm[0],
-      footprint.boundsMm[3] - footprint.boundsMm[1])
-    : 8;
-  const radius = Math.max(7, Math.min(38, span * 0.62 + 4));
+  const frame=componentFrame(board,placement,footprint);
+  const [x,y,z]=layout.center;
+  const faceY=placement.side==='top'?0:-board.thicknessMm;
+  const radius=layout.radius;
 
   useEffect(() => () => {
     dragRef.current?.detach();
@@ -168,16 +168,12 @@ export function PlacementGizmos({ componentId, placement, board, footprint }: {
         });
       } else {
         const delta = [native.clientX - initialX, native.clientY - initialY] as const;
-        const steps = projectedAxisSteps(delta, screenStep);
-        if (steps === null) return;
-        const anchorHole = {
-          column: placement.anchorHole.column + (mode === 'x' ? steps : 0),
-          row: placement.anchorHole.row + (mode === 'z' ? steps : 0),
-        };
-        if (anchorHole.column < 0 || anchorHole.column >= board.columns
-          || anchorHole.row < 0 || anchorHole.row >= board.rows) {
-          editor.updatePlacementGesture(null);
-        } else editor.updatePlacementGesture({ ...placement, anchorHole });
+        const offsetMm=projectedAxisOffsetMm(delta,screenStep,board.pitchMm);
+        if (offsetMm===null) return;
+        const targetX=frame.position[0]+(mode==='x'?offsetMm:0);
+        const targetZ=frame.position[2]+(mode==='z'?offsetMm:0);
+        editor.updatePlacementGesture(snapComponent(board,componentId,targetX,targetZ,
+          placement.side,placement.rotationQuarterTurns));
       }
     };
     const end = (native: PointerEvent) => {
@@ -246,43 +242,47 @@ export function PlacementGizmos({ componentId, placement, board, footprint }: {
       distance={radius + 1.8} active={hovered === arrow.id}
       onHover={active => setHovered(active ? arrow.id : null)}
       onPointerDown={event => begin(arrow.axis, event)}/>)}
-    {/* Small two-layer 3D puck is the only flip affordance, not an HTML
-        control bar. Click once to mount on the opposite face. */}
-    <group position={[radius * 0.82, 0, radius * 0.82]}
-      userData={{ action: 'Flip to opposite board face' }}
-      onPointerDown={event => event.stopPropagation()}
-      onPointerOver={event => {
-        event.stopPropagation();
-        setHovered('flip');
-        document.body.style.cursor = 'pointer';
+    {/* Flip: two distinct 3D board-face plates and a double-ended vertical
+        arrow, avoiding another circular button next to the rotation ring. */}
+    <group position={[radius*0.83,0,-radius*0.83]}
+      userData={{action:'Flip to opposite board face'}}
+      onPointerDown={event=>event.stopPropagation()}
+      onPointerOver={event=>{
+        event.stopPropagation();setHovered('flip');
+        document.body.style.cursor='pointer';
       }}
-      onPointerOut={event => {
-        event.stopPropagation();
-        setHovered(null);
-        document.body.style.cursor = '';
+      onPointerOut={event=>{
+        event.stopPropagation();setHovered(null);
+        document.body.style.cursor='';
       }}
-      onClick={event => {
-        event.stopPropagation();
-        useEditor.getState().flipSelectedComponent();
+      onClick={event=>{
+        event.stopPropagation();useEditor.getState().flipSelectedComponent();
       }}>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} renderOrder={24}>
-        <torusGeometry args={[1.35, hovered === 'flip' ? 0.32 : 0.24, 12, 28]}/>
-        <meshBasicMaterial color={FLIP_COLOR} depthTest={false} depthWrite={false}/>
+      <mesh position={[0,0.7,0]} renderOrder={24}>
+        <boxGeometry args={[2.4,0.26,1.6]}/>
+        <meshBasicMaterial color={hovered==='flip'?'#66ddce':'#36b4a1'}
+          depthTest={false} depthWrite={false}/>
       </mesh>
-      <mesh position={[-0.35, 0.35, 0.05]} renderOrder={24}>
-        <boxGeometry args={[1.12, 0.26, 0.7]}/>
-        <meshBasicMaterial color="#72b4db" depthTest={false}/>
+      <mesh position={[0,-0.7,0]} renderOrder={24}>
+        <boxGeometry args={[2.4,0.26,1.6]}/>
+        <meshBasicMaterial color="#87a0b8" depthTest={false} depthWrite={false}/>
       </mesh>
-      <mesh position={[0.35, -0.35, -0.05]} renderOrder={24}>
-        <boxGeometry args={[1.12, 0.26, 0.7]}/>
-        <meshBasicMaterial color={FLIP_COLOR} depthTest={false}/>
+      <mesh position={[0,0,0]} renderOrder={25}>
+        <cylinderGeometry args={[0.13,0.13,1.3,12]}/>
+        <meshBasicMaterial color="#e6f8f4" depthTest={false} depthWrite={false}/>
       </mesh>
+      {[1,-1].map(sign=>
+        <mesh key={sign} position={[0,sign*1.05,0]}
+          rotation={sign===1?[0,0,0]:[Math.PI,0,0]} renderOrder={25}>
+          <coneGeometry args={[0.44,0.62,12]}/>
+          <meshBasicMaterial color={FLIP_COLOR} depthTest={false} depthWrite={false}/>
+        </mesh>)}
       <mesh>
-        <sphereGeometry args={[1.8, 12, 12]}/>
+        <sphereGeometry args={[2.0,12,12]}/>
         <meshBasicMaterial transparent opacity={0} depthWrite={false} depthTest={false}/>
       </mesh>
     </group>
-    {hovered === 'flip' && <Html position={[radius * 0.82, 2, radius * 0.82]}
+    {hovered === 'flip' && <Html position={[radius*0.83,2,-radius*0.83]}
       center zIndexRange={[30, 20]}>
       <span className="placement-gizmo-tooltip">Flip side</span>
     </Html>}
