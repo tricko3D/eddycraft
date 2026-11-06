@@ -22,6 +22,24 @@ npm run tauri:dev
 
 A prerequisite check runs automatically before Tauri development and packaging. To preview just the frontend (without native file operations), use `npm run dev`.
 
+## Mouse and trackpad navigation
+
+ProtoCad's desktop backend reads the OS input-device inventory automatically
+(Apple HID on macOS, Plug-and-Play on Windows). Navigation defaults to:
+
+- **Mouse:** middle-click drag orbits, right-click drag pans, preserving the
+  original CAD navigation.
+- **Trackpad:** primary-click drag orbits, secondary-click drag pans, including
+  Windows precision touchpads and Mac trackpads.
+
+**Settings > Automatic navigation** uses detected connected devices. The
+Settings menu also offers **Mouse navigation** and **Trackpad navigation**
+overrides, saved across restarts. If a physical mouse and trackpad are both
+connected, automatic mode prefers the original mouse controls. Device
+enumeration cannot always attribute a synthesized WebView mouse click to a
+specific connected device, so use the override for mixed-device setups.
+If device discovery fails, macOS falls back to Trackpad, Windows to Mouse.
+
 ## macOS setup and packaging
 
 On a Mac with Node 22+, Rust and Xcode Command Line Tools installed:
