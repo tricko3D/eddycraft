@@ -1067,7 +1067,12 @@ export function App() {
   useEffect(() => {
     function onKeyboard(event: KeyboardEvent) {
       if (modelSettingsOpen || modelPreviewId || repairDialogOpen || appLogOpen) {
-        if (event.key === 'Escape') setModelPreviewId(null);
+        if (event.key === 'Escape') {
+          if (appLogOpen) setAppLogOpen(false);
+          else if (modelPreviewId) setModelPreviewId(null);
+          else if (repairDialogOpen) setRepairDialogOpen(false);
+          else setModelSettingsOpen(false);
+        }
         return;
       }
       const input = event.target instanceof HTMLElement &&
