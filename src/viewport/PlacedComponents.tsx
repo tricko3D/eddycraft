@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
-import { useEditor } from '../app/store';
+import { useEffect, useMemo, useState } from 'react';
+import { useEditor, type ActiveTool } from '../app/store';
+import { componentAcceptsPointer } from './component-interaction';
 import { componentFrame } from '../domain/physical-placement';
 import type {
   BoardDefinition, ComponentPlacement, KiCadComponent, PhysicalFootprint,
@@ -9,56 +10,61 @@ import { PlacementGizmos } from './PlacementGizmos';
 import { componentGizmoLayout } from './component-gizmo-layout';
 import { useModelAssets } from './model-assets';
 
-function PlacedModel({ component, footprint, placement, board, preview = false,
+function PlacedModel({ component, footprint, placement, board, tool, preview = false,
   warning = false, onComponentMenu }: {
   component: KiCadComponent;
   footprint?: PhysicalFootprint;
   placement: ComponentPlacement;
   board: BoardDefinition;
+  tool: ActiveTool;
   preview?: boolean;
   warning?: boolean;
   onComponentMenu?: (id: string, x: number, y: number) => void;
 }) {
   const selected = useEditor(state => state.selectedComponentId === component.id);
   const [hovered,setHovered]=useState(false);
+  const interactive=componentAcceptsPointer(tool,preview);
+  useEffect(()=>{
+    if (interactive) return;
+    setHovered(false);
+    // Clear a stale grab cursor if Wire was activated while the component
+    // was hovered. The Wire tool owns its own crosshair cursor.
+    if (document.body.style.cursor==='grab') document.body.style.cursor='';
+  },[interactive]);
   const model = useModelAssets(state => state.records[component.footprint]);
   const resolvedFootprint = footprint ?? model?.footprint;
   const frame = componentFrame(board,placement,resolvedFootprint);
   return <>
     <group position={frame.position} rotation={[0,frame.rotationY,0]}
-      onPointerOver={event=>{
-        if(preview) return;
+      onPointerOver={interactive ? event=>{
         event.stopPropagation();
         setHovered(true);
         document.body.style.cursor=placement.locked?'pointer':'grab';
-      }}
-      onPointerOut={event=>{
-        if(preview) return;
+      } : undefined}
+      onPointerOut={interactive ? event=>{
         event.stopPropagation();
         setHovered(false);
         document.body.style.cursor='';
-      }}
-      onClick={event => {
+      } : undefined}
+      onClick={interactive ? event => {
         event.stopPropagation();
-        if(preview) return;
         const state=useEditor.getState();
         state.selectComponent(component.id);
         state.setTool(placement.locked?'select':'move');
-      }}
-      onContextMenu={event => {
-        if (preview) return;
+      } : undefined}
+      onContextMenu={interactive ? event => {
         event.stopPropagation();
         event.nativeEvent.preventDefault();
         const state=useEditor.getState();
         state.selectComponent(component.id);
         state.setTool('select');
         onComponentMenu?.(component.id,event.nativeEvent.clientX,event.nativeEvent.clientY);
-      }}>
+      } : undefined}>
       <group scale={[1,frame.normal,1]}>
         <group position={[-frame.anchor[0],0,-frame.anchor[1]]}>
           <ComponentGeometry footprint={resolvedFootprint} record={model}
             preview={preview} warning={warning} highlight={!preview && hovered}/>
-          {!preview && (selected || (hovered && !model?.parts.length)) &&
+          {interactive && (selected || (hovered && !model?.parts.length)) &&
             <SelectionOutline footprint={resolvedFootprint}/>}
         </group>
       </group>
@@ -106,7 +112,7 @@ export function PlacedComponents({ onComponentMenu }: {
       if (ghost?.componentId===component.id) return null;
       return <PlacedModel key={component.id} component={component}
         footprint={footprints?.[component.footprint]}
-        placement={placement} board={board}
+        placement={placement} board={board} tool={tool}
         onComponentMenu={onComponentMenu}/>;
     })}
     {showGizmo && selectedPlacement && selectedComponent && layout &&
@@ -117,7 +123,7 @@ export function PlacedComponents({ onComponentMenu }: {
       <PlacedModel key={`preview-${ghost.componentId}`}
         component={ghostComponent}
         footprint={footprints?.[ghostComponent.footprint]}
-        placement={ghost} board={board} preview
+        placement={ghost} board={board} tool={tool} preview
         warning={Boolean(gesture?.validation?.warnings.length
           || gesture?.validation?.errors.length)}/>}
   </group>;
