@@ -103,3 +103,48 @@ browser/inspector. Clicking or re-clicking a browser component chooses its
 sheet and fits a focused, bounded camera view around its body. Pan and zoom
 retain existing limits. Old saved projects without positional metadata remain
 valid but need a KiCad reimport to enable the new mapping.
+
+
+## Mandatory first-launch KiCad asset preparation (November 2026)
+
+The Tauri startup path shows `KiCadAssetSetup` until the native
+`inspect_kicad_assets` command verifies a completed source-index manifest.
+Missing or unsupported KiCad installations are explained in the wizard; a
+manually selected `kicad-cli.exe` location is retained under app data.
+The user explicitly confirms library preparation. Browser-based Vite preview
+does not require a locally installed KiCad CLI.
+
+The Rust inventory indexes installed `.kicad_sym` symbols and
+`.kicad_mod` footprints, scans installed `.step`/`.stp`/`.wrl`/`.glb`
+model files and groups STEP and WRL siblings as one physical model family.
+Each source file is SHA-256 hashed with the KiCad exporter version to produce
+a reusable GLB cache key. A global manifest also retains its source aliases,
+symbol IDs and footprint IDs. Subsequent starts compare the source inventory
+signature and reuse validated existing files. Filesystem input remains
+read-only, including all KiCad installations and project directories.
+
+For conversion, Rust generates a temporary PCB with one footprint referencing
+one original 3D model and calls `kicad-cli pcb export glb --no-board-body`
+in a separate process. This uses KiCad's native C++ Open Cascade machinery
+to tessellate STEP and export a coloured, binary glTF mesh; supported WRL
+assets use the same CLI path. Native GLB files are copied and validated.
+No tessellation runs in the frontend. Every exported file is checked for
+glTF 2.0 headers, JSON, and nonempty mesh primitives before being committed
+to the local cache. At most two separate CLI conversions run concurrently,
+avoiding unbounded OCCT memory use. A previously corrupt GLB is removed and
+reconverted automatically. Interruptions leave completed GLBs reusable.
+
+A native event `kicad-assets-progress` provides the current phase, actual
+processed and total counts, cached and newly converted counts, errors, elapsed
+time and an estimated remaining time, calculated from observed throughput.
+Hashing and conversion are separate stages. If any source fails, setup
+reports the failure and does not pretend the cache is complete; Retry
+continues from already cached models. The cache is located beneath the
+platform's ProtoCad application-data directory, not beside KiCad files.
+
+An additional project-local model inventory/prepare phase executes before
+a new KiCad import when custom assets are detected recursively in its project
+directory. Currently this does not resolve every external model referenced
+through KiCad user-specific path aliases. Runtime conversion of representative
+real STEP and WRL files on a Windows machine with KiCad installed remains a
+separate acceptance test from GitHub Actions' Rust/frontend build checks.
