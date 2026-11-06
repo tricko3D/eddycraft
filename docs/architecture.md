@@ -51,3 +51,11 @@ On unplated perfboard, starting terminals and explicit bottom exit holes are rep
 ## Six-axis handles
 
 Six arrow handles are shown at the endpoint: forward and backward, left and right, up and down. Each remains bidirectional during a drag. Horizontal steps follow board-hole pitch, vertical steps follow wire diameter. The endpoint is not an additional draggable seventh control. The existing continuous retraction/extrusion document algorithm is unchanged.
+
+## Unsaved state and private recovery snapshots
+
+The editor compares its current complete serialized ProjectDocument to the snapshot of the last successful manual Save or Open, not to a wire count. Undo may return it to the clean saved state. The saved file path is transient editor state and never embedded in the project JSON.
+
+After each document revision, including undo/redo, a 650 ms debounce schedules a private recovery file in the platform application-data directory at `recovery/<project-id>.protocad.recovery.json`. Native Rust validates the ID and schema, writes to a temporary file and atomically renames it. JavaScript serializes writes so older snapshots cannot overwrite newer ones. Recovery never overwrites a manually selected .protocad project, and no restore UI exists yet.
+
+New Assembly, Open and native Close require Save / Don't Save / Cancel when the document differs from the manually saved snapshot. Canceling Save or failing to save cancels the destructive action. On Don't Save, a final recovery snapshot is persisted before replacing the document. Successful manual Save stores its exact document snapshot and path, without resetting undo history.

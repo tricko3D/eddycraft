@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { useEditor } from './store';
+import { isDocumentDirty, useEditor } from './store';
 import { createDocument } from '../domain/document';
 import { dragWireRoute } from '../domain/route-drag';
 
@@ -96,6 +96,41 @@ describe('editor document commands', () => {
     expect(useEditor.getState().document.wires[0].throughHoles).toBeUndefined();
     useEditor.getState().redo();
     expect(useEditor.getState().document.wires[0].throughHoles).toHaveLength(1);
+  });
+
+  it('tracks modifications to all project fields, not just the wire count', () => {
+    const current = useEditor.getState().document;
+    expect(useEditor.getState().projectPath).toBeNull();
+    expect(isDocumentDirty(useEditor.getState())).toBe(false);
+    useEditor.getState().renameProject('Edited name');
+    expect(isDocumentDirty(useEditor.getState())).toBe(true);
+    useEditor.getState().undo();
+    expect(isDocumentDirty(useEditor.getState())).toBe(false);
+    useEditor.getState().markSaved(current, 'C:\\temp\\assembly.protocad');
+    expect(useEditor.getState().projectPath).toBe('C:\\temp\\assembly.protocad');
+    useEditor.getState().renameProject('Edited again');
+    expect(isDocumentDirty(useEditor.getState())).toBe(true);
+  });
+
+  it('uses the snapshot actually saved, even if the user edits during native IO', () => {
+    const saved = useEditor.getState().document;
+    useEditor.getState().renameProject('Modified while saving');
+    useEditor.getState().markSaved(saved, 'C:\\temp\\old.protocad');
+    expect(isDocumentDirty(useEditor.getState())).toBe(true);
+    expect(useEditor.getState().projectPath).toBe('C:\\temp\\old.protocad');
+  });
+
+  it('loads a file cleanly and resets its associated manual path on New Assembly', () => {
+    const loaded = createDocument();
+    loaded.name = 'Loaded project';
+    useEditor.getState().setDocument(loaded, 'C:\\temp\\loaded.protocad');
+    expect(useEditor.getState().projectPath).toBe('C:\\temp\\loaded.protocad');
+    expect(isDocumentDirty(useEditor.getState())).toBe(false);
+    const newDoc = createDocument();
+    useEditor.getState().setDocument(newDoc);
+    expect(useEditor.getState().projectPath).toBeNull();
+    expect(isDocumentDirty(useEditor.getState())).toBe(false);
+    expect(useEditor.getState().document.id).not.toBe(loaded.id);
   });
 
   it('renames the project without mutating the previous document history', () => {
