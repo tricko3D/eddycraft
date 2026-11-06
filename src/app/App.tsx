@@ -5,7 +5,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
   Box, Cable, Check, ChevronDown, ChevronRight, CircleCheck, CircleDashed, CircleDot, CircleHelp, CircuitBoard,
   Command, Eye, EyeOff, FilePlus2, FolderOpen, GitBranch, Grid2X2,
-  GripVertical, Layers3, Maximize,
+  GripVertical, Layers3, Lock, Maximize,
   MousePointer2, Move3D, PanelLeftClose, PanelLeftOpen,
   PanelRightOpen, Ruler, Save as SaveIcon,
   Search, Settings2, Trash2, Waypoints, X,
@@ -488,10 +488,13 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
             const placement=document.placements?.find(p=>p.componentId===component.id);
             const staged=Boolean(placement && isStagedOffBoard(document.board,placement));
             return <div className={selectedComponentId === component.id
-                ? 'tree-line depth-2 selected' : 'tree-line depth-2'}
+                ? placement?.locked ? 'tree-line depth-2 selected placement-locked'
+                  : 'tree-line depth-2 selected'
+                : placement?.locked ? 'tree-line depth-2 placement-locked'
+                  : 'tree-line depth-2'}
               key={component.id} data-component-id={component.id}
               onPointerDown={event => {
-                if (event.button === 0) onStartComponentDrag(component.id,
+                if (event.button === 0 && !placement?.locked) onStartComponentDrag(component.id,
                   event.clientX,event.clientY,event.pointerId);
               }}
               onClick={() => selectComponent(component.id)}
@@ -509,6 +512,8 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
                 {staged ? <CircleDot size={14}/> :
                   placed ? <CircleCheck size={14}/> : <CircleDashed size={14}/>}
               </span>
+              {placement?.locked && <span className="component-lock-icon"
+                title="Placement locked" aria-label="Placement locked"><Lock size={12}/></span>}
               <button className="tree-line-label"
                 title={component.footprint || component.value}>
                 <strong>{component.reference}</strong> · {component.value || 'No value'}
