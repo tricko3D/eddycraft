@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   normalizedQuarterTurn, normalizeYawDegrees, shortestAngleDelta,
-  angleFromScreenPointer, angleFromProjectedRingPointer, snapYawDegrees,
+  angleFromScreenPointer, angleFromProjectedRingPointer, snapYawQuarterTurn,
   projectedAxisOffsetMm, projectedAxisSteps,
 } from './gizmo-movement';
 
@@ -67,37 +67,33 @@ describe('3D component gizmo movement', () => {
     expect(angleFromProjectedRingPointer(330,260,...center,
       [100,0],[100,0.01])).toBeNull();
   });
-  it('magnetically snaps within 15 degrees of each cardinal yaw',()=>{
-    for (const yaw of [0,90,180,270]) {
-      expect(snapYawDegrees(yaw+13).angle).toBe(yaw);
-      expect(snapYawDegrees(yaw-13).angle).toBe(yaw);
-      expect(snapYawDegrees(yaw+13).stop).toBe(yaw);
+  it('never produces a free angle when dragging the rotation ball',()=>{
+    const samples=[0,8,22,44,45,66,88,89,90,120,134,135,179,180,
+      210,224,225,269,270,300,314,315,344,359,360,361];
+    const expected:[0|1|2|3,...(0|1|2|3)[]]=[
+      0,0,0,0,1,1,1,1,1,1,1,2,2,2,2,2,3,3,3,3,3,0,0,0,0,0,
+    ];
+    expect(samples.map(snapYawQuarterTurn)).toEqual(expected);
+    for(const raw of Array.from({length:721},(_,index)=>index-360)) {
+      const turn=snapYawQuarterTurn(raw);
+      expect([0,1,2,3]).toContain(turn);
+      expect((turn*90)%90).toBe(0);
     }
-    expect(snapYawDegrees(357).angle).toBe(0);
-    expect(snapYawDegrees(353).angle).toBe(0);
-    expect(snapYawDegrees(366).angle).toBe(0);
   });
-  it('preserves free rotation between cardinal stops',()=>{
-    expect(snapYawDegrees(28).angle).toBe(28);
-    expect(snapYawDegrees(44).angle).toBe(44);
-    expect(snapYawDegrees(67).angle).toBe(67);
-    expect(snapYawDegrees(110).angle).toBe(110);
-    expect(snapYawDegrees(28).stop).toBeNull();
-  });
-  it('holds the last snap until movement passes the wider release threshold',()=>{
-    const entered=snapYawDegrees(86);
-    expect(entered).toEqual({angle:90,stop:90});
-    const slightMove=snapYawDegrees(101,entered.stop);
-    expect(slightMove).toEqual({angle:90,stop:90});
-    const released=snapYawDegrees(114,slightMove.stop);
-    expect(released).toEqual({angle:114,stop:null});
-    expect(snapYawDegrees(84,released.stop)).toEqual({angle:90,stop:90});
-  });
-  it('handles the 360-to-zero wrap without a snapping discontinuity',()=>{
-    const entered=snapYawDegrees(355);
-    expect(entered).toEqual({angle:0,stop:0});
-    expect(snapYawDegrees(5,entered.stop)).toEqual({angle:0,stop:0});
-    expect(snapYawDegrees(335,entered.stop)).toEqual({angle:335,stop:null});
+  it('switches at 45° boundaries, with correct negative and 0/360 wrap',()=>{
+    expect(snapYawQuarterTurn(44.99)).toBe(0);
+    expect(snapYawQuarterTurn(45)).toBe(1);
+    expect(snapYawQuarterTurn(134.99)).toBe(1);
+    expect(snapYawQuarterTurn(135)).toBe(2);
+    expect(snapYawQuarterTurn(224.99)).toBe(2);
+    expect(snapYawQuarterTurn(225)).toBe(3);
+    expect(snapYawQuarterTurn(314.99)).toBe(3);
+    expect(snapYawQuarterTurn(315)).toBe(0);
+    expect(snapYawQuarterTurn(359.9)).toBe(0);
+    expect(snapYawQuarterTurn(-45.01)).toBe(3);
+    expect(snapYawQuarterTurn(-45)).toBe(0);
+    expect(snapYawQuarterTurn(-135)).toBe(3);
+    expect(snapYawQuarterTurn(450)).toBe(1);
   });
   it('wraps positive and negative Y rotations into quarter turns', () => {
     expect(normalizedQuarterTurn(0)).toBe(0);
