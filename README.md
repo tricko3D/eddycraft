@@ -40,6 +40,17 @@ enumeration cannot always attribute a synthesized WebView mouse click to a
 specific connected device, so use the override for mixed-device setups.
 If device discovery fails, macOS falls back to Trackpad, Windows to Mouse.
 
+## Assembly layer visibility and display modes
+
+Two small controls in the **3D Assembly** tab strip manage the viewport.
+The **eye** menu independently shows or hides Footprints (opposite-face
+silkscreen guides), Components, Wires, Board and Grid. The **cube** menu
+selects **Shaded**, **Unshaded**, **Wireframe**, or **Transparent with edges**.
+The last mode combines see-through parts with geometric feature outlines,
+filtering most triangle seams introduced when KiCad STEP models are
+tessellated into GLBs. Controls change only the view and are remembered
+on that device; they do not delete or modify physical assembly data.
+
 ## macOS setup and packaging
 
 On a Mac with Node 22+, Rust and Xcode Command Line Tools installed:
