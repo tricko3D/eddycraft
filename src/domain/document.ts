@@ -52,6 +52,38 @@ export interface KiCadComponent {
   pins: Record<string, string>;
 }
 
+/** KiCad's footprint-local coordinates. X is right, Y is down on F.Cu. */
+export interface PhysicalPad {
+  number: string;
+  kind: string;
+  shape: string;
+  atMm: [number, number];
+  rotationDeg: number;
+  sizeMm: [number, number];
+  drillMm: [number, number] | null;
+  layers: string[];
+}
+export interface PhysicalGraphic {
+  kind: string;
+  layer: string;
+  pointsMm: [number, number][];
+  strokeMm: number;
+}
+export interface PhysicalModel {
+  path: string;
+  offsetMm: [number, number, number];
+  scale: [number, number, number];
+  rotationDeg: [number, number, number];
+}
+export interface PhysicalFootprint {
+  id: string;
+  pads: PhysicalPad[];
+  graphics: PhysicalGraphic[];
+  models: PhysicalModel[];
+  boundsMm: [number, number, number, number];
+  anchorPad: string | null;
+}
+
 export interface KiCadSymbolLocation {
   componentId: string;
   reference: string;
@@ -72,14 +104,25 @@ export interface KiCadSheet {
   locations?: KiCadSymbolLocation[];
 }
 
+export interface MissingFootprint {
+  id: string;
+  references: string[];
+  reason: string;
+  searched: string[];
+}
 export interface KiCadImport {
   sourcePath: string;
   schematicPath: string;
   cliVersion: string;
   components: KiCadComponent[];
+  /** Read-only geometry indexed by KiCad footprint library ID, optional in old projects. */
+  footprints?: Record<string, PhysicalFootprint>;
   sheets: KiCadSheet[];
   netCount: number;
   mappingWarnings?: string[];
+  /** Separate from schematic symbol mapping warnings, supports repair after import. */
+  missingFootprints?: MissingFootprint[];
+  diagnosticsPath?: string;
 }
 
 /** Physical position of an imported KiCad component, measured by a perfboard hole.
@@ -141,6 +184,32 @@ export function holePosition(board: BoardDefinition, hole: BoardHole): Vec3 {
   ];
 }
 
+function finiteTuple(value: unknown, length: number): boolean {
+  return Array.isArray(value) && value.length === length &&
+    value.every(n => typeof n === 'number' && Number.isFinite(n));
+}
+function physicalFootprintValid(input: unknown): input is PhysicalFootprint {
+  if (!input || typeof input !== 'object') return false;
+  const f = input as Partial<PhysicalFootprint>;
+  return typeof f.id === 'string' && finiteTuple(f.boundsMm, 4)
+    && (f.anchorPad === null || typeof f.anchorPad === 'string')
+    && Array.isArray(f.pads) && f.pads.every(p =>
+      p && typeof p.number === 'string' && typeof p.kind === 'string'
+      && typeof p.shape === 'string' && finiteTuple(p.atMm, 2)
+      && finiteTuple(p.sizeMm, 2) && p.sizeMm.every(n => n > 0)
+      && typeof p.rotationDeg === 'number' && Number.isFinite(p.rotationDeg)
+      && (p.drillMm === null || finiteTuple(p.drillMm, 2))
+      && Array.isArray(p.layers) && p.layers.every(v => typeof v === 'string'))
+    && Array.isArray(f.graphics) && f.graphics.every(g =>
+      g && typeof g.kind === 'string' && typeof g.layer === 'string'
+      && Array.isArray(g.pointsMm) && g.pointsMm.every(p => finiteTuple(p, 2))
+      && typeof g.strokeMm === 'number' && Number.isFinite(g.strokeMm))
+    && Array.isArray(f.models) && f.models.every(m =>
+      m && typeof m.path === 'string' && finiteTuple(m.offsetMm, 3)
+      && finiteTuple(m.rotationDeg, 3) && finiteTuple(m.scale, 3)
+      && m.scale.every(n => n !== 0));
+}
+
 export function isProjectDocument(input: unknown): input is ProjectDocument {
   if (!input || typeof input !== 'object') return false;
   const candidate = input as Partial<ProjectDocument>;
@@ -190,6 +259,21 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
         && typeof item.sheetPath === 'string'
         && item.pins && typeof item.pins === 'object' && !Array.isArray(item.pins)
         && Object.values(item.pins).every(net => typeof net === 'string'))
+      || (kicad.footprints !== undefined &&
+        (!kicad.footprints || typeof kicad.footprints !== 'object'
+          || Array.isArray(kicad.footprints)
+          || !Object.entries(kicad.footprints).every(([id, f]) =>
+            physicalFootprintValid(f) && f.id === id)))
+      || (kicad.missingFootprints !== undefined &&
+        (!Array.isArray(kicad.missingFootprints) ||
+          !kicad.missingFootprints.every(item =>
+            item && typeof item.id === 'string' &&
+            typeof item.reason === 'string' &&
+            Array.isArray(item.references) &&
+            item.references.every(ref => typeof ref === 'string') &&
+            Array.isArray(item.searched) &&
+            item.searched.every(path => typeof path === 'string'))))
+      || (kicad.diagnosticsPath !== undefined && typeof kicad.diagnosticsPath !== 'string')
       || (kicad.mappingWarnings !== undefined &&
         (!Array.isArray(kicad.mappingWarnings) ||
           !kicad.mappingWarnings.every(w => typeof w === 'string')))

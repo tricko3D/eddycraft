@@ -11,12 +11,15 @@ export type ViewPreset = 'isometric' | 'top' | 'bottom' | 'front' | 'back' | 'le
 export interface CameraCommand {
   preset: ViewPreset;
   revision: number;
+  /** When provided, focus this world-space point without changing orbit orientation. */
+  focus?: [number, number, number];
 }
 
 interface Workspace3DProps {
   showGrid: boolean;
   showBoard: boolean;
   cameraCommand: CameraCommand;
+  onComponentMenu?: (id: string, x: number, y: number) => void;
 }
 
 const CAMERA_DISTANCE = 105;
@@ -36,14 +39,23 @@ function CameraController({ command }: { command: CameraCommand }) {
 
   useEffect(() => {
     const orbit = controls as unknown as { target: THREE.Vector3; update: () => void } | null;
-    const [x, y, z] = CAMERA_POSITIONS[command.preset];
-    camera.position.set(x, y, z);
+    const target = command.focus ? new THREE.Vector3(...command.focus) : new THREE.Vector3();
+    if (command.focus) {
+      const offset = camera.position.clone()
+        .sub(orbit?.target ?? new THREE.Vector3());
+      if (offset.lengthSq() < 1) offset.set(...CAMERA_POSITIONS[command.preset]);
+      offset.setLength(Math.min(offset.length(), 48));
+      camera.position.copy(target).add(offset);
+    } else {
+      const [x, y, z] = CAMERA_POSITIONS[command.preset];
+      camera.position.set(x, y, z);
+    }
     camera.up.set(0, 1, 0);
     if (orbit) {
-      orbit.target.set(0, 0, 0);
+      orbit.target.copy(target);
       orbit.update();
     } else {
-      camera.lookAt(0, 0, 0);
+      camera.lookAt(target);
     }
     invalidate();
   }, [command, camera, controls, invalidate]);
@@ -51,7 +63,7 @@ function CameraController({ command }: { command: CameraCommand }) {
   return null;
 }
 
-function Scene({ showGrid, showBoard, cameraCommand }: Workspace3DProps) {
+function Scene({ showGrid, showBoard, cameraCommand, onComponentMenu }: Workspace3DProps) {
   return (
     <>
       <color attach="background" args={['#f1f3f6']} />
@@ -62,7 +74,7 @@ function Scene({ showGrid, showBoard, cameraCommand }: Workspace3DProps) {
       {showGrid && <gridHelper args={[250, 100, '#d5d9e1', '#e0e4ea']} position={[0, -2.6, 0]} />}
       {showBoard && <Board />}
       <Wires />
-      <PlacedComponents />
+      <PlacedComponents onComponentMenu={onComponentMenu} />
       <OrbitControls
         makeDefault
         target={[0, 0, 0]}
@@ -85,7 +97,7 @@ function Scene({ showGrid, showBoard, cameraCommand }: Workspace3DProps) {
   );
 }
 
-export function Workspace3D({ showGrid, showBoard, cameraCommand }: Workspace3DProps) {
+export function Workspace3D({ showGrid, showBoard, cameraCommand, onComponentMenu }: Workspace3DProps) {
   return (
     <div className="cad-canvas">
       <Canvas
@@ -94,7 +106,8 @@ export function Workspace3D({ showGrid, showBoard, cameraCommand }: Workspace3DP
         dpr={[1, 2]}
         onCreated={({ gl }) => { gl.outputColorSpace = THREE.SRGBColorSpace; }}
       >
-        <Scene showGrid={showGrid} showBoard={showBoard} cameraCommand={cameraCommand} />
+        <Scene showGrid={showGrid} showBoard={showBoard}
+          cameraCommand={cameraCommand} onComponentMenu={onComponentMenu} />
       </Canvas>
     </div>
   );

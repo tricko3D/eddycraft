@@ -3,7 +3,7 @@
 //! exports -> validated cache -> atomic library index. No models are rendered
 //! or converted in the browser. On subsequent launches only changed sources
 //! are reprocessed; project-owned model directories are handled separately.
-mod catalog;
+pub(crate) mod catalog;
 mod convert;
 mod on_demand;
 
@@ -14,10 +14,10 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
     fs,
-    io::{Read, Write},
+    io::Read,
     path::{Path, PathBuf},
     sync::{atomic::{AtomicBool, Ordering}, Mutex, OnceLock},
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant},
 };
 use tauri::{Emitter, Manager};
 
@@ -118,6 +118,28 @@ pub async fn prepare_component_model(
 }
 
 
+/// Only immutable validated cache entries may cross the binary IPC boundary.
+/// User-provided paths are never accepted.
+#[tauri::command]
+pub async fn read_cached_model(
+    app: tauri::AppHandle, cache_key: String,
+) -> Result<tauri::ipc::Response, String> {
+    if cache_key.len() != 64 || !cache_key.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("Invalid model cache key".into());
+    }
+    let base = cache_base(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = base.join("models").join(format!("{cache_key}.glb"));
+        let info = fs::metadata(&path).map_err(|_| "Model is not prepared yet".to_string())?;
+        if info.len() > 128 * 1024 * 1024 {
+            return Err("Model is too large to preview".into());
+        }
+        convert::validate_glb(&path)?;
+        let bytes = fs::read(&path).map_err(|error| error.to_string())?;
+        Ok(tauri::ipc::Response::new(bytes))
+    }).await.map_err(|error| error.to_string())?
+}
+
 #[tauri::command]
 pub fn get_kicad_asset_progress() -> Option<AssetProgress> {
     let mut progress = LATEST_PROGRESS.get_or_init(|| Mutex::new(None))
@@ -211,39 +233,11 @@ fn cache_base(app: &tauri::AppHandle) -> Result<PathBuf, String> {
         .map_err(|error| format!("Cannot access asset cache: {error}"))
 }
 fn catalog_path(base: &Path) -> PathBuf { base.join("catalog.json") }
-fn log_path(base: &Path) -> PathBuf { base.join("model-import.log") }
-
-/// Human-readable persistent diagnostics, including every failed model.
-/// Logging must never turn a successful conversion into a failed conversion.
-pub(super) fn log_model_issue(base: &Path, source: &str, detail: &str) {
-    let _ = fs::create_dir_all(base);
-    let timestamp = SystemTime::now().duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_secs()).unwrap_or(0);
-    if let Ok(mut file) = fs::OpenOptions::new()
-        .create(true).append(true).open(log_path(base)) {
-        let _ = writeln!(file, "[unix {timestamp}] {source}\n{detail}\n");
-    }
+/// Model conversion diagnostics share the application-wide error log.
+pub(super) fn log_model_issue(_base: &Path, source: &str, detail: &str) {
+    crate::logging::error("kicad.models", &format!("{source}: {detail}"));
 }
 
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AssetErrorLog { path: String, contents: String }
-
-#[tauri::command]
-pub fn read_kicad_asset_log(app: tauri::AppHandle) -> Result<AssetErrorLog, String> {
-    let base = cache_base(&app)?;
-    let path = log_path(&base);
-    // Keep the Settings log viewer responsive even after many failed models.
-    let contents = match fs::read(&path) {
-        Ok(bytes) => {
-            let start = bytes.len().saturating_sub(256 * 1024);
-            String::from_utf8_lossy(&bytes[start..]).to_string()
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(error) => return Err(format!("Cannot read model error log: {error}")),
-    };
-    Ok(AssetErrorLog { path: path.to_string_lossy().into_owned(), contents })
-}
 fn override_path(base: &Path) -> PathBuf { base.join("kicad-cli-override.txt") }
 fn resolve_cli_override(base: &Path, cli_override: Option<String>) -> Option<String> {
     cli_override.or_else(|| fs::read_to_string(override_path(base)).ok()
@@ -429,6 +423,9 @@ fn convert_inventory(
     let start = Instant::now();
     let mut errors = scan.warnings.clone();
     let (symbols, footprints) = index_symbols_and_footprints(&scan, &mut errors);
+    for warning in &errors {
+        crate::logging::warn("kicad.models", &format!("Library index: {warning}"));
+    }
     let total = scan.models.len();
     let mut manifest = CacheManifest::blank(&scan.signature, &install.version);
     manifest.symbols = symbols;
@@ -556,11 +553,6 @@ fn convert_inventory(
     }
     manifest.models.sort_by(|a, b| a.source.cmp(&b.source));
     manifest.failures = errors.clone();
-    for warning in &errors {
-        // The log must also capture indexing failures, not only native
-        // conversion errors, so no failure disappears behind a summary.
-        log_model_issue(base, "Library preparation", warning);
-    }
     manifest.completed = failed == 0 && errors.is_empty()
         && manifest.models.len() == total;
     atomic_json(manifest_path, &manifest)?;
@@ -683,17 +675,6 @@ mod tests {
         assert!(!manifest_complete(&manifest, "changed", &base, 0));
     }
     #[test]
-    fn writes_persistent_readable_failure_log() {
-        let base = std::env::temp_dir().join(format!(
-            "protocad-logs-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&base);
-        log_model_issue(&base, "R_0805.step", "KiCad exporter returned an error");
-        let saved = fs::read_to_string(log_path(&base)).unwrap();
-        assert!(saved.contains("R_0805.step"));
-        assert!(saved.contains("KiCad exporter returned an error"));
-        fs::remove_dir_all(base).unwrap();
-    }
-    #[test]
     fn cancellation_request_is_visible_and_resets_at_end() {
         let run = begin_bulk().unwrap();
         assert!(begin_bulk().is_err());
@@ -706,6 +687,15 @@ mod tests {
     }
 
     #[test]
+    fn on_demand_model_cache_keys_must_be_exact_sha256() {
+        let valid = "a".repeat(64);
+        assert_eq!(valid.len(), 64);
+        assert!(valid.bytes().all(|b| b.is_ascii_hexdigit()));
+        for bad in ["", "file.glb", "../models", "123456789"] {
+            assert!(bad.len() != 64 || !bad.bytes().all(|b| b.is_ascii_hexdigit()));
+        }
+    }
+    #[test]
     fn clearing_generated_cache_preserves_configuration_and_diagnostics() {
         let base = std::env::temp_dir().join(format!("protocad-clear-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
@@ -714,14 +704,12 @@ mod tests {
         fs::write(base.join("models").join("foo.glb"), "mesh").unwrap();
         fs::write(base.join("projects").join("a.json"), "{}").unwrap();
         fs::write(catalog_path(&base), "{}").unwrap();
-        fs::write(log_path(&base), "conversion error").unwrap();
         fs::write(override_path(&base), "C:/KiCad/kicad-cli.exe").unwrap();
 
         clear_generated_cache(&base).unwrap();
         assert!(!base.join("models").exists());
         assert!(!base.join("projects").exists());
         assert!(!catalog_path(&base).exists());
-        assert!(fs::read_to_string(log_path(&base)).unwrap().contains("conversion error"));
         assert!(fs::read_to_string(override_path(&base)).unwrap().contains("kicad-cli.exe"));
         clear_generated_cache(&base).unwrap(); // safe when already empty
         fs::remove_dir_all(base).unwrap();
