@@ -508,3 +508,39 @@ button svg { flex: 0 0 auto; }
 .asset-log textarea { width:100%; resize:vertical; min-height:94px;
   border:1px solid #dce3ec; border-radius:4px; padding:9px;
   background:#fafbfe; color:#404b5c; font:11px var(--mono); user-select:text; }
+
+
+/* Isolated 3D inspection. Does not reuse or move the assembly camera. */
+.model-viewer-overlay { position:fixed; inset:0; z-index:480;
+  background:rgba(28,40,57,.54); display:flex; align-items:center; justify-content:center;
+  padding:24px; }
+.model-viewer-dialog { width:min(95vw,930px); height:min(90vh,780px);
+  min-height:380px; display:flex; flex-direction:column;
+  background:#fff; border:1px solid #d0d9e5; border-radius:8px;
+  box-shadow:0 24px 64px #15283f55; overflow:hidden; color:#293849; }
+.model-viewer-header { height:65px; flex-shrink:0; display:flex; align-items:center;
+  justify-content:space-between; padding:12px 20px; border-bottom:1px solid #e3e9f1; }
+.model-viewer-header strong { display:block; font-size:14px; font-weight:720; }
+.model-viewer-header small { display:block; color:#738397; font-size:11px; margin-top:5px; }
+.model-viewer-header button,.model-viewer-controls button { background:#fff;
+  color:#526379; display:flex; align-items:center; justify-content:center;
+  gap:7px; border:1px solid #dce4ee; border-radius:5px; padding:7px 10px; cursor:pointer; }
+.model-viewer-header button:hover,.model-viewer-controls button:hover { background:#eef3fa; }
+.model-viewer-canvas { flex:1; min-height:200px; position:relative; overflow:hidden;
+  background:#eef1f6; }
+.model-viewer-canvas canvas { display:block; width:100%; height:100%; }
+.model-viewer-hint { position:absolute; pointer-events:none; left:20px; bottom:16px;
+  font-size:11px; color:#50637f; }
+.model-viewer-controls { padding:10px 16px; display:flex; justify-content:flex-end;
+  flex-wrap:wrap; gap:11px; align-items:center; border-top:1px solid #dce3ee; }
+.model-viewer-controls label { font-size:12px; color:#52647c; display:flex;
+  align-items:center; gap:7px; margin-right:auto; }
+.model-viewer-controls input { accent-color:#286bd4; }
+.model-viewer-materials { max-height:132px; overflow-y:auto; border-top:1px solid #edf0f4;
+  padding:10px 18px; display:flex; flex-wrap:wrap; align-items:center; gap:9px 16px; }
+.model-viewer-materials>strong { min-width:100%; font-size:11px; }
+.model-viewer-materials>span { font-size:11px; color:#7a8799; }
+.model-viewer-material { display:flex; align-items:center; gap:8px; font-size:11px; color:#344861; }
+.model-viewer-material small { color:#8693a4; }
+.model-material-swatch { display:inline-block; width:14px; height:14px; flex:none;
+  border-radius:3px; border:1px solid #b2bdca; }
