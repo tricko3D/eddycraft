@@ -1,0 +1,112 @@
+# Physical component workflow: implementation plan
+
+**Status:** Approved direction for future implementation; **not implemented** by this document.
+**Captured:** 2026-11-06
+**Scope:** KiCad-backed component geometry, project-scoped model preparation, CAD-style browser/navigation, interactive placement and manipulation, automatic placement and verification.
+
+This document records the agreed target experience and **ordered work items**. Keep it separate from `docs/roadmap.md` so that roadmap milestones do not imply completion. Each implementation slice should have its own tests and focused commits. Avoid presenting unverified features as complete.
+
+## Product decisions and non-negotiable behaviour
+
+- **Footprint-first, not center-first:** KiCad pad positions, drill sizes, mounting holes and model-local transforms define physical placement. Never infer pin-to-hole alignment from an arbitrary GLB origin.
+- **One component browser:** All imported components appear in a single tree/list, with a subtle icon showing *placed* or *unplaced*. Do not split them into two sections.
+- **Single click selects only:** Clicking a component in the assembly browser must not switch to the schematic. Navigation happens only through explicit context-menu commands.
+- **Properties are descriptive, not a second toolbar:** Remove the stray arrow icon in the component detail bar and the improvised `Move on board`, `Rotate 90°`, `Unplace`, and placement buttons from component properties.
+- **Contextual actions:** Browser right-click menu exposes `Find in schematic`, `Find in board`, `Place on board`, `View 3D model` (enable only applicable options). Right-clicking a placed component in the 3D viewport exposes `Find in schematic`, `Find in assembly browser`, `View 3D model`, `Flip to other side`, `Unplace` and relevant `Delete` actions. *Deleting a KiCad-imported component from the source schematic is not allowed*: `Unplace` removes only its physical instance. Reserve `Delete` for independent ProtoCad-owned objects.
+- **Full models:** Use actual imported 3D geometry and materials in both the viewport and isolated model viewer. If no 3D model exists, show the verified footprint and pads instead of fabricating a device body.
+- **Constrained manipulation:** Drag / move only in board X/Z; rotate only around board-normal Y, no pitch/roll or free vertical motion. Offer a separate adjacent flip-side control. Components should remain correctly oriented to the board on either side, including when the camera views the underside.
+- **Drag preview:** Dragging from the browser presents a translucent model aligned to the pointer with a footprint-aware hole snap. Release commits; Escape cancels; invalid positions show visual feedback. Dragging an already placed item does not lose its old position until commit.
+- **Project loading:** Detect *all unique models referenced by a KiCad project* when opening or importing it, then queue/cache conversion asynchronously. Do not wait until a component is placed. Reuse completed models and prioritise visible/selected components, placement previews and model inspection.
+- **Place All:** Place **unplaced** components while preserving manually positioned ones. Aim for compact layout with reasonable wiring/expansion clearance, warn about collisions and unsupported footprints, and leave anything that cannot be safely placed unplaced. `Rearrange All` is a distinct future operation, not a side effect of `Place All`.
+- **Stable identity and undo:** KiCad instance UUIDs, reference designators, pad/net metadata, physical transforms and model associations survive save/reopen. Every completed move, rotation, flip, place or unplace is one undoable transaction; a cancelled gesture changes nothing.
+- **Source safety:** KiCad projects/libraries remain read-only inputs. Project import/reimport must not silently discard assembly geometry.
+- **UI copy:** Explain capabilities and actions, not internal technical machinery or reassuring boilerplate.
+
+## Ordered implementation
+
+### Phase 1: Footprints, models and rendering
+
+**1. Read complete KiCad footprint data**
+
+Import pad numbers/identities, types (through-hole, surface mount, NPTH), drill diameters/slots, pad shapes, offsets, pitches, component outlines, mounting orientation, footprint-local coordinates, and every referenced 3D model with its own offset, rotation and scale. Link KiCad pin-to-net information to physical pad identifiers where unambiguous. Handle libraries, hierarchy and missing references explicitly. Add representative KiCad fixtures and parser tests.
+
+**2. Define the physical component model**
+
+Create a versioned, serializable shape for a logical component with one footprint, multiple 3D meshes, material references, local transformations, optional subassemblies, explicit top/bottom mounting and board-plane anchor. Keep the logical component independent of rendering meshes. Preserve existing `.protocad` assemblies through a documented migration / compatibility path.
+
+**3. Prepare referenced models on project open/import**
+
+Inventory the unique models referenced by the imported project's footprints; resolve library and project-local paths; reuse validated cached GLBs. Queue missing conversions asynchronously without blocking schematic import or interaction. Prioritise currently visible, selected, previewed and model-inspected components. Report individual failures in the existing diagnostics, support retry, and retain optional *whole-library* preparation in Settings with cancel/cache-clear operations.
+
+**4. Replace placeholders with real assembly rendering**
+
+Render the validated models with their materials, footprint-relative offsets, rotations and scales, including correct side and orientation. Preserve selection/highlight/visibility and reuse shared geometries efficiently. Show pads/footprints when a model is missing and distinguish missing-model diagnostics from valid unmodeled components.
+
+**5. Isolated 3D model viewer**
+
+Add a `View 3D model` modal with a separate 3D canvas, materials, multiple submeshes, orbit/pan/zoom, fit-to-model, reset orientation, useful lights and optional footprint/pad overlay. Avoid mixing model inspection camera state with the main assembly camera.
+
+### Phase 2: Browser and navigation
+
+**6. Unify browser and simplify inspector**
+
+Merge placed and unplaced lists into one KiCad component list; show placed-state icon only. Single-click selects without navigation. Remove the detail-bar arrow and all movement/placement action buttons from properties. Keep relevant pad/net/model information as read-only properties.
+
+**7. Right-click component context menus**
+
+Add browser context actions: `Find in schematic`, `Find in board`, `Place on board`, `View 3D model`. Add viewport right-click actions for placed objects: `Find in schematic`, `Find in assembly browser`, `View 3D model`, `Flip to other side`, `Unplace`, plus `Delete` only where semantics are safe. Selection should remain coherent across panels. Disable or explain inapplicable actions.
+
+**8. Explicit, reliable two-way navigation**
+
+`Find in schematic` selects the appropriate sheet and symbol; `Find in board` focuses/frames the placed component without moving it; `Find in assembly browser` scrolls to and selects its row. These commands should not alter physical placements or the source schematic.
+
+### Phase 3: Manipulation and layout
+
+**9. Browser-to-3D drag placement**
+
+Provide pointer-driven translucent preview with real geometry and pads, hole snapping from compatible pad/anchor positions, footprint-aware placement checks, Escape-to-cancel and release-to-commit. Support placing on either face based on the face the camera is viewing. Preserve normal selection/context menus and camera controls.
+
+**10. Constrained viewport gizmos**
+
+When a placed part is selected, offer an X/Z-only move gizmo, board-normal Y rotation handle and nearby flip-side action. Show sensible orientation from front or back view, ensure pad/mounting geometry stays properly aligned, and treat each completed gesture as one undoable edit.
+
+**11. Validate placement and collisions**
+
+Check pad-hole compatibility, hole pitch, clearance, drill constraints, overlap between solid bodies, edge overhang, reverse-side interference and conflicts with relevant wires or occupied holes. Start with understandable visual warnings rather than blocking every unconventional placement. Never claim electrically valid contact solely because meshes overlap.
+
+**12. `Place all components`**
+
+Add a browser/assembly command to automatically place all *remaining* parts. Respect footprints, occupied positions, previously placed parts, both board faces, clearance and likely wiring access. Provide readable results explaining unplaced/invalid parts. No implicit movement of existing manually placed components. Keep `Rearrange All` separate for future work.
+
+### Phase 4: Persistence, resilience and verification
+
+**13. Coherent state, undo/redo and persistence**
+
+Selection, visibility, reference mapping, transforms, top/bottom side, placed status and serialized model associations remain coherent across navigation, editing and project reopen. Use one history entry per completed gesture, none for cancelled preview. Handle KiCad reimports without destroying manual layout.
+
+**14. Model job recovery and memory use**
+
+Make missing/failed models individually retryable and easy to diagnose; show non-blocking per-model loading states. Deduplicate shared model conversion and memory loading; restore geometry when required, and release resources no longer needed. Keep bulk cancel and cache-clearing behaviour safe.
+
+**15. Test the complete workflow**
+
+Add tests for footprint/UUID/pad mapping, model-local transformations, material/GLB loading, both board faces, snapping, gizmo constraints, preview cancellation, context menus, focus navigation, saving/reopening, placement validation and automatic packing. Verify Windows Tauri native builds and representative real KiCad projects; do not conflate passing CI with actual runtime 3D conversions.
+
+## Delivery checkpoints
+
+1. **Geometry foundation:** items 1–5. Demo actual full component models, including bottom-mounted parts and model viewer.
+2. **Clean navigation:** items 6–8. Browser row click selects; all navigation is explicit; correct context menus and no inspector editing controls.
+3. **Manual assembly:** items 9–11. True drag preview, constrained gizmos, flipping and geometry-based validation from either board face.
+4. **Automatic layout:** item 12. Preserve manual placements, report unplaceable parts.
+5. **Integrated quality:** items 13–15, with regression tests and verification added incrementally throughout.
+
+## Open design details, not blockers for the foundation
+
+- **Place All packing policy:** Default should balance compactness, wiring access and free board area; make the policy user-configurable only if evidence shows a need.
+- **Which side for an automatic layout:** Respect pre-existing side selection and component physical constraints; prefer a predictable default with explicit options rather than inferring intended mounting from arbitrary camera angle.
+- **Unsupported spacing/odd footprints:** Permit explicit manual placement with warnings rather than falsifying pad alignment. Auto-layout must not claim these are valid.
+- **Assembly hierarchy:** A single logical device (e.g. an ESP32 module) may contain several meshes/subassemblies but still behaves as one selectable object. Build the data shape for this in phase 1.
+
+## Scope boundaries
+
+This plan does **not** include autorouting, automated physical wiring, changes to the KiCad schematic, full electrical DRC, or a free-form 6-DOF editor. Those are separate features. The current placeholder placement implementation is temporary and must not be mistaken for pad-correct construction.
