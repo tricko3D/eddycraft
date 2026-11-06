@@ -144,7 +144,7 @@ export function SchematicViewer({ source }: { source: KiCadImport }) {
           zoomAt(Math.exp(-event.deltaY * 0.0015),
             event.clientX - rect.left, event.clientY - rect.top);
         }}>
-        <img key={src} ref={image} className="schematic-svg"
+        <img key={`${source.sourcePath}:${sheet.id}:${page}`} ref={image} className="schematic-svg"
           src={src} alt={`KiCad sheet: ${sheet.name}`} draggable={false}
           onLoad={fit}
           style={{

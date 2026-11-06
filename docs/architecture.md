@@ -69,3 +69,7 @@ Committed wire geometry always remains fully opaque, including the segment under
 Native Rust exports KiCad XML netlists and one SVG per schematic sheet with the installed `kicad-cli`, resolves the component references and pin-to-net assignments, and stores an independent source snapshot in the existing ProtoCad document. The CLI process is launched on a blocking worker so the desktop UI can continue drawing. Native conversion, library preprocessing, 3D component placement, schematic modification and file watching are deliberately excluded from this milestone.
 
 The frontend's schematic tab displays inert SVG images rather than injecting SVG markup into the DOM. Unplaced components appear under the assembly browser and in the inspector. Existing V1 .protocad files without KiCad data remain readable, and imported data survives subsequent manual saves without modifying KiCad source files.
+
+## Read-only schematic camera
+
+The KiCad CLI exports SVGs without a paper drawing sheet or opaque background. The SVG stays an inert image, while a React 2D camera uses CSS translation and scaling on a white, overflow-hidden, unbounded viewport. Dragging pans freely in both axes, wheel zooms about the cursor, and Fit recomputes the view from the SVG's intrinsic dimensions. Zoom is bounded relative to fit. No scrollbar controls the view. Changes to the active document and New Assembly clear prior tab, selection and transient interaction state; the imported source remains read-only.
