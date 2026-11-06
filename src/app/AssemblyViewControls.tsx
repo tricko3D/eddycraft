@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Box, Check, ChevronDown, Eye, EyeOff } from 'lucide-react';
+import { Box, Check, ChevronDown, Eye } from 'lucide-react';
 import {
   ASSEMBLY_LAYERS, DISPLAY_STYLES,
   type AssemblyLayer, type AssemblyDisplayStyle, type AssemblyViewSettings,
@@ -54,7 +54,6 @@ export function AssemblyViewControls({settings,onToggleLayer,onSetStyle}:{
       window.removeEventListener('keydown',onEscape,true);
     };
   },[opened]);
-  const allVisible=ASSEMBLY_LAYERS.every(layer=>settings.visibility[layer]);
   return <div className="assembly-view-controls" ref={root}>
     <div className="assembly-view-control">
       <button type="button" data-view-control="visibility"
@@ -62,7 +61,7 @@ export function AssemblyViewControls({settings,onToggleLayer,onSetStyle}:{
         title="Show or hide 3D assembly layers" aria-label="Assembly visibility"
         aria-expanded={opened==='visibility'} aria-haspopup="menu"
         onClick={()=>setOpened(state=>state==='visibility'?null:'visibility')}>
-        {allVisible?<Eye size={17}/>:<EyeOff size={17}/>}
+        <Eye size={17}/>
         <ChevronDown size={11}/>
       </button>
       {opened==='visibility' && <div className="assembly-view-dropdown" role="menu"
