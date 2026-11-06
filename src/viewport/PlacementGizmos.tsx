@@ -135,7 +135,7 @@ export function PlacementGizmos({ componentId, placement, board, footprint }: {
       <meshBasicMaterial color="#e1a242" transparent opacity={0.95}
         side={THREE.DoubleSide} depthTest={false} depthWrite={false}/>
     </mesh>
-    <Html position={[x,y,z]} center distanceFactor={14} zIndexRange={[30,20]}
+    <Html position={[x,y,z]} center zIndexRange={[30,20]}
       prepend>
       <div className="placement-gizmo-controls"
         onContextMenu={event=>event.preventDefault()}>
