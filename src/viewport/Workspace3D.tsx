@@ -4,6 +4,7 @@ import { GizmoHelper, GizmoViewport, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { Board } from './Board';
 import { Wires } from './Wires';
+import { PlacedComponents } from './PlacedComponents';
 
 export type ViewPreset = 'isometric' | 'top' | 'bottom' | 'front' | 'back' | 'left' | 'right';
 
@@ -61,6 +62,7 @@ function Scene({ showGrid, showBoard, cameraCommand }: Workspace3DProps) {
       {showGrid && <gridHelper args={[250, 100, '#d5d9e1', '#e0e4ea']} position={[0, -2.6, 0]} />}
       {showBoard && <Board />}
       <Wires />
+      <PlacedComponents />
       <OrbitControls
         makeDefault
         target={[0, 0, 0]}
