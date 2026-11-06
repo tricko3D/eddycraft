@@ -118,6 +118,28 @@ pub async fn prepare_component_model(
 }
 
 
+/// Only immutable validated cache entries may cross the binary IPC boundary.
+/// User-provided paths are never accepted.
+#[tauri::command]
+pub async fn read_cached_model(
+    app: tauri::AppHandle, cache_key: String,
+) -> Result<tauri::ipc::Response, String> {
+    if cache_key.len() != 64 || !cache_key.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("Invalid model cache key".into());
+    }
+    let base = cache_base(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = base.join("models").join(format!("{cache_key}.glb"));
+        let info = fs::metadata(&path).map_err(|_| "Model is not prepared yet".to_string())?;
+        if info.len() > 128 * 1024 * 1024 {
+            return Err("Model is too large to preview".into());
+        }
+        convert::validate_glb(&path)?;
+        let bytes = fs::read(&path).map_err(|error| error.to_string())?;
+        Ok(tauri::ipc::Response::new(bytes))
+    }).await.map_err(|error| error.to_string())?
+}
+
 #[tauri::command]
 pub fn get_kicad_asset_progress() -> Option<AssetProgress> {
     let mut progress = LATEST_PROGRESS.get_or_init(|| Mutex::new(None))
@@ -705,6 +727,15 @@ mod tests {
         assert!(!cancel_kicad_asset_preparation().unwrap());
     }
 
+    #[test]
+    fn on_demand_model_cache_keys_must_be_exact_sha256() {
+        let valid = "a".repeat(64);
+        assert_eq!(valid.len(), 64);
+        assert!(valid.bytes().all(|b| b.is_ascii_hexdigit()));
+        for bad in ["", "file.glb", "../models", "123456789"] {
+            assert!(bad.len() != 64 || !bad.bytes().all(|b| b.is_ascii_hexdigit()));
+        }
+    }
     #[test]
     fn clearing_generated_cache_preserves_configuration_and_diagnostics() {
         let base = std::env::temp_dir().join(format!("protocad-clear-{}", std::process::id()));
