@@ -58,7 +58,7 @@ const ribbon: Record<RibbonTab, RibbonGroup[]> = {
   Wiring: [
     { title: 'Manual wiring', actions: [
       { id: 'wire', label: 'Create Wire', icon: Cable, help: 'Start a conductor from a board hole · W' },
-      { id: 'finish-wire', label: 'Finish Wire', icon: Check, help: 'Leave the conductor open and exit the tool' },
+      { id: 'finish-wire', label: 'Finish Wire', icon: Check, help: 'Finish this wire and stay in Wire mode · Space' },
       { id: 'delete-wire', label: 'Delete Wire', icon: Trash2, help: 'Remove the selected wire · Delete' },
     ] },
     { title: 'Editing · planned', actions: [
@@ -193,7 +193,7 @@ const menus: Record<MenuName, MenuItem[]> = {
   ],
   Tools: [
     { title: 'Create wire', id: 'wire', shortcut: 'W' },
-    { title: 'Finish wire', id: 'finish-wire', shortcut: 'Esc' },
+    { title: 'Finish wire', id: 'finish-wire', shortcut: 'Space' },
     { title: 'Delete wire', id: 'delete-wire', shortcut: 'Delete' },
     { separator: true },
     { title: 'Measure', id: 'measure', planned: true },
@@ -619,7 +619,7 @@ function Shortcuts({ onCommand }: { onCommand: (command: CommandId) => void }) {
       <div className="shortcut-key">S</div>
       <button onClick={() => onCommand('select')}><MousePointer2 size={17} /> Select</button>
       <button onClick={() => onCommand('wire')}><Cable size={17} /> Wire</button>
-      {active && <button onClick={() => onCommand('finish-wire')}><Check size={17} /> Finish</button>}
+      {active && <button onClick={() => onCommand('finish-wire')}><Check size={17} /> Finish · Space</button>}
       {selected && <button onClick={() => onCommand('delete-wire')}><Trash2 size={17} /> Delete</button>}
     </div>
   );

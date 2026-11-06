@@ -3,7 +3,7 @@ import type { ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useEditor } from '../app/store';
 import {
-  axisFor, projectRayToAxis, stepSize,
+  axisFor, minimumWireCenterHeight, projectRayToAxis, stepSize,
   type ExtrusionDirection, type Vec3,
 } from '../domain/geometry';
 import { adjustWireRoute, routeSegments, wireDiameter } from '../domain/wire-route';
@@ -79,7 +79,7 @@ function DirectionHandle({ wire, direction, onPreview }: {
   const axis = axisFor(direction, wire.heading);
   const step = stepSize(direction, pitch, wireDiameter(wire));
   const arrowLength = direction === 'down'
-    ? Math.max(0.6, Math.min(1.8, origin[1] - wireDiameter(wire) / 2))
+    ? Math.max(0.38, Math.min(1.8, origin[1] - minimumWireCenterHeight(wireDiameter(wire)) - 0.02))
     : direction === 'up' ? 1.9 : 2.6;
 
   const arrowQuaternion = useMemo(
@@ -173,7 +173,7 @@ function DirectionHandle({ wire, direction, onPreview }: {
           depthTest={false} depthWrite={false} toneMapped={false} />
       </mesh>
       <mesh position={tip} quaternion={arrowQuaternion} {...interaction}>
-        <coneGeometry args={[coneRadius, hovered ? 0.9 : 0.7, 12]} />
+        <coneGeometry args={[coneRadius, Math.min(hovered ? 0.9 : 0.7, arrowLength * 0.6), 12]} />
         <meshBasicMaterial color={displayColor} transparent opacity={opacity}
           depthTest={false} depthWrite={false} toneMapped={false} />
       </mesh>
