@@ -5,6 +5,8 @@
 //! are reprocessed; project-owned model directories are handled separately.
 mod catalog;
 mod convert;
+mod on_demand;
+pub use on_demand::prepare_component_model;
 
 use catalog::{Inventory, LibraryInstallation, ModelFamily};
 use serde::{Deserialize, Serialize};
