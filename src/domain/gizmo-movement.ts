@@ -56,3 +56,29 @@ export function angleFromScreenPointer(
     return null;
   return Math.atan2(y,x);
 }
+
+/** Magnetic yaw stops at 0/90/180/270 degrees. Between stops the Spore-style
+ * rotation ball stays continuous, rather than forcing a 90-degree grid.
+ * The wider release window provides hysteresis so small trackpad movements
+ * don't cause jitter when hovering near a cardinal angle. */
+export function snapYawDegrees(
+  rawDegrees:number,
+  currentStop:number|null=null,
+  enterTolerance=9,
+  releaseTolerance=14,
+): {angle:number; stop:number|null} {
+  const angle=normalizeYawDegrees(rawDegrees);
+  if (!Number.isFinite(angle)) return {angle:0,stop:null};
+  const distance=(a:number,b:number)=>{
+    const diff=Math.abs(normalizeYawDegrees(a-b));
+    return Math.min(diff,360-diff);
+  };
+  if (currentStop!==null && distance(angle,currentStop)<=releaseTolerance) {
+    return {angle:normalizeYawDegrees(currentStop),stop:normalizeYawDegrees(currentStop)};
+  }
+  const nearest=normalizeYawDegrees(Math.round(angle/90)*90);
+  if (distance(angle,nearest)<=enterTolerance) {
+    return {angle:nearest,stop:nearest};
+  }
+  return {angle,stop:null};
+}
