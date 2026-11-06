@@ -9,7 +9,7 @@ export interface Point2D { x: number; y: number }
 export const MIN_ZOOM = 0.10;
 export const MAX_ZOOM = 16;
 
-/** Fit a full SVG into an unbounded, borderless viewport. */
+/** Fit a full SVG into the borderless schematic viewport. */
 export function fitSchematic(
   width: number, height: number, imageWidth: number, imageHeight: number,
   padding = 20,
@@ -24,7 +24,7 @@ export function fitSchematic(
   return { scale, x: (width - imageWidth * scale) / 2, y: (height - imageHeight * scale) / 2 };
 }
 
-/** No panning clamp, the canvas has no physical image boundaries. */
+/** Apply a gesture's raw pan before limiting it to the sheet's permitted overscroll. */
 export function panSchematic(camera: SchematicCamera, dx: number, dy: number): SchematicCamera {
   return { ...camera, x: camera.x + dx, y: camera.y + dy };
 }
@@ -44,5 +44,32 @@ export function zoomSchematicAt(
     scale,
     x: anchor.x - (anchor.x - camera.x) * ratio,
     y: anchor.y - (anchor.y - camera.y) * ratio,
+  };
+}
+
+/**
+ * Restrict sheet panning so its edges cannot cross the viewport midpoint.
+ * This permits at most 50% of the viewport to extend beyond a sheet edge
+ * when that sheet is larger than the viewport, without scrollbars or hard
+ * stops exactly on the drawing boundary.
+ *
+ * At low zoom, the sheet can still be positioned around the centre, but
+ * it cannot be panned completely out of view.
+ */
+export function constrainSchematicPan(
+  camera: SchematicCamera,
+  viewportWidth: number, viewportHeight: number,
+  imageWidth: number, imageHeight: number,
+): SchematicCamera {
+  if (![camera.scale, viewportWidth, viewportHeight, imageWidth, imageHeight]
+    .every(value => Number.isFinite(value) && value > 0)) return camera;
+  const scaledWidth = imageWidth * camera.scale;
+  const scaledHeight = imageHeight * camera.scale;
+  return {
+    ...camera,
+    x: Math.max(viewportWidth / 2 - scaledWidth,
+      Math.min(viewportWidth / 2, camera.x)),
+    y: Math.max(viewportHeight / 2 - scaledHeight,
+      Math.min(viewportHeight / 2, camera.y)),
   };
 }
