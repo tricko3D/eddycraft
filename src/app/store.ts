@@ -79,6 +79,13 @@ interface EditorState {
   redo: () => void;
 }
 
+function placementWarningText(warnings:string[]):string|null {
+  if (!warnings.length) return null;
+  const shown=warnings.slice(0,2).join('; ');
+  const extra=warnings.length>2 ? `; +${warnings.length-2} more warnings` : '';
+  return `Placement warning: ${shown}${extra}`;
+}
+
 function pushDocument(state: EditorState, document: ProjectDocument) {
   return { document, history: [...state.history, state.document].slice(-100), future: [] };
 }
@@ -167,9 +174,7 @@ export const useEditor = create<EditorState>((set, get) => ({
         placements:[...existing.filter(p=>p.componentId!==gesture.componentId),placement],
       }),
       placementGesture:null,tool:'select',activeWireId:null,selectedWireId:null,
-      notice:issues.warnings.length
-        ? `Placement warning: ${issues.warnings.join('; ')}`
-        : null,
+      notice:placementWarningText(issues.warnings),
     });
     return true;
   },
@@ -203,8 +208,8 @@ export const useEditor = create<EditorState>((set, get) => ({
         placements: [...existing.filter(p => p.componentId !== componentId), placement],
       }),
       tool: 'select', placementGesture: null, activeWireId: null, selectedHole: null, selectedWireId: null,
-      notice: check.warnings.length ? `Placement warning: ${check.warnings.join('; ')}`
-        : previous ? 'Component moved. Undo with Ctrl+Z.' : 'Component placed. Undo with Ctrl+Z.',
+      notice: placementWarningText(check.warnings)
+        ?? (previous ? 'Component moved. Undo with Ctrl+Z.' : 'Component placed. Undo with Ctrl+Z.'),
     };
   }),
   rotateSelectedComponent: () => set((state) => {
@@ -223,8 +228,7 @@ export const useEditor = create<EditorState>((set, get) => ({
         placements:state.document.placements!.map(p=>p.componentId===id?updated:p),
       }),
       placementGesture:null,
-      notice:validation.warnings.length
-        ? `Placement warning: ${validation.warnings.join('; ')}` : null,
+      notice:placementWarningText(validation.warnings),
     };
   }),
   flipSelectedComponent: () => set((state) => {
@@ -242,8 +246,7 @@ export const useEditor = create<EditorState>((set, get) => ({
         placements:state.document.placements!.map(p=>p.componentId===id?updated:p),
       }),
       placementGesture:null,
-      notice:validation.warnings.length
-        ? `Placement warning: ${validation.warnings.join('; ')}` : null,
+      notice:placementWarningText(validation.warnings),
     };
   }),
   unplaceSelectedComponent: () => set((state) => {
