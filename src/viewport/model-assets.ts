@@ -48,9 +48,12 @@ async function sceneFor(cacheKey: string): Promise<Group> {
   let promise = decoded.get(cacheKey);
   if (!promise) {
     promise = (async () => {
-      const bytes = await invoke<ArrayBuffer>('read_cached_model', { cacheKey });
+      const raw = await invoke<ArrayBuffer | Uint8Array>('read_cached_model', { cacheKey });
+      const bytes = raw instanceof ArrayBuffer ? raw :
+        new Uint8Array(raw).slice().buffer as ArrayBuffer;
       return await new Promise<Group>((resolve, reject) => {
-        loader.parse(bytes, '', gltf => resolve(gltf.scene), reject);
+        try { loader.parse(bytes, '', gltf => resolve(gltf.scene), reject); }
+        catch (error) { reject(error); }
       });
     })();
     decoded.set(cacheKey, promise);
