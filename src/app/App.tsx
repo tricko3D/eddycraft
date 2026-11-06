@@ -499,9 +499,11 @@ function Inspector({ onClose }: { onClose: () => void }) {
   const document = useEditor((state) => state.document);
   const selectedWireId = useEditor((state) => state.selectedWireId);
   const selectedHole = useEditor((state) => state.selectedHole);
+  const selectedComponentId = useEditor((state) => state.selectedComponentId);
   const resumeWire = useEditor((state) => state.resumeWire);
   const deleteWire = useEditor((state) => state.deleteWire);
   const wire = document.wires.find((item) => item.id === selectedWireId);
+  const component = document.kicad?.components.find(item => item.id === selectedComponentId);
   const board = document.board;
   const holeCoordinates = selectedHole ? holePosition(board, selectedHole) : null;
   const end = wire?.points[wire.points.length - 1];
@@ -514,14 +516,32 @@ function Inspector({ onClose }: { onClose: () => void }) {
       </div>
       <div className="inspector-scroll">
         <div className="inspector-selection">
-          {wire ? <Cable size={19} /> : selectedHole ? <Grid2X2 size={19} /> : <CircuitBoard size={19} />}
+          {component ? <Box size={19} /> : wire ? <Cable size={19} /> : selectedHole ? <Grid2X2 size={19} /> : <CircuitBoard size={19} />}
           <div>
-            <strong>{wire ? `Wire ${String(document.wires.indexOf(wire) + 1).padStart(3, '0')}` :
+            <strong>{component ? `${component.reference} · ${component.value}` :
+              wire ? `Wire ${String(document.wires.indexOf(wire) + 1).padStart(3, '0')}` :
               selectedHole ? `Hole ${selectedHole.column + 1}, ${selectedHole.row + 1}` : board.label}</strong>
-            <small>{wire ? 'Open conductor' : selectedHole ? 'Board hole' : 'Perfboard substrate'}</small>
+            <small>{component ? 'Unplaced KiCad component' : wire ? 'Open conductor' :
+              selectedHole ? 'Board hole' : 'Perfboard substrate'}</small>
           </div>
         </div>
-        {wire ? (
+        {component ? (
+          <>
+            <PropertySection title="KiCad component">
+              <PropertyRow label="Reference" value={component.reference} mono />
+              <PropertyRow label="Value" value={component.value || 'Unspecified'} />
+              <PropertyRow label="Footprint" value={component.footprint || 'Unassigned'} />
+              <PropertyRow label="Symbol" value={component.libraryId || 'Unspecified'} />
+              <PropertyRow label="Sheet instance" value={component.sheetPath} mono />
+            </PropertySection>
+            <PropertySection title="Pin connections">
+              {Object.entries(component.pins).length
+                ? Object.entries(component.pins).map(([pin, net]) =>
+                  <PropertyRow key={pin} label={`Pin ${pin}`} value={net || 'Unconnected'} />)
+                : <p className="property-note">No connected pins in the netlist.</p>}
+            </PropertySection>
+          </>
+        ) : wire ? (
           <>
             <PropertySection title="General">
               <PropertyRow label="Net" value="Unassigned" />
