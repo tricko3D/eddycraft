@@ -125,13 +125,16 @@ export interface KiCadImport {
   diagnosticsPath?: string;
 }
 
-/** Physical position of an imported KiCad component, measured by a perfboard hole.
- *  Footprint geometry and electrical connections are NOT inferred from this
- *  placeholder. Identity is the stable KiCad instance UUID.
- */
+/** Physical position of an imported KiCad component. A snapped anchor is a
+ * perfboard hole. A free (including off-board) placement persists its exact
+ * world X/Z in millimetres, leaving anchorHole as a backwards-compatible
+ * reference only. Identity is the stable KiCad instance UUID. */
 export interface ComponentPlacement {
   componentId: string;
   anchorHole: BoardHole;
+  /** Optional exact board-plane coordinate, no forced snapping, supports staging
+   * outside the substrate. When absent, anchorHole is authoritative. */
+  freePositionMm?: [number, number];
   rotationQuarterTurns: 0 | 1 | 2 | 3;
   side: 'top' | 'bottom';
 }
@@ -235,6 +238,7 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
         && placement.anchorHole.column >= 0 && placement.anchorHole.column < b.columns
         && Number.isInteger(placement.anchorHole?.row)
         && placement.anchorHole.row >= 0 && placement.anchorHole.row < b.rows
+        && (placement.freePositionMm === undefined || finiteTuple(placement.freePositionMm, 2))
         && Number.isInteger(placement.rotationQuarterTurns)
         && placement.rotationQuarterTurns >= 0 && placement.rotationQuarterTurns <= 3
         && (placement.side === 'top' || placement.side === 'bottom'))
