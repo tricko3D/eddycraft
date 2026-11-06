@@ -2,7 +2,7 @@
 //! coordinates, never a GLB bounding box or a symbol origin.
 use super::mapping::{parse_kicad_expression, Expr};
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, fs, path::{Path, PathBuf}};
+use std::{collections::{BTreeMap, BTreeSet}, fs, path::{Path, PathBuf}};
 use crate::assets::catalog::LibraryInstallation;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -184,8 +184,9 @@ pub fn read_project_footprints(
     install: &LibraryInstallation, project: &Path, ids: impl IntoIterator<Item=String>,
 ) -> (BTreeMap<String, PhysicalFootprint>, Vec<String>) {
     let mut found = BTreeMap::new(); let mut warnings = Vec::new();
+    let mut checked = BTreeSet::new();
     for id in ids {
-        if found.contains_key(&id) || id.is_empty() { continue; }
+        if id.is_empty() || !checked.insert(id.clone()) { continue; }
         let Some(path) = find_footprint_path(install,project,&id) else {
             warnings.push(format!("Footprint {id} not found in installed or project libraries"));
             continue;
