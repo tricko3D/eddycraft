@@ -75,6 +75,26 @@ Add browser context actions: `Find in schematic`, `Find in board`, `Place on boa
 
 `Find in schematic` selects the appropriate sheet and symbol; `Find in board` focuses/frames the placed component without moving it; `Find in assembly browser` scrolls to and selects its row. These commands should not alter physical placements or the source schematic.
 
+### Phase 3 opposite-face virtual footprint silkscreen
+
+- When a KiCad component is placed on the **top**, an aligned footprint
+  guide appears on the **bottom**. When mounted underneath, the guide
+  appears on top, remaining readable from that side.
+- The guide includes imported KiCad silkscreen geometry where present
+  (with fab/bounds fallback), pad outlines and **pad numbers**, the
+  component **reference and value**, and available KiCad **pin net labels**.
+  Unconnected placeholders are suppressed rather than displayed as
+  misleading signal names.
+- The guide follows exact anchor-pad translation and 90° component
+  rotation, including temporary placement previews. It disappears for
+  components staged off-board.
+- It is rendered as a single transparent canvas texture per component and
+  is invisible to 3D picking, leaving physical drilled holes selectable
+  in Wiring mode. Its appearance is illustrative: no paint is written to
+  the KiCad PCB or the physical perfboard, and connectivity is not inferred.
+- Unit tests cover numbered pins, signal labels, source geometry precedence,
+  outline fallback, bounds around long labels and geometry paths.
+
 ### Phase 3 soldered component leads
 
 - Committed placed KiCad through-hole components automatically show a
