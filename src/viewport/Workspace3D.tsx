@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
 import { GizmoHelper, GizmoViewport, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
@@ -6,7 +6,7 @@ import { Board } from './Board';
 import { Wires } from './Wires';
 import { PlacedComponents } from './PlacedComponents';
 import { useEditor } from '../app/store';
-import { boardFaceFromCameraY, snapComponent, type BoardProjection } from '../domain/placement-validation';
+import { boardFaceFromCameraY, type BoardProjection } from '../domain/placement-validation';
 
 export type ViewPreset = 'isometric' | 'top' | 'bottom' | 'front' | 'back' | 'left' | 'right';
 
@@ -94,10 +94,9 @@ function BoardProjectionBridge({ onProjector }: {
       new THREE.Vector3(),
     );
     if (!intersection) return null;
-    const halfW=(board.columns+1)*board.pitchMm/2;
-    const halfD=(board.rows+1)*board.pitchMm/2;
-    if (Math.abs(intersection.x)>halfW || Math.abs(intersection.z)>halfD)
-      return null;
+    // The placement plane continues beyond the substrate. This permits
+    // staged parts to remain exactly where dropped instead of being magnetized
+    // back to the nearest board hole.
     return {x:intersection.x,z:intersection.z,side};
   },[camera,gl,board]);
   useEffect(()=>{
@@ -145,37 +144,16 @@ function Scene({ showGrid, showBoard, cameraCommand, onComponentMenu, onProjecto
 }
 
 export function Workspace3D({ showGrid, showBoard, cameraCommand, onComponentMenu, onProjector }: Workspace3DProps) {
-  const selectedComponentId = useEditor(state=>state.selectedComponentId);
-  const tool = useEditor(state=>state.tool);
-  const gesture = useEditor(state=>state.placementGesture);
-  const board = useEditor(state=>state.document.board);
-  const updateCommandPreview = (clientX:number,clientY:number) => {
-    if (tool!=='place' || !selectedComponentId || gesture?.source==='browser') return;
-    const state = useEditor.getState();
-    if (!state.placementGesture) state.beginPlacementGesture(selectedComponentId,'command');
-    const projection = localProjector.current?.(clientX,clientY);
-    const current = useEditor.getState().placementGesture?.candidate;
-    const candidate = projection ? snapComponent(board,selectedComponentId,
-      projection.x,projection.z,projection.side,current?.rotationQuarterTurns??0):null;
-    state.updatePlacementGesture(candidate);
-  };
-  const localProjector = useRef<BoardProjector|null>(null);
   const handleProjector = useCallback((fn:BoardProjector|null) => {
-    localProjector.current=fn;
     onProjector?.(fn);
   },[onProjector]);
   return (
-    <div className="cad-canvas"
-      onPointerMove={event=>updateCommandPreview(event.clientX,event.clientY)}
-      onPointerLeave={()=>{
-        const state=useEditor.getState();
-        if (state.placementGesture?.source==='command')
-          state.updatePlacementGesture(null);
-      }}>
+    <div className="cad-canvas">
       <Canvas
         camera={{ position: [62, 75, 74], fov: 45, near: 0.1, far: 1000 }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
         dpr={[1, 2]}
+        onPointerMissed={() => useEditor.getState().clearSelection()}
         onCreated={({ gl }) => { gl.outputColorSpace = THREE.SRGBColorSpace; }}
       >
         <Scene showGrid={showGrid} showBoard={showBoard}
