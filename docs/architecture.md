@@ -81,3 +81,25 @@ The read-only KiCad SVG is resized at its actual displayed CSS pixel dimensions 
 ## KiCad sheet presentation
 
 The schematic export preserves the native KiCad page frame, title block and labels by not passing `--exclude-drawing-sheet`. Only the background fill is disabled (`--no-background-color`) so the page outline remains visually distinct on the continuous white pan/zoom canvas. Previously imported documents embed older SVG snapshots and require reimport to acquire this change.
+
+## Schematic symbol mapping and two-way selection
+
+The read-only KiCad schematic SVG remains a passive image, not interactive
+SVG markup. During the original native import, Rust parses the KiCad S-expression
+root and child schematics to extract symbol UUIDs, reference designators and
+geometric placement. Symbol bodies are approximated by the embedded library
+rectangle, polyline, circle and arc geometry, rotated and mirrored into sheet
+coordinates. The SVG page's physical dimensions/viewBox convert millimetres
+to normalized image locations, persisted under each imported sheet in the
+existing ProtoCad document. XML netlist component IDs retain ownership of
+electrical identity, with UUID matching preferred over annotation text.
+Repeated hierarchical sheets without an unambiguous exported page/source
+match deliberately do not invent mappings; the import exposes diagnostics.
+
+Frontend hit tests and selected-symbol highlights use those normalized
+rectangles, rather than trying to infer KiCad references from vector glyph
+paths. Clicking the schematic selects the corresponding component in the
+browser/inspector. Clicking or re-clicking a browser component chooses its
+sheet and fits a focused, bounded camera view around its body. Pan and zoom
+retain existing limits. Old saved projects without positional metadata remain
+valid but need a KiCad reimport to enable the new mapping.

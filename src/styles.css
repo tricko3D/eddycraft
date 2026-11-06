@@ -410,3 +410,17 @@ button svg { flex: 0 0 auto; }
 .kicad-import-busy { position:absolute; top:55px; left:50%; transform:translateX(-50%);
   background:#fff; border:1px solid #ced8e7; box-shadow:0 4px 18px #2030402a;
   border-radius:4px; padding:14px 18px; z-index:12; font-size:12px; color:#26436d; }
+
+/* Source-indexed KiCad component selection. A passive overlay preserves
+   the SVG's read-only nature and never intercepts panning. */
+.schematic-selected-symbol {
+  position:absolute; pointer-events:none; z-index:2;
+  border:2px solid #2268d3; border-radius:3px;
+  background:rgba(35,112,229,.085);
+  box-shadow:0 0 0 3px rgba(35,112,229,.11), inset 0 0 0 1px rgba(255,255,255,.6);
+}
+.schematic-toolbar .schematic-readonly { white-space:nowrap; overflow:hidden;
+  text-overflow:ellipsis; max-width:260px; }
+@media (max-width: 850px) {
+  .schematic-toolbar .schematic-readonly { display:none; }
+}
