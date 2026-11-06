@@ -75,45 +75,45 @@ Add browser context actions: `Find in schematic`, `Find in board`, `Place on boa
 
 `Find in schematic` selects the appropriate sheet and symbol; `Find in board` focuses/frames the placed component without moving it; `Find in assembly browser` scrolls to and selects its row. These commands should not alter physical placements or the source schematic.
 
-### Phase 3 usability revision, pending local verification
+### Phase 3 interaction revision, pending local verification
 
-Following interactive screenshots of a resistor, capacitor and ESP module,
-the selection and manipulation workflow was refined:
+Follow-up screenshots and CAD-style controls led to these revisions:
 
-- Compute the gizmo pivot from the **actual transformed GLB mesh bounds**, not
-  from the first pin/board-hole anchor. The rotation ring is centered on the
-  visible component, sits above its body and has a deliberately compact,
-  capped radius. Rotation dragging uses the ring plane itself.
-- Replace the former circular flip puck with a smaller **two-board-face
-  stacked-plate and vertical double-arrow** handle. The X/Z arrows remain
-  constrained 3D handles.
-- Select and Move are separate modes. Selecting a component does **not**
-  activate its manipulation gizmos. The Move tool appears only for a selected
-  physically placed component. Remove the redundant Place and Rotate toolbar
-  commands; rotation is available through the 3D ring only.
-- All commands and context-menu actions that do not apply in the current
-  selection are **hidden rather than shown disabled**. The browser remains the
-  drag source for new components.
-- Delete and Backspace on a selected component show a custom ProtoCad
-  confirmation dialog (not an operating-system dialog), then **Unplace** the
-  physical component without deleting its KiCad source. The context-menu
-  Unplace action uses the same confirmation. Undo can restore the placement.
-- Clicking the vacant workspace or board background deselects components
-  without mutating the project.
-- Components can be **staged freely beside the perfboard**. The 3D projection
-  plane extends beyond its outline, and the geometry schema preserves a
-  precise free X/Z in millimetres. Magnetic hole snapping activates only when
-  the anchor approaches a hole within 0.55 mm; everywhere else placement
-  remains free. Older hole-anchored project documents remain valid. Staged
-  parts have a distinct browser status from mounted and unplaced parts.
-- Free and staged poses are preserved by save, reopen and undo/redo. Body
-  collisions and electrical checks remain advisory and are not represented
-  as manufacturing-grade validation.
+- **Board-wide snapping, no off-board attraction.** As long as the pointer's
+  anchor is anywhere within the physical board outline, it snaps to the
+  nearest drilled hole. Outside, the anchor remains freely positioned, with
+  no magnetic pull back onto the substrate. Both arrangements preserve their
+  exact recorded position after save/reopen.
+- A **compact rotation ring, centered on the visible GLB body in all three
+  dimensions**, not on pin 1. The ring sits at the model's midheight.
+  It has a **single draggable ball**, not two tangent arrowheads. Rotating
+  the ball updates the actual GLB continuously during the gesture, including
+  smooth transitions across 0/360 degrees; the exact yaw is saved.
+- Four red/blue X/Z arrows sit at the component's physical **base**. The flip
+  indicator sits **above the top**, with a faded arrow showing the current
+  mounting normal and a green arrow pointing to the opposite board face.
+  The selected item's GLB bounds are cached so the controls do not re-traverse
+  every mesh on every pointer movement.
+- **Hover highlights** a component in the actual 3D scene without modifying
+  shared GLB materials. Clicking a 3D component selects it and activates its
+  movement controls. Clicking empty canvas deselects.
+- Right-click offers **Lock placement** or **Unlock placement** for a placed
+  component, and hides transformations when locked. Locked objects remain
+  selectable and inspectable, but cannot be dragged, rotated, flipped or
+  unplaced. The saved lock flag is undoable; the browser shows a small lock
+  icon and avoids grab cursors for fixed objects.
+- **Select** and **Move** remain distinct ribbon tools, but a deliberate
+  click on a 3D object activates Move. Rotation is performed through the ring,
+  not a standalone Rotate button. Place is not a standalone tool. Menus,
+  command search and toolbar hide inapplicable actions.
+- Delete/Backspace and context Unplace open a custom in-app confirmation
+  before removing only the physical placement. The source KiCad component
+  remains, and undo can restore it.
 
-Additional tests cover visible-model gizmo pivot, rotation after body
-translation, capped radius for large modules, magnetic vs free placement,
-off-board serialization, continuous axis movement, deselection, Move mode
-and off-board undo/redo.
+New regression tests cover full-area board snapping versus off-board staging,
+cached model bounds and vertical ring/base/top positions, continuous yaw,
+angular wrap, locks and undo/redo, and context-menu availability. **This
+revision is not yet locally compiled or interaction-verified on Windows.**
 
 ### Phase 3 implementation notes, pending local verification
 
