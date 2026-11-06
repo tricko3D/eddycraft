@@ -51,18 +51,28 @@ Read this file before modifying any code. The repository owner delegates technic
 
 ## Component manipulation and staging
 
-- A selected component is not automatically in a manipulation mode. **Select**
-  and **Move** are distinct active tools. Rotation is done through the
-  component's 3D ring, not a separate ribbon command.
-- 3D gizmos use the actual transformed model bounds for their pivot and a
-  compact radius. The UI shows signed X/Z arrows and only Y-axis rotation,
-  plus a separate board-side flip handle. There is no free Y translation
-  or pitch/roll.
-- **No forced placement on the perfboard.** Arbitrary finite X/Z positions
-  are valid on either face, including staging beside the board. Snapping is
-  magnetic only near real drilled holes (0.55 mm in the current prototype).
-  The optional `ComponentPlacement.freePositionMm` preserves unsnapped
-  coordinates across save/reopen, and older hole-anchored records remain valid.
+- Hovering a 3D component highlights the actual model. Clicking selects
+  it and activates Move with its handles, unless the part is locked. Clicking
+  empty workspace deselects. The Select and Move ribbon tools remain distinct.
+  Rotation is by a **single draggable ball** on a horizontal ring around the
+  Y axis at the component body's vertical midpoint. Its yaw changes smoothly
+  while dragging, without pitch/roll. Free yaw is persisted as optional
+  `rotationDeg` alongside backwards-compatible quarter-turns.
+- Gizmos use actual transformed model bounds, cached for fluid editing.
+  The rotation ring is centered vertically and horizontally around the model.
+  X/Z translation arrows are at its base. The flip handle is ABOVE its top,
+  with the current normal softly shaded and the opposite normal green.
+  There is no free Y translation or pitch/roll.
+- **No forced placement from outside the perfboard.** Anywhere over the
+  board substrate, components snap to the closest drilled hole. Outside its
+  outline, X/Z placement stays fully free with NO attraction back toward the
+  substrate. The optional `ComponentPlacement.freePositionMm` persists
+  staged coordinates, while older hole-anchored files remain valid.
+- Right-clicking a component exposes **Lock placement** or **Unlock
+  placement**. Optional `ComponentPlacement.locked` persists in the
+  assembly. Locked parts can still be selected and inspected but not moved,
+  rotated, flipped, or unplaced. Lock toggles are undoable; incompatible
+  actions are hidden contextually.
 - **Delete/Backspace** on a mounted/staged component opens an in-app
   confirmation and Unplaces the physical object only. The KiCad source is
   never deleted. Undo restores the placement.
