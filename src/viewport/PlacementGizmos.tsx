@@ -9,7 +9,8 @@ import type {
 import { componentFrame } from '../domain/physical-placement';
 import { snapComponent } from '../domain/placement-validation';
 import {
-  angleFromScreenPointer, normalizeYawDegrees, projectedAxisOffsetMm,
+  angleFromProjectedRingPointer, angleFromScreenPointer,
+  normalizeYawDegrees, projectedAxisOffsetMm,
   shortestAngleDelta, snapYawDegrees,
 } from '../domain/gizmo-movement';
 import type { GizmoLayout } from './component-gizmo-layout';
@@ -150,8 +151,20 @@ export function PlacementGizmos({componentId,placement,board,footprint,layout}:{
     const projectedCenter=new THREE.Vector3(x,ringY,z).project(camera);
     const ringScreenX=viewport.left+(projectedCenter.x+1)*viewport.width/2;
     const ringScreenY=viewport.top+(1-projectedCenter.y)*viewport.height/2;
-    let previousAngle=angleFromScreenPointer(
-      event.clientX,event.clientY,ringScreenX,ringScreenY);
+    const localScreen=(wx:number,wz:number)=>{
+      const point=new THREE.Vector3(wx,ringY,wz).project(camera);
+      return [
+        (point.x-projectedCenter.x)*viewport.width/2,
+        (projectedCenter.y-point.y)*viewport.height/2,
+      ] as const;
+    };
+    const projectedX=localScreen(x+radius,z);
+    const projectedZ=localScreen(x,z+radius);
+    const pointerRingAngle=(px:number,py:number)=>
+      angleFromProjectedRingPointer(
+        px,py,ringScreenX,ringScreenY,projectedX,projectedZ)
+      ?? angleFromScreenPointer(px,py,ringScreenX,ringScreenY);
+    let previousAngle=pointerRingAngle(event.clientX,event.clientY);
     let accumulated=0;
     let snappedStop: number|null=null;
     // Screen-space axis projection, taken once at gesture start, so a move
@@ -175,10 +188,10 @@ export function PlacementGizmos({componentId,placement,board,footprint,layout}:{
         dragRef.current?.detach();dragRef.current=null;return;
       }
       if(mode==='rotate') {
-        // Screen-space angles remain usable even when the camera is nearly
-        // parallel to the ring plane. A ray/plane hit can fail in that view.
-        const next=angleFromScreenPointer(
-          native.clientX,native.clientY,ringScreenX,ringScreenY);
+        // Recover the ring's real X/Z bearing from its projected ellipse,
+        // not its apparent on-screen bearing. The fallback handles a
+        // near-edge-on ellipse where the inverse becomes ill-conditioned.
+        const next=pointerRingAngle(native.clientX,native.clientY);
         if(next===null) return;
         if(previousAngle!==null) accumulated+=shortestAngleDelta(next,previousAngle);
         previousAngle=next;
