@@ -119,6 +119,24 @@ impl Reader<'_> {
         }
     }
 }
+/// Resolve the actual symbol catalogue, not only the names of KiCad
+/// library files. The same native S-expression reader is used by schematic
+/// position mapping and library indexing.
+pub(crate) fn catalogue_symbol_ids(source: &str) -> Result<Vec<String>, String> {
+    let mut reader = Reader { data: source.as_bytes(), index: 0 };
+    let root = reader.parse(0)?;
+    if root.kind() != "kicad_symbol_lib" {
+        return Err("Invalid KiCad symbol library root".into());
+    }
+    reader.skip_space();
+    if reader.index != reader.data.len() {
+        return Err("Trailing tokens in symbol library".into());
+    }
+    Ok(root.children("symbol")
+        .filter_map(|symbol| symbol.arg(1).map(str::to_owned))
+        .collect())
+}
+
 fn parse_sexp(source: &str) -> Result<Expr, String> {
     let mut reader = Reader { data: source.as_bytes(), index: 0 };
     let expr = reader.parse(0)?;
@@ -459,6 +477,14 @@ mod tests {
     fn rejects_unsupported_pages_instead_of_inventing_coordinates() {
         assert!(map_symbols(SCH, "<svg/>", &[component("x", "U1")]).is_err());
         assert!(parse_sexp("(broken)").is_err());
+    }
+    #[test]
+    fn indexes_top_level_symbols_without_including_graphical_units() {
+        let source = r#"(kicad_symbol_lib (version 20250101)
+            (symbol "R" (symbol "R_1_1" (rectangle (start 0 0) (end 1 1))))
+            (symbol "C" (symbol "C_1_1" (polyline (pts (xy 0 0)))))
+        )"#;
+        assert_eq!(catalogue_symbol_ids(source).unwrap(), vec!["R", "C"]);
     }
     #[test]
     fn handles_escaped_schematic_properties() {

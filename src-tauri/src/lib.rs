@@ -1,4 +1,5 @@
 pub mod kicad;
+mod assets;
 mod recovery;
 
 use std::fs;
@@ -48,7 +49,10 @@ pub fn run() {
             save_project,
             load_project,
             recovery::write_recovery_snapshot,
-            kicad::importer::import_kicad_project
+            kicad::importer::import_kicad_project,
+            assets::inspect_kicad_assets,
+            assets::prepare_kicad_assets,
+            assets::prepare_kicad_project_assets
         ])
         .run(tauri::generate_context!())
         .expect("error while running ProtoCad");

@@ -58,7 +58,7 @@ fn resolve_schematic(input: &Path) -> Result<PathBuf, String> {
     Ok(schematic)
 }
 
-fn kicad_cli() -> Result<(PathBuf, String), String> {
+pub(crate) fn kicad_cli() -> Result<(PathBuf, String), String> {
     let mut candidates = vec![];
     if let Some(path) = env::var_os("KICAD_CLI") {
         candidates.push(PathBuf::from(path));
