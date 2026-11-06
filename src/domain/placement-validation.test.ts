@@ -52,16 +52,19 @@ describe('footprint-based placement and snapping',()=>{
       side:'bottom',rotationQuarterTurns:3,
     });
   });
-  it('uses weak magnetic snapping rather than forcing all coordinates to holes',()=>{
+  it('always snaps within board, but stays freely positioned outside its outline',()=>{
     const p=setup();
     const [hx,,hz]=holePosition(p.board,{column:7,row:6});
-    const near=snapComponent(p.board,'a',hx+0.2,hz,'top',0);
-    expect(near?.freePositionMm).toBeUndefined();
-    expect(near?.anchorHole).toEqual({column:7,row:6});
-    const free=snapComponent(p.board,'a',hx+0.9,hz+0.2,'top',0);
-    expect(free?.freePositionMm).toEqual([hx+0.9,hz+0.2]);
-    expect(free?.componentId).toBe('a');
-    expect(validatePlacement(p,free!).canPlace).toBe(true);
+    const onBoard=snapComponent(p.board,'a',hx+0.9,hz+0.2,'top',0);
+    expect(onBoard?.freePositionMm).toBeUndefined();
+    expect(onBoard?.anchorHole).toEqual({column:7,row:6});
+    const outerX=(p.board.columns+1)*p.board.pitchMm/2;
+    const offBoard=snapComponent(p.board,'a',outerX+0.1,hz,'top',0);
+    expect(offBoard?.freePositionMm).toEqual([outerX+0.1,hz]);
+    expect(validatePlacement(p,offBoard!).canPlace).toBe(true);
+    const reenter=snapComponent(p.board,'a',outerX-0.1,hz,'top',0);
+    expect(reenter?.freePositionMm).toBeUndefined();
+    expect(reenter?.anchorHole.column).toBe(p.board.columns-1);
   });
   it('can stage real components beyond board edges without snapping or losing location',()=>{
     const p=setup();
