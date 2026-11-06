@@ -47,3 +47,7 @@ All four displayed arrows are real axes passing through the same active endpoint
 The viewport optionally divides the *render-only* conductor within 2.35 mm of an active handle. This small area is partially transparent, more so on hover, to preserve gizmo readability without fading the entire physical wire. Source vertices and physical gauge remain unchanged.
 
 On unplated perfboard, starting terminals and explicit bottom exit holes are represented as physical soldered anchors: a metallic cylindrical fill occupies the drilled bore, with solder fillets on both copper faces. A starting terminal is treated as soldered by the prototype visualizer even without a separate through-route vertex. Electrical net connectivity must not be inferred from this presentation alone.
+
+## Six-axis handles
+
+Six arrow handles are shown at the endpoint: forward and backward, left and right, up and down. Each remains bidirectional during a drag. Horizontal steps follow board-hole pitch, vertical steps follow wire diameter. The endpoint is not an additional draggable seventh control. The existing continuous retraction/extrusion document algorithm is unchanged.

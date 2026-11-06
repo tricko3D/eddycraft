@@ -8,7 +8,7 @@ Read this file before modifying any code. The repository owner delegates technic
 - The sole physical editing viewport is 3D. A read-only KiCad schematic viewer is planned.
 - SolidWorks-inspired left project tree, middle-mouse orbit, configurable inverted wheel zoom, rectangular S shortcut bar, W wiring tool.
 - Wires are defined by structured geometry, never by Three.js mesh objects.
-- Wire extrusion exposes four arrows (left/right/up/down) and a draggable endpoint to extend/retract straight. Dragging is constrained to axes, never freehand.
+- Wire extrusion exposes six bidirectional endpoint-axis arrows (forward/backward/left/right/up/down). Dragging is constrained to axes, never freehand.
 - Incomplete wires are allowed and saved. Diagnostics must never silently discard user geometry.
 - Crossing conductors do not electrically connect automatically. Soldered taps and through-hole transitions must be explicit.
 - Wire colour belongs to the electrical net when known.
