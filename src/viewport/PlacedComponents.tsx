@@ -82,7 +82,7 @@ function PlacedModel({ component, footprint, placement, board, wires, tool,
       footprint={resolvedFootprint} preview={preview}/>}
     {!preview && resolvedFootprint &&
       <ComponentSolderJoints board={board} placement={placement}
-        footprint={resolvedFootprint} wires={wires}/>}
+        footprint={resolvedFootprint} wires={wires} displayStyle={displayStyle}/>}
   </>;
 }
 
