@@ -6,7 +6,7 @@ import { Board } from './Board';
 import { Wires } from './Wires';
 import { PlacedComponents } from './PlacedComponents';
 import { useEditor } from '../app/store';
-import { snapComponent, type BoardProjection } from '../domain/placement-validation';
+import { boardFaceFromCameraY, snapComponent, type BoardProjection } from '../domain/placement-validation';
 
 export type ViewPreset = 'isometric' | 'top' | 'bottom' | 'front' | 'back' | 'left' | 'right';
 
@@ -85,7 +85,7 @@ function BoardProjectionBridge({ onProjector }: {
       (clientX-rect.left)/rect.width*2-1,
       1-(clientY-rect.top)/rect.height*2,
     );
-    const side = camera.position.y < -board.thicknessMm*0.5 ? 'bottom' : 'top';
+    const side = boardFaceFromCameraY(board,camera.position.y);
     const y = side==='bottom' ? -board.thicknessMm : 0;
     const caster = new THREE.Raycaster();
     caster.setFromCamera(pointer,camera);
