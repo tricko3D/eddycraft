@@ -60,6 +60,28 @@ pub fn cancel_kicad_asset_preparation() -> Result<bool, String> {
     Ok(true)
 }
 
+/// Remove generated model data only. Never erase the KiCad CLI preference,
+/// diagnostics, source library or any user assembly project.
+fn clear_generated_cache(base: &Path) -> Result<(), String> {
+    for name in ["models", "workers", "projects"] {
+        let path = base.join(name);
+        match fs::remove_dir_all(&path) {
+            Ok(()) => {},
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {},
+            Err(error) => return Err(format!("Could not clear {}: {error}", path.display())),
+        }
+    }
+    for name in ["catalog.json", "catalog.json.partial"] {
+        let path = base.join(name);
+        match fs::remove_file(&path) {
+            Ok(()) => {},
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {},
+            Err(error) => return Err(format!("Could not clear {}: {error}", path.display())),
+        }
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn clear_kicad_asset_cache(app: tauri::AppHandle) -> Result<(), String> {
     let base = cache_base(&app)?;
@@ -71,22 +93,7 @@ pub async fn clear_kicad_asset_cache(app: tauri::AppHandle) -> Result<(), String
         if state.active { return Err("Cancel model preparation before clearing the cache.".into()); }
         let _job = JOB_MUTEX.get_or_init(|| Mutex::new(())).try_lock()
             .map_err(|_| "A model is being prepared. Try again once it finishes.".to_string())?;
-        for name in ["models", "workers", "projects"] {
-            let path = base.join(name);
-            match fs::remove_dir_all(&path) {
-                Ok(()) => {},
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {},
-                Err(error) => return Err(format!("Could not clear {}: {error}", path.display())),
-            }
-        }
-        for name in ["catalog.json", "catalog.json.partial"] {
-            let path = base.join(name);
-            match fs::remove_file(&path) {
-                Ok(()) => {},
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {},
-                Err(error) => return Err(format!("Could not clear {}: {error}", path.display())),
-            }
-        }
+        clear_generated_cache(&base)?;
         if let Ok(mut latest) = LATEST_PROGRESS.get_or_init(|| Mutex::new(None)).lock() {
             *latest = None;
         }
@@ -674,6 +681,40 @@ mod tests {
         assert!(saved.contains("KiCad exporter returned an error"));
         fs::remove_dir_all(base).unwrap();
     }
+    #[test]
+    fn cancellation_request_is_visible_and_resets_at_end() {
+        let run = begin_bulk().unwrap();
+        assert!(begin_bulk().is_err());
+        assert!(!CANCEL_REQUESTED.load(Ordering::Acquire));
+        assert!(cancel_kicad_asset_preparation().unwrap());
+        assert!(CANCEL_REQUESTED.load(Ordering::Acquire));
+        drop(run);
+        assert!(!CANCEL_REQUESTED.load(Ordering::Acquire));
+        assert!(!cancel_kicad_asset_preparation().unwrap());
+    }
+
+    #[test]
+    fn clearing_generated_cache_preserves_configuration_and_diagnostics() {
+        let base = std::env::temp_dir().join(format!("protocad-clear-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(base.join("models")).unwrap();
+        fs::create_dir_all(base.join("projects")).unwrap();
+        fs::write(base.join("models").join("foo.glb"), "mesh").unwrap();
+        fs::write(base.join("projects").join("a.json"), "{}").unwrap();
+        fs::write(catalog_path(&base), "{}").unwrap();
+        fs::write(log_path(&base), "conversion error").unwrap();
+        fs::write(override_path(&base), "C:/KiCad/kicad-cli.exe").unwrap();
+
+        clear_generated_cache(&base).unwrap();
+        assert!(!base.join("models").exists());
+        assert!(!base.join("projects").exists());
+        assert!(!catalog_path(&base).exists());
+        assert!(fs::read_to_string(log_path(&base)).unwrap().contains("conversion error"));
+        assert!(fs::read_to_string(override_path(&base)).unwrap().contains("kicad-cli.exe"));
+        clear_generated_cache(&base).unwrap(); // safe when already empty
+        fs::remove_dir_all(base).unwrap();
+    }
+
     #[test]
     fn hash_changes_for_modified_source_content() {
         let path = std::env::temp_dir().join(format!("protocad-model-hash-{}.step", std::process::id()));
