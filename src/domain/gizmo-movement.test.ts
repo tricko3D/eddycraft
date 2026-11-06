@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   normalizedQuarterTurn, normalizeYawDegrees, shortestAngleDelta,
+  angleFromScreenPointer,
   projectedAxisOffsetMm, projectedAxisSteps,
 } from './gizmo-movement';
 
@@ -24,6 +25,20 @@ describe('3D component gizmo movement', () => {
     expect(projectedAxisSteps([10, 10], [0, 0])).toBeNull();
     expect(projectedAxisSteps([10, 10], [1, 1])).toBeNull();
     expect(projectedAxisSteps([10, 10], [Number.NaN, 8])).toBeNull();
+  });
+  it('measures touchpad pointer rotation in screen space even with a side-on camera',()=>{
+    const cx=340,cy=260;
+    const right=angleFromScreenPointer(380,260,cx,cy);
+    const bottom=angleFromScreenPointer(340,300,cx,cy);
+    const left=angleFromScreenPointer(300,260,cx,cy);
+    const top=angleFromScreenPointer(340,220,cx,cy);
+    expect(right).toBeCloseTo(0);
+    expect(bottom).toBeCloseTo(Math.PI/2);
+    expect(left).toBeCloseTo(Math.PI);
+    expect(top).toBeCloseTo(-Math.PI/2);
+    expect(shortestAngleDelta(top!,left!)).toBeCloseTo(Math.PI/2);
+    expect(angleFromScreenPointer(340,260,cx,cy)).toBeNull();
+    expect(angleFromScreenPointer(Number.NaN,270,cx,cy)).toBeNull();
   });
   it('tracks smooth Y rotation and keeps the ball moving over the -π boundary',()=>{
     expect(normalizeYawDegrees(370)).toBeCloseTo(10);
