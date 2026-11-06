@@ -3,6 +3,7 @@
 
 pub mod importer;
 pub mod mapping;
+pub mod footprint;
 
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
