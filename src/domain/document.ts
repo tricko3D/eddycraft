@@ -40,12 +40,40 @@ export interface WirePath {
   end: { kind: 'open' };
 }
 
+/** Read-only KiCad electrical source snapshot. It is independent of the editable
+ * physical board and survives manual ProtoCad saves, including SVG pages. */
+export interface KiCadComponent {
+  id: string;
+  reference: string;
+  value: string;
+  footprint: string;
+  libraryId: string;
+  sheetPath: string;
+  pins: Record<string, string>;
+}
+
+export interface KiCadSheet {
+  id: string;
+  name: string;
+  svg: string;
+}
+
+export interface KiCadImport {
+  sourcePath: string;
+  schematicPath: string;
+  cliVersion: string;
+  components: KiCadComponent[];
+  sheets: KiCadSheet[];
+  netCount: number;
+}
+
 export interface ProjectDocument {
   schemaVersion: 1;
   id: string;
   name: string;
   board: BoardDefinition;
   wires: WirePath[];
+  kicad?: KiCadImport;
 }
 
 export const DEFAULT_WIRE_DIAMETER = DEFAULT_WIRE_DIAMETER_MM;
@@ -100,6 +128,27 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
     || !Number.isFinite(b.padOuterRadiusMm)
     || b.padOuterRadiusMm <= b.holeRadiusMm
     || b.holeRadiusMm >= b.pitchMm / 2) return false;
+  if (candidate.kicad !== undefined) {
+    const kicad = candidate.kicad;
+    if (!kicad || typeof kicad !== 'object'
+      || typeof kicad.sourcePath !== 'string'
+      || typeof kicad.schematicPath !== 'string'
+      || typeof kicad.cliVersion !== 'string'
+      || !Number.isInteger(kicad.netCount) || kicad.netCount < 0
+      || !Array.isArray(kicad.components) || !Array.isArray(kicad.sheets)
+      || !kicad.components.every(item =>
+        item && typeof item.id === 'string'
+        && typeof item.reference === 'string'
+        && typeof item.value === 'string'
+        && typeof item.footprint === 'string'
+        && typeof item.libraryId === 'string'
+        && typeof item.sheetPath === 'string'
+        && item.pins && typeof item.pins === 'object' && !Array.isArray(item.pins)
+        && Object.values(item.pins).every(net => typeof net === 'string'))
+      || !kicad.sheets.every(sheet =>
+        sheet && typeof sheet.id === 'string' && typeof sheet.name === 'string'
+        && typeof sheet.svg === 'string')) return false;
+  }
   return candidate.wires.every((wire) =>
     wire && typeof wire.id === 'string'
     && (wire.diameterMm === undefined || (typeof wire.diameterMm === 'number'

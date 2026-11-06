@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import {
   createDocument, holePosition, DEFAULT_WIRE_DIAMETER,
-  type BoardHole, type ProjectDocument, type WirePath,
+  type BoardHole, type ProjectDocument, type WirePath, type KiCadImport,
 } from '../domain/document';
 import { axisFor, type ExtrusionDirection } from '../domain/geometry';
 import { dragWireRoute } from '../domain/route-drag';
@@ -27,6 +27,9 @@ interface EditorState {
   tool: ActiveTool;
   activeWireId: string | null;
   selectedWireId: string | null;
+  selectedComponentId: string | null;
+  selectComponent: (id: string) => void;
+  importKiCad: (data: KiCadImport) => void;
   hoveredHole: BoardHole | null;
   selectedHole: BoardHole | null;
   shortcutOpen: boolean;
@@ -63,6 +66,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   tool: 'select',
   activeWireId: null,
   selectedWireId: null,
+  selectedComponentId: null,
   hoveredHole: null,
   selectedHole: null,
   shortcutOpen: false,
@@ -72,6 +76,15 @@ export const useEditor = create<EditorState>((set, get) => ({
     tool, activeWireId: tool === 'wire' ? get().activeWireId : null, shortcutOpen: false,
   }),
   setHoveredHole: (hole) => set({ hoveredHole: hole }),
+  selectComponent: (id) => set((state) => {
+    if (!state.document.kicad?.components.some(component => component.id === id)) return {};
+    return { selectedComponentId: id, selectedWireId: null, selectedHole: null };
+  }),
+  importKiCad: (data) => set((state) => ({
+    ...pushDocument(state, { ...state.document, kicad: data }),
+    selectedComponentId: null, selectedWireId: null, selectedHole: null,
+    activeWireId: null, tool: 'select', notice: null,
+  })),
   setNotice: (notice) => set({ notice }),
   setShortcutOpen: (shortcutOpen) => set({ shortcutOpen }),
   startWire: (hole) => set((state) => {
@@ -136,13 +149,14 @@ export const useEditor = create<EditorState>((set, get) => ({
     }
     return {
       selectedWireId: id,
+      selectedComponentId: null,
       selectedHole: null,
       activeWireId: state.tool === 'wire' ? id : null,
     };
   }),
   selectBoard: () => set((state) => state.activeWireId
     ? { notice: 'Press Space to finish the current wire before selecting the board.' }
-    : { selectedWireId: null, selectedHole: null, activeWireId: null }),
+    : { selectedWireId: null, selectedComponentId: null, selectedHole: null, activeWireId: null }),
   resumeWire: (id) => set((state) => {
     if (!state.document.wires.some((wire) => wire.id === id)) return {};
     if (state.activeWireId && state.activeWireId !== id) {
@@ -185,7 +199,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     }),
   setDocument: (document, path = null) => set({
     document, savedSnapshot: JSON.stringify(document), projectPath: path,
-    history: [], future: [], selectedWireId: null,
+    history: [], future: [], selectedComponentId: null, selectedWireId: null,
     activeWireId: null, selectedHole: null, tool: 'select', notice: null,
   }),
   undo: () => set((state) => {
@@ -193,6 +207,8 @@ export const useEditor = create<EditorState>((set, get) => ({
     const previous = state.history[state.history.length - 1];
     return {
       document: previous,
+      selectedComponentId: previous.kicad?.components.some(component =>
+        component.id === state.selectedComponentId) ? state.selectedComponentId : null,
       history: state.history.slice(0, -1),
       future: [state.document, ...state.future],
       activeWireId: previous.wires.some((wire) => wire.id === state.activeWireId)
@@ -206,6 +222,8 @@ export const useEditor = create<EditorState>((set, get) => ({
     const next = state.future[0];
     return {
       document: next,
+      selectedComponentId: next.kicad?.components.some(component =>
+        component.id === state.selectedComponentId) ? state.selectedComponentId : null,
       history: [...state.history, state.document],
       future: state.future.slice(1),
       activeWireId: next.wires.some((wire) => wire.id === state.activeWireId)
