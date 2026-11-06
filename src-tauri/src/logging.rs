@@ -27,9 +27,32 @@ pub(crate) fn location(app: &AppHandle) -> Result<PathBuf, String> {
     app.path().app_data_dir().map(|dir| dir.join("app.log"))
         .map_err(|error| format!("Cannot locate ProtoCad application log: {error}"))
 }
-fn timestamp() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_secs()).unwrap_or_default()
+fn utc_timestamp(unix: u64) -> String {
+    // Convert Unix days to Gregorian UTC without pulling in a date/time
+    // dependency solely to format diagnostic lines.
+    let days = (unix / 86_400) as i64;
+    let seconds = unix % 86_400;
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let day_of_era = z - era * 146_097;
+    let year_of_era = (day_of_era - day_of_era / 1_460
+        + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let year = year_of_era + era * 400;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4
+        - year_of_era / 100);
+    let month_part = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * month_part + 2) / 5 + 1;
+    let month = month_part + if month_part < 10 { 3 } else { -9 };
+    let year = year + if month <= 2 { 1 } else { 0 };
+    let hour = seconds / 3600;
+    let minute = (seconds % 3600) / 60;
+    let second = seconds % 60;
+    format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z")
+}
+fn timestamp() -> String {
+    let seconds = SystemTime::now().duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_secs()).unwrap_or_default();
+    utc_timestamp(seconds)
 }
 fn compact(value: &str, max: usize) -> String {
     let trimmed = value.trim();
@@ -50,7 +73,7 @@ fn append_to(path: &Path, level: &str, category: &str, message: &str) -> Result<
     }
     let mut file = OpenOptions::new().create(true).append(true).open(path)
         .map_err(|error| error.to_string())?;
-    writeln!(file, "[unix {}] [{}] [{}] {}",
+    writeln!(file, "[{}] [{}] [{}] {}",
         timestamp(), level, category, message)
         .map_err(|error| error.to_string())
 }
@@ -149,6 +172,11 @@ mod tests {
         assert!(log.contains("[WARN] [kicad.footprints]"));
         assert!(log.contains("[ERROR] [kicad.models]"));
         fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn timestamps_are_readable_utc() {
+        assert_eq!(utc_timestamp(0), "1970-01-01T00:00:00Z");
+        assert_eq!(utc_timestamp(1_735_689_600), "2025-01-01T00:00:00Z");
     }
     #[test]
     fn trims_long_messages() {
