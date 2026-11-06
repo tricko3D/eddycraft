@@ -2,6 +2,7 @@ pub mod kicad;
 mod assets;
 mod recovery;
 mod logging;
+mod input_devices;
 
 use std::fs;
 use std::path::PathBuf;
@@ -53,6 +54,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_health,
+            input_devices::detect_pointing_devices,
             save_project,
             load_project,
             recovery::write_recovery_snapshot,
