@@ -36,19 +36,19 @@ impl Expr {
     pub(crate) fn kind(&self) -> &str {
         self.values().first().and_then(Expr::atom).unwrap_or_default()
     }
-    fn child(&self, key: &str) -> Option<&Expr> {
+    pub(crate) fn child(&self, key: &str) -> Option<&Expr> {
         self.values().iter().find(|expr| expr.kind() == key)
     }
     pub(crate) fn children<'a>(&'a self, key: &'a str) -> impl Iterator<Item = &'a Expr> {
         self.values().iter().filter(move |expr| expr.kind() == key)
     }
-    fn arg(&self, index: usize) -> Option<&str> {
+    pub(crate) fn arg(&self, index: usize) -> Option<&str> {
         self.values().get(index).and_then(Expr::atom)
     }
-    fn field(&self, key: &str) -> Option<&str> {
+    pub(crate) fn field(&self, key: &str) -> Option<&str> {
         self.child(key).and_then(|expr| expr.arg(1))
     }
-    fn number(&self, index: usize) -> Option<f64> {
+    pub(crate) fn number(&self, index: usize) -> Option<f64> {
         self.arg(index)?.parse::<f64>().ok().filter(|n| n.is_finite())
     }
 }
