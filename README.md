@@ -28,10 +28,13 @@ On a Mac with Node 22+, Rust and Xcode Command Line Tools installed:
 
 ```bash
 npm install
-npm run build:mac
+npm run tauri:icon
+npm run tauri:dev:checked
 ```
 
-This checks the code locally, generates macOS icons, then builds native
+On a fresh Mac checkout, generate the Tauri icons before starting the native app, otherwise `tauri::generate_context!()` can fail because `src-tauri/icons/icon.png` is missing. For a packaged `.app` and `.dmg`, run `npm run build:mac` instead, which generates the icons automatically.
+
+`build:mac` checks the code locally, generates macOS icons, then builds native
 `.app` and `.dmg` bundles. See the [macOS build guide](docs/macos-setup.md)
 for prerequisites, KiCad locations, outputs and signing limitations.
 macOS packaging has not yet been verified on an Apple machine.
