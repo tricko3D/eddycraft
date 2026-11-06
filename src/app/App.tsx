@@ -847,8 +847,9 @@ export function App() {
   const kicad = project.kicad;
   const selectedComponentId = useEditor((state) => state.selectedComponentId);
   const requestedModels = useRef(new Set<string>());
-  // Only prepare models actually needed by the physical assembly. This never
-  // blocks schematic import or board editing, and does not alter source files.
+  const modelQueue = useRef<Promise<void>>(Promise.resolve());
+  // Serialize model requests so a restored assembly with several placed parts
+  // does not discard all but the first conversion as "busy".
   useEffect(() => {
     if (!isTauri() || !kicad) return;
     const components = new Map(kicad.components.map(component => [component.id, component]));
@@ -858,12 +859,20 @@ export function App() {
       const key = `${project.id}:${kicad.sourcePath}:${component.id}:${component.footprint}`;
       if (requestedModels.current.has(key)) continue;
       requestedModels.current.add(key);
-      void invoke<{ status: string; paths: string[] }>('prepare_component_model', {
-        footprint: component.footprint, projectPath: kicad.sourcePath,
-      }).then(result => {
-        if (result.status === 'busy') requestedModels.current.delete(key);
-      }).catch(() => {
-        setNotice(`The 3D model for ${component.reference} could not be prepared. View the error log in Settings.`);
+      modelQueue.current = modelQueue.current.then(async () => {
+        const current = useEditor.getState().document;
+        if (current.id !== project.id || !current.placements?.some(p => p.componentId === component.id)) {
+          requestedModels.current.delete(key);
+          return;
+        }
+        try {
+          const result = await invoke<{ status: string; paths: string[] }>('prepare_component_model', {
+            footprint: component.footprint, projectPath: kicad.sourcePath,
+          });
+          if (result.status === 'busy') requestedModels.current.delete(key);
+        } catch {
+          setNotice(`The 3D model for ${component.reference} could not be prepared. View the error log in Settings.`);
+        }
       });
     }
   }, [kicad, project.id, project.placements, setNotice]);
