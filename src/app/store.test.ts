@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { isDocumentDirty, useEditor } from './store';
 import { createDocument, isProjectDocument, type KiCadImport } from '../domain/document';
 import { dragWireRoute } from '../domain/route-drag';
+import { snapYawQuarterTurn } from '../domain/gizmo-movement';
 
 describe('editor document commands', () => {
   beforeEach(() => {
@@ -296,7 +297,7 @@ describe('editor document commands', () => {
     expect(useEditor.getState().document.placements).toHaveLength(0);
   });
 
-  it('previews arbitrary smooth Y rotation without saving until a single commit',()=>{
+  it('previews only 90-degree rotations and commits one undoable change',()=>{
     const imported:KiCadImport={
       sourcePath:'demo.kicad_pro',schematicPath:'demo.kicad_sch',
       cliVersion:'10',netCount:0,sheets:[],
@@ -309,25 +310,30 @@ describe('editor document commands', () => {
     const base=useEditor.getState().document;
     const count=useEditor.getState().history.length;
     expect(useEditor.getState().beginPlacementGesture('rotate','rotate')).toBe(true);
-    for (const angle of [12.5,38.75,79.25,134.5]) {
+    const movement=[12.5,38.75,45,79.25,118.5,134.5,180,225,268];
+    for(const angle of movement) {
+      const quarterTurn=snapYawQuarterTurn(angle);
       useEditor.getState().updatePlacementGesture({
-        ...base.placements![0],rotationDeg:angle,
+        ...base.placements![0],rotationQuarterTurns:quarterTurn,
+        rotationDeg:undefined,
       });
-      // The GLB ghost and rotation ball read this provisional value on every
-      // pointer move. Checking only the final commit would miss a frozen UI.
-      expect(useEditor.getState().placementGesture?.candidate?.rotationDeg).toBe(angle);
-      expect(useEditor.getState().placementGesture?.overBoard).toBe(true);
+      const candidate=useEditor.getState().placementGesture?.candidate;
+      expect(candidate?.rotationQuarterTurns).toBe(quarterTurn);
+      expect(candidate?.rotationDeg).toBeUndefined();
+      // The live model and ball read candidate rotation during dragging.
+      expect([0,90,180,270]).toContain(candidate!.rotationQuarterTurns*90);
+      expect(useEditor.getState().document).toBe(base);
+      expect(useEditor.getState().history).toHaveLength(count);
     }
-    expect(useEditor.getState().document).toBe(base);
-    expect(useEditor.getState().history).toHaveLength(count);
     expect(useEditor.getState().commitPlacementGesture()).toBe(true);
-    expect(useEditor.getState().document.placements?.[0].rotationDeg).toBe(134.5);
+    expect(useEditor.getState().document.placements?.[0].rotationQuarterTurns).toBe(3);
+    expect(useEditor.getState().document.placements?.[0].rotationDeg).toBeUndefined();
     expect(useEditor.getState().history).toHaveLength(count+1);
     expect(isProjectDocument(JSON.parse(JSON.stringify(useEditor.getState().document)))).toBe(true);
     useEditor.getState().undo();
-    expect(useEditor.getState().document.placements?.[0].rotationDeg).toBeUndefined();
+    expect(useEditor.getState().document.placements?.[0].rotationQuarterTurns).toBe(0);
     useEditor.getState().redo();
-    expect(useEditor.getState().document.placements?.[0].rotationDeg).toBe(134.5);
+    expect(useEditor.getState().document.placements?.[0].rotationQuarterTurns).toBe(3);
   });
 
   it('keeps browser drag preview transient until drop and cancels without creating history', () => {
