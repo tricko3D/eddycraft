@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useEditor } from '../app/store';
 import { componentFrame } from '../domain/physical-placement';
 import type {
@@ -20,33 +20,45 @@ function PlacedModel({ component, footprint, placement, board, preview = false,
   onComponentMenu?: (id: string, x: number, y: number) => void;
 }) {
   const selected = useEditor(state => state.selectedComponentId === component.id);
-  const select = useEditor(state => state.selectComponent);
+  const [hovered,setHovered]=useState(false);
   const model = useModelAssets(state => state.records[component.footprint]);
   const resolvedFootprint = footprint ?? model?.footprint;
   const frame = componentFrame(board,placement,resolvedFootprint);
   return <>
     <group position={frame.position} rotation={[0,frame.rotationY,0]}
+      onPointerOver={event=>{
+        if(preview) return;
+        event.stopPropagation();
+        setHovered(true);
+        document.body.style.cursor=placement.locked?'pointer':'grab';
+      }}
+      onPointerOut={event=>{
+        if(preview) return;
+        event.stopPropagation();
+        setHovered(false);
+        document.body.style.cursor='';
+      }}
       onClick={event => {
         event.stopPropagation();
-        if (preview) {
-          const state=useEditor.getState();
-          if (state.placementGesture?.source==='command') state.commitPlacementGesture();
-          return;
-        }
-        select(component.id);
+        if(preview) return;
+        const state=useEditor.getState();
+        state.selectComponent(component.id);
+        state.setTool(placement.locked?'select':'move');
       }}
       onContextMenu={event => {
         if (preview) return;
         event.stopPropagation();
         event.nativeEvent.preventDefault();
-        select(component.id);
+        const state=useEditor.getState();
+        state.selectComponent(component.id);
+        state.setTool('select');
         onComponentMenu?.(component.id,event.nativeEvent.clientX,event.nativeEvent.clientY);
       }}>
       <group scale={[1,frame.normal,1]}>
         <group position={[-frame.anchor[0],0,-frame.anchor[1]]}>
           <ComponentGeometry footprint={resolvedFootprint} record={model}
-            preview={preview} warning={warning}/>
-          {!preview && selected && <SelectionOutline footprint={resolvedFootprint}/>}
+            preview={preview} warning={warning} highlight={!preview && hovered}/>
+          {!preview && (selected || hovered) && <SelectionOutline footprint={resolvedFootprint}/>}
         </group>
       </group>
     </group>
@@ -75,12 +87,15 @@ export function PlacedComponents({ onComponentMenu }: {
     ? state.records[selectedComponent.footprint]:undefined);
   const selectedFootprint=selectedComponent
     ? footprints?.[selectedComponent.footprint]??selectedModel?.footprint:undefined;
-  const layout=useMemo(()=>selectedPlacement
-    ? componentGizmoLayout(board,selectedPlacement,selectedFootprint,selectedModel)
-    : null,[board,selectedPlacement,selectedFootprint,selectedModel]);
+  const gizmoPlacement=gesture?.candidate?.componentId===selectedComponentId
+    ? gesture.candidate : selectedPlacement;
+  const layout=useMemo(()=>gizmoPlacement
+    ? componentGizmoLayout(board,gizmoPlacement,selectedFootprint,selectedModel)
+    : null,[board,gizmoPlacement,selectedFootprint,selectedModel]);
   // Keep the gizmo mounted for the entire pointer gesture, even while the
   // committed model is temporarily replaced by its translucent preview.
   const showGizmo = Boolean(selectedPlacement && selectedComponent
+    && !selectedPlacement.locked
     && tool==='move' && (!gesture ||
        gesture.source==='move' || gesture.source==='rotate'));
   return <group>
