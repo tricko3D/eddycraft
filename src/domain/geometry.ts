@@ -3,8 +3,10 @@ export type Heading = readonly [number, number]; // X/Z
 export type ExtrusionDirection = 'forward' | 'left' | 'right' | 'up' | 'down';
 
 export const HORIZONTAL_STEP_MM = 2.54;
-export const VERTICAL_STEP_MM = 0.5;
-export const MIN_TOP_WIRE_Y_MM = 0.3;
+/** Prototype insulated wire outside diameter, also the vertical snapping increment. */
+export const DEFAULT_WIRE_DIAMETER_MM = 0.54;
+export const VERTICAL_STEP_MM = DEFAULT_WIRE_DIAMETER_MM;
+export const WIRE_BOARD_CLEARANCE_MM = 0.03;
 
 export const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 export const subtract = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -27,8 +29,20 @@ export function nextHeading(direction: ExtrusionDirection, heading: Heading): He
   return direction === 'up' || direction === 'down' ? heading : [axis[0], axis[2]];
 }
 
-export function stepSize(direction: ExtrusionDirection, pitchMm: number): number {
-  return direction === 'up' || direction === 'down' ? VERTICAL_STEP_MM : pitchMm;
+export function stepSize(
+  direction: ExtrusionDirection,
+  pitchMm: number,
+  wireDiameterMm = DEFAULT_WIRE_DIAMETER_MM,
+): number {
+  return direction === 'up' || direction === 'down' ? wireDiameterMm : pitchMm;
+}
+
+export function minimumWireCenterHeight(wireDiameterMm = DEFAULT_WIRE_DIAMETER_MM): number {
+  return wireDiameterMm / 2 + WIRE_BOARD_CLEARANCE_MM;
+}
+
+function roundedMm(value: number) {
+  return Number(value.toFixed(6));
 }
 
 export function extendPoint(
@@ -37,14 +51,15 @@ export function extendPoint(
   direction: ExtrusionDirection,
   steps: number,
   pitchMm = HORIZONTAL_STEP_MM,
+  wireDiameterMm = DEFAULT_WIRE_DIAMETER_MM,
 ): Vec3 | null {
-  if (!Number.isInteger(steps) || steps < 1 || !Number.isFinite(pitchMm) || pitchMm <= 0) {
-    return null;
-  }
-  const end = add(point, scaled(axisFor(direction, heading), steps * stepSize(direction, pitchMm)));
-  // A through-board transition needs an explicit, physically valid hole operation.
-  if (end[1] < MIN_TOP_WIRE_Y_MM - 1e-9) return null;
-  return end;
+  if (!Number.isInteger(steps) || steps < 1 || !Number.isFinite(pitchMm) || pitchMm <= 0
+    || !Number.isFinite(wireDiameterMm) || wireDiameterMm <= 0) return null;
+  const end = add(point, scaled(axisFor(direction, heading),
+    steps * stepSize(direction, pitchMm, wireDiameterMm)));
+  // Crossing the board requires an explicit through-hole transition, not free extrusion.
+  if (end[1] < minimumWireCenterHeight(wireDiameterMm) - 1e-6) return null;
+  return [roundedMm(end[0]), roundedMm(end[1]), roundedMm(end[2])];
 }
 
 export function projectRayToAxis(
