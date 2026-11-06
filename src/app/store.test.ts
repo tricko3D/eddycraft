@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { isDocumentDirty, useEditor } from './store';
-import { createDocument } from '../domain/document';
+import { createDocument, isProjectDocument, type KiCadImport } from '../domain/document';
 import { dragWireRoute } from '../domain/route-drag';
 
 describe('editor document commands', () => {
@@ -131,6 +131,32 @@ describe('editor document commands', () => {
     expect(useEditor.getState().projectPath).toBeNull();
     expect(isDocumentDirty(useEditor.getState())).toBe(false);
     expect(useEditor.getState().document.id).not.toBe(loaded.id);
+  });
+
+  it('imports KiCad components without affecting existing physical wires, and undoes atomically', () => {
+    useEditor.getState().setTool('wire');
+    useEditor.getState().startWire({ column: 1, row: 1 });
+    const wiresBefore = useEditor.getState().document.wires;
+    const imported: KiCadImport = {
+      sourcePath: 'demo.kicad_pro', schematicPath: 'demo.kicad_sch',
+      cliVersion: '10.0', netCount: 1,
+      components: [{ id: 'sheet:uuid', reference: 'U1', value: 'ESP32',
+        footprint: 'Module:ESP32', libraryId: 'MCU:ESP32',
+        sheetPath: '/', pins: { '1': 'GND' } }],
+      sheets: [{ id: 'main', name: 'Main', svg: '<svg xmlns="http://www.w3.org/2000/svg"/>' }],
+    };
+    useEditor.getState().importKiCad(imported);
+    expect(useEditor.getState().document.wires).toEqual(wiresBefore);
+    expect(useEditor.getState().activeWireId).toBeNull();
+    expect(useEditor.getState().document.kicad?.components[0].reference).toBe('U1');
+    expect(isProjectDocument(useEditor.getState().document)).toBe(true);
+    useEditor.getState().selectComponent('sheet:uuid');
+    expect(useEditor.getState().selectedComponentId).toBe('sheet:uuid');
+    useEditor.getState().undo();
+    expect(useEditor.getState().document.kicad).toBeUndefined();
+    expect(useEditor.getState().selectedComponentId).toBeNull();
+    useEditor.getState().redo();
+    expect(useEditor.getState().document.kicad?.sheets).toHaveLength(1);
   });
 
   it('renames the project without mutating the previous document history', () => {
