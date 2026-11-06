@@ -7,6 +7,7 @@ export interface CommandContext {
   activeWireId:string|null;
   selectedComponentId:string|null;
   placedComponent:boolean;
+  lockedPlacement?:boolean;
   hasMissingFootprints:boolean;
 }
 export function commandAvailable(id:string|undefined,c:CommandContext):boolean {
@@ -16,7 +17,8 @@ export function commandAvailable(id:string|undefined,c:CommandContext):boolean {
     case 'redo':return c.future>0;
     case 'delete-wire':return Boolean(c.selectedWireId);
     case 'finish-wire':return Boolean(c.activeWireId);
-    case 'move-component':case 'unplace-component':return c.placedComponent;
+    case 'move-component':case 'unplace-component':
+      return c.placedComponent && !c.lockedPlacement;
     case 'view-3d-model':return Boolean(c.selectedComponentId);
     case 'resolve-footprints':return c.hasMissingFootprints;
     case 'export-glb':case 'edit-wire':case 'bend-wire':case 'junction':
