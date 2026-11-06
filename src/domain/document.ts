@@ -16,11 +16,24 @@ export interface BoardHole {
   row: number;
 }
 
+/** A soldered conductor passes through an actual drilled board hole to the underside.
+ * The backing pad of an unplated perfboard does NOT become a plated via.
+ * This represents a physical soldered joint, not KiCad net connectivity.
+ */
+export interface ThroughHoleJoint {
+  id: string;
+  kind: 'solderedThroughHole';
+  hole: BoardHole;
+  side: 'bottom';
+}
+
 export interface WirePath {
   id: string;
   netId: string | null;
   /** Insulated outside diameter in mm. Optional only for backwards compatibility. */
   diameterMm?: number;
+  /** Optional for projects saved before underside routing was introduced. */
+  throughHoles?: ThroughHoleJoint[];
   points: Vec3[];
   heading: Heading;
   start: { kind: 'boardHole'; hole: BoardHole };
@@ -91,6 +104,13 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
     wire && typeof wire.id === 'string'
     && (wire.diameterMm === undefined || (typeof wire.diameterMm === 'number'
       && Number.isFinite(wire.diameterMm) && wire.diameterMm > 0 && wire.diameterMm <= 5))
+    && (wire.throughHoles === undefined || (Array.isArray(wire.throughHoles) &&
+      wire.throughHoles.every((joint: ThroughHoleJoint) =>
+        joint && typeof joint.id === 'string' && joint.kind === 'solderedThroughHole'
+        && joint.side === 'bottom' && Number.isInteger(joint.hole?.row)
+        && Number.isInteger(joint.hole?.column)
+        && joint.hole.row >= 0 && joint.hole.row < b.rows
+        && joint.hole.column >= 0 && joint.hole.column < b.columns)))
     && (wire.netId === null || typeof wire.netId === 'string')
     && Array.isArray(wire.points) && wire.points.length >= 2
     && wire.points.every((p) => Array.isArray(p) && p.length === 3

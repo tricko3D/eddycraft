@@ -3,8 +3,8 @@ import {
   createDocument, holePosition, DEFAULT_WIRE_DIAMETER,
   type BoardHole, type ProjectDocument, type WirePath,
 } from '../domain/document';
-import type { ExtrusionDirection } from '../domain/geometry';
-import { adjustWireRoute } from '../domain/wire-route';
+import { axisFor, type ExtrusionDirection } from '../domain/geometry';
+import { dragWireRoute } from '../domain/route-drag';
 
 export type ActiveTool = 'select' | 'wire';
 
@@ -23,6 +23,7 @@ interface EditorState {
   setHoveredHole: (hole: BoardHole | null) => void;
   startWire: (hole: BoardHole) => void;
   extendActiveWire: (direction: ExtrusionDirection, signedSteps: number) => boolean;
+  commitWireDrag: (next: WirePath) => boolean;
   finishCurrentWire: () => void;
   selectWire: (id: string) => void;
   selectBoard: () => void;
@@ -90,12 +91,25 @@ export const useEditor = create<EditorState>((set, get) => ({
     const state = get();
     const wire = state.document.wires.find((w) => w.id === state.activeWireId);
     if (!wire) return false;
-    const updated = adjustWireRoute(wire, direction, signedSteps, state.document.board.pitchMm);
+    const updated = dragWireRoute(wire, axisFor(direction, wire.heading), signedSteps, state.document.board);
     if (!updated) return false;
     set({
       ...pushDocument(state, {
         ...state.document,
         wires: state.document.wires.map((w) => w.id === wire.id ? updated : w),
+      }),
+      notice: null,
+    });
+    return true;
+  },
+  commitWireDrag: (next) => {
+    const state = get();
+    if (!state.activeWireId || next.id !== state.activeWireId ||
+      !state.document.wires.some(wire => wire.id === next.id)) return false;
+    set({
+      ...pushDocument(state, {
+        ...state.document,
+        wires: state.document.wires.map(wire => wire.id === next.id ? next : wire),
       }),
       notice: null,
     });
