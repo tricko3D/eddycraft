@@ -1,9 +1,9 @@
 import { useEditor } from '../app/store';
-import { holePosition } from '../domain/document';
+import { componentFrame } from '../domain/physical-placement';
 import type {
   BoardDefinition, ComponentPlacement, KiCadComponent, PhysicalFootprint,
 } from '../domain/document';
-import { ComponentGeometry, SelectionOutline, footprintAnchor } from './PhysicalComponent';
+import { ComponentGeometry, SelectionOutline } from './PhysicalComponent';
 import { useModelAssets } from './model-assets';
 
 function PlacedModel({ component, footprint, placement, board }: {
@@ -15,16 +15,14 @@ function PlacedModel({ component, footprint, placement, board }: {
   const selected = useEditor(state => state.selectedComponentId === component.id);
   const select = useEditor(state => state.selectComponent);
   const model = useModelAssets(state => state.records[component.footprint]);
-  const [x,,z] = holePosition(board, placement.anchorHole);
-  const [ax, az] = footprint ? footprintAnchor(footprint) : [0,0];
-  // Anchor the chosen physical pad, not an arbitrary bounding-box centre.
-  const bottom = placement.side === 'bottom';
+  // Shared transform used by snapping and 3D assembly rendering.
+  const frame = componentFrame(board, placement, footprint);
   return (
-    <group position={[x, bottom ? -board.thicknessMm : 0, z]}
-      rotation={[0, placement.rotationQuarterTurns * Math.PI / 2, 0]}
+    <group position={frame.position}
+      rotation={[0, frame.rotationY, 0]}
       onClick={event => { event.stopPropagation(); select(component.id); }}>
-      <group scale={[1, bottom ? -1 : 1, 1]}>
-        <group position={[-ax, 0, -az]}>
+      <group scale={[1, frame.normal, 1]}>
+        <group position={[-frame.anchor[0], 0, -frame.anchor[1]]}>
           <ComponentGeometry footprint={footprint} record={model} />
           {selected && <SelectionOutline footprint={footprint} />}
         </group>
