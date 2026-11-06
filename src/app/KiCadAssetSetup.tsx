@@ -89,6 +89,15 @@ export function KiCadAssetSetup({ onClose }: { onClose: () => void }) {
     return () => { disposed = true; unlisten?.(); };
   }, []);
 
+  useEffect(() => {
+    if (progress?.phase === 'complete') {
+      void inspect();
+    } else if (progress?.phase === 'incomplete') {
+      setFailure('Some models could not be prepared. View the error log for details.');
+      setPhase('error');
+    }
+  }, [progress?.phase, inspect]);
+
   const chooseKiCad = async () => {
     try {
       const choice = await open({ title: 'Find KiCad', multiple: false, directory: false,
