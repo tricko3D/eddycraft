@@ -110,6 +110,7 @@ function BoardProjectionBridge({ onProjector }: {
 
 function Scene({ showGrid, showBoard, cameraCommand, navigationInput, onComponentMenu, onProjector }: Workspace3DProps) {
   const manipulating = useEditor(state => Boolean(state.placementGesture));
+  const wireHandleDragging=useEditor(state=>state.wireHandleDragging);
   return (
     <>
       <color attach="background" args={['#f1f3f6']} />
@@ -122,7 +123,7 @@ function Scene({ showGrid, showBoard, cameraCommand, navigationInput, onComponen
       <Wires />
       <PlacedComponents onComponentMenu={onComponentMenu} />
       <OrbitControls
-        enabled={!manipulating}
+        enabled={!manipulating && !wireHandleDragging}
         makeDefault
         target={[0, 0, 0]}
         mouseButtons={navigationInput === 'mouse'
