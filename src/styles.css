@@ -344,3 +344,38 @@ button svg { flex: 0 0 auto; }
 .browser-panel .panel-heading .tiny-icon:hover, .inspector-panel .panel-heading .tiny-icon:hover { color: #1759be; background: #e6efff; }
 @media (max-width: 830px) { .cad-menu-trigger { padding: 0 8px; } .document-name { max-width: 150px; } }
 @media (max-width: 740px) { .document-name { display: none; } }
+
+
+/* One frameless Windows title bar: menu stays interactive, remaining area drags. */
+.app-header { padding-right: 0; }
+.window-drag-region {
+  display: flex; flex: 1 1 auto; justify-content: flex-end; align-items: center;
+  align-self: stretch; min-width: 20px; padding: 0 13px; cursor: default;
+  user-select: none;
+}
+.window-drag-region .document-name {
+  margin: 0; pointer-events: none; max-width: min(35vw, 350px);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.window-controls {
+  height: 100%; flex: 0 0 auto; align-self: stretch;
+  display: flex; align-items: stretch;
+}
+.window-control {
+  width: 46px; height: 100%; display: grid; place-items: center;
+  padding: 0; border: 0; border-radius: 0; background: transparent;
+  color: #414854; transition: background-color 80ms linear;
+}
+.window-control:hover:not(:disabled) { background: #e7e9ed; color: #20252d; }
+.window-control:active:not(:disabled) { background: #d7dbe2; }
+.window-control-close:hover:not(:disabled),
+.window-control-close:active:not(:disabled) { background: #e81123; color: #fff; }
+.window-control:disabled { opacity: .5; cursor: default; }
+@media (max-width: 830px) {
+  .window-control { width: 39px; }
+  .window-drag-region { padding: 0 8px; }
+  .window-drag-region .document-name { max-width: 135px; }
+}
+@media (max-width: 740px) {
+  .window-drag-region .document-name { display: block; }
+}
