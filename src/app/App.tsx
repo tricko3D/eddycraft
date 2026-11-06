@@ -61,7 +61,7 @@ const ribbon: Record<RibbonTab, RibbonGroup[]> = {
   Assembly: [
     { title: 'Selection', actions: [
       { id: 'select', label: 'Select', icon: MousePointer2, help: 'Select a hole or a wire · Escape' },
-      { id: 'wire', label: 'Create Wire', icon: Cable, help: 'Start manual extrusion · W' },
+      { id: 'wire', label: 'Wiring', icon: Cable, help: 'Start manual extrusion · W' },
     ] },
     { title: 'Components', actions: [
       { id: 'move-component', label: 'Move', icon: Move3D,
@@ -74,7 +74,7 @@ const ribbon: Record<RibbonTab, RibbonGroup[]> = {
   ],
   Wiring: [
     { title: 'Manual wiring', actions: [
-      { id: 'wire', label: 'Create Wire', icon: Cable, help: 'Start a conductor from a board hole · W' },
+      { id: 'wire', label: 'Wiring', icon: Cable, help: 'Start a conductor from a board hole · W' },
       { id: 'finish-wire', label: 'Finish Wire', icon: Check, help: 'Finish this wire and stay in Wire mode · Space' },
       { id: 'delete-wire', label: 'Delete Wire', icon: Trash2, help: 'Remove the selected wire · Delete' },
     ] },
@@ -251,7 +251,7 @@ const menus: Record<MenuName, MenuItem[]> = {
     { title: 'Properties inspector', id: 'toggle-inspector' },
   ],
   Tools: [
-    { title: 'Create wire', id: 'wire', shortcut: 'W' },
+    { title: 'Wiring', id: 'wire', shortcut: 'W' },
     { title: 'Finish wire', id: 'finish-wire', shortcut: 'Space' },
     { title: 'Delete wire', id: 'delete-wire', shortcut: 'Delete' },
     { separator: true },
@@ -1534,7 +1534,7 @@ export function App() {
             <button className="tiny-icon" onClick={() => setHelpOpen(false)} title="Close help"><X size={16} /></button>
           </div>
           <div className="help-rows">
-            <span>W</span><span>Create wire</span>
+            <span>W</span><span>Wiring</span>
             <span>S</span><span>Contextual shortcut bar</span>
             <span>Space</span><span>Finish wire, stay in Wire mode</span>
             <span>Esc</span><span>Exit wire mode / close menu</span>
