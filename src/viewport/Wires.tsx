@@ -7,6 +7,7 @@ import { axisFor, type ExtrusionDirection, type Vec3 } from '../domain/geometry'
 import { dragWireRoute } from '../domain/route-drag';
 import { routeSegments, wireDiameter } from '../domain/wire-route';
 import { splitWireNearHandle } from '../domain/wire-render';
+import { solderedHoleSites } from '../domain/solder';
 import type { BoardDefinition, WirePath } from '../domain/document';
 
 /**
@@ -82,16 +83,13 @@ export function WireSegment({
  * artificial solder geometry.
  */
 function SolderedTerminations({ wire, board }: { wire: WirePath; board: BoardDefinition }) {
-  const occupied = new Map<string, { column: number; row: number }>();
-  for (const hole of [wire.start.hole, ...(wire.throughHoles ?? []).map(joint => joint.hole)]) {
-    occupied.set(`${hole.column}:${hole.row}`, hole);
-  }
+  const occupied = solderedHoleSites(wire);
   const solderRadius = Math.min(board.padOuterRadiusMm * 0.83, board.holeRadiusMm + 0.3);
   const barrelRadius = board.holeRadiusMm * 0.96;
 
   return (
     <group>
-      {Array.from(occupied.values()).map(hole => {
+      {occupied.map(hole => {
         const x = (hole.column - (board.columns - 1) / 2) * board.pitchMm;
         const z = (hole.row - (board.rows - 1) / 2) * board.pitchMm;
         return (
