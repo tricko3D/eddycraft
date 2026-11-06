@@ -17,8 +17,25 @@ function BoardBody({ board, displayStyle }: {
     const shape = new THREE.Shape();
     shape.moveTo(-width / 2, -depth / 2);
     shape.lineTo(width / 2, -depth / 2);
+    if (board.edgeTabs) {
+      // Solid fixing wings on opposite short sides; no additional pads or holes.
+      const extension = Math.min(5, board.pitchMm * 2);
+      const halfTab = Math.min(depth * .17, 9);
+      shape.lineTo(width / 2, -halfTab);
+      shape.lineTo(width / 2 + extension, -halfTab);
+      shape.lineTo(width / 2 + extension, halfTab);
+      shape.lineTo(width / 2, halfTab);
+    }
     shape.lineTo(width / 2, depth / 2);
     shape.lineTo(-width / 2, depth / 2);
+    if (board.edgeTabs) {
+      const extension = Math.min(5, board.pitchMm * 2);
+      const halfTab = Math.min(depth * .17, 9);
+      shape.lineTo(-width / 2, halfTab);
+      shape.lineTo(-width / 2 - extension, halfTab);
+      shape.lineTo(-width / 2 - extension, -halfTab);
+      shape.lineTo(-width / 2, -halfTab);
+    }
     shape.closePath();
 
     for (let row = 0; row < board.rows; row += 1) {
