@@ -1,0 +1,448 @@
+//! Upfront KiCad asset preparation, native and resumable.
+//! One-time library inventory -> source content hashes -> isolated OCCT GLB
+//! exports -> validated cache -> atomic library index. No models are rendered
+//! or converted in the browser. On subsequent launches only changed sources
+//! are reprocessed; project-owned model directories are handled separately.
+mod catalog;
+mod convert;
+
+use catalog::{Inventory, LibraryInstallation, ModelFamily};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::BTreeMap,
+    fs,
+    io::{self, Read},
+    path::{Path, PathBuf},
+    sync::{Mutex, OnceLock},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+use tauri::{Emitter, Manager};
+
+const CACHE_SCHEMA: u32 = 1;
+const CONVERTER_VERSION: &str = "kicad-occt-glb-v1";
+const EVENT: &str = "kicad-assets-progress";
+static JOB_MUTEX: OnceLock<Mutex<()>> = OnceLock::new();
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AssetInspection {
+    pub installed: bool,
+    pub message: Option<String>,
+    pub cli_path: String,
+    pub version: String,
+    pub roots: Vec<String>,
+    pub symbol_libraries: usize,
+    pub footprint_files: usize,
+    pub model_files: usize,
+    pub conversion_jobs: usize,
+    pub model_bytes: u64,
+    pub cache_directory: String,
+    pub completed_models: usize,
+    pub ready: bool,
+    pub warnings: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AssetProgress {
+    pub phase: String,
+    pub done: usize,
+    pub total: usize,
+    pub cached: usize,
+    pub converted: usize,
+    pub failed: usize,
+    pub source: String,
+    pub elapsed_seconds: u64,
+    pub eta_seconds: Option<u64>,
+    pub errors: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AssetRecord {
+    source: String,
+    aliases: Vec<String>,
+    glb: String,
+    size_bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CatalogSymbol { id: String, source: String }
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CatalogFootprint { id: String, source: String }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CacheManifest {
+    schema_version: u32,
+    converter_version: String,
+    signature: String,
+    ki_cad_version: String,
+    completed: bool,
+    models: Vec<AssetRecord>,
+    symbols: Vec<CatalogSymbol>,
+    footprints: Vec<CatalogFootprint>,
+    failures: Vec<String>,
+}
+
+impl CacheManifest {
+    fn blank(signature: &str, kicad_version: &str) -> Self {
+        Self {
+            schema_version: CACHE_SCHEMA,
+            converter_version: CONVERTER_VERSION.into(),
+            signature: signature.into(),
+            ki_cad_version: kicad_version.into(),
+            completed: false, models: Vec::new(), symbols: Vec::new(),
+            footprints: Vec::new(), failures: Vec::new(),
+        }
+    }
+}
+
+fn cache_base(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    app.path().app_data_dir().map(|path| path.join("kicad-assets").join("v1"))
+        .map_err(|error| format!("Cannot access asset cache: {error}"))
+}
+fn catalog_path(base: &Path) -> PathBuf { base.join("catalog.json") }
+fn override_path(base: &Path) -> PathBuf { base.join("kicad-cli-override.txt") }
+fn resolve_cli_override(base: &Path, cli_override: Option<String>) -> Option<String> {
+    cli_override.or_else(|| fs::read_to_string(override_path(base)).ok()
+        .map(|value| value.trim().to_string()).filter(|value| !value.is_empty()))
+}
+fn save_cli_override(base: &Path, path: &str) -> Result<(), String> {
+    fs::create_dir_all(base).map_err(|error| error.to_string())?;
+    fs::write(override_path(base), path).map_err(|error| error.to_string())
+}
+fn load_manifest(path: &Path) -> Option<CacheManifest> {
+    let bytes = fs::read(path).ok()?;
+    let parsed: CacheManifest = serde_json::from_slice(&bytes).ok()?;
+    (parsed.schema_version == CACHE_SCHEMA
+        && parsed.converter_version == CONVERTER_VERSION).then_some(parsed)
+}
+fn atomic_json(path: &Path, value: &CacheManifest) -> Result<(), String> {
+    let parent = path.parent().ok_or("Invalid catalogue path")?;
+    fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    let temp = path.with_extension("json.partial");
+    let data = serde_json::to_vec(value).map_err(|error| error.to_string())?;
+    fs::write(&temp, data).map_err(|error| error.to_string())?;
+    // Cross-platform replacement, including Windows. Cache is reconstructible
+    // from immutable GLB files if the process stops between remove and rename.
+    if path.exists() { fs::remove_file(path).map_err(|e| e.to_string())?; }
+    fs::rename(&temp, path).map_err(|error| error.to_string())
+}
+fn manifest_complete(manifest: &CacheManifest, signature: &str, base: &Path, total: usize) -> bool {
+    manifest.completed && manifest.signature == signature
+        && manifest.failures.is_empty() && manifest.models.len() == total
+        && manifest.models.iter().all(|entry| {
+            let path = base.join(&entry.glb);
+            fs::metadata(path).is_ok_and(|metadata| metadata.len() > 28)
+        })
+}
+
+fn inspect_base(base: &Path, cli_override: Option<String>) -> AssetInspection {
+    let cache_directory = base.to_string_lossy().to_string();
+    let cli_override = resolve_cli_override(base, cli_override);
+    let install = catalog::detect_installation(cli_override.as_deref());
+    let Err(error) = &install else {
+        let install = install.unwrap();
+        let inventory = catalog::inspect(
+            &install.symbol_roots, &install.footprint_roots,
+            &install.model_roots, &install.version,
+        );
+        let manifest = load_manifest(&catalog_path(base));
+        let ready = manifest.as_ref().is_some_and(|stored| manifest_complete(
+            stored, &inventory.signature, base, inventory.models.len()));
+        let completed_models = manifest.as_ref()
+            .map(|saved| saved.models.len().min(inventory.models.len())).unwrap_or(0);
+        return AssetInspection {
+            installed: true, message: None, cli_path: install.cli.to_string_lossy().into(),
+            version: install.version,
+            roots: install.symbol_roots.iter().chain(install.footprint_roots.iter())
+                .chain(install.model_roots.iter())
+                .map(|dir| dir.to_string_lossy().to_string()).collect(),
+            symbol_libraries: inventory.symbol_libraries.len(),
+            footprint_files: inventory.footprint_files.len(),
+            model_files: inventory.model_sources,
+            conversion_jobs: inventory.models.len(),
+            model_bytes: inventory.model_bytes,
+            cache_directory, completed_models, ready, warnings: inventory.warnings,
+        };
+    };
+    AssetInspection {
+        installed: false, message: Some(error.clone()),
+        cli_path: String::new(), version: String::new(), roots: Vec::new(),
+        symbol_libraries: 0, footprint_files: 0, model_files: 0,
+        conversion_jobs: 0, model_bytes: 0, cache_directory,
+        completed_models: 0, ready: false, warnings: Vec::new(),
+    }
+}
+
+/// Inspection is filesystem-intensive, so always run it away from the UI.
+#[tauri::command]
+pub async fn inspect_kicad_assets(
+    app: tauri::AppHandle, cli_override: Option<String>,
+) -> Result<AssetInspection, String> {
+    let base = cache_base(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let result = inspect_base(&base, cli_override.clone());
+        if result.installed {
+            if let Some(path) = cli_override.as_deref() {
+                save_cli_override(&base, path)?;
+            }
+        }
+        Ok(result)
+    }).await.map_err(|e| e.to_string())?
+}
+
+fn hashed_source(source: &Path, version: &str) -> Result<String, String> {
+    let mut input = fs::File::open(source)
+        .map_err(|e| format!("Cannot read {}: {e}", source.display()))?;
+    let mut hash = Sha256::new();
+    hash.update(CONVERTER_VERSION.as_bytes());
+    hash.update(version.as_bytes());
+    let mut buffer = [0_u8; 128 * 1024];
+    loop {
+        let n = input.read(&mut buffer).map_err(|e| e.to_string())?;
+        if n == 0 { break; }
+        hash.update(&buffer[..n]);
+    }
+    Ok(format!("{:x}", hash.finalize()))
+}
+fn save_progress(
+    app: &tauri::AppHandle, phase: &str, done: usize, total: usize,
+    cached: usize, converted: usize, failed: usize,
+    source: &str, start: Instant, errors: &[String],
+) {
+    let elapsed = start.elapsed().as_secs();
+    let eta = if done < 3 || done >= total { None }
+        else { Some(((start.elapsed().as_secs_f64() / done as f64)
+            * (total - done) as f64).ceil() as u64) };
+    let _ = app.emit(EVENT, AssetProgress {
+        phase: phase.into(), done, total, cached, converted, failed,
+        source: source.into(), elapsed_seconds: elapsed, eta_seconds: eta,
+        errors: errors.iter().rev().take(4).cloned().collect(),
+    });
+}
+fn record(family: &ModelFamily, base: &Path, key: &str, bytes: u64) -> AssetRecord {
+    AssetRecord {
+        source: family.source.to_string_lossy().to_string(),
+        aliases: family.aliases.iter().map(|x| x.to_string_lossy().to_string()).collect(),
+        glb: format!("models/{key}.glb"),
+        size_bytes: bytes,
+    }
+}
+
+fn index_symbols_and_footprints(
+    scan: &Inventory, report: &mut Vec<String>,
+) -> (Vec<CatalogSymbol>, Vec<CatalogFootprint>) {
+    let mut symbols = Vec::new();
+    for file in &scan.symbol_libraries {
+        let stem = file.file_stem().and_then(|s| s.to_str()).unwrap_or("Unknown");
+        match fs::read_to_string(file)
+            .map_err(|e| e.to_string())
+            .and_then(|source| crate::kicad::mapping::catalogue_symbol_ids(&source)) {
+            Ok(entries) => {
+                for name in entries {
+                    symbols.push(CatalogSymbol {
+                        id: format!("{stem}:{name}"),
+                        source: file.to_string_lossy().into(),
+                    });
+                }
+            }
+            Err(error) => report.push(format!("Cannot index {}: {error}", file.display())),
+        }
+    }
+    let footprints = scan.footprint_files.iter().map(|file| {
+        let library = file.parent()
+            .and_then(Path::file_name).and_then(|s| s.to_str())
+            .unwrap_or_default().trim_end_matches(".pretty");
+        let part = file.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
+        CatalogFootprint {
+            id: format!("{library}:{part}"), source: file.to_string_lossy().into(),
+        }
+    }).collect();
+    (symbols, footprints)
+}
+
+fn convert_inventory(
+    app: &tauri::AppHandle, install: &LibraryInstallation,
+    scan: Inventory, base: &Path, manifest_path: &Path,
+) -> Result<AssetInspection, String> {
+    fs::create_dir_all(base.join("models")).map_err(|e| e.to_string())?;
+    let start = Instant::now();
+    let mut errors = scan.warnings.clone();
+    let (symbols, footprints) = index_symbols_and_footprints(&scan, &mut errors);
+    let total = scan.models.len();
+    let mut manifest = CacheManifest::blank(&scan.signature, &install.version);
+    manifest.symbols = symbols;
+    manifest.footprints = footprints;
+    let mut done = 0_usize;
+    let mut cached = 0_usize;
+    let mut converted = 0_usize;
+    let mut failed = 0_usize;
+    let mut last_event = Instant::now() - Duration::from_secs(1);
+    save_progress(app, "indexing", 0, total, 0, 0, 0, "", start, &errors);
+
+    // Build unique work list, hashing every geometry source once. Alternate
+    // WRL/STEP siblings are indexed as aliases to a single preferred STEP GLB.
+    let mut tasks: BTreeMap<String, Vec<ModelFamily>> = BTreeMap::new();
+    for family in &scan.models {
+        match hashed_source(&family.source, &install.version) {
+            Ok(key) => { tasks.entry(key).or_default().push(family.clone()); }
+            Err(error) => {
+                errors.push(error);
+                failed += 1;
+                done += 1;
+            }
+        }
+    }
+    save_progress(app, "converting", done, total, cached, converted, failed, "", start, &errors);
+    let work: Vec<_> = tasks.into_iter().collect();
+
+    // Two isolated CLI/OCCT worker processes are the upper bound, even for
+    // machines with many cores. This avoids OOM when a STEP is extremely large.
+    let threads = std::thread::available_parallelism()
+        .map(|n| n.get().min(2)).unwrap_or(1);
+    for batch in work.chunks(threads) {
+        let results: Vec<_> = std::thread::scope(|scope| {
+            let handles: Vec<_> = batch.iter().map(|(key, families)| {
+                let path = base.join("models").join(format!("{key}.glb"));
+                let workspace = base.join("workers").join(key);
+                let source = families[0].source.clone();
+                let cli = install.cli.clone();
+                scope.spawn(move || {
+                    let result = if path.exists() {
+                        convert::validate_glb(&path).map(|n| (n, true))
+                    } else {
+                        convert::convert_model(&cli, &source, &path, &workspace).map(|n| (n, false))
+                    };
+                    let _ = fs::remove_dir_all(&workspace);
+                    (result, source)
+                })
+            }).collect();
+            handles.into_iter().map(|h| h.join()
+                .unwrap_or_else(|_| (Err("KiCad native model worker panicked".into()), PathBuf::new())))
+                .collect()
+        });
+        for ((key, families), (result, source)) in batch.iter().zip(results) {
+            let batch_count = families.len();
+            done += batch_count;
+            match result {
+                Ok((size, was_cached)) => {
+                    if was_cached { cached += batch_count; }
+                    else { converted += batch_count; }
+                    for family in families {
+                        manifest.models.push(record(family, base, key, size));
+                    }
+                }
+                Err(error) => {
+                    failed += batch_count;
+                    errors.push(format!("{}: {error}", source.display()));
+                }
+            }
+            if last_event.elapsed() >= Duration::from_millis(140) || done == total {
+                save_progress(app, "converting", done, total,
+                    cached, converted, failed, &source.to_string_lossy(), start, &errors);
+                last_event = Instant::now();
+            }
+        }
+        // Periodic durable checkpoint. Even if Windows kills the application,
+        // every already-created GLB remains addressable by its source hash.
+        if done % 24 < threads {
+            manifest.failures = errors.clone();
+            atomic_json(manifest_path, &manifest)?;
+        }
+    }
+    manifest.models.sort_by(|a, b| a.source.cmp(&b.source));
+    manifest.failures = errors.clone();
+    manifest.completed = failed == 0 && errors.is_empty()
+        && manifest.models.len() == total;
+    atomic_json(manifest_path, &manifest)?;
+    save_progress(app, if manifest.completed { "complete" } else { "incomplete" },
+        done, total, cached, converted, failed, "", start, &errors);
+    if !manifest.completed {
+        return Err(format!(
+            "Library preparation incomplete: {failed} of {total} 3D model families failed or library files could not be indexed. {}",
+            errors.iter().take(3).cloned().collect::<Vec<_>>().join(" | ")));
+    }
+    Ok(inspect_base(base, None))
+}
+
+#[tauri::command]
+pub async fn prepare_kicad_assets(
+    app: tauri::AppHandle, cli_override: Option<String>,
+) -> Result<AssetInspection, String> {
+    let base = cache_base(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = JOB_MUTEX.get_or_init(|| Mutex::new(())).try_lock()
+            .map_err(|_| "Asset preparation is already running".to_string())?;
+        let override_path = resolve_cli_override(&base, cli_override.clone());
+        let install = catalog::detect_installation(override_path.as_deref())?;
+        if let Some(path) = cli_override.as_deref() { save_cli_override(&base, path)?; }
+        let scan = catalog::inspect(
+            &install.symbol_roots, &install.footprint_roots, &install.model_roots,
+            &install.version);
+        convert_inventory(&app, &install, scan, &base, &catalog_path(&base))
+    }).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn prepare_kicad_project_assets(
+    app: tauri::AppHandle, project_path: String,
+) -> Result<AssetProgress, String> {
+    let base = cache_base(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = JOB_MUTEX.get_or_init(|| Mutex::new(())).try_lock()
+            .map_err(|_| "Asset preparation is already running".to_string())?;
+        let install = catalog::detect_installation(
+            resolve_cli_override(&base, None).as_deref())?;
+        let project = PathBuf::from(project_path);
+        if !project.exists() { return Err("KiCad project path does not exist".into()); }
+        let scan = catalog::inspect_project_models(&project);
+        let signature = scan.signature.clone();
+        let mut hasher = Sha256::new();
+        hasher.update(project.to_string_lossy().as_bytes());
+        let id = format!("{:x}", hasher.finalize());
+        let index = base.join("projects").join(format!("{id}.json"));
+        let total = scan.models.len();
+        let start = Instant::now();
+        if !load_manifest(&index).is_some_and(|manifest|
+            manifest_complete(&manifest, &signature, &base, total)) {
+            let _ = convert_inventory(&app, &install, scan, &base, &index)?;
+        }
+        let progress = AssetProgress {
+            phase: "complete".into(), done: total, total, cached: total,
+            converted: 0, failed: 0, source: String::new(),
+            elapsed_seconds: start.elapsed().as_secs(), eta_seconds: None,
+            errors: Vec::new(),
+        };
+        Ok(progress)
+    }).await.map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn incomplete_catalogue_never_satisfies_mandatory_setup() {
+        let base = std::env::temp_dir();
+        let mut manifest = CacheManifest::blank("hello", "10");
+        assert!(!manifest_complete(&manifest, "hello", &base, 0));
+        manifest.completed = true;
+        assert!(manifest_complete(&manifest, "hello", &base, 0));
+        assert!(!manifest_complete(&manifest, "changed", &base, 0));
+    }
+    #[test]
+    fn hash_changes_for_modified_source_content() {
+        let path = std::env::temp_dir().join(format!("protocad-model-hash-{}.step", std::process::id()));
+        fs::write(&path, b"first").unwrap();
+        let first = hashed_source(&path, "10").unwrap();
+        fs::write(&path, b"second").unwrap();
+        let second = hashed_source(&path, "10").unwrap();
+        assert_ne!(first, second);
+        assert_ne!(first, hashed_source(&path, "9").unwrap());
+        fs::remove_file(path).unwrap();
+    }
+}
