@@ -22,6 +22,13 @@ describe('contextual CAD commands',()=>{
     expect(commandAvailable('view-3d-model',context)).toBe(true);
     expect(commandAvailable('delete-wire',context)).toBe(false);
   });
+  it('hides Move and Unplace for a locked part without hiding model inspection',()=>{
+    const locked={...base,selectedComponentId:'U1',placedComponent:true,
+      lockedPlacement:true};
+    expect(commandAvailable('move-component',locked)).toBe(false);
+    expect(commandAvailable('unplace-component',locked)).toBe(false);
+    expect(commandAvailable('view-3d-model',locked)).toBe(true);
+  });
   it('shows wire actions only for a wire and footer actions when applicable',()=>{
     expect(commandAvailable('delete-wire',{...base,selectedWireId:'wire'})).toBe(true);
     expect(commandAvailable('finish-wire',{...base,activeWireId:'wire'})).toBe(true);
