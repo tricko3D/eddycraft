@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-  axisFor, extendPoint, nextHeading, projectRayToAxis, samePoint,
+  axisFor, DEFAULT_WIRE_DIAMETER_MM, extendPoint,
+  minimumWireCenterHeight, nextHeading, projectRayToAxis, samePoint, stepSize,
 } from './geometry';
 import { DEFAULT_BOARD, holePosition, isProjectDocument } from './document';
 
 describe('directional wire extrusion', () => {
-  it('uses the current wire heading, independent of camera', () => {
+  it('uses endpoint-local axes regardless of camera orientation', () => {
     expect(axisFor('forward', [1, 0])).toEqual([1, 0, 0]);
     expect(axisFor('left', [1, 0])).toEqual([0, 0, 1]);
     expect(axisFor('right', [1, 0])).toEqual([0, 0, -1]);
@@ -15,38 +16,52 @@ describe('directional wire extrusion', () => {
     expect(nextHeading('up', [0, 1])).toEqual([0, 1]);
   });
 
-  it('extends by exact physical increments', () => {
-    expect(extendPoint([0, 1.3, 0], [1, 0], 'forward', 3, 2.54))
-      .toEqual([7.62, 1.3, 0]);
-    expect(extendPoint([0, 1.3, 0], [1, 0], 'up', 2))
-      .toEqual([0, 2.3, 0]);
+  it('uses hole pitch horizontally and insulated gauge diameter vertically', () => {
+    expect(stepSize('forward', 2.54, 0.8)).toBe(2.54);
+    expect(stepSize('down', 2.54, 0.8)).toBe(0.8);
+    expect(stepSize('up', 2.54)).toBe(DEFAULT_WIRE_DIAMETER_MM);
+    expect(extendPoint([0, 1.08, 0], [1, 0], 'forward', 3, 2.54))
+      .toEqual([7.62, 1.08, 0]);
+    expect(extendPoint([0, 1.08, 0], [1, 0], 'up', 2, 2.54))
+      .toEqual([0, 2.16, 0]);
   });
 
-  it('prevents arbitrary passage through board substrate', () => {
-    expect(extendPoint([0, 0.8, 0], [1, 0], 'down', 2)).toBeNull();
-    expect(extendPoint([0, 0.8, 0], [1, 0], 'down', 1))
-      .toEqual([0, 0.30000000000000004, 0]);
+  it('keeps insulation above board without silently routing through holes', () => {
+    expect(minimumWireCenterHeight(0.54)).toBeCloseTo(0.3);
+    expect(extendPoint([0, 1.08, 0], [1, 0], 'down', 1))
+      .toEqual([0, 0.54, 0]);
+    expect(extendPoint([0, 1.08, 0], [1, 0], 'down', 2)).toBeNull();
   });
 
-  it('finds axis extrusion distance from pointer ray', () => {
+  it('converts ray drag into a distance along the selected axis', () => {
     const amount = projectRayToAxis([4, 8, 0], [0, -1, 0], [0, 0, 0], [1, 0, 0]);
     expect(amount).toBeCloseTo(4);
   });
 
-  it('rejects invalid step counts and handles duplicate points', () => {
+  it('rejects invalid steps and compares positions robustly', () => {
     expect(extendPoint([0, 1, 0], [1, 0], 'left', 0)).toBeNull();
     expect(samePoint([1, 2, 3], [1, 2, 3])).toBe(true);
   });
 });
 
 describe('board document', () => {
-  it('maps holes to millimetre locations', () => {
+  it('maps board holes into millimetres', () => {
     expect(holePosition(DEFAULT_BOARD, { column: 11, row: 7 })).toEqual([0, 0, 0]);
     expect(() => holePosition(DEFAULT_BOARD, { column: -1, row: 0 })).toThrow();
   });
 
-  it('rejects unsupported/invalid project data', () => {
+  it('validates new diameters but loads older projects without a diameter', () => {
+    const original = { schemaVersion: 1, id: 'x', name: 'old', board: DEFAULT_BOARD, wires: [] };
+    expect(isProjectDocument(original)).toBe(true);
     expect(isProjectDocument({ schemaVersion: 99 })).toBe(false);
-    expect(isProjectDocument({ schemaVersion: 1, id: 'x', name: 'bad', board: DEFAULT_BOARD, wires: [] })).toBe(true);
+
+    const sample = {
+      id: 'wire', netId: null, start: { kind: 'boardHole', hole: { column: 0, row: 0 } },
+      end: { kind: 'open' }, heading: [1, 0],
+      points: [[0, 0.06, 0], [0, 1.08, 0]],
+    };
+    expect(isProjectDocument({ ...original, wires: [sample] })).toBe(true);
+    expect(isProjectDocument({ ...original, wires: [{ ...sample, diameterMm: 0.54 }] })).toBe(true);
+    expect(isProjectDocument({ ...original, wires: [{ ...sample, diameterMm: -1 }] })).toBe(false);
   });
 });
