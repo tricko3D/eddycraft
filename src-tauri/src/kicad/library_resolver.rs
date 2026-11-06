@@ -95,6 +95,11 @@ fn table_paths(project: &Path, version: &str) -> Vec<PathBuf> {
         list.push(PathBuf::from(roaming).join("kicad").join(format!("{version}.0"))
             .join("fp-lib-table"));
     }
+    #[cfg(target_os = "macos")]
+    if let Some(home) = env::var_os("HOME") {
+        list.push(PathBuf::from(home).join("Library/Preferences/kicad")
+            .join(format!("{version}.0")).join("fp-lib-table"));
+    }
     if let Some(config) = env::var_os("XDG_CONFIG_HOME") {
         list.push(PathBuf::from(config).join("kicad").join(format!("{version}.0"))
             .join("fp-lib-table"));
