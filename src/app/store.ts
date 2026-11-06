@@ -113,6 +113,9 @@ export const useEditor = create<EditorState>((set, get) => ({
     tool: tool==='move' && !(get().document.placements??[])
       .some(p=>p.componentId===get().selectedComponentId && !p.locked) ? 'select' : tool,
     activeWireId: tool==='wire'?get().activeWireId:null,
+    // Wire mode owns board picking. Clear an old component selection so its
+    // inspection/selection affordances cannot suggest it is still the target.
+    selectedComponentId: tool==='wire'?null:get().selectedComponentId,
     shortcutOpen:false, notice:null,
   }),
   setHoveredHole: (hole) => set({ hoveredHole: hole }),
