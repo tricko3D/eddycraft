@@ -48,6 +48,7 @@ export function componentLeadAttachments(
     return [];
 
   const attachments:ComponentLeadAttachment[]=[];
+  const maximumBend=Math.min(MAX_LEAD_BEND_MM,Math.max(0,board.pitchMm/2-0.1));
   for (let index=0;index<footprint.pads.length;index++) {
     const pad=footprint.pads[index];
     // A plated through-hole pin is required. NPTH mounting holes and SMD pads
@@ -59,7 +60,7 @@ export function componentLeadAttachments(
     const holeWorld=holePosition(board,nearest);
     const offsetMm=Math.hypot(
       padWorld[0]-holeWorld[0],padWorld[2]-holeWorld[2]);
-    if (offsetMm>MAX_LEAD_BEND_MM+1e-6) continue;
+    if (offsetMm>maximumBend+1e-6) continue;
 
     // A footprint drill larger than the real perfboard opening cannot be
     // declared to fit just by drawing a piece of silver metal.
