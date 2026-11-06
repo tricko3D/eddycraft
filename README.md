@@ -43,8 +43,10 @@ If device discovery fails, macOS falls back to Trackpad, Windows to Mouse.
 ## Assembly layer visibility and display modes
 
 Two small controls in the **3D Assembly** tab strip manage the viewport.
-The **eye** menu independently shows or hides Footprints (opposite-face
-silkscreen guides), Components, Wires, Board and Grid. The **cube** menu
+The **eye** menu independently shows or hides **Footprint component side**,
+**Footprint solder side**, Components, Wires, Board and Grid. Footprints appear
+on the solder side by default. Enabling the component-side option displays the
+guides on both faces without changing the actual KiCad source. The **cube** menu
 selects **Shaded**, **Unshaded**, **Wireframe**, or **Transparent with edges**.
 The last mode combines see-through parts with geometric feature outlines,
 filtering most triangle seams introduced when KiCad STEP models are
