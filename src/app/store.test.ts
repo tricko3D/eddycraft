@@ -264,6 +264,87 @@ describe('editor document commands', () => {
     expect(useEditor.getState().document.placements?.[0].side).toBe('bottom');
   });
 
+  it('keeps browser drag preview transient until drop and cancels without creating history', () => {
+    const imported: KiCadImport = {
+      sourcePath:'test.kicad_pro',schematicPath:'test.kicad_sch',cliVersion:'10',
+      netCount:0,sheets:[],
+      components:[{id:'part',reference:'U1',value:'Module',
+        footprint:'Custom:Part',libraryId:'Part:Module',sheetPath:'/',pins:{}}],
+    };
+    useEditor.getState().importKiCad(imported);
+    const initial=useEditor.getState().document;
+    const initialHistory=useEditor.getState().history.length;
+    expect(useEditor.getState().beginPlacementGesture('part','browser')).toBe(true);
+    useEditor.getState().updatePlacementGesture({
+      componentId:'part',anchorHole:{column:5,row:6},
+      rotationQuarterTurns:0,side:'top',
+    });
+    expect(useEditor.getState().placementGesture?.overBoard).toBe(true);
+    expect(useEditor.getState().document).toBe(initial);
+    expect(useEditor.getState().history).toHaveLength(initialHistory);
+    useEditor.getState().cancelPlacementGesture();
+    expect(useEditor.getState().document).toBe(initial);
+    expect(useEditor.getState().history).toHaveLength(initialHistory);
+    expect(useEditor.getState().placementGesture).toBeNull();
+
+    useEditor.getState().beginPlacementGesture('part','browser');
+    useEditor.getState().updatePlacementGesture({
+      componentId:'part',anchorHole:{column:5,row:6},
+      rotationQuarterTurns:0,side:'bottom',
+    });
+    expect(useEditor.getState().commitPlacementGesture()).toBe(true);
+    expect(useEditor.getState().history).toHaveLength(initialHistory+1);
+    expect(useEditor.getState().document.placements?.[0].side).toBe('bottom');
+    expect(useEditor.getState().placementGesture).toBeNull();
+    useEditor.getState().undo();
+    expect(useEditor.getState().document.placements).toEqual([]);
+  });
+
+  it('commits one history entry after multiple gizmo move updates',()=>{
+    const imported: KiCadImport={
+      sourcePath:'test.kicad_pro',schematicPath:'test.kicad_sch',cliVersion:'10',
+      netCount:0,sheets:[],
+      components:[{id:'part',reference:'J2',value:'Header',
+        footprint:'Custom:Part',libraryId:'Conn:Header',sheetPath:'/',pins:{}}],
+    };
+    useEditor.getState().importKiCad(imported);
+    useEditor.getState().selectComponent('part');
+    useEditor.getState().setTool('place');
+    useEditor.getState().placeSelectedComponent({column:2,row:3});
+    const before=useEditor.getState().history.length;
+    const original=useEditor.getState().document.placements![0];
+    expect(useEditor.getState().beginPlacementGesture('part','move')).toBe(true);
+    for (let column=4;column<=13;column++) {
+      useEditor.getState().updatePlacementGesture({
+        ...original,anchorHole:{column,row:4},
+      });
+    }
+    expect(useEditor.getState().history).toHaveLength(before);
+    expect(useEditor.getState().commitPlacementGesture()).toBe(true);
+    expect(useEditor.getState().history).toHaveLength(before+1);
+    expect(useEditor.getState().document.placements?.[0].anchorHole.column).toBe(13);
+    useEditor.getState().undo();
+    expect(useEditor.getState().document.placements?.[0]).toEqual(original);
+    useEditor.getState().redo();
+    expect(useEditor.getState().document.placements?.[0].anchorHole.column).toBe(13);
+  });
+
+  it('rejects invalid gesture drops without touching saved positions',()=>{
+    const imported: KiCadImport={
+      sourcePath:'test.kicad_pro',schematicPath:'test.kicad_sch',cliVersion:'10',
+      netCount:0,sheets:[],
+      components:[{id:'part',reference:'U9',value:'Controller',
+        footprint:'Custom:Part',libraryId:'MCU:Part',sheetPath:'/',pins:{}}],
+    };
+    useEditor.getState().importKiCad(imported);
+    const initial=useEditor.getState().document;
+    expect(useEditor.getState().beginPlacementGesture('part','browser')).toBe(true);
+    useEditor.getState().updatePlacementGesture(null);
+    expect(useEditor.getState().commitPlacementGesture()).toBe(false);
+    expect(useEditor.getState().document).toBe(initial);
+    expect(useEditor.getState().placementGesture).toBeNull();
+  });
+
   it('rejects duplicated component placements or invalid hole anchors', () => {
     const document = createDocument();
     document.placements = [{
