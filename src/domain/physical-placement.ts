@@ -6,7 +6,8 @@ import { holePosition, type BoardDefinition, type ComponentPlacement, type Physi
 export function componentFrame(
   board: BoardDefinition, placement: ComponentPlacement, footprint?: PhysicalFootprint,
 ) {
-  const [x, , z] = holePosition(board, placement.anchorHole);
+  const [x, z] = placement.freePositionMm ??
+    (([hx, , hz]) => [hx, hz] as [number, number])(holePosition(board, placement.anchorHole));
   const pad = footprint?.pads.find(p => p.number === footprint.anchorPad);
   const anchor: [number, number] = pad ? [...pad.atMm] : [0, 0];
   return {
