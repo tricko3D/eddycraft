@@ -1,5 +1,6 @@
 import {describe,expect,it} from 'vitest';
-import type {KiCadComponent,PhysicalFootprint} from './document';
+import {DEFAULT_BOARD,type ComponentPlacement,type KiCadComponent,type PhysicalFootprint} from './document';
+import {componentFrame} from './physical-placement';
 import {buildBacksideFootprintLegend} from './backside-footprint';
 
 const component:KiCadComponent={
@@ -88,6 +89,21 @@ describe('opposite-face footprint silkscreen',()=>{
     expect(legend.labels.filter(p=>p.role==='value')).toHaveLength(0);
     expect(legend.labels.filter(p=>p.role==='number')).toHaveLength(5);
     expect(JSON.stringify(footprint)).toBe(original);
+  });
+  it('follows each component anchor/rotation and always lies on the opposite board face',()=>{
+    for(const side of ['top','bottom'] as const) for(const quarter of [0,1,2,3] as const) {
+      const placement:ComponentPlacement={
+        componentId:'driver',anchorHole:{column:10,row:6},
+        rotationQuarterTurns:quarter,side,
+      };
+      const frame=componentFrame(DEFAULT_BOARD,placement,footprint);
+      const guideY=frame.position[1]+frame.normal*(-DEFAULT_BOARD.thicknessMm-0.075);
+      expect(guideY).toBeCloseTo(side==='top'
+        ?-DEFAULT_BOARD.thicknessMm-0.075:0.075);
+      expect(frame.rotationY).toBeCloseTo(quarter*Math.PI/2);
+      // The silk is derived from, but does not mutate, native pad coordinates.
+      expect(footprint.pads[0].atMm).toEqual([-3,-3]);
+    }
   });
   it('supports silk arcs and circles without assuming all artwork is a rectangle',()=>{
     const arcs:PhysicalFootprint={
