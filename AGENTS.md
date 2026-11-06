@@ -41,7 +41,10 @@ Read this file before modifying any code. The repository owner delegates technic
 
 - Horizontal step is the board hole pitch. Vertical step is the wire's insulated outside diameter in millimetres, default 0.54 mm.
 - A currently active wire cannot be replaced by clicking another hole or selecting another wire. Space finishes the current route and stays in Wire mode, Escape exits Wire mode.
-- Dragging against the last segment retracts it and continues into a new segment after its bend without releasing the mouse. Reverse dragging cannot spawn a new backwards segment.
+- Every arrow is bidirectional. Dragging against an existing aligned segment retracts it first, then can continue through a bend and extend in either signed axis direction within the same drag. Mid-drag reversal always rebuilds from the original wire snapshot.
 - Preserve ordered bend vertices. Rendering must derive meshes from path segments; later segment dragging should recalculate neighbouring segments and preserve connected bends.
 
 - A wire may pass through the board only at a drilled hole wide enough for the wire. Continuing a downward drag through to the bottom creates a physical soldered-through-hole joint on the underside pad. It does not imply KiCad net connectivity.
+
+- Vertical arrows must share the active wire tip's exact X/Z axis; do not visually move them sideways. The viewport can locally fade a small wire section when a gizmo overlaps it.
+- Solder graphics fill each occupied drilled hole with a barrel and fillets on both top and bottom pads, including the wire starting hole. They are visual geometry, not automatic KiCad net joins.

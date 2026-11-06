@@ -886,9 +886,9 @@ export function App() {
             <span>Space</span><span>Finish wire, stay in Wire mode</span>
             <span>Esc</span><span>Exit wire mode / close menu</span>
             <span>Wire tip</span><span>Drag to extend straight, pull back to retract</span>
-            <span>Four arrows</span><span>Left/right bends and up/down height</span>
+            <span>Four arrows</span><span>Drag either way along the arrow's axis</span>
             <span>Drag continuously</span><span>Reverse a bend, continue through a drilled hole</span>
-            <span>Underside joint</span><span>Solder fillet appears after passing through the bottom pad</span>
+            <span>Soldered holes</span><span>Starting and through-hole terminals show filled solder on both faces</span>
             <span>Middle drag</span><span>Orbit camera</span>
             <span>Right drag</span><span>Pan camera</span>
             <span>Wheel</span><span>Inverted zoom</span>

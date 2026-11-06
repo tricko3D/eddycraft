@@ -21,7 +21,29 @@ describe('continuous wire dragging', () => {
     const route = edit(starter(), [1, 0, 0], 4);
     expect(route.points[2]).toEqual([10.16, 1.08, 0]);
     expect(edit(route, [1, 0, 0], -2).points[2]).toEqual([5.08, 1.08, 0]);
-    expect(dragWireRoute(starter(), [1, 0, 0], -1, DEFAULT_BOARD)).toBeNull();
+    // Grabbing a right-pointing handle and dragging left is also valid.
+    expect(edit(starter(), [1, 0, 0], -1).points.at(-1)).toEqual([-2.54, 1.08, 0]);
+  });
+
+  it('lets either lateral or vertical arrow work in both directions', () => {
+    const source = starter();
+    // The right-arrow may go left. The left-arrow may go right.
+    expect(edit(source, [0, 0, 1], -2).points.at(-1)).toEqual([0, 1.08, -5.08]);
+    expect(edit(source, [0, 0, -1], -2).points.at(-1)).toEqual([0, 1.08, 5.08]);
+    // The up-arrow may retract down, the down-arrow may extend up.
+    expect(edit(source, [0, 1, 0], -1).points.at(-1)).toEqual([0, 0.54, 0]);
+    expect(edit(source, [0, -1, 0], -1).points.at(-1)).toEqual([0, 1.62, 0]);
+  });
+
+  it('recomputes from the same drag snapshot when the mouse changes its mind', () => {
+    const source = starter();
+    const towardRight = edit(source, [0, 0, 1], 3);
+    const towardLeft = edit(source, [0, 0, 1], -2);
+    const backRight = edit(source, [0, 0, 1], 1);
+    expect(towardRight.points.at(-1)).toEqual([0, 1.08, 7.62]);
+    expect(towardLeft.points.at(-1)).toEqual([0, 1.08, -5.08]);
+    expect(backRight.points.at(-1)).toEqual([0, 1.08, 2.54]);
+    expect(source.points).toEqual([[0, 0.06, 0], [0, 1.08, 0]]);
   });
 
   it('reverses a downward bend into an upward segment in one drag', () => {
