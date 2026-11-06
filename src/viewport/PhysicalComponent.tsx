@@ -15,24 +15,31 @@ export function footprintAnchor(footprint: PhysicalFootprint): [number, number] 
   return pad ? pad.atMm : [0, 0];
 }
 
-function PartMesh({ part, model, preview = false, warning = false }: {
+function PartMesh({ part, model, preview = false, warning = false, highlight = false }: {
   part: LoadedPart; model: PhysicalModel; preview?: boolean; warning?: boolean;
+  highlight?: boolean;
 }) {
   // Clone only the node hierarchy. Shared meshes/materials stay in the
   // resource cache, so multiple instances do not multiply GPU geometry.
   const object = useMemo(() => {
     const cloned = part.scene.clone(true);
-    if (preview) {
+    if (preview || highlight) {
       cloned.traverse(node => {
         if (!(node instanceof THREE.Mesh)) return;
         const clone = (original: THREE.Material): THREE.Material => {
           const material = original.clone();
-          material.transparent = true;
-          material.opacity = 0.42;
-          material.depthWrite = false;
+          if (preview) {
+            material.transparent = true;
+            material.opacity = 0.42;
+            material.depthWrite = false;
+          }
           const standard = material as THREE.MeshStandardMaterial;
           if (standard.color) standard.color.lerp(new THREE.Color(
-            warning ? '#f7af46' : '#5f9fff'), 0.22);
+            warning ? '#f7af46' : '#7bc6ff'), highlight ? 0.29 : 0.22);
+          if (highlight && 'emissive' in standard && standard.emissive) {
+            standard.emissive.lerp(new THREE.Color('#83cfff'), 0.6);
+            standard.emissiveIntensity = 0.27;
+          }
           return material;
         };
         node.material = Array.isArray(node.material)
@@ -40,15 +47,15 @@ function PartMesh({ part, model, preview = false, warning = false }: {
       });
     }
     return cloned;
-  }, [part.scene, preview, warning]);
+  }, [part.scene, preview, warning, highlight]);
   useEffect(() => () => {
-    if (!preview) return;
+    if (!preview && !highlight) return;
     object.traverse(node => {
       if (!(node instanceof THREE.Mesh)) return;
       const materials = Array.isArray(node.material) ? node.material : [node.material];
       for (const material of materials) material.dispose();
     });
-  }, [object, preview]);
+  }, [object, preview, highlight]);
   return (
     <group position={[model.offsetMm[0], model.offsetMm[2], model.offsetMm[1]]}
       rotation={[model.rotationDeg[0] * RAD, -model.rotationDeg[2] * RAD, model.rotationDeg[1] * RAD]}>
@@ -126,13 +133,14 @@ function FootprintLayer({ footprint, preview = false }: { footprint: PhysicalFoo
 /** Render the KiCad models with their individual local offsets, rotations
  * and scales. When models are unavailable, show only actual footprint pads. */
 export function ComponentGeometry({
-  footprint, record, showFootprint = false, preview = false, warning = false,
+  footprint, record, showFootprint = false, preview = false, warning = false, highlight = false,
 }: {
   footprint?: PhysicalFootprint;
   record?: ModelRecord;
   showFootprint?: boolean;
   preview?: boolean;
   warning?: boolean;
+  highlight?: boolean;
 }) {
   if (!footprint) return (
     <mesh rotation={[-Math.PI / 2,0,0]}>
@@ -147,7 +155,7 @@ export function ComponentGeometry({
       {available.map(part => {
         const model = footprint.models[part.index];
         return model && <PartMesh key={`${part.index}:${part.cacheKey}`} part={part} model={model}
-          preview={preview} warning={warning} />;
+          preview={preview} warning={warning} highlight={highlight} />;
       })}
       {(showFootprint || available.length === 0) &&
         <FootprintLayer footprint={footprint} preview={preview} />}
