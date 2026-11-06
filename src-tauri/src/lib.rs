@@ -53,7 +53,9 @@ pub fn run() {
             assets::inspect_kicad_assets,
             assets::prepare_kicad_assets,
             assets::inspect_kicad_project_assets,
-            assets::prepare_kicad_project_assets
+            assets::prepare_kicad_project_assets,
+            assets::read_kicad_asset_log,
+            assets::prepare_component_model
         ])
         .run(tauri::generate_context!())
         .expect("error while running ProtoCad");
