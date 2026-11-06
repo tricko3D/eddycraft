@@ -1,6 +1,6 @@
 # Physical component workflow: implementation plan
 
-**Status:** Phase 1 passed initial user checks for compilation, custom footprints, real 3D models and model viewer. Phase 2 implementation is committed on `feature/phase-1-physical-models` and awaits local acceptance tests. Phases 3–4 remain planned. This document is not a claim that all CAD geometry is correct.
+**Status:** Phases 1–2 are merged to `main` (confirmed by user). Phase 3 implementation is committed on `feature/phase-3-interactive-placement` and awaits local Windows validation. Phase 4 remains planned. A known model-height alignment issue is tracked in #9.
 **Captured:** 2026-11-06
 **Scope:** KiCad-backed component geometry, project-scoped model preparation, CAD-style browser/navigation, interactive placement and manipulation, automatic placement and verification.
 
@@ -75,6 +75,21 @@ Add browser context actions: `Find in schematic`, `Find in board`, `Place on boa
 
 `Find in schematic` selects the appropriate sheet and symbol; `Find in board` focuses/frames the placed component without moving it; `Find in assembly browser` scrolls to and selects its row. These commands should not alter physical placements or the source schematic.
 
+### Phase 3 implementation notes, pending local verification
+
+The new feature branch implements items 9–11:
+- A browser component row supports pointer-dragging into the 3D assembly, including when starting from a schematic tab. After crossing the drag threshold, the assembly view activates, the actual GLB component becomes a translucent preview, and its **chosen KiCad anchor pad** snaps to the nearest board hole.
+- Preview placement resolves top versus bottom using the actual camera position and a ray intersecting the physical board plane (Y=0 for top or -board thickness for bottom). The model is never moved up/down as a free degree of freedom.
+- A placed selected component has visible board-plane X/Z axis lines, a rotation ring, and small camera-facing Move, Rotate and Flip controls. Move drags the anchor to nearby board holes, Rotate snaps to 90-degree steps around the board normal, and Flip switches sides. No tilt or vertical move tool is offered.
+- During a gesture, candidate transforms and validation are **transient** in the editor store and never saved/recovered as edits. Drop commits only if a valid on-board candidate exists, creating one undoable history entry. Escape, pointer cancellation, and dropping outside the board restore the original component without changing project history.
+- Placement validation checks through-hole pad alignment to the actual grid (0.20 mm centre tolerance), drill compatibility, outlines extending past board edges, coincident holes on both faces, possible same-face courtyard/body overlap (2D envelope approximation), unknown footprint geometry and wire/solder-joint conflicts. Ambiguous physical constraints generate visible warnings rather than being represented as electrical DRC results. Placement inside the drilled area is permitted even if a warning is shown.
+- Pads without numbers (e.g. NPTH mounting holes) are validated individually, not by the first matching pad number. Direct place/move/rotate/flip operations also use the validator.
+- New Vitest cases cover snapping, all four rotations, both board faces, drill and pitch mismatches, edge overhang, approximate collisions, wire intersection, duplicate unnumbered pads, transient cancellation, commit history and undo/redo.
+
+**Limits:** This is not precise 3D mesh-mesh collision detection and does not establish electrical connectivity. Full mesh/side intersection can only be reliably checked against physically calibrated model transforms, so the known floating-pins issue [#9](https://github.com/tricko3D/protocad/issues/9) remains separate. Full collision/placement acceptance still requires running `npm run tauri:dev:checked` on Windows and testing actual imported KiCad footprints from top and underside. GitHub Actions remain disabled by user request.
+
+**Phase 4 not included:** Place All, automatic packing, model job resilience and the end-to-end release verification. No GUI changes should imply those features exist.
+
 ### Phase 3: Manipulation and layout
 
 **9. Browser-to-3D drag placement**
@@ -116,7 +131,7 @@ The current feature branch implements:
 - Binary transport of validated local GLB cache entries to the desktop renderer, scene-node cloning, model materials and a separate orbitable 3D model inspection dialog.
 - Recovery of physical footprint definitions from the native model preparation result for legacy documents without `kicad.footprints`.
 
-Not yet validated: complete real-model appearance, scale and arbitrary KiCad 3D rotation on a Windows KiCad installation. GitHub Actions were intentionally disabled; the local command `npm run tauri:dev:checked` is the acceptance path. Individual KiCad footprints with exotic custom pad shapes/unsupported graphical primitives still need additional parser and rendering coverage. The Phase 2 browser and navigation workflow is described below. Drag placement, gizmos, automatic layout and collision checking remain later phases.
+Not yet validated: complete real-model appearance, scale and arbitrary KiCad 3D rotation on a Windows KiCad installation. GitHub Actions were intentionally disabled; the local command `npm run tauri:dev:checked` is the acceptance path. Individual KiCad footprints with exotic custom pad shapes/unsupported graphical primitives still need additional parser and rendering coverage. Phases 2 and 3 are described elsewhere in this document. Automatic layout remains planned.
 
 
 ### Missing KiCad footprint recovery
