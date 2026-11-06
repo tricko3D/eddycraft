@@ -30,7 +30,7 @@ type CommandId =
   | 'open' | 'save' | 'new' | 'undo' | 'redo' | 'open-palette'
   | 'view-isometric' | 'view-top' | 'view-bottom' | 'view-front' | 'view-left' | 'view-right'
   | 'toggle-grid' | 'toggle-browser' | 'toggle-inspector'
-  | 'help' | 'manage-models' | 'view-3d-model' | 'import-kicad' | 'place-component' | 'move-component' | 'rotate-component'
+  | 'help' | 'manage-models' | 'resolve-footprints' | 'view-3d-model' | 'import-kicad' | 'place-component' | 'move-component' | 'rotate-component'
   | 'edit-wire' | 'bend-wire' | 'junction' | 'measure' | 'highlight-net' | 'export-glb';
 
 interface RibbonAction {
@@ -220,6 +220,7 @@ const menus: Record<MenuName, MenuItem[]> = {
     { title: 'Save', id: 'save', shortcut: 'Ctrl+S' },
     { separator: true },
     { title: 'Import KiCad…', id: 'import-kicad' },
+    { title: 'Resolve missing footprints…', id: 'resolve-footprints' },
     { title: 'Export GLB…', id: 'export-glb', planned: true },
   ],
   Edit: [
@@ -1026,6 +1027,10 @@ export function App() {
       case 'save': void runNative(saveAssembly); break;
       case 'new': void requestDocumentAction('new'); break;
       case 'import-kicad': void importSelectedKiCad(); break;
+      case 'resolve-footprints':
+        if (state.document.kicad?.missingFootprints?.length) setRepairDialogOpen(true);
+        else setNotice('There are no unresolved footprints in this assembly.');
+        break;
       case 'manage-models': setModelSettingsOpen(true); break;
       case 'view-3d-model':
         if (state.selectedComponentId) setModelPreviewId(state.selectedComponentId);
