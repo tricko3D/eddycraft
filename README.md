@@ -22,6 +22,20 @@ npm run tauri:dev
 
 A prerequisite check runs automatically before Tauri development and packaging. To preview just the frontend (without native file operations), use `npm run dev`.
 
+## macOS setup and packaging
+
+On a Mac with Node 22+, Rust and Xcode Command Line Tools installed:
+
+```bash
+npm install
+npm run build:mac
+```
+
+This checks the code locally, generates macOS icons, then builds native
+`.app` and `.dmg` bundles. See the [macOS build guide](docs/macos-setup.md)
+for prerequisites, KiCad locations, outputs and signing limitations.
+macOS packaging has not yet been verified on an Apple machine.
+
 ## Tests and packaging
 
 ```powershell
