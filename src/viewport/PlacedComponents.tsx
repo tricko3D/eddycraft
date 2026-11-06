@@ -14,14 +14,16 @@ import { componentGizmoLayout } from './component-gizmo-layout';
 import { useModelAssets } from './model-assets';
 
 function PlacedModel({ component, footprint, placement, board, wires, tool,
-  preview = false, warning = false, showFootprintComponentSide = false,
-  showFootprintSolderSide = true, displayStyle = 'shaded', onComponentMenu }: {
+  preview = false, warning = false, showComponentGeometry = true,
+  showFootprintComponentSide = false, showFootprintSolderSide = true,
+  displayStyle = 'shaded', onComponentMenu }: {
   component: KiCadComponent;
   footprint?: PhysicalFootprint;
   placement: ComponentPlacement;
   board: BoardDefinition;
   wires: WirePath[];
   tool: ActiveTool;
+  showComponentGeometry?:boolean;
   showFootprintComponentSide?:boolean;
   showFootprintSolderSide?:boolean;
   displayStyle?:AssemblyDisplayStyle;
@@ -31,7 +33,7 @@ function PlacedModel({ component, footprint, placement, board, wires, tool,
 }) {
   const selected = useEditor(state => state.selectedComponentId === component.id);
   const [hovered,setHovered]=useState(false);
-  const interactive=componentAcceptsPointer(tool,preview);
+  const interactive=showComponentGeometry && componentAcceptsPointer(tool,preview);
   useEffect(()=>{
     if (interactive) return;
     setHovered(false);
@@ -43,7 +45,7 @@ function PlacedModel({ component, footprint, placement, board, wires, tool,
   const resolvedFootprint = footprint ?? model?.footprint;
   const frame = componentFrame(board,placement,resolvedFootprint);
   return <>
-    <group position={frame.position} rotation={[0,frame.rotationY,0]}
+    {showComponentGeometry && <group position={frame.position} rotation={[0,frame.rotationY,0]}
       onPointerOver={interactive ? event=>{
         event.stopPropagation();
         setHovered(true);
@@ -77,13 +79,13 @@ function PlacedModel({ component, footprint, placement, board, wires, tool,
             <SelectionOutline footprint={resolvedFootprint}/>}
         </group>
       </group>
-    </group>
+    </group>}
     {(showFootprintComponentSide || showFootprintSolderSide) && resolvedFootprint &&
       <BacksideFootprint board={board} placement={placement} component={component}
         footprint={resolvedFootprint} preview={preview}
         showComponentSide={showFootprintComponentSide}
         showSolderSide={showFootprintSolderSide}/>}
-    {!preview && resolvedFootprint &&
+    {showComponentGeometry && !preview && resolvedFootprint &&
       <ComponentSolderJoints board={board} placement={placement}
         footprint={resolvedFootprint} wires={wires} displayStyle={displayStyle}/>}
   </>;
@@ -92,10 +94,11 @@ function PlacedModel({ component, footprint, placement, board, wires, tool,
 /** The committed placement stays unchanged until a gesture finishes. During
  * drag/rotation the selected instance is visually substituted by translucent
  * geometry, but document history and serialization remain untouched. */
-export function PlacedComponents({ onComponentMenu,
+export function PlacedComponents({ onComponentMenu, showComponents = true,
   showFootprintComponentSide = false, showFootprintSolderSide = true,
   displayStyle = 'shaded' }: {
   onComponentMenu?: (id: string, x: number, y: number) => void;
+  showComponents?:boolean;
   showFootprintComponentSide?:boolean;
   showFootprintSolderSide?:boolean;
   displayStyle?: AssemblyDisplayStyle;
@@ -124,7 +127,7 @@ export function PlacedComponents({ onComponentMenu,
     : null,[board,gizmoPlacement,selectedFootprint,selectedModel]);
   // Keep the gizmo mounted for the entire pointer gesture, even while the
   // committed model is temporarily replaced by its translucent preview.
-  const showGizmo = Boolean(selectedPlacement && selectedComponent
+  const showGizmo = Boolean(showComponents && selectedPlacement && selectedComponent
     && !selectedPlacement.locked
     && tool==='move' && (!gesture ||
        gesture.source==='move' || gesture.source==='rotate'));
@@ -136,6 +139,7 @@ export function PlacedComponents({ onComponentMenu,
       return <PlacedModel key={component.id} component={component}
         footprint={footprints?.[component.footprint]}
         placement={placement} board={board} wires={wires} tool={tool}
+        showComponentGeometry={showComponents}
         showFootprintComponentSide={showFootprintComponentSide}
         showFootprintSolderSide={showFootprintSolderSide}
         displayStyle={displayStyle}
@@ -150,6 +154,7 @@ export function PlacedComponents({ onComponentMenu,
         component={ghostComponent}
         footprint={footprints?.[ghostComponent.footprint]}
         placement={ghost} board={board} wires={wires} tool={tool} preview
+        showComponentGeometry={showComponents}
         showFootprintComponentSide={showFootprintComponentSide}
         showFootprintSolderSide={showFootprintSolderSide}
         displayStyle={displayStyle}
