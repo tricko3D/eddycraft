@@ -3,19 +3,21 @@ import { useEditor, type ActiveTool } from '../app/store';
 import { componentAcceptsPointer } from './component-interaction';
 import { componentFrame } from '../domain/physical-placement';
 import type {
-  BoardDefinition, ComponentPlacement, KiCadComponent, PhysicalFootprint,
+  BoardDefinition, ComponentPlacement, KiCadComponent, PhysicalFootprint, WirePath,
 } from '../domain/document';
 import { ComponentGeometry, SelectionOutline } from './PhysicalComponent';
+import { ComponentSolderJoints } from './ComponentSolder';
 import { PlacementGizmos } from './PlacementGizmos';
 import { componentGizmoLayout } from './component-gizmo-layout';
 import { useModelAssets } from './model-assets';
 
-function PlacedModel({ component, footprint, placement, board, tool, preview = false,
+function PlacedModel({ component, footprint, placement, board, wires, tool, preview = false,
   warning = false, onComponentMenu }: {
   component: KiCadComponent;
   footprint?: PhysicalFootprint;
   placement: ComponentPlacement;
   board: BoardDefinition;
+  wires: WirePath[];
   tool: ActiveTool;
   preview?: boolean;
   warning?: boolean;
@@ -69,6 +71,9 @@ function PlacedModel({ component, footprint, placement, board, tool, preview = f
         </group>
       </group>
     </group>
+    {!preview && resolvedFootprint &&
+      <ComponentSolderJoints board={board} placement={placement}
+        footprint={resolvedFootprint} wires={wires}/>}
   </>;
 }
 
@@ -79,6 +84,7 @@ export function PlacedComponents({ onComponentMenu }: {
   onComponentMenu?: (id: string, x: number, y: number) => void;
 }) {
   const board = useEditor(state=>state.document.board);
+  const wires=useEditor(state=>state.document.wires);
   const components = useEditor(state=>state.document.kicad?.components);
   const footprints = useEditor(state=>state.document.kicad?.footprints);
   const placements = useEditor(state=>state.document.placements);
@@ -112,7 +118,7 @@ export function PlacedComponents({ onComponentMenu }: {
       if (ghost?.componentId===component.id) return null;
       return <PlacedModel key={component.id} component={component}
         footprint={footprints?.[component.footprint]}
-        placement={placement} board={board} tool={tool}
+        placement={placement} board={board} wires={wires} tool={tool}
         onComponentMenu={onComponentMenu}/>;
     })}
     {showGizmo && selectedPlacement && selectedComponent && layout &&
@@ -123,7 +129,7 @@ export function PlacedComponents({ onComponentMenu }: {
       <PlacedModel key={`preview-${ghost.componentId}`}
         component={ghostComponent}
         footprint={footprints?.[ghostComponent.footprint]}
-        placement={ghost} board={board} tool={tool} preview
+        placement={ghost} board={board} wires={wires} tool={tool} preview
         warning={Boolean(gesture?.validation?.warnings.length
           || gesture?.validation?.errors.length)}/>}
   </group>;
