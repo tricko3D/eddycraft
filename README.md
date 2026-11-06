@@ -1,40 +1,44 @@
 # ProtoCad
 
-ProtoCad is a Windows-first, 3D-first electronics prototyping CAD application. KiCad defines the circuit; ProtoCad defines how it is physically constructed.
+ProtoCad is a Windows-first, 3D-first electronics prototyping CAD application. KiCad defines the circuit; ProtoCad defines its physical construction.
 
 ## Status
 
-Early development (0.1 workspace prototype). The initial editor includes an interactive perfboard and wire geometry. **KiCad import, electrical connectivity, and manufacturing validation are NOT implemented yet.** Do not use prototype wiring to manufacture a circuit.
+Early development (0.1 workspace prototype). Includes a 3D perfboard, manual wire geometry and a light-first CAD interface. **KiCad import, electrical connectivity, and manufacturing validation are not yet implemented.** Do not use prototype wiring to manufacture a circuit.
 
-## Technology
+## Windows setup
 
-Tauri 2 / Rust backend, React 19 / TypeScript frontend, Three.js / React Three Fiber 3D renderer. KiCad parsing, source snapshots and change detection belong to Rust. The physical document and interactive wire editing belong to TypeScript.
+**A successful `npm install` is not enough to launch Tauri.** You also need Rust/Cargo and the Microsoft C++ native toolchain.
 
-## Local development on Windows
+See **[Windows development setup](docs/windows-setup.md)** for the complete installation guide, including Microsoft C++ Build Tools, Windows SDK, Rust MSVC and WebView2.
 
-Install Node.js 22+, Rust stable, Microsoft C++ Build Tools (Desktop development with C++), and WebView2. From the repo:
+Once installed:
 
-    npm install
-    npm run tauri:dev
+```powershell
+npm install
+npm run doctor
+npm run tauri:dev
+```
 
-For frontend-only interaction development (native Save/Open commands unavailable):
+A prerequisite check runs automatically before Tauri development and packaging. To preview just the frontend (without native file operations), use `npm run dev`.
 
-    npm run dev
+## Tests and packaging
 
-Checks:
+```powershell
+npm run typecheck
+npm test
+npm run test:doctor
+npm run build
+cargo test --manifest-path src-tauri/Cargo.toml
+npm run tauri:build
+```
 
-    npm run typecheck
-    npm test
-    npm run build
-    cargo test --manifest-path src-tauri/Cargo.toml
+`npm run tauri:icon` regenerates Windows icon resources from the SVG source when necessary.
 
-Windows package (once the native build is verified):
+## Architecture
 
-    npm run tauri:icon
-    npm run tauri:build
+Tauri 2 + Rust native backend, React 19 + TypeScript frontend and Three.js / React Three Fiber. Rust owns KiCad parsing, snapshots and change detection. The physical document and wire editing belong to TypeScript.
 
-## Project governance
+Read AGENTS.md, docs/architecture.md and docs/product.md before making changes. See docs/roadmap.md for current milestones.
 
-Read AGENTS.md, docs/architecture.md, and docs/product.md before changes. Maintain automated tests for geometry and electrical rules. Never claim a build or runtime test passed without running it. See docs/roadmap.md for scope and current acceptance criteria.
-
-This repository is intentionally separate from Perfboard Studio. Any code or assets taken from another project require a license review first.
+This repository remains separate from Perfboard Studio. All code or assets reused from other projects require a license review.
