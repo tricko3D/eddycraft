@@ -13,7 +13,7 @@ use tauri::{AppHandle, Manager};
 use crate::assets::catalog::{self, LibraryInstallation};
 use super::{footprint::{self, PhysicalFootprint}, mapping::parse_kicad_expression};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MissingFootprint {
     pub id: String,
