@@ -130,7 +130,7 @@ export function PlacementGizmos({ componentId, placement, board, footprint, layo
 
     const initialX = event.clientX;
     const initialY = event.clientY;
-    const initialAnglePoint = boardPoint(event.nativeEvent, gl, camera, faceY);
+    const initialAnglePoint = boardPoint(event.nativeEvent, gl, camera, y);
     const initialAngle = initialAnglePoint
       ? rotationAngle(initialAnglePoint, x, z) : 0;
     const initialTurn = placement.rotationQuarterTurns;
@@ -158,7 +158,7 @@ export function PlacementGizmos({ componentId, placement, board, footprint, layo
         return;
       }
       if (mode === 'rotate') {
-        const point = boardPoint(native, gl, camera, faceY);
+        const point = boardPoint(native, gl, camera, y);
         if (!point) { editor.updatePlacementGesture(null); return; }
         const angle = rotationAngle(point, x, z) - initialAngle;
         const delta = Math.round(angle / (Math.PI / 2));
