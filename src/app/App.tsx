@@ -3,11 +3,11 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { message, open, save } from '@tauri-apps/plugin-dialog';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
-  Box, Cable, Check, ChevronDown, ChevronRight, CircleHelp, CircuitBoard,
+  Box, Cable, Check, ChevronDown, ChevronRight, CircleCheck, CircleDashed, CircleHelp, CircuitBoard,
   Command, Eye, EyeOff, FilePlus2, FolderOpen, GitBranch, Grid2X2,
   GripVertical, Layers3, Maximize,
   MousePointer2, Move3D, PanelLeftClose, PanelLeftOpen,
-  PanelRightClose, PanelRightOpen, Rotate3D, Ruler, Save as SaveIcon,
+  PanelRightOpen, Rotate3D, Ruler, Save as SaveIcon,
   Search, Settings2, Trash2, Waypoints, X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -17,6 +17,12 @@ import { createDocument, holePosition, isProjectDocument, DEFAULT_WIRE_DIAMETER 
 import type { KiCadImport, WirePath } from '../domain/document';
 import { SchematicViewer, type SchematicFocusRequest } from './SchematicViewer';
 import { KiCadAssetSetup } from './KiCadAssetSetup';
+import { ModelPreviewModal } from './ModelPreviewModal';
+import { ApplicationLogDialog } from './ApplicationLogDialog';
+import { ComponentContextMenu, type ComponentMenuAction, type ComponentMenuTarget } from './ComponentActions';
+import { reportAppEvent } from './app-logging';
+import { MissingFootprintDialog, type FootprintRepairResult } from './MissingFootprintDialog';
+import { prepareProjectModels, prioritizeFootprint, clearModelResources } from '../viewport/model-assets';
 import { Workspace3D } from '../viewport/Workspace3D';
 import { WindowChrome } from './WindowChrome';
 import type { CameraCommand, ViewPreset } from '../viewport/Workspace3D';
@@ -27,7 +33,7 @@ type CommandId =
   | 'open' | 'save' | 'new' | 'undo' | 'redo' | 'open-palette'
   | 'view-isometric' | 'view-top' | 'view-bottom' | 'view-front' | 'view-left' | 'view-right'
   | 'toggle-grid' | 'toggle-browser' | 'toggle-inspector'
-  | 'help' | 'manage-models' | 'import-kicad' | 'place-component' | 'move-component' | 'rotate-component'
+  | 'help' | 'manage-models' | 'application-log' | 'resolve-footprints' | 'view-3d-model' | 'import-kicad' | 'place-component' | 'move-component' | 'rotate-component'
   | 'edit-wire' | 'bend-wire' | 'junction' | 'measure' | 'highlight-net' | 'export-glb';
 
 interface RibbonAction {
@@ -74,6 +80,7 @@ const ribbon: Record<RibbonTab, RibbonGroup[]> = {
   Inspect: [
     { title: 'Physical', actions: [
       { id: 'toggle-inspector', label: 'Properties', icon: PanelRightOpen },
+      { id: 'view-3d-model', label: 'View 3D Model', icon: Box },
       { id: 'measure', label: 'Measure', icon: Ruler, disabled: true },
     ] },
     { title: 'Electrical · requires KiCad', actions: [
@@ -216,6 +223,7 @@ const menus: Record<MenuName, MenuItem[]> = {
     { title: 'Save', id: 'save', shortcut: 'Ctrl+S' },
     { separator: true },
     { title: 'Import KiCad…', id: 'import-kicad' },
+    { title: 'Resolve missing footprints…', id: 'resolve-footprints' },
     { title: 'Export GLB…', id: 'export-glb', planned: true },
   ],
   Edit: [
@@ -245,7 +253,11 @@ const menus: Record<MenuName, MenuItem[]> = {
     { title: 'Command palette', id: 'open-palette', shortcut: 'Ctrl+K' },
   ],
   Settings: [{ title: '3D models…', id: 'manage-models' }],
-  Help: [{ title: 'Controls and shortcuts', id: 'help' }],
+  Help: [
+    { title: 'Controls and shortcuts', id: 'help' },
+    { separator: true },
+    { title: 'Application log…', id: 'application-log' },
+  ],
 };
 const toolsGroups: { title: string; actions: RibbonAction[] }[] = [
   { title: 'Select', actions: allActions.filter(action => ['select'].includes(action.id)) },
@@ -335,7 +347,7 @@ function CommandStrip({ onCommand }: { onCommand: (id: CommandId) => void }) {
         {group.actions.map(({ id, label, icon: Icon, disabled, help }) => {
           const unavailable = disabled || (id === 'finish-wire' && !activeWireId) ||
             (id === 'delete-wire' && !selectedWireId) ||
-            (['place-component', 'move-component'].includes(id) && !selectedComponentId) ||
+            (['place-component', 'move-component', 'view-3d-model'].includes(id) && !selectedComponentId) ||
             (id === 'rotate-component' && !placedComponent);
           const active = (id === 'select' && tool === 'select') || (id === 'wire' && tool === 'wire') ||
             (['place-component', 'move-component'].includes(id) && tool === 'place');
@@ -358,12 +370,13 @@ function TreeToggle({ open, onClick }: { open: boolean; onClick: () => void }) {
   );
 }
 
-function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onClose, onLocateComponent }: {
+function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu, focusComponent, onClose }: {
   showBoard: boolean;
   onToggleBoard: () => void;
   onWireMenu: (id: string, x: number, y: number) => void;
+  onComponentMenu: (id: string, x: number, y: number) => void;
+  focusComponent: { id: string; revision: number } | null;
   onClose: () => void;
-  onLocateComponent: (id: string) => void;
 }) {
   const document = useEditor((state) => state.document);
   const selectedWireId = useEditor((state) => state.selectedWireId);
@@ -372,19 +385,22 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onClose, onLocateCo
   const selectBoard = useEditor((state) => state.selectBoard);
   const selectedComponentId = useEditor((state) => state.selectedComponentId);
   const selectComponent = useEditor((state) => state.selectComponent);
-  const setTool = useEditor((state) => state.setTool);
   const browserScroll = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!selectedComponentId || !browserScroll.current) return;
-    const entries = browserScroll.current.querySelectorAll<HTMLElement>('[data-component-id]');
-    const selected = Array.from(entries).find(el =>
-      el.dataset.componentId === selectedComponentId);
-    selected?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [selectedComponentId]);
   const [expanded, setExpanded] = useState({
-    boards: true, components: true, placed: true, wires: true,
+    boards: true, components: true, wires: true,
   });
   const [filter, setFilter] = useState('');
+  useEffect(() => {
+    if (!focusComponent) return;
+    setFilter('');
+    setExpanded(previous => previous.components ? previous : { ...previous, components: true });
+  }, [focusComponent]);
+  useEffect(() => {
+    if (!selectedComponentId || !expanded.components || !browserScroll.current) return;
+    const elements = browserScroll.current.querySelectorAll<HTMLElement>('[data-component-id]');
+    const selected = Array.from(elements).find(el => el.dataset.componentId === selectedComponentId);
+    selected?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [selectedComponentId, expanded.components, filter, focusComponent]);
 
   const toggle = (key: keyof typeof expanded) =>
     setExpanded((current) => ({ ...current, [key]: !current[key] }));
@@ -392,10 +408,6 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onClose, onLocateCo
   const placements = document.placements ?? [];
   const placedIds = new Set(placements.map(placement => placement.componentId));
   const filteredComponents = (document.kicad?.components ?? [])
-    .filter(component => !placedIds.has(component.id))
-    .filter(component => matches(`${component.reference} ${component.value} ${component.footprint}`));
-  const placedComponents = (document.kicad?.components ?? [])
-    .filter(component => placedIds.has(component.id))
     .filter(component => matches(`${component.reference} ${component.value} ${component.footprint}`));
   const filteredWires = document.wires
     .map((wire, index) => ({ wire, index }))
@@ -434,49 +446,34 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onClose, onLocateCo
           <div className="tree-line depth-1">
             <TreeToggle open={expanded.components} onClick={() => toggle('components')} />
             <CircuitBoard size={15} />
-            <button className="tree-line-label" onClick={() => toggle('components')}>Unplaced components</button>
-            <span className="tree-count">{document.kicad.components.length - placedIds.size}</span>
+            <button className="tree-line-label" onClick={() => toggle('components')}>Components</button>
+            <span className="tree-count">{document.kicad.components.length}</span>
           </div>
-          {expanded.components && filteredComponents.map(component => (
-            <div className={selectedComponentId === component.id
-              ? 'tree-line depth-2 selected' : 'tree-line depth-2'} key={component.id}
-              data-component-id={component.id}>
-              <span className="tree-indent" /><Box size={13} />
-              <button className="tree-line-label" onClick={() => onLocateComponent(component.id)}
+          {expanded.components && filteredComponents.map(component => {
+            const placed = placedIds.has(component.id);
+            return <div className={selectedComponentId === component.id
+                ? 'tree-line depth-2 selected' : 'tree-line depth-2'}
+              key={component.id} data-component-id={component.id}
+              onClick={() => selectComponent(component.id)}
+              onContextMenu={event => {
+                event.preventDefault();
+                selectComponent(component.id);
+                onComponentMenu(component.id, event.clientX, event.clientY);
+              }}>
+              <span className="tree-indent"/>
+              <span className={placed ? 'component-placement-status placed' : 'component-placement-status'}
+                title={placed ? 'On board' : 'Not on board'}
+                aria-label={placed ? 'On board' : 'Not on board'}>
+                {placed ? <CircleCheck size={14}/> : <CircleDashed size={14}/>}
+              </span>
+              <button className="tree-line-label"
                 title={component.footprint || component.value}>
                 <strong>{component.reference}</strong> · {component.value || 'No value'}
               </button>
-              <button className="tree-eye" title="Place on board" aria-label={`Place ${component.reference}`}
-                onClick={() => { selectComponent(component.id); setTool('place'); }}>
-                <Move3D size={14} />
-              </button>
-            </div>
-          ))}
+            </div>;
+          })}
           {expanded.components && filteredComponents.length === 0 &&
             <div className="tree-message">No matching components</div>}
-        </div>}
-        {document.kicad && <div className="tree-section">
-          <div className="tree-line depth-1">
-            <TreeToggle open={expanded.placed} onClick={() => toggle('placed')} />
-            <Box size={15} />
-            <button className="tree-line-label" onClick={() => toggle('placed')}>Placed components</button>
-            <span className="tree-count">{placedIds.size}</span>
-          </div>
-          {expanded.placed && placedComponents.map(component => (
-            <div className={selectedComponentId === component.id
-              ? 'tree-line depth-2 selected' : 'tree-line depth-2'} key={component.id}
-              data-component-id={component.id}>
-              <span className="tree-indent" /><Box size={13} />
-              <button className="tree-line-label" onClick={() => { selectComponent(component.id); }}
-                title={component.footprint || component.value}>
-                <strong>{component.reference}</strong> · {component.value || 'No value'}
-              </button>
-              <button className="tree-eye" title="Move on board" aria-label={`Move ${component.reference}`}
-                onClick={() => { selectComponent(component.id); setTool('place'); }}>
-                <Move3D size={14} />
-              </button>
-            </div>
-          ))}
         </div>}
         <div className="tree-section">
           <div className="tree-line depth-1">
@@ -546,7 +543,7 @@ function ProjectNameEditor({ name }: { name: string }) {
   );
 }
 
-function Inspector({ onClose }: { onClose: () => void }) {
+function Inspector() {
   const document = useEditor((state) => state.document);
   const selectedWireId = useEditor((state) => state.selectedWireId);
   const selectedHole = useEditor((state) => state.selectedHole);
@@ -556,9 +553,6 @@ function Inspector({ onClose }: { onClose: () => void }) {
   const wire = document.wires.find((item) => item.id === selectedWireId);
   const component = document.kicad?.components.find(item => item.id === selectedComponentId);
   const placement = document.placements?.find(item => item.componentId === selectedComponentId);
-  const setTool = useEditor(state => state.setTool);
-  const rotateComponent = useEditor(state => state.rotateSelectedComponent);
-  const unplaceComponent = useEditor(state => state.unplaceSelectedComponent);
   const board = document.board;
   const holeCoordinates = selectedHole ? holePosition(board, selectedHole) : null;
   const end = wire?.points[wire.points.length - 1];
@@ -567,7 +561,6 @@ function Inspector({ onClose }: { onClose: () => void }) {
     <aside className="inspector-panel" aria-label="Properties inspector">
       <div className="panel-heading">
         <span>PROPERTIES</span>
-        <button className="tiny-icon" title="Collapse properties inspector" aria-label="Collapse properties inspector" onClick={onClose}><PanelRightClose size={16} /></button>
       </div>
       <div className="inspector-scroll">
         <div className="inspector-selection">
@@ -576,7 +569,7 @@ function Inspector({ onClose }: { onClose: () => void }) {
             <strong>{component ? `${component.reference} · ${component.value}` :
               wire ? `Wire ${String(document.wires.indexOf(wire) + 1).padStart(3, '0')}` :
               selectedHole ? `Hole ${selectedHole.column + 1}, ${selectedHole.row + 1}` : board.label}</strong>
-            <small>{component ? (placement ? 'Placed KiCad component' : 'Unplaced KiCad component') : wire ? 'Open conductor' :
+            <small>{component ? 'KiCad component' : wire ? 'Open conductor' :
               selectedHole ? 'Board hole' : 'Perfboard substrate'}</small>
           </div>
         </div>
@@ -594,15 +587,6 @@ function Inspector({ onClose }: { onClose: () => void }) {
               <PropertyRow label="Rotation" value={`${placement.rotationQuarterTurns * 90}°`} mono />
               <PropertyRow label="Side" value={placement.side} />
             </PropertySection>}
-            <div className="inspector-actions">
-              <button className="primary-action" onClick={() => setTool('place')}>
-                <Move3D size={14} /> {placement ? 'Move on board' : 'Place on board'}
-              </button>
-              {placement && <>
-                <button className="secondary-action" onClick={rotateComponent}><Rotate3D size={14} /> Rotate 90°</button>
-                <button className="secondary-action" onClick={unplaceComponent}><Trash2 size={14} /> Unplace</button>
-              </>}
-            </div>
             <PropertySection title="Pin connections">
               {Object.entries(component.pins).length
                 ? Object.entries(component.pins).map(([pin, net]) =>
@@ -834,10 +818,15 @@ export function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState('');
   const [contextMenu, setContextMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [componentMenu, setComponentMenu] = useState<ComponentMenuTarget | null>(null);
+  const [browserFocus, setBrowserFocus] = useState<{ id: string; revision: number } | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'assembly' | 'schematic'>('assembly');
   const [schematicFocus, setSchematicFocus] = useState<SchematicFocusRequest | null>(null);
   const [modelSettingsOpen, setModelSettingsOpen] = useState(false);
+  const [appLogOpen, setAppLogOpen] = useState(false);
+  const [modelPreviewId, setModelPreviewId] = useState<string | null>(null);
+  const [repairDialogOpen, setRepairDialogOpen] = useState(false);
   const [importBusy, setImportBusy] = useState(false);
   const importInProgress = useRef(false);
   const notice = useEditor((state) => state.notice);
@@ -846,39 +835,25 @@ export function App() {
   const project = useEditor((state) => state.document);
   const kicad = project.kicad;
   const selectedComponentId = useEditor((state) => state.selectedComponentId);
-  const requestedModels = useRef(new Set<string>());
-  const modelCacheEpoch = useRef(0);
-  const modelQueue = useRef<Promise<void>>(Promise.resolve());
-  // Serialize model requests so a restored assembly with several placed parts
-  // does not discard all but the first conversion as "busy".
+  // Saved projects with unresolved footprints offer the same repair workflow.
   useEffect(() => {
-    if (!isTauri() || !kicad) return;
-    const components = new Map(kicad.components.map(component => [component.id, component]));
-    for (const placement of project.placements ?? []) {
-      const component = components.get(placement.componentId);
-      if (!component?.footprint) continue;
-      const key = `${project.id}:${kicad.sourcePath}:${component.id}:${component.footprint}`;
-      if (requestedModels.current.has(key)) continue;
-      requestedModels.current.add(key);
-      const epoch = modelCacheEpoch.current;
-      modelQueue.current = modelQueue.current.then(async () => {
-        if (modelCacheEpoch.current !== epoch) return;
-        const current = useEditor.getState().document;
-        if (current.id !== project.id || !current.placements?.some(p => p.componentId === component.id)) {
-          requestedModels.current.delete(key);
-          return;
-        }
-        try {
-          const result = await invoke<{ status: string; paths: string[] }>('prepare_component_model', {
-            footprint: component.footprint, projectPath: kicad.sourcePath,
-          });
-          if (result.status === 'busy') requestedModels.current.delete(key);
-        } catch {
-          setNotice(`The 3D model for ${component.reference} could not be prepared. View the error log in Settings.`);
-        }
-      });
+    setRepairDialogOpen(Boolean(kicad?.missingFootprints?.length));
+  }, [project.id, kicad?.sourcePath]);
+  // Begin preparing every referenced footprint model as soon as an assembly
+  // is opened or its KiCad source is imported, not when a part is placed.
+  useEffect(() => {
+    if (!kicad) {
+      clearModelResources();
+      return;
     }
-  }, [kicad, project.id, project.placements, setNotice]);
+    const placed = (project.placements ?? []).map(p => p.componentId);
+    return prepareProjectModels(kicad, selectedComponentId, placed);
+  }, [kicad, project.id]);
+  useEffect(() => {
+    if (!kicad || !selectedComponentId) return;
+    const component = kicad.components.find(c => c.id === selectedComponentId);
+    if (component?.footprint) prioritizeFootprint(component.footprint);
+  }, [selectedComponentId, kicad]);
   useEffect(() => {
     if (!kicad) {
       setActiveTab('assembly');
@@ -893,6 +868,7 @@ export function App() {
   const runNative = useCallback(async (action: () => Promise<boolean>) => {
     try { return await action(); }
     catch (error) {
+      reportAppEvent('ERROR', 'native-action', error);
       setNotice(error instanceof Error ? error.message : String(error));
       return false;
     }
@@ -927,6 +903,7 @@ export function App() {
         setActiveTab('assembly');
       }
     } catch (error) {
+      reportAppEvent('ERROR', 'project-open-new', error);
       setNotice(error instanceof Error ? error.message : String(error));
     } finally {
       documentChangeInProgress.current = false;
@@ -953,6 +930,7 @@ export function App() {
           }
         } catch (error) {
           allowWindowClose.current = false;
+          reportAppEvent('ERROR', 'window-close', error);
           setNotice(error instanceof Error ? error.message : String(error));
         } finally {
           closingInProgress.current = false;
@@ -962,6 +940,7 @@ export function App() {
       if (disposed) cleanup();
       else unlisten = cleanup;
     }).catch((error: unknown) => {
+      reportAppEvent('ERROR', 'window-close-handler', error);
       setNotice(`Unable to protect unsaved work on window close: ${String(error)}`);
     });
     return () => { disposed = true; unlisten?.(); };
@@ -980,6 +959,60 @@ export function App() {
     setNotice(null);
   }, [setNotice]);
 
+  const componentAction = useCallback((action: ComponentMenuAction, id: string) => {
+    const state = useEditor.getState();
+    const source = state.document.kicad;
+    if (!source?.components.some(component => component.id === id)) return;
+    state.selectComponent(id);
+    const placement = state.document.placements?.find(item => item.componentId === id);
+    switch (action) {
+      case 'schematic':
+        locateComponent(id);
+        break;
+      case 'board':
+        if (!placement) {
+          setNotice('This component has not been placed on the board.');
+          break;
+        }
+        setActiveTab('assembly');
+        setShowBoard(true);
+        const [x, , z] = holePosition(state.document.board, placement.anchorHole);
+        const focus: [number, number, number] = [
+          x, placement.side === 'bottom' ? -state.document.board.thicknessMm : 0, z,
+        ];
+        setCameraCommand(previous => ({
+          ...previous,
+          focus,
+          revision: previous.revision + 1,
+        }));
+        setNotice(null);
+        break;
+      case 'browser':
+        setBrowserOpen(true);
+        setBrowserFocus(previous => ({ id, revision: (previous?.revision ?? 0) + 1 }));
+        setNotice(null);
+        break;
+      case 'place':
+        if (placement) {
+          setActiveTab('assembly');
+          setNotice('Component already on the board. Use Find in board to locate it.');
+          break;
+        }
+        setActiveTab('assembly');
+        state.setTool('place');
+        break;
+      case 'model':
+        setModelPreviewId(id);
+        break;
+      case 'flip':
+        if (placement) state.flipSelectedComponent();
+        break;
+      case 'unplace':
+        if (placement) state.unplaceSelectedComponent();
+        break;
+    }
+  }, [locateComponent, setNotice]);
+
   const importSelectedKiCad = useCallback(async () => {
     if (!isTauri()) {
       setNotice('KiCad import requires the ProtoCad desktop application.');
@@ -993,6 +1026,7 @@ export function App() {
       });
       if (typeof chosen === 'string') await importChosenKiCad(chosen);
     } catch (error) {
+      reportAppEvent('ERROR', 'kicad-file-selector', error);
       setNotice(String(error));
     }
   }, [setNotice]);
@@ -1008,9 +1042,10 @@ export function App() {
       const mapped = new Set(data.sheets.flatMap(sheet =>
         (sheet.locations ?? []).map(loc => loc.componentId))).size;
       setSchematicFocus(null);
-      setNotice(`Imported ${data.components.length} components and ${data.sheets.length} sheets; ${mapped} mapped components`
-        + (data.mappingWarnings?.length ? ` (${data.mappingWarnings.join('; ')})` : ''));
+      setNotice(`Imported ${data.components.length} components and ${data.sheets.length} sheets; ${mapped} mapped components`);
+      setRepairDialogOpen(Boolean(data.missingFootprints?.length));
     } catch (error) {
+      reportAppEvent('ERROR', 'kicad-import', error);
       setNotice(error instanceof Error ? error.message : String(error));
     } finally {
       setImportBusy(false);
@@ -1034,7 +1069,15 @@ export function App() {
       case 'save': void runNative(saveAssembly); break;
       case 'new': void requestDocumentAction('new'); break;
       case 'import-kicad': void importSelectedKiCad(); break;
+      case 'resolve-footprints':
+        if (state.document.kicad?.missingFootprints?.length) setRepairDialogOpen(true);
+        else setNotice('There are no unresolved footprints in this assembly.');
+        break;
+      case 'application-log': setAppLogOpen(true); break;
       case 'manage-models': setModelSettingsOpen(true); break;
+      case 'view-3d-model':
+        if (state.selectedComponentId) setModelPreviewId(state.selectedComponentId);
+        break;
       case 'undo': state.undo(); break;
       case 'redo': state.redo(); break;
       case 'view-isometric': case 'view-top': case 'view-bottom':
@@ -1056,7 +1099,15 @@ export function App() {
 
   useEffect(() => {
     function onKeyboard(event: KeyboardEvent) {
-      if (modelSettingsOpen) return;
+      if (modelSettingsOpen || modelPreviewId || repairDialogOpen || appLogOpen) {
+        if (event.key === 'Escape') {
+          if (appLogOpen) setAppLogOpen(false);
+          else if (modelPreviewId) setModelPreviewId(null);
+          else if (repairDialogOpen) setRepairDialogOpen(false);
+          else setModelSettingsOpen(false);
+        }
+        return;
+      }
       const input = event.target instanceof HTMLElement &&
         (event.target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName));
       const key = event.key.toLowerCase();
@@ -1067,8 +1118,14 @@ export function App() {
         return;
       }
       if (event.key === 'Escape') {
+        if (componentMenu || contextMenu) {
+          setComponentMenu(null);
+          setContextMenu(null);
+          return;
+        }
         setPaletteOpen(false);
         setContextMenu(null);
+        setComponentMenu(null);
         setHelpOpen(false);
         useEditor.getState().finishWire();
         useEditor.getState().setShortcutOpen(false);
@@ -1099,7 +1156,8 @@ export function App() {
     }
     window.addEventListener('keydown', onKeyboard);
     return () => window.removeEventListener('keydown', onKeyboard);
-  }, [paletteOpen, runCommand, modelSettingsOpen]);
+  }, [paletteOpen, runCommand, modelSettingsOpen, modelPreviewId,
+    repairDialogOpen, appLogOpen, componentMenu, contextMenu]);
 
   const browserStyle = useMemo(() => ({ width: browserWidth }), [browserWidth]);
   const inspectorStyle = useMemo(() => ({ width: inspectorWidth }), [inspectorWidth]);
@@ -1114,8 +1172,15 @@ export function App() {
             <div className="browser-column" style={browserStyle}>
               <ProjectTree showBoard={showBoard} onToggleBoard={() => setShowBoard((value) => !value)}
                 onClose={() => setBrowserOpen(false)}
-                onWireMenu={(id, x, y) => setContextMenu({ id, x, y })}
-                onLocateComponent={locateComponent} />
+                focusComponent={browserFocus}
+                onWireMenu={(id, x, y) => {
+                  setComponentMenu(null);
+                  setContextMenu({ id, x, y });
+                }}
+                onComponentMenu={(id, x, y) => {
+                  setContextMenu(null);
+                  setComponentMenu({ kind: 'component', id, x, y, source: 'browser' });
+                }} />
             </div>
             <ResizeGrip direction="left" onResize={setBrowserWidth} />
           </>
@@ -1140,9 +1205,14 @@ export function App() {
                   onSelectComponent={id => {
                     useEditor.getState().selectComponent(id);
                     setBrowserOpen(true);
+                    setBrowserFocus(previous => ({ id, revision: (previous?.revision ?? 0) + 1 }));
                   }} />
               : <>
-                <Workspace3D showGrid={showGrid} showBoard={showBoard} cameraCommand={cameraCommand} />
+                <Workspace3D showGrid={showGrid} showBoard={showBoard} cameraCommand={cameraCommand}
+                  onComponentMenu={(id, x, y) => {
+                    setContextMenu(null);
+                    setComponentMenu({ kind: 'component', id, x, y, source: 'viewport' });
+                  }} />
                 <Shortcuts onCommand={runCommand} />
               </>}
             {importBusy && <div className="kicad-import-busy" role="status">
@@ -1158,7 +1228,7 @@ export function App() {
           <>
             <ResizeGrip direction="right" onResize={setInspectorWidth} />
             <div className="inspector-column" style={inspectorStyle}>
-              <Inspector onClose={() => setInspectorOpen(false)} />
+              <Inspector />
             </div>
           </>
         )}
@@ -1167,15 +1237,36 @@ export function App() {
           onClick={() => setInspectorOpen(true)}><PanelRightOpen size={18} /></button>}
       </div>
       <StatusBar />
+      {appLogOpen && <ApplicationLogDialog onClose={() => setAppLogOpen(false)} />}
       {modelSettingsOpen && <KiCadAssetSetup
         onClose={() => setModelSettingsOpen(false)}
-        onCacheCleared={() => {
-          modelCacheEpoch.current += 1;
-          requestedModels.current.clear();
-        }} />}
+        onCacheCleared={() => clearModelResources()} />}
+      {repairDialogOpen && kicad && (kicad.missingFootprints?.length ?? 0) > 0 &&
+        <MissingFootprintDialog source={kicad}
+          onRepair={(result: FootprintRepairResult) => {
+            useEditor.getState().resolveKiCadFootprints(result);
+            if (!result.missing.length) setRepairDialogOpen(false);
+          }}
+          onClose={() => setRepairDialogOpen(false)} />}
+      {modelPreviewId && kicad && (() => {
+        const component = kicad.components.find(c => c.id === modelPreviewId);
+        return component ? <ModelPreviewModal key={component.id}
+          component={component} footprint={kicad.footprints?.[component.footprint]}
+          onClose={() => setModelPreviewId(null)} /> : null;
+      })()}
       {paletteOpen && <CommandPalette query={paletteQuery} onQuery={setPaletteQuery}
         onClose={() => setPaletteOpen(false)} onCommand={runCommand} />}
       {contextMenu && <ContextMenu menu={contextMenu} onClose={() => setContextMenu(null)} onCommand={runCommand} />}
+      {componentMenu && kicad && (() => {
+        const component = kicad.components.find(c => c.id === componentMenu.id);
+        if (!component) return null;
+        const placed = Boolean(project.placements?.some(p => p.componentId === component.id));
+        const mapped = kicad.sheets.some(sheet =>
+          sheet.locations?.some(location => location.componentId === component.id));
+        return <ComponentContextMenu menu={componentMenu} component={component}
+          placed={placed} hasSchematicLocation={mapped}
+          onAction={componentAction} onClose={() => setComponentMenu(null)} />;
+      })()}
       {helpOpen && <div className="help-overlay" onMouseDown={(event) => {
         if (event.target === event.currentTarget) setHelpOpen(false);
       }}>

@@ -3,6 +3,9 @@
 //! KiCad-generated SVG sheets are snapshots for the read-only 2D viewer.
 use serde::{Deserialize, Serialize};
 use super::mapping::{self, SymbolLocation};
+use super::footprint::PhysicalFootprint;
+use super::library_resolver::{self, MissingFootprint};
+use tauri::AppHandle;
 use std::{
     collections::BTreeMap,
     env, fs,
@@ -41,8 +44,14 @@ pub struct ImportedKiCad {
     pub components: Vec<ImportedComponent>,
     pub sheets: Vec<ImportedSheet>,
     pub net_count: usize,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub footprints: BTreeMap<String, PhysicalFootprint>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mapping_warnings: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub missing_footprints: Vec<MissingFootprint>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub diagnostics_path: String,
 }
 
 fn resolve_schematic(input: &Path) -> Result<PathBuf, String> {
@@ -181,7 +190,8 @@ pub fn parse_kicad_xml(source: &str, origin: &str, cli_version: &str) -> Result<
     Ok(ImportedKiCad {
         source_path: origin.into(), schematic_path: origin.into(),
         cli_version: cli_version.into(), components, sheets: vec![], net_count,
-        mapping_warnings: vec![],
+        mapping_warnings: vec![], footprints: BTreeMap::new(),
+        missing_footprints: vec![], diagnostics_path: String::new(),
     })
 }
 
@@ -192,13 +202,20 @@ impl Drop for TemporaryExport {
 
 /// Imports without modifying the KiCad project. All exported files are temporary.
 #[tauri::command]
-pub async fn import_kicad_project(path: String) -> Result<ImportedKiCad, String> {
-    tauri::async_runtime::spawn_blocking(move || import_kicad_project_blocking(path))
+pub async fn import_kicad_project(app: AppHandle, path: String) -> Result<ImportedKiCad, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let result = import_kicad_project_blocking(path.clone(), Some(&app));
+        if let Err(error) = &result {
+            let _ = library_resolver::append_diagnostics(&app,
+                "KiCad import failure", &format!("Project: {path}\nError: {error}"));
+        }
+        result
+    })
         .await
         .map_err(|error| format!("KiCad worker failed: {error}"))?
 }
 
-fn import_kicad_project_blocking(path: String) -> Result<ImportedKiCad, String> {
+fn import_kicad_project_blocking(path: String, app: Option<&AppHandle>) -> Result<ImportedKiCad, String> {
     let input = PathBuf::from(&path);
     let schematic = resolve_schematic(&input)?;
     let (cli, version) = kicad_cli()?;
@@ -213,6 +230,22 @@ fn import_kicad_project_blocking(path: String) -> Result<ImportedKiCad, String> 
     let xml = fs::read_to_string(&netlist).map_err(|error| error.to_string())?;
     let mut imported = parse_kicad_xml(&xml, &path, &version)?;
     imported.schematic_path = schematic.to_string_lossy().to_string();
+    // Import schematic even when a custom footprint library is unavailable.
+    // Resolve complete alias registry from KiCad's global/project fp-lib-table
+    // and any saved ProtoCad repairs, with full diagnostics.
+    if let Some(app) = app {
+        let ids: Vec<_> = imported.components.iter()
+            .map(|c| (c.footprint.clone(), vec![c.reference.clone()])).collect();
+        match library_resolver::resolve(app, &input, &ids, "KiCad project import") {
+            Ok(result) => {
+                imported.footprints = result.footprints;
+                imported.missing_footprints = result.missing;
+                imported.diagnostics_path = result.diagnostics_path;
+            }
+            Err(error) => imported.mapping_warnings.push(format!(
+                "Footprint resolution diagnostics unavailable: {error}")),
+        }
+    }
 
     let svg_folder = folder.join("sheets");
     fs::create_dir_all(&svg_folder).map_err(|error| error.to_string())?;
@@ -254,6 +287,14 @@ fn import_kicad_project_blocking(path: String) -> Result<ImportedKiCad, String> 
         return Err("KiCad exported no schematic SVG pages".into());
     }
     imported.sheets = sheets;
+    if let Some(app) = app {
+        if !imported.mapping_warnings.is_empty() {
+            let _ = library_resolver::append_diagnostics(app,
+                "KiCad schematic mapping warnings",
+                &format!("Project: {}\n{}",input.display(),
+                    imported.mapping_warnings.join("\n")));
+        }
+    }
     Ok(imported)
 }
 

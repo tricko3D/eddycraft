@@ -233,6 +233,37 @@ describe('editor document commands', () => {
     expect(useEditor.getState().document.placements).toHaveLength(1);
   });
 
+  it('flips a placed imported component without moving it and restores both sides with undo', () => {
+    const imported: KiCadImport = {
+      sourcePath: 'demo.kicad_pro', schematicPath: 'demo.kicad_sch',
+      cliVersion: '10', netCount: 0,
+      components: [{ id: 'uuid-flip', reference: 'U2', value: 'Module',
+        footprint: 'Custom:Module', libraryId: 'Device:Module', sheetPath: '/', pins: {} }],
+      sheets: [],
+    };
+    useEditor.getState().importKiCad(imported);
+    useEditor.getState().selectComponent('uuid-flip');
+    useEditor.getState().setTool('place');
+    useEditor.getState().startWire({ column: 8, row: 6 });
+    const original = useEditor.getState().document.placements![0];
+    const before = useEditor.getState().history.length;
+    useEditor.getState().flipSelectedComponent();
+    const flipped = useEditor.getState().document.placements![0];
+    expect(flipped.side).toBe('bottom');
+    expect(flipped.anchorHole).toEqual(original.anchorHole);
+    expect(flipped.rotationQuarterTurns).toBe(original.rotationQuarterTurns);
+    expect(useEditor.getState().history).toHaveLength(before + 1);
+    useEditor.getState().undo();
+    expect(useEditor.getState().document.placements?.[0].side).toBe('top');
+    useEditor.getState().redo();
+    expect(useEditor.getState().document.placements?.[0].side).toBe('bottom');
+    useEditor.getState().unplaceSelectedComponent();
+    expect(useEditor.getState().document.kicad?.components).toHaveLength(1);
+    expect(useEditor.getState().document.placements).toHaveLength(0);
+    useEditor.getState().undo();
+    expect(useEditor.getState().document.placements?.[0].side).toBe('bottom');
+  });
+
   it('rejects duplicated component placements or invalid hole anchors', () => {
     const document = createDocument();
     document.placements = [{

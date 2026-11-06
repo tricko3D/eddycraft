@@ -131,10 +131,13 @@ Produced GLBs are validated before promotion, with at most two worker processes
 running concurrently. Existing validated assets are reused across batch runs
 and single-component requests. Source KiCad files remain read-only.
 
-Failures are appended with source and full error details to the persistent
-`model-import.log` under the app data model directory. Settings can display
-the log directly, including the saved path. UI copy avoids describing the
-internal converter unless technical diagnostics are explicitly requested.
+Model conversion failures, KiCad footprint lookup, native import issues,
+application warnings and frontend exceptions are recorded in the single
+application-wide `app.log` under the Tauri app-data directory. The complete
+log is available through Help > Application log, with Copy and Export. Technical
+details are kept out of task-specific dialogs. On upgrade, the previous
+`model-import.log` and `footprint-resolution.log` are merged into `app.log`
+and removed after successful migration.
 Runtime conversion on a real Windows KiCad installation still needs
 acceptance testing, independently of compiling on GitHub Actions.
 
@@ -152,7 +155,7 @@ converted. A restart can reuse existing validated GLB files.
 Settings can clear generated GLBs, temporary conversion folders, per-project
 inventories and the global catalog, after explicit confirmation. Native Rust
 refuses deletion while bulk or on-demand conversion holds the asset job lock.
-The CLI override and error log are retained. Pending frontend on-demand model
+The CLI override and application-wide log outside the generated cache are retained. Pending frontend on-demand model
 requests predating a cache clear are invalidated, so clearing does not
 immediately repopulate the cache.
 
@@ -162,3 +165,16 @@ already-compiled frontend assets using a CI-specific Tauri configuration.
 Both frontend tests and native Rust tests remain enabled. The repository does
 not yet commit npm/Cargo lockfiles, so fully reproducible dependency versions
 and efficient lockfile-keyed cache invalidation remain future improvements.
+
+## Shared application logging
+
+`src-tauri/src/logging.rs` owns a single persistent `app.log`. Backend subsystems
+write timestamped `INFO`, `WARN`, and `ERROR` entries with a subsystem tag.
+Frontend errors, warnings and unhandled promise rejections are forwarded from
+`src/app/app-logging.ts` using a Tauri command, with repeated identical events
+throttled. Error-log operations are available in one place, Help > Application log.
+The UI previews the last 512 KiB; Export copies the entire current file.
+To avoid unbounded storage usage, the file is compacted to its recent entries
+once it exceeds approximately 5 MiB. No per-operation log files or export
+commands should be introduced. Diagnostic reports may include local paths, so
+users should review the exported file before sharing.

@@ -1,6 +1,6 @@
 # Physical component workflow: implementation plan
 
-**Status:** Approved direction for future implementation; **not implemented** by this document.
+**Status:** Phase 1 passed initial user checks for compilation, custom footprints, real 3D models and model viewer. Phase 2 implementation is committed on `feature/phase-1-physical-models` and awaits local acceptance tests. Phases 3–4 remain planned. This document is not a claim that all CAD geometry is correct.
 **Captured:** 2026-11-06
 **Scope:** KiCad-backed component geometry, project-scoped model preparation, CAD-style browser/navigation, interactive placement and manipulation, automatic placement and verification.
 
@@ -45,6 +45,21 @@ Render the validated models with their materials, footprint-relative offsets, ro
 **5. Isolated 3D model viewer**
 
 Add a `View 3D model` modal with a separate 3D canvas, materials, multiple submeshes, orbit/pan/zoom, fit-to-model, reset orientation, useful lights and optional footprint/pad overlay. Avoid mixing model inspection camera state with the main assembly camera.
+
+### Phase 2 implementation notes, pending validation
+
+The existing feature branch now provides:
+- One unified component tree under **Components**, with a placed/unplaced status icon rather than separate categories, move buttons or placement labels.
+- Single-click selection that does not change the active view. Context menus on browser components expose Find in schematic, Find in board (only when placed), Place on board (only when unplaced), and View 3D model.
+- Right-click on a model in the 3D assembly exposes Find in schematic, Find in board, Find in assembly browser, View 3D model, Flip to other side and Unplace. KiCad-backed components cannot be deleted from their source; Unplace only removes the assembly placement.
+- The Property inspector remains descriptive, without component Move, Rotate 90°, Place or Unplace buttons. Its small collapse-arrow button was removed.
+- Find in board explicitly activates the assembly tab, preserves current camera orientation, re-targets the orbit controls at the part anchor and retains selection highlighting.
+- Find in assembly browser reopens the panel if closed, clears a conflicting filter, expands Components, and scrolls to the selected row. Selecting a schematic symbol also reveals its matching browser entry.
+- Flip to other side commits a single undoable change without altering the component's anchor hole or 90-degree rotation; regression tests cover undo and redo.
+
+**Manual verification required:** Verify right-click model picking with real imported GLB parts, correct context-menu placement at screen edges, navigation after switching tabs, selection/filter behaviour, flip/unplace undo and reopening assemblies. GitHub Actions remain paused at user request; use `npm run tauri:dev:checked` on Windows.
+
+**Known separate issue:** [#9](https://github.com/tricko3D/protocad/issues/9) tracks a real 3D model floating above the board and pins not entering holes. Phase 2 does not change the model transform or claim that this geometry issue is solved.
 
 ### Phase 2: Browser and navigation
 
@@ -91,6 +106,45 @@ Make missing/failed models individually retryable and easy to diagnose; show non
 **15. Test the complete workflow**
 
 Add tests for footprint/UUID/pad mapping, model-local transformations, material/GLB loading, both board faces, snapping, gizmo constraints, preview cancellation, context menus, focus navigation, saving/reopening, placement validation and automatic packing. Verify Windows Tauri native builds and representative real KiCad projects; do not conflate passing CI with actual runtime 3D conversions.
+
+## Phase 1 implementation notes, pending validation
+
+The current feature branch implements:
+- Read-only KiCad footprint parsing for pads, drills, basic fabrication/courtyard contours and each model's transform. Footprints are saved optionally in the existing assembly schema, so older projects remain readable.
+- A shared physical coordinate frame and tested pad-anchor world transforms on top and underside.
+- Asynchronous conversion of each unique project footprint on opening/importing a project, using the existing validated GLB cache. Missing models produce fallback footprint geometry.
+- Binary transport of validated local GLB cache entries to the desktop renderer, scene-node cloning, model materials and a separate orbitable 3D model inspection dialog.
+- Recovery of physical footprint definitions from the native model preparation result for legacy documents without `kicad.footprints`.
+
+Not yet validated: complete real-model appearance, scale and arbitrary KiCad 3D rotation on a Windows KiCad installation. GitHub Actions were intentionally disabled; the local command `npm run tauri:dev:checked` is the acceptance path. Individual KiCad footprints with exotic custom pad shapes/unsupported graphical primitives still need additional parser and rendering coverage. The Phase 2 browser and navigation workflow is described below. Drag placement, gizmos, automatic layout and collision checking remain later phases.
+
+
+### Missing KiCad footprint recovery
+
+Import now resolves each footprint's `Library:Footprint` reference using the
+project and versioned global `fp-lib-table` definitions, including nested
+tables and `kicad_common.json` path substitutions. Project tables take
+priority over global tables, and a saved manual mapping supplies fallback
+locations when a library is missing or moved.
+
+Unresolved footprints produce a modal that lists missing IDs and references.
+A selected `.pretty` directory maps its KiCad nickname to the folder, so
+all members of that library can resolve in one pass. An individual
+`.kicad_mod` can also be mapped explicitly. These preferences live only in
+ProtoCad's application data; source KiCad tables and files are not rewritten.
+Repairs update the imported component geometry without reimporting the
+schematic, and can be reopened through File > Resolve missing footprints.
+
+Footprint resolution attempts and the effective nickname-to-path map are
+recorded in the single, persistent application-wide `app.log`. It contains
+table files checked, component references, searched paths and failures,
+alongside model-conversion warnings and frontend errors. Help > Application log
+offers a complete export of that one file. No feature-specific exports or
+separate `.log` files are used. Local filesystem paths may be included.
+
+KiCad's non-native footprint library types (Altium, Eagle, etc.) are not
+parsed as `.kicad_mod` files. The resolver logs these as unsupported; users
+can explicitly select a KiCad-native footprint instead.
 
 ## Delivery checkpoints
 
