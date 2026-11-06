@@ -640,7 +640,9 @@ function Inspector() {
               <PropertyRow label="Sheet instance" value={component.sheetPath} mono />
             </PropertySection>
             {placement && <PropertySection title="Physical placement">
-              <PropertyRow label="Anchor hole" value={`C${placement.anchorHole.column + 1} · R${placement.anchorHole.row + 1}`} mono />
+              {placement.freePositionMm
+                ? <PropertyRow label="Free position" value={`X ${formatMm(placement.freePositionMm[0])} · Z ${formatMm(placement.freePositionMm[1])} mm`} mono />
+                : <PropertyRow label="Anchor hole" value={`C${placement.anchorHole.column + 1} · R${placement.anchorHole.row + 1}`} mono />}
               <PropertyRow label="Rotation" value={`${placement.rotationQuarterTurns * 90}°`} mono />
               <PropertyRow label="Side" value={placement.side} />
             </PropertySection>}
@@ -858,7 +860,7 @@ function StatusBar() {
 
   return (
     <footer className="cad-statusbar">
-      <div className="ready"><span className="ready-indicator" /> {tool === 'wire' ? 'Wire' : tool === 'place' ? 'Place component: click a board hole' : 'Ready'}</div>
+      <div className="ready"><span className="ready-indicator" /> {tool==='wire'?'Wire' : tool==='move'?'Move component' : 'Ready'}</div>
       {(activeWireId || selectedWireId || selectedHole) && <>
         <span className="status-divider" />
         <span>{activeWireId ? 'Editing wire' : selectedWireId ? 'Wire selected' : 'Hole selected'}</span>
@@ -1109,7 +1111,9 @@ export function App() {
         }
         setActiveTab('assembly');
         setShowBoard(true);
-        const [x, , z] = holePosition(state.document.board, placement.anchorHole);
+        const [x,z]=placement.freePositionMm
+          ?? (([hx,,hz])=>[hx,hz] as [number,number])(
+            holePosition(state.document.board,placement.anchorHole));
         const focus: [number, number, number] = [
           x, placement.side === 'bottom' ? -state.document.board.thicknessMm : 0, z,
         ];
