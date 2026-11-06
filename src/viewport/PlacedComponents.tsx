@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useEditor } from '../app/store';
 import { componentFrame } from '../domain/physical-placement';
 import type {
@@ -5,6 +6,7 @@ import type {
 } from '../domain/document';
 import { ComponentGeometry, SelectionOutline } from './PhysicalComponent';
 import { PlacementGizmos } from './PlacementGizmos';
+import { componentGizmoLayout } from './component-gizmo-layout';
 import { useModelAssets } from './model-assets';
 
 function PlacedModel({ component, footprint, placement, board, preview = false,
@@ -65,14 +67,21 @@ export function PlacedComponents({ onComponentMenu }: {
   const tool = useEditor(state=>state.tool);
   const selectedComponentId = useEditor(state=>state.selectedComponentId);
   const byId = new Map((components??[]).map(c=>[c.id,c]));
-  const ghost = gesture?.candidate && gesture.overBoard ? gesture.candidate : null;
+  const ghost = gesture?.candidate ?? null;
   const ghostComponent = ghost ? byId.get(ghost.componentId) : undefined;
   const selectedPlacement = (placements??[]).find(p=>p.componentId===selectedComponentId);
   const selectedComponent = selectedPlacement && byId.get(selectedPlacement.componentId);
+  const selectedModel=useModelAssets(state => selectedComponent
+    ? state.records[selectedComponent.footprint]:undefined);
+  const selectedFootprint=selectedComponent
+    ? footprints?.[selectedComponent.footprint]??selectedModel?.footprint:undefined;
+  const layout=useMemo(()=>selectedPlacement
+    ? componentGizmoLayout(board,selectedPlacement,selectedFootprint,selectedModel)
+    : null,[board,selectedPlacement,selectedFootprint,selectedModel]);
   // Keep the gizmo mounted for the entire pointer gesture, even while the
   // committed model is temporarily replaced by its translucent preview.
   const showGizmo = Boolean(selectedPlacement && selectedComponent
-    && tool==='select' && (!gesture ||
+    && tool==='move' && (!gesture ||
        gesture.source==='move' || gesture.source==='rotate'));
   return <group>
     {(placements??[]).map(placement=>{
@@ -84,10 +93,10 @@ export function PlacedComponents({ onComponentMenu }: {
         placement={placement} board={board}
         onComponentMenu={onComponentMenu}/>;
     })}
-    {showGizmo && selectedPlacement && selectedComponent &&
+    {showGizmo && selectedPlacement && selectedComponent && layout &&
       <PlacementGizmos key={selectedComponent.id} componentId={selectedComponent.id}
         placement={selectedPlacement} board={board}
-        footprint={footprints?.[selectedComponent.footprint]}/>}
+        footprint={selectedFootprint} layout={layout}/>
     {ghost && ghostComponent &&
       <PlacedModel key={`preview-${ghost.componentId}`}
         component={ghostComponent}
