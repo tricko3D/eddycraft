@@ -215,11 +215,12 @@ export const useEditor = create<EditorState>((set, get) => ({
     }
     const existing = state.document.placements ?? [];
     const previous = existing.find(p => p.componentId === componentId);
-    if (previous?.anchorHole.column === hole.column && previous.anchorHole.row === hole.row) {
+    if (previous?.anchorHole.column === hole.column && previous.anchorHole.row === hole.row
+      && !previous.freePositionMm) {
       return { tool: 'select', notice: 'Component already at this hole.' };
     }
     const placement = previous
-      ? { ...previous, anchorHole: { ...hole } }
+      ? { ...previous, anchorHole: { ...hole }, freePositionMm: undefined }
       : { componentId, anchorHole: { ...hole }, rotationQuarterTurns: 0 as const, side: 'top' as const };
     const check = validatePlacement(state.document,placement);
     if (!check.canPlace) return { notice:check.errors.join('; ') };
