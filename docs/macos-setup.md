@@ -39,9 +39,9 @@ npm install
 npm run build:mac
 ```
 
-`build:mac` first runs the project's full local test suite (including Rust
-unit tests), generates the macOS icon from `src-tauri/icon.svg`, and builds
-both the `.app` and `.dmg` packages. It stops before packaging if a test
+`build:mac` checks native prerequisites, generates macOS icons from
+`src-tauri/icon.svg`, then runs the full local test suite (including Rust
+unit tests), and builds both the `.app` and `.dmg` packages. It stops before packaging if a test
 or prerequisite fails. The command refuses to package on a non-Mac host.
 
 Successful bundle outputs should be:
