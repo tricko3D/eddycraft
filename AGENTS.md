@@ -78,6 +78,23 @@ Read this file before modifying any code. The repository owner delegates technic
 - **Delete/Backspace** on a mounted/staged component opens an in-app
   confirmation and Unplaces the physical object only. The KiCad source is
   never deleted. Undo restores the placement.
+- **Placed through-hole component pins receive visible solder joints.**
+  Their physical joint assignment comes from the actual KiCad footprint
+  through-hole pad instance, transformed by placement side, orientation and
+  anchor, not from approximate GLB mesh bounds. Pad centers can reach the
+  nearest drilled hole by a **short visualized bent lead** for small pitch
+  mismatches (up to 1.15 mm on a 2.54 mm pitch perfboard, always below half
+  the configured board hole pitch). Distinct pads can share a hole only with
+  a collision warning. Off-board staged parts, SMD pads, non-plated mounting
+  holes, holes too small for the pin, or offsets exceeding the bend allowance
+  MUST NOT get fabricated solder.
+- Draw a small silver lead inside the selected hole, a bent segment from
+  pad to hole only when needed, and solder fillets on both pad faces, matching
+  established Wire visual style. Avoid stacking solder if a wire already
+  occupies that hole, and do NOT put the solder geometry in the component
+  picking group, so Wire mode can still click a drilled hole through it.
+  Lead geometry is illustrative, not actual model deformation; solder does
+  NOT infer KiCad electrical connectivity automatically.
 - **Wire tool has priority over 3D component meshes.** In Wire mode,
   placed component models and previews must not register R3F pointer
   interaction handlers or occlude the board's hole hit targets. Their
