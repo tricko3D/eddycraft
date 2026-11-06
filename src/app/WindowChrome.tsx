@@ -3,6 +3,7 @@ import type { MouseEvent } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Copy, Minus, Square, X } from 'lucide-react';
+import { isDocumentDirty, useEditor } from './store';
 
 /**
  * ProtoCad's single Windows title bar. Only blank space and the project
@@ -10,6 +11,7 @@ import { Copy, Minus, Square, X } from 'lucide-react';
  */
 export function WindowChrome({ projectName }: { projectName: string }) {
   const [maximized, setMaximized] = useState(false);
+  const modified = useEditor(isDocumentDirty);
   const appWindow = useMemo(() => isTauri() ? getCurrentWindow() : null, []);
 
   useEffect(() => {
@@ -51,8 +53,9 @@ export function WindowChrome({ projectName }: { projectName: string }) {
         aria-label="Window title: drag to move, double-click to maximize"
         title="Drag to move window · Double-click to maximize"
       >
-        <span className="document-name" title={projectName}>
-          {projectName}<span className="doc-extension">.protocad</span>
+        <span className="document-name" title={modified ? `${projectName} (unsaved changes)` : projectName}>
+          {projectName}{modified && <span title="Unsaved changes"> *</span>}
+          <span className="doc-extension">.protocad</span>
         </span>
       </div>
       <div className="window-controls" aria-label="Window controls">
