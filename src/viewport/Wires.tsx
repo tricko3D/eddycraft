@@ -10,19 +10,16 @@ import { splitWireNearHandle } from '../domain/wire-render';
 import { solderedHoleSites } from '../domain/solder';
 import type { BoardDefinition, WirePath } from '../domain/document';
 
-/**
- * Exactly four coloured extrusion arrows: two lateral, two vertical.
- * The highlighted wire tip itself is grabbed to continue/retract straight
- * ahead. A straight endpoint drag needs no misleading one-way arrow.
- */
-const ARROWS: ExtrusionDirection[] = ['left', 'right', 'up', 'down'];
+/** Six clearly visible endpoint-axis arrows, each handle supports signed drag. */
+const ARROWS: ExtrusionDirection[] = ['forward', 'backward', 'left', 'right', 'up', 'down'];
 
 const AXIS_COLORS: Record<string, string> = {
   left: '#0078FF',
   right: '#0078FF',
   up: '#21C55D',
   down: '#FF8500',
-  straight: '#00B8FF',
+  forward: '#00B8FF',
+  backward: '#D855F7',
 };
 
 const OUTLINE_COLOR = '#15202E';
@@ -150,7 +147,7 @@ function WireMesh({ wire, selected, editing, board, gizmoFocus, gizmoHovered }: 
   );
 }
 
-type HandleDirection = ExtrusionDirection | 'straight';
+type HandleDirection = ExtrusionDirection;
 
 function GizmoHandle({ wire, direction, board, onPreview, onHover }: {
   wire: WirePath;
@@ -162,9 +159,7 @@ function GizmoHandle({ wire, direction, board, onPreview, onHover }: {
   const camera = useThree((state) => state.camera);
   const size = useThree((state) => state.size);
   const original = wire.points[wire.points.length - 1];
-  const straight = direction === 'straight';
-  const axis: Vec3 = straight ? [wire.heading[0], 0, wire.heading[1]]
-    : axisFor(direction, wire.heading);
+  const axis: Vec3 = axisFor(direction, wire.heading);
   const vertical = Math.abs(axis[1]) > 0.5;
   const stepMm = vertical ? wireDiameter(wire) : board.pitchMm;
   // All four handles share the exact 3D wire endpoint. Up and down travel
@@ -291,23 +286,6 @@ function GizmoHandle({ wire, direction, board, onPreview, onHover }: {
     onClick: (event: ThreeEvent<MouseEvent>) => event.stopPropagation(),
   };
 
-  if (straight) {
-    return (
-      <group position={original} {...events}>
-        <mesh>
-          <sphereGeometry args={[active ? 0.53 : 0.43, 18, 12]} />
-          <meshBasicMaterial color={color} transparent opacity={active ? 0.98 : 0.78}
-            depthTest={false} depthWrite={false} toneMapped={false} />
-        </mesh>
-        <mesh>
-          <sphereGeometry args={[0.72, 16, 12]} />
-          <meshBasicMaterial transparent opacity={0.001} depthWrite={false}
-            depthTest={false} />
-        </mesh>
-      </group>
-    );
-  }
-
   const offset = new THREE.Vector3(...visualOffset);
   const vector = new THREE.Vector3(...axis);
   const center = vector.clone().multiplyScalar(arrowLength * 0.5 + 0.16).add(offset);
@@ -369,10 +347,7 @@ export function Wires() {
               board={board} onPreview={setPreview}
               onHover={value => setHoveredHandle(current =>
                 value ? direction : current === direction ? null : current)} />)}
-          <GizmoHandle key="straight" wire={active} direction="straight"
-            board={board} onPreview={setPreview}
-            onHover={value => setHoveredHandle(current =>
-              value ? 'straight' : current === 'straight' ? null : current)} />
+
         </group>
       )}
     </>

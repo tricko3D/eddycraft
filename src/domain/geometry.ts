@@ -1,6 +1,6 @@
 export type Vec3 = readonly [number, number, number];
 export type Heading = readonly [number, number]; // X/Z
-export type ExtrusionDirection = 'forward' | 'left' | 'right' | 'up' | 'down';
+export type ExtrusionDirection = 'forward' | 'backward' | 'left' | 'right' | 'up' | 'down';
 
 export const HORIZONTAL_STEP_MM = 2.54;
 /** Prototype insulated wire outside diameter, also the vertical snapping increment. */
@@ -17,6 +17,7 @@ export function axisFor(direction: ExtrusionDirection, heading: Heading): Vec3 {
   const [x, z] = heading;
   switch (direction) {
     case 'forward': return [x, 0, z];
+    case 'backward': return [-x, 0, -z];
     case 'left': return [z === 0 ? 0 : -z, 0, x];
     case 'right': return [z, 0, x === 0 ? 0 : -x];
     case 'up': return [0, 1, 0];

@@ -8,6 +8,7 @@ import { DEFAULT_BOARD, holePosition, isProjectDocument } from './document';
 describe('directional wire extrusion', () => {
   it('uses endpoint-local axes regardless of camera orientation', () => {
     expect(axisFor('forward', [1, 0])).toEqual([1, 0, 0]);
+    expect(axisFor('backward', [1, 0])).toEqual([-1, 0, 0]);
     expect(axisFor('left', [1, 0])).toEqual([0, 0, 1]);
     expect(axisFor('right', [1, 0])).toEqual([0, 0, -1]);
     expect(axisFor('up', [1, 0])).toEqual([0, 1, 0]);
