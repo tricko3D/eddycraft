@@ -183,6 +183,7 @@ function GizmoHandle({ wire, direction, board, onPreview, onDragState, muted }: 
   muted: boolean;
 }) {
   const camera = useThree((state) => state.camera);
+  const controls = useThree((state) => state.controls) as {enabled?:boolean} | null;
   const size = useThree((state) => state.size);
   const original = wire.points[wire.points.length - 1];
   const axis: Vec3 = axisFor(direction, wire.heading);
@@ -250,7 +251,12 @@ function GizmoHandle({ wire, direction, board, onPreview, onDragState, muted }: 
   function begin(event: ThreeEvent<PointerEvent>) {
     if (event.button !== 0) return;
     event.stopPropagation();
-    (event.target as Element | null)?.setPointerCapture(event.pointerId);
+    event.nativeEvent.preventDefault();
+    // OrbitControls listens to the same canvas pointer stream. Disable it
+    // immediately, even before the drag state propagates through React.
+    if (controls) controls.enabled = false;
+    try { (event.target as Element | null)?.setPointerCapture(event.pointerId); }
+    catch { /* Not all WebViews support capture for synthetic 3D targets. */ }
     dragging.current = true;
     onDragState(true);
     originalMouse.current = { x: event.clientX, y: event.clientY };
@@ -351,11 +357,16 @@ export function Wires() {
   const activeId = useEditor((state) => state.activeWireId);
   const selectedId = useEditor((state) => state.selectedWireId);
   const active = wires.find(wire => wire.id === activeId);
+  const setWireHandleDragging=useEditor(state=>state.setWireHandleDragging);
   const [preview, setPreview] = useState<WirePath | null>(null);
   const [draggingHandle, setDraggingHandle] = useState<HandleDirection | null>(null);
   useEffect(() => {
     setDraggingHandle(null);
     setPreview(null);
+    return () => {
+      // Finishing/deleting a wire mid-gesture must never strand OrbitControls.
+      useEditor.getState().setWireHandleDragging(false);
+    };
   }, [activeId]);
 
   return (
@@ -373,8 +384,11 @@ export function Wires() {
             <GizmoHandle key={direction} wire={active} direction={direction}
               board={board} onPreview={setPreview}
               muted={draggingHandle !== null && draggingHandle !== direction}
-              onDragState={value => setDraggingHandle(current =>
-                value ? direction : current === direction ? null : current)} />)}
+              onDragState={value => {
+                setWireHandleDragging(value);
+                setDraggingHandle(current =>
+                  value ? direction : current === direction ? null : current);
+              }} />)}
 
         </group>
       )}
