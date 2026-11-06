@@ -1427,6 +1427,11 @@ export function App() {
                     useEditor.getState().selectComponent(id);
                     setBrowserOpen(true);
                     setBrowserFocus(previous => ({ id, revision: (previous?.revision ?? 0) + 1 }));
+                  }}
+                  onComponentContextMenu={(id,x,y)=>{
+                    useEditor.getState().selectComponent(id);
+                    setContextMenu(null);
+                    setComponentMenu({kind:'component',id,x,y,source:'schematic'});
                   }} />
               : <>
                 <Workspace3D showGrid={showGrid} showBoard={showBoard} cameraCommand={cameraCommand}
