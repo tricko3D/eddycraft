@@ -838,6 +838,7 @@ export function App() {
   const [activeTab, setActiveTab] = useState<'assembly' | 'schematic'>('assembly');
   const [schematicFocus, setSchematicFocus] = useState<SchematicFocusRequest | null>(null);
   const [modelSettingsOpen, setModelSettingsOpen] = useState(false);
+  const [modelCacheRevision, setModelCacheRevision] = useState(0);
   const [importBusy, setImportBusy] = useState(false);
   const importInProgress = useRef(false);
   const notice = useEditor((state) => state.notice);
@@ -875,7 +876,7 @@ export function App() {
         }
       });
     }
-  }, [kicad, project.id, project.placements, setNotice]);
+  }, [kicad, project.id, project.placements, modelCacheRevision, setNotice]);
   useEffect(() => {
     if (!kicad) {
       setActiveTab('assembly');
@@ -1164,7 +1165,12 @@ export function App() {
           onClick={() => setInspectorOpen(true)}><PanelRightOpen size={18} /></button>}
       </div>
       <StatusBar />
-      {modelSettingsOpen && <KiCadAssetSetup onClose={() => setModelSettingsOpen(false)} />}
+      {modelSettingsOpen && <KiCadAssetSetup
+        onClose={() => setModelSettingsOpen(false)}
+        onCacheCleared={() => {
+          requestedModels.current.clear();
+          setModelCacheRevision(revision => revision + 1);
+        }} />}
       {paletteOpen && <CommandPalette query={paletteQuery} onQuery={setPaletteQuery}
         onClose={() => setPaletteOpen(false)} onCommand={runCommand} />}
       {contextMenu && <ContextMenu menu={contextMenu} onClose={() => setContextMenu(null)} onCommand={runCommand} />}
