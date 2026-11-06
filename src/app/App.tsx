@@ -903,6 +903,7 @@ export function App() {
   const project = useEditor((state) => state.document);
   const kicad = project.kicad;
   const selectedComponentId = useEditor((state) => state.selectedComponentId);
+  const placementGesture = useEditor(state=>state.placementGesture);
   // Saved projects with unresolved footprints offer the same repair workflow.
   useEffect(() => {
     setRepairDialogOpen(Boolean(kicad?.missingFootprints?.length));
@@ -1291,6 +1292,22 @@ export function App() {
                   }} />
                 <Shortcuts onCommand={runCommand} />
               </>}
+            {placementGesture && activeTab === 'assembly' && <div
+              className="placement-gesture-hud" role="status">
+              <strong>{placementGesture.source === 'rotate' ? 'Rotate component' :
+                placementGesture.source === 'move' ? 'Move component' :
+                'Place component'}</strong>
+              <span>{placementGesture.overBoard ? 'Release to confirm · Esc to cancel' :
+                'Move onto the board · Esc to cancel'}</span>
+              {placementGesture.validation?.errors.map(error=>
+                <div className="placement-issue" key={error}>{error}</div>)}
+              {placementGesture.validation?.warnings.slice(0,3).map(warning=>
+                <div className="placement-issue" key={warning}>{warning}</div>)}
+              {(placementGesture.validation?.warnings.length??0)>3 &&
+                <div className="placement-issue">
+                  +{placementGesture.validation!.warnings.length-3} other placement warnings
+                </div>}
+            </div>}
             {importBusy && <div className="kicad-import-busy" role="status">
               Importing KiCad schematic and component netlist…
             </div>}
