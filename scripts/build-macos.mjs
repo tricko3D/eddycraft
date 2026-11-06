@@ -7,9 +7,12 @@ import { pathToFileURL } from 'node:url';
 
 export function macBuildPlan(platform = process.platform) {
   if (platform !== 'darwin') return null;
+  // Generate icon.icns BEFORE Cargo tests. Tauri's macOS configuration
+  // may be inspected by the native build script even in test mode.
   return [
-    ['npm', ['run', 'test:local']],
+    ['npm', ['run', 'doctor']],
     ['npm', ['run', 'tauri:icon']],
+    ['npm', ['run', 'test:local']],
     ['npm', ['run', 'tauri:build']],
   ];
 }
