@@ -111,7 +111,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   setTool: (tool) => set({
     placementGesture: null,
     tool: tool==='move' && !(get().document.placements??[])
-      .some(p=>p.componentId===get().selectedComponentId) ? 'select' : tool,
+      .some(p=>p.componentId===get().selectedComponentId && !p.locked) ? 'select' : tool,
     activeWireId: tool==='wire'?get().activeWireId:null,
     shortcutOpen:false, notice:null,
   }),
@@ -121,7 +121,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     return {
       selectedComponentId:id,selectedWireId:null,selectedHole:null,
       tool: state.tool==='move' &&
-        !(state.document.placements??[]).some(p=>p.componentId===id)
+        !(state.document.placements??[]).some(p=>p.componentId===id && !p.locked)
         ? 'select' : state.tool,
     };
   }),
