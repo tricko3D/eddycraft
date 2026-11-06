@@ -105,46 +105,35 @@ retain existing limits. Old saved projects without positional metadata remain
 valid but need a KiCad reimport to enable the new mapping.
 
 
-## Mandatory first-launch KiCad asset preparation (November 2026)
+## Optional KiCad model preparation (November 2026)
 
-The Tauri startup path shows `KiCadAssetSetup` until the native
-`inspect_kicad_assets` command verifies a completed source-index manifest.
-Missing or unsupported KiCad installations are explained in the wizard; a
-manually selected `kicad-cli.exe` location is retained under app data.
-The user explicitly confirms library preparation. Browser-based Vite preview
-does not require a locally installed KiCad CLI.
+The editor starts without library scanning or conversion. Read-only schematic
+import does not wait for 3D models. When a KiCad component is physically placed,
+the frontend requests only the model(s) referenced by that component's footprint.
+The native command resolves installed footprint directories or a project-local
+`.pretty` library, expands known KiCad 3D model environment variables and
+`KIPRJMOD`, prefers STEP siblings of WRL references, and prepares cached GLBs
+without blocking the editing UI. Unsupported paths or missing footprint data
+do not invent a substitute model. Physical rendering still uses placeholder
+geometry, integration of the generated GLB meshes with correct pad/footprint
+transforms is pending.
 
-The Rust inventory indexes installed `.kicad_sym` symbols and
-`.kicad_mod` footprints, scans installed `.step`/`.stp`/`.wrl`/`.glb`
-model files and groups STEP and WRL siblings as one physical model family.
-Each source file is SHA-256 hashed with the KiCad exporter version to produce
-a reusable GLB cache key. A global manifest also retains its source aliases,
-symbol IDs and footprint IDs. Subsequent starts compare the source inventory
-signature and reuse validated existing files. Filesystem input remains
-read-only, including all KiCad installations and project directories.
+Under Settings > 3D models, users can optionally prepare the complete installed
+model library. This warns about an estimated 1–2 hours and explains the practical
+benefit, instead of displaying converter internals. The modal is dismissible
+without canceling native background processing.
 
-For conversion, Rust generates a temporary PCB with one footprint referencing
-one original 3D model and calls `kicad-cli pcb export glb --no-board-body`
-in a separate process. This uses KiCad's native C++ Open Cascade machinery
-to tessellate STEP and export a coloured, binary glTF mesh; supported WRL
-assets use the same CLI path. Native GLB files are copied and validated.
-No tessellation runs in the frontend. Every exported file is checked for
-glTF 2.0 headers, JSON, and nonempty mesh primitives before being committed
-to the local cache. At most two separate CLI conversions run concurrently,
-avoiding unbounded OCCT memory use. A previously corrupt GLB is removed and
-reconverted automatically. Interruptions leave completed GLBs reusable.
+The Rust inventory enumerates installed symbols, footprints, STEP, STP,
+WRL and GLB assets, chooses STEP over equivalent WRL siblings, and uses a
+source SHA-256 and exporter-version cache key. Conversion writes a temporary
+single-model PCB and invokes KiCad CLI's native glTF exporter in a child process.
+Produced GLBs are validated before promotion, with at most two worker processes
+running concurrently. Existing validated assets are reused across batch runs
+and single-component requests. Source KiCad files remain read-only.
 
-A native event `kicad-assets-progress` provides the current phase, actual
-processed and total counts, cached and newly converted counts, errors, elapsed
-time and an estimated remaining time, calculated from observed throughput.
-Hashing and conversion are separate stages. If any source fails, setup
-reports the failure and does not pretend the cache is complete; Retry
-continues from already cached models. The cache is located beneath the
-platform's ProtoCad application-data directory, not beside KiCad files.
-
-An additional project-local model inventory/prepare phase executes before
-a new KiCad import when custom assets are detected recursively in its project
-directory. Currently this does not resolve every external model referenced
-through KiCad user-specific path aliases. Runtime conversion of representative
-real STEP and WRL files on a Windows machine with KiCad installed remains a
-separate acceptance test from GitHub Actions' Rust/frontend build checks.
+Failures are appended with source and full error details to the persistent
+`model-import.log` under the app data model directory. Settings can display
+the log directly, including the saved path. UI copy avoids describing the
+internal converter unless technical diagnostics are explicitly requested.
+Runtime conversion on a real Windows KiCad installation still needs
+acceptance testing, independently of compiling on GitHub Actions.
