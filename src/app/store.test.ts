@@ -15,6 +15,39 @@ describe('editor document commands', () => {
     expect(useEditor.getState().document.wires).toHaveLength(0);
   });
 
+  it('starts wiring through a mounted component without activating its selection',()=>{
+    const imported:KiCadImport={
+      sourcePath:'board.kicad_pro',schematicPath:'board.kicad_sch',
+      cliVersion:'10',netCount:0,sheets:[],
+      components:[{id:'connector',reference:'J1',value:'4-pin header',
+        footprint:'Connector:Header',libraryId:'Connector:Header',
+        sheetPath:'/',pins:{}}],
+    };
+    useEditor.getState().importKiCad(imported);
+    useEditor.getState().selectComponent('connector');
+    useEditor.getState().placeSelectedComponent({column:6,row:7});
+    expect(useEditor.getState().selectedComponentId).toBe('connector');
+
+    useEditor.getState().setTool('wire');
+    expect(useEditor.getState().tool).toBe('wire');
+    expect(useEditor.getState().selectedComponentId).toBeNull();
+
+    // The board hit target underneath the component supplies this hole;
+    // component mesh event handlers are absent in Wire mode.
+    useEditor.getState().startWire({column:6,row:7});
+    const state=useEditor.getState();
+    expect(state.tool).toBe('wire');
+    expect(state.activeWireId).not.toBeNull();
+    expect(state.document.wires).toHaveLength(1);
+    expect(state.document.wires[0].start).toEqual({
+      kind:'boardHole',hole:{column:6,row:7},
+    });
+    expect(state.document.placements).toHaveLength(1);
+    expect(state.document.placements?.[0].anchorHole).toEqual({
+      column:6,row:7,
+    });
+  });
+
   it('allows starting, resuming, deleting, undoing and redoing a partial wire', () => {
     useEditor.getState().setTool('wire');
     useEditor.getState().startWire({ column: 2, row: 4 });
