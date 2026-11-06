@@ -4,9 +4,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     env, fs,
-    io::Write,
     path::{Path, PathBuf},
-    time::{SystemTime, UNIX_EPOCH},
 };
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
@@ -37,16 +35,11 @@ pub struct FootprintRepair {
     /// overrides applied. Exposed for diagnostics and user inspection.
     pub registered_libraries: BTreeMap<String, String>,
 }
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DiagnosticReport { pub path: String, pub contents: String }
-
 fn base(app: &AppHandle) -> Result<PathBuf, String> {
     app.path().app_data_dir().map(|p| p.join("kicad"))
         .map_err(|e| format!("Cannot locate ProtoCad settings: {e}"))
 }
 fn overrides_path(base: &Path) -> PathBuf { base.join("footprint-locations.json") }
-fn log_path(base: &Path) -> PathBuf { base.join("footprint-resolution.log") }
 fn stored_overrides(app: &AppHandle) -> Result<LibraryOverrides, String> {
     let path = overrides_path(&base(app)?);
     match fs::read_to_string(&path) {
@@ -68,18 +61,18 @@ fn persist_overrides(app: &AppHandle, value: &LibraryOverrides) -> Result<(), St
     if path.exists() { fs::remove_file(&path).map_err(|e| e.to_string())?; }
     fs::rename(temp, path).map_err(|e| e.to_string())
 }
-pub(crate) fn append_diagnostics(app: &AppHandle, source: &str, details: &str) -> Result<String, String> {
-    let base = base(app)?;
-    fs::create_dir_all(&base).map_err(|e| e.to_string())?;
-    let path = log_path(&base);
-    let unix = SystemTime::now().duration_since(UNIX_EPOCH)
-        .map(|time| time.as_secs()).unwrap_or(0);
-    let mut file = fs::OpenOptions::new().create(true).append(true).open(&path)
-        .map_err(|e| format!("Cannot create footprint diagnostics: {e}"))?;
-    writeln!(file, "[unix {unix}] {source}\n{details}\n")
-        .map_err(|e| format!("Cannot write footprint diagnostics: {e}"))?;
-    Ok(path.to_string_lossy().into_owned())
+pub(crate) fn append_diagnostics(app: &AppHandle, source: &str, details: &str) -> Result<String,String> {
+    let formatted = format!("{source}:\n{details}");
+    if source.to_lowercase().contains("failure") {
+        crate::logging::error("kicad.import", &formatted);
+    } else if source.to_lowercase().contains("warning") || details.contains("NOT FOUND:") {
+        crate::logging::warn("kicad.footprints",&formatted);
+    } else {
+        crate::logging::info("kicad.footprints",&formatted);
+    }
+    Ok(crate::logging::location(app)?.to_string_lossy().into_owned())
 }
+
 fn project_dir(project: &Path) -> &Path {
     if project.is_dir() { project } else { project.parent().unwrap_or(Path::new(".")) }
 }
@@ -374,23 +367,6 @@ pub async fn repair_kicad_footprints(
         resolve(&app,&project,&ids,"Footprint repair")
     }).await.map_err(|e|e.to_string())?
 }
-#[tauri::command]
-pub fn read_kicad_import_diagnostics(app: AppHandle) -> Result<DiagnosticReport, String> {
-    let path = log_path(&base(&app)?);
-    let contents = match fs::read(&path) {
-        Ok(data) => String::from_utf8_lossy(&data[data.len().saturating_sub(512*1024)..]).into_owned(),
-        Err(e) if e.kind()==std::io::ErrorKind::NotFound => String::new(),
-        Err(e) => return Err(e.to_string()),
-    };
-    Ok(DiagnosticReport {path:path.to_string_lossy().into_owned(),contents})
-}
-#[tauri::command]
-pub fn export_kicad_import_diagnostics(app: AppHandle, destination: String) -> Result<(), String> {
-    let source = log_path(&base(&app)?);
-    fs::copy(source,&destination).map_err(|e|format!("Could not save diagnostic report: {e}"))?;
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
