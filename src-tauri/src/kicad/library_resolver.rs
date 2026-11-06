@@ -93,7 +93,10 @@ fn table_paths(project: &Path, version: &str) -> Vec<PathBuf> {
     let version = major(version);
     if version.is_empty() { return list; }
     if let Some(config) = env::var_os("KICAD_CONFIG_HOME") {
-        list.push(PathBuf::from(config).join("fp-lib-table"));
+        // KiCad uses a versioned subdirectory of this base path.
+        let home = PathBuf::from(config);
+        list.push(home.join(format!("{version}.0")).join("fp-lib-table"));
+        list.push(home.join("fp-lib-table"));
     }
     if let Some(roaming) = env::var_os("APPDATA") {
         list.push(PathBuf::from(roaming).join("kicad").join(format!("{version}.0"))
@@ -108,7 +111,33 @@ fn table_paths(project: &Path, version: &str) -> Vec<PathBuf> {
     }
     list
 }
-fn resolve_uri(uri: &str, project: &Path, install: &LibraryInstallation) -> Option<PathBuf> {
+fn configured_variables(project: &Path, install: &LibraryInstallation, warnings: &mut Vec<String>)
+    -> BTreeMap<String, String> {
+    let mut vars = BTreeMap::new();
+    for table in table_paths(project,&install.version) {
+        let config = table.with_file_name("kicad_common.json");
+        if !config.is_file() { continue; }
+        match fs::read_to_string(&config)
+            .map_err(|e|e.to_string())
+            .and_then(|value| serde_json::from_str::<serde_json::Value>(&value)
+                .map_err(|e|e.to_string())) {
+            Ok(settings) => {
+                if let Some(map) = settings.pointer("/environment/vars")
+                    .and_then(serde_json::Value::as_object) {
+                    for (name,value) in map {
+                        if let Some(path) = value.as_str() {
+                            vars.insert(name.clone(),path.to_owned());
+                        }
+                    }
+                }
+            },
+            Err(e) => warnings.push(format!("Cannot read KiCad path settings {}: {e}",config.display())),
+        }
+    }
+    vars
+}
+fn resolve_uri(uri: &str, project: &Path, install: &LibraryInstallation,
+    vars: &BTreeMap<String,String>) -> Option<PathBuf> {
     let mut input = uri.to_owned();
     let root = project_dir(project);
     for _ in 0..12 {
@@ -119,6 +148,8 @@ fn resolve_uri(uri: &str, project: &Path, install: &LibraryInstallation) -> Opti
         let replace = if variable == "KIPRJMOD" {
             root.to_path_buf()
         } else if let Some(value) = env::var_os(variable) {
+            PathBuf::from(value)
+        } else if let Some(value) = vars.get(variable) {
             PathBuf::from(value)
         } else if variable.starts_with("KICAD") && variable.ends_with("_FOOTPRINT_DIR") {
             install.footprint_roots.first()?.clone()
@@ -136,6 +167,7 @@ fn parsed_tables(
     warnings: &mut Vec<String>,
 ) -> BTreeMap<String, PathBuf> {
     let mut all = BTreeMap::new();
+    let vars = configured_variables(project,install,warnings);
     // Global first, project-specific registration takes precedence.
     let mut paths = table_paths(project, &install.version);
     if !paths.is_empty() { paths.rotate_left(1); }
@@ -151,7 +183,7 @@ fn parsed_tables(
         };
         for lib in root.children("lib") {
             if let (Some(name),Some(uri)) = (lib.field("name"), lib.field("uri")) {
-                match resolve_uri(uri, project, install) {
+                match resolve_uri(uri, project, install, &vars) {
                     Some(path) => { all.insert(name.to_owned(), path); },
                     None => warnings.push(format!("Cannot expand library path for {name} in {}",table.display())),
                 }
@@ -248,6 +280,12 @@ pub fn resolve(
         registered_libraries.insert(name.clone(),path.clone());
     }
     let mut report = format!("Source: {}\nKiCad: {}\n\n",project.display(),install.version);
+    report.push_str("Footprint table files checked:\n");
+    for table in table_paths(project,&install.version) {
+        report.push_str(&format!("  {} {}\n",
+            if table.is_file() {"found"} else {"missing"}, table.display()));
+    }
+    report.push('\n');
     report.push_str("Registered footprint libraries (nickname -> path):\n");
     for (name,path) in &registered_libraries {
         report.push_str(&format!("  {name} -> {path}\n"));
