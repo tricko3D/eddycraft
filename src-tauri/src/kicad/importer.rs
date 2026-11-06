@@ -3,7 +3,9 @@
 //! KiCad-generated SVG sheets are snapshots for the read-only 2D viewer.
 use serde::{Deserialize, Serialize};
 use super::mapping::{self, SymbolLocation};
-use super::footprint::{self, PhysicalFootprint};
+use super::footprint::PhysicalFootprint;
+use super::library_resolver::{self, MissingFootprint};
+use tauri::AppHandle;
 use std::{
     collections::BTreeMap,
     env, fs,
@@ -46,6 +48,10 @@ pub struct ImportedKiCad {
     pub footprints: BTreeMap<String, PhysicalFootprint>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mapping_warnings: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub missing_footprints: Vec<MissingFootprint>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub diagnostics_path: String,
 }
 
 fn resolve_schematic(input: &Path) -> Result<PathBuf, String> {
@@ -185,6 +191,7 @@ pub fn parse_kicad_xml(source: &str, origin: &str, cli_version: &str) -> Result<
         source_path: origin.into(), schematic_path: origin.into(),
         cli_version: cli_version.into(), components, sheets: vec![], net_count,
         mapping_warnings: vec![], footprints: BTreeMap::new(),
+        missing_footprints: vec![], diagnostics_path: String::new(),
     })
 }
 
@@ -195,13 +202,13 @@ impl Drop for TemporaryExport {
 
 /// Imports without modifying the KiCad project. All exported files are temporary.
 #[tauri::command]
-pub async fn import_kicad_project(path: String) -> Result<ImportedKiCad, String> {
-    tauri::async_runtime::spawn_blocking(move || import_kicad_project_blocking(path))
+pub async fn import_kicad_project(app: AppHandle, path: String) -> Result<ImportedKiCad, String> {
+    tauri::async_runtime::spawn_blocking(move || import_kicad_project_blocking(path, Some(&app)))
         .await
         .map_err(|error| format!("KiCad worker failed: {error}"))?
 }
 
-fn import_kicad_project_blocking(path: String) -> Result<ImportedKiCad, String> {
+fn import_kicad_project_blocking(path: String, app: Option<&AppHandle>) -> Result<ImportedKiCad, String> {
     let input = PathBuf::from(&path);
     let schematic = resolve_schematic(&input)?;
     let (cli, version) = kicad_cli()?;
@@ -216,17 +223,21 @@ fn import_kicad_project_blocking(path: String) -> Result<ImportedKiCad, String> 
     let xml = fs::read_to_string(&netlist).map_err(|error| error.to_string())?;
     let mut imported = parse_kicad_xml(&xml, &path, &version)?;
     imported.schematic_path = schematic.to_string_lossy().to_string();
-    // Resolve the actual footprint library once per distinct footprint.
-    // A missing or invalid library must never block a schematic-only import.
-    match crate::assets::catalog::detect_installation(None) {
-        Ok(install) => {
-            let ids = imported.components.iter().map(|c| c.footprint.clone());
-            let (footprints, warnings) = footprint::read_project_footprints(&install, &input, ids);
-            imported.footprints = footprints;
-            imported.mapping_warnings.extend(warnings);
+    // Import schematic even when a custom footprint library is unavailable.
+    // Resolve complete alias registry from KiCad's global/project fp-lib-table
+    // and any saved ProtoCad repairs, with full diagnostics.
+    if let Some(app) = app {
+        let ids: Vec<_> = imported.components.iter()
+            .map(|c| (c.footprint.clone(), vec![c.reference.clone()])).collect();
+        match library_resolver::resolve(app, &input, &ids, "KiCad project import") {
+            Ok(result) => {
+                imported.footprints = result.footprints;
+                imported.missing_footprints = result.missing;
+                imported.diagnostics_path = result.diagnostics_path;
+            }
+            Err(error) => imported.mapping_warnings.push(format!(
+                "Footprint resolution diagnostics unavailable: {error}")),
         }
-        Err(error) => imported.mapping_warnings.push(format!(
-            "Footprint library inspection unavailable: {error}")),
     }
 
     let svg_folder = folder.join("sheets");
