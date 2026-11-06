@@ -143,7 +143,8 @@ async function saveAssembly(): Promise<boolean> {
   await invoke('save_project', { path, contents: JSON.stringify(document, null, 2) });
   useEditor.getState().markSaved(document, path);
   // Preserve a recovery file independently of the manually saved project.
-  void writeRecoverySnapshot(document).catch((error: unknown) => {
+  await writeRecoverySnapshot(document).catch((error: unknown) => {
+    // The normal project has been saved successfully. Recovery is secondary.
     console.error('ProtoCad recovery snapshot failed:', error);
   });
   return true;
@@ -535,7 +536,7 @@ function Inspector({ onClose }: { onClose: () => void }) {
               <PropertyRow label="Y" value={`${formatMm(holeCoordinates[1])} mm`} mono />
               <PropertyRow label="Z" value={`${formatMm(holeCoordinates[2])} mm`} mono />
             </PropertySection>
-            <p className="property-note padded">Press W and select this hole to start a wire.</p>
+
           </>
         ) : (
           <>
@@ -551,12 +552,7 @@ function Inspector({ onClose }: { onClose: () => void }) {
               <PropertyRow label="Depth" value={`${formatMm((board.rows + 1) * board.pitchMm)} mm`} mono />
               <PropertyRow label="Thickness" value={`${formatMm(board.thicknessMm)} mm`} mono />
             </PropertySection>
-            <PropertySection title="Assembly status">
-              <PropertyRow label="Boards" value="1" mono />
-              <PropertyRow label="Components" value="0" mono />
-              <PropertyRow label="Wires" value={String(document.wires.length)} mono />
-              <PropertyRow label="KiCad source" value="Not imported" />
-            </PropertySection>
+
           </>
         )}
       </div>
@@ -951,7 +947,7 @@ export function App() {
             <span>Ctrl + Z / Y</span><span>Undo / redo</span>
             <span>Ctrl + K</span><span>Search commands</span>
           </div>
-          <p>ProtoCad 0.1 is a physical geometry prototype. Electrical connectivity and KiCad import are not available yet.</p>
+          
         </div>
       </div>}
     </div>
