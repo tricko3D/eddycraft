@@ -17,6 +17,8 @@ import { createDocument, holePosition, isProjectDocument, DEFAULT_WIRE_DIAMETER 
 import type { KiCadImport, WirePath } from '../domain/document';
 import { SchematicViewer, type SchematicFocusRequest } from './SchematicViewer';
 import { KiCadAssetSetup } from './KiCadAssetSetup';
+import { ModelPreviewModal } from './ModelPreviewModal';
+import { prepareProjectModels, prioritizeFootprint, clearModelResources } from '../viewport/model-assets';
 import { Workspace3D } from '../viewport/Workspace3D';
 import { WindowChrome } from './WindowChrome';
 import type { CameraCommand, ViewPreset } from '../viewport/Workspace3D';
@@ -27,7 +29,7 @@ type CommandId =
   | 'open' | 'save' | 'new' | 'undo' | 'redo' | 'open-palette'
   | 'view-isometric' | 'view-top' | 'view-bottom' | 'view-front' | 'view-left' | 'view-right'
   | 'toggle-grid' | 'toggle-browser' | 'toggle-inspector'
-  | 'help' | 'manage-models' | 'import-kicad' | 'place-component' | 'move-component' | 'rotate-component'
+  | 'help' | 'manage-models' | 'view-3d-model' | 'import-kicad' | 'place-component' | 'move-component' | 'rotate-component'
   | 'edit-wire' | 'bend-wire' | 'junction' | 'measure' | 'highlight-net' | 'export-glb';
 
 interface RibbonAction {
@@ -74,6 +76,7 @@ const ribbon: Record<RibbonTab, RibbonGroup[]> = {
   Inspect: [
     { title: 'Physical', actions: [
       { id: 'toggle-inspector', label: 'Properties', icon: PanelRightOpen },
+      { id: 'view-3d-model', label: 'View 3D Model', icon: Box },
       { id: 'measure', label: 'Measure', icon: Ruler, disabled: true },
     ] },
     { title: 'Electrical · requires KiCad', actions: [
@@ -838,6 +841,8 @@ export function App() {
   const [activeTab, setActiveTab] = useState<'assembly' | 'schematic'>('assembly');
   const [schematicFocus, setSchematicFocus] = useState<SchematicFocusRequest | null>(null);
   const [modelSettingsOpen, setModelSettingsOpen] = useState(false);
+  const [modelPreviewId, setModelPreviewId] = useState<string | null>(null);
+  const [cacheRevision, setCacheRevision] = useState(0);
   const [importBusy, setImportBusy] = useState(false);
   const importInProgress = useRef(false);
   const notice = useEditor((state) => state.notice);
@@ -846,39 +851,21 @@ export function App() {
   const project = useEditor((state) => state.document);
   const kicad = project.kicad;
   const selectedComponentId = useEditor((state) => state.selectedComponentId);
-  const requestedModels = useRef(new Set<string>());
-  const modelCacheEpoch = useRef(0);
-  const modelQueue = useRef<Promise<void>>(Promise.resolve());
-  // Serialize model requests so a restored assembly with several placed parts
-  // does not discard all but the first conversion as "busy".
+  // Begin preparing every referenced footprint model as soon as an assembly
+  // is opened or its KiCad source is imported, not when a part is placed.
   useEffect(() => {
-    if (!isTauri() || !kicad) return;
-    const components = new Map(kicad.components.map(component => [component.id, component]));
-    for (const placement of project.placements ?? []) {
-      const component = components.get(placement.componentId);
-      if (!component?.footprint) continue;
-      const key = `${project.id}:${kicad.sourcePath}:${component.id}:${component.footprint}`;
-      if (requestedModels.current.has(key)) continue;
-      requestedModels.current.add(key);
-      const epoch = modelCacheEpoch.current;
-      modelQueue.current = modelQueue.current.then(async () => {
-        if (modelCacheEpoch.current !== epoch) return;
-        const current = useEditor.getState().document;
-        if (current.id !== project.id || !current.placements?.some(p => p.componentId === component.id)) {
-          requestedModels.current.delete(key);
-          return;
-        }
-        try {
-          const result = await invoke<{ status: string; paths: string[] }>('prepare_component_model', {
-            footprint: component.footprint, projectPath: kicad.sourcePath,
-          });
-          if (result.status === 'busy') requestedModels.current.delete(key);
-        } catch {
-          setNotice(`The 3D model for ${component.reference} could not be prepared. View the error log in Settings.`);
-        }
-      });
+    if (!kicad) {
+      clearModelResources();
+      return;
     }
-  }, [kicad, project.id, project.placements, setNotice]);
+    const placed = (project.placements ?? []).map(p => p.componentId);
+    return prepareProjectModels(kicad, selectedComponentId, placed);
+  }, [kicad, cacheRevision, project.id]);
+  useEffect(() => {
+    if (!kicad || !selectedComponentId) return;
+    const component = kicad.components.find(c => c.id === selectedComponentId);
+    if (component?.footprint) prioritizeFootprint(component.footprint);
+  }, [selectedComponentId, kicad]);
   useEffect(() => {
     if (!kicad) {
       setActiveTab('assembly');
@@ -1035,6 +1022,9 @@ export function App() {
       case 'new': void requestDocumentAction('new'); break;
       case 'import-kicad': void importSelectedKiCad(); break;
       case 'manage-models': setModelSettingsOpen(true); break;
+      case 'view-3d-model':
+        if (state.selectedComponentId) setModelPreviewId(state.selectedComponentId);
+        break;
       case 'undo': state.undo(); break;
       case 'redo': state.redo(); break;
       case 'view-isometric': case 'view-top': case 'view-bottom':
@@ -1056,7 +1046,10 @@ export function App() {
 
   useEffect(() => {
     function onKeyboard(event: KeyboardEvent) {
-      if (modelSettingsOpen) return;
+      if (modelSettingsOpen || modelPreviewId) {
+        if (event.key === 'Escape') setModelPreviewId(null);
+        return;
+      }
       const input = event.target instanceof HTMLElement &&
         (event.target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName));
       const key = event.key.toLowerCase();
@@ -1099,7 +1092,7 @@ export function App() {
     }
     window.addEventListener('keydown', onKeyboard);
     return () => window.removeEventListener('keydown', onKeyboard);
-  }, [paletteOpen, runCommand, modelSettingsOpen]);
+  }, [paletteOpen, runCommand, modelSettingsOpen, modelPreviewId]);
 
   const browserStyle = useMemo(() => ({ width: browserWidth }), [browserWidth]);
   const inspectorStyle = useMemo(() => ({ width: inspectorWidth }), [inspectorWidth]);
@@ -1170,9 +1163,15 @@ export function App() {
       {modelSettingsOpen && <KiCadAssetSetup
         onClose={() => setModelSettingsOpen(false)}
         onCacheCleared={() => {
-          modelCacheEpoch.current += 1;
-          requestedModels.current.clear();
+          clearModelResources();
+          setCacheRevision(previous => previous + 1);
         }} />}
+      {modelPreviewId && kicad && (() => {
+        const component = kicad.components.find(c => c.id === modelPreviewId);
+        return component ? <ModelPreviewModal key={component.id}
+          component={component} footprint={kicad.footprints?.[component.footprint]}
+          onClose={() => setModelPreviewId(null)} /> : null;
+      })()}
       {paletteOpen && <CommandPalette query={paletteQuery} onQuery={setPaletteQuery}
         onClose={() => setPaletteOpen(false)} onCommand={runCommand} />}
       {contextMenu && <ContextMenu menu={contextMenu} onClose={() => setContextMenu(null)} onCommand={runCommand} />}
