@@ -14,7 +14,7 @@ export interface ComponentMenuTarget {
   id: string;
   x: number;
   y: number;
-  source: 'browser' | 'viewport';
+  source: 'browser' | 'viewport' | 'schematic';
 }
 
 export function ComponentContextMenu({
@@ -63,13 +63,13 @@ export function ComponentContextMenu({
           <strong>{component.reference}</strong>
           <span>{component.value || 'No value'}</span>
         </div>
-        {hasSchematicLocation && <button role="menuitem" onClick={() => action('schematic')}>
+        {hasSchematicLocation && menu.source!=='schematic' && <button role="menuitem" onClick={() => action('schematic')}>
           <CircuitBoard size={15}/> Find in schematic
         </button>}
         {placed && <button role="menuitem" onClick={() => action('board')}>
           <Focus size={15}/> {staged?'Find in workspace':'Find in board'}
         </button>}
-        {menu.source === 'viewport' &&
+        {menu.source !== 'browser' &&
           <button role="menuitem" onClick={() => action('browser')}>
             <MapPin size={15}/> Find in assembly browser
           </button>}
