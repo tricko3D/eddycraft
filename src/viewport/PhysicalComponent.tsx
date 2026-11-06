@@ -17,57 +17,55 @@ export function footprintAnchor(footprint: PhysicalFootprint): [number, number] 
   return pad ? pad.atMm : [0, 0];
 }
 
-function PartMesh({ part, model, preview = false, warning = false, highlight = false }: {
+function PartMesh({ part, model, preview = false, warning = false, highlight = false,
+  displayStyle = 'shaded' }: {
   part: LoadedPart; model: PhysicalModel; preview?: boolean; warning?: boolean;
-  highlight?: boolean;
+  highlight?: boolean; displayStyle?:AssemblyDisplayStyle;
 }) {
-  // Clone only the node hierarchy. Shared meshes/materials stay in the
-  // resource cache, so multiple instances do not multiply GPU geometry.
-  const object = useMemo(() => {
-    const cloned = part.scene.clone(true);
-    if (preview || highlight) {
-      cloned.traverse(node => {
-        if (!(node instanceof THREE.Mesh)) return;
-        const clone = (original: THREE.Material): THREE.Material => {
-          const material = original.clone();
-          if (preview) {
-            material.transparent = true;
-            material.opacity = 0.42;
-            material.depthWrite = false;
-          }
-          const standard = material as THREE.MeshStandardMaterial;
-          if (standard.color) standard.color.lerp(new THREE.Color(
-            warning ? '#f7af46' : '#7bc6ff'), highlight ? 0.29 : 0.22);
-          if (highlight && 'emissive' in standard && standard.emissive) {
-            standard.emissive.lerp(new THREE.Color('#83cfff'), 0.6);
-            standard.emissiveIntensity = 0.27;
-          }
-          return material;
-        };
-        node.material = Array.isArray(node.material)
-          ? node.material.map(clone) : clone(node.material);
+  const object=useMemo(()=>{
+    // GLB meshes and base materials are shared resources. Never mutate them.
+    const cloned=part.scene.clone(true);
+    const meshes:THREE.Mesh[]=[];
+    cloned.traverse(node=>{
+      if(!(node instanceof THREE.Mesh)) return;
+      meshes.push(node);
+      if(displayStyle==='shaded' && !preview && !highlight) return;
+      const make=(source:THREE.Material)=>makeDisplayMaterial(source,displayStyle,{
+        preview,highlight,warning,
       });
+      node.material=Array.isArray(node.material)
+        ?node.material.map(make):make(node.material);
+    });
+    if(displayStyle==='transparent-edges') {
+      // Only genuine feature creases, not every tessellation seam.
+      for(const mesh of meshes) {
+        if(!(mesh.geometry instanceof THREE.BufferGeometry)) continue;
+        const edges=new THREE.LineSegments(
+          featureEdgesFor(mesh.geometry),FEATURE_EDGE_MATERIAL,
+        );
+        edges.raycast=()=>null;
+        mesh.add(edges);
+      }
     }
     return cloned;
-  }, [part.scene, preview, warning, highlight]);
-  useEffect(() => () => {
-    if (!preview && !highlight) return;
-    object.traverse(node => {
-      if (!(node instanceof THREE.Mesh)) return;
-      const materials = Array.isArray(node.material) ? node.material : [node.material];
-      for (const material of materials) material.dispose();
+  },[part.scene,preview,warning,highlight,displayStyle]);
+  useEffect(()=>()=>{
+    if(displayStyle==='shaded' && !preview && !highlight) return;
+    object.traverse(node=>{
+      if(!(node instanceof THREE.Mesh)) return;
+      for(const material of Array.isArray(node.material)?node.material:[node.material])
+        material.dispose();
     });
-  }, [object, preview, highlight]);
-  return (
-    <group position={[model.offsetMm[0], model.offsetMm[2], model.offsetMm[1]]}
-      rotation={[model.rotationDeg[0] * RAD, -model.rotationDeg[2] * RAD, model.rotationDeg[1] * RAD]}>
-      <primitive object={object} scale={[
-        model.scale[0] * GLTF_METRES_TO_MM,
-        model.scale[2] * GLTF_METRES_TO_MM,
-        model.scale[1] * GLTF_METRES_TO_MM,
-      ]} />
-    </group>
-  );
+  },[object,displayStyle,preview,highlight]);
+  return <group position={[model.offsetMm[0],model.offsetMm[2],model.offsetMm[1]]}
+    rotation={[model.rotationDeg[0]*RAD,-model.rotationDeg[2]*RAD,
+      model.rotationDeg[1]*RAD]}>
+    <primitive object={object} scale={[
+      model.scale[0]*GLTF_METRES_TO_MM,
+      model.scale[2]*GLTF_METRES_TO_MM,
+      model.scale[1]*GLTF_METRES_TO_MM,
+    ]}/>
+  </group>;
 }
 
 function PadShape({ pad, preview = false }: { pad: PhysicalPad; preview?: boolean }) {
