@@ -13,14 +13,11 @@ const LABELS: Record<AssemblyLayer,string>={
   board:'Board',
   grid:'Grid',
 };
-const STYLES:Record<AssemblyDisplayStyle,{label:string;description:string}>={
-  shaded:{label:'Shaded',description:'Materials and lighting'},
-  unshaded:{label:'Unshaded',description:'Flat colors without lighting'},
-  wireframe:{label:'Wireframe',description:'Show geometry as lines'},
-  'transparent-edges':{
-    label:'Transparent with edges',
-    description:'See through parts with feature outlines',
-  },
+const STYLES:Record<AssemblyDisplayStyle,string>={
+  shaded:'Shaded',
+  unshaded:'Unshaded',
+  wireframe:'Wireframe',
+  'transparent-edges':'See Through',
 };
 
 /** Compact SolidWorks-like assembly display controls in the tab strip. */
@@ -80,13 +77,13 @@ export function AssemblyViewControls({settings,onToggleLayer,onSetStyle}:{
     <div className="assembly-view-control">
       <button type="button" data-view-control="style"
         className={'assembly-view-trigger'+(opened==='style'?' open':'')}
-        title={'3D display style: '+STYLES[settings.style].label}
+        title={'3D display style: '+STYLES[settings.style]}
         aria-label="Assembly display style" aria-expanded={opened==='style'}
         aria-haspopup="menu"
         onClick={()=>setOpened(state=>state==='style'?null:'style')}>
         <Box size={17}/><ChevronDown size={11}/>
       </button>
-      {opened==='style' && <div className="assembly-view-dropdown assembly-view-styles"
+      {opened==='style' && <div className="assembly-view-dropdown"
         role="menu" aria-label="3D display style">
         <div className="assembly-view-menu-heading">Display Style</div>
         {DISPLAY_STYLES.map(style=><button type="button" role="menuitemradio"
@@ -98,10 +95,7 @@ export function AssemblyViewControls({settings,onToggleLayer,onSetStyle}:{
           <span className="assembly-view-check">
             {settings.style===style && <Check size={14}/>}
           </span>
-          <span className="assembly-view-style-label">
-            <strong>{STYLES[style].label}</strong>
-            <small>{STYLES[style].description}</small>
-          </span>
+          <span>{STYLES[style]}</span>
         </button>)}
       </div>}
     </div>
