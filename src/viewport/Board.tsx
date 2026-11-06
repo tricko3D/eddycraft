@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useEditor } from '../app/store';
 import { holePosition, type BoardDefinition, type BoardHole } from '../domain/document';
@@ -58,8 +58,24 @@ function BoardBody({ board, displayStyle }: {
           depthWrite={false} side={THREE.DoubleSide}/>}
     </mesh>
     {outline && <lineSegments geometry={outline} material={FEATURE_EDGE_MATERIAL}
-      raycast={()=>null}/>}
+      raycast={()=>null} dispose={null}/>}
   </group>;
+}
+
+/** Declarative materials let R3F replace only the material attachment.
+ * Each pad mesh owns its own ring geometry, avoiding accidental disposal
+ * of a buffer still used by the other face when the mode changes. */
+function BoardPadMaterial({displayStyle}:{displayStyle:AssemblyDisplayStyle}) {
+  if(displayStyle==='shaded') return <meshStandardMaterial
+    color="#d1aa73" metalness={0.75} roughness={0.29}
+    side={THREE.DoubleSide}/>;
+  return <meshBasicMaterial
+    color={displayStyle==='wireframe'?'#ad9874':'#d1aa73'}
+    wireframe={displayStyle==='wireframe'}
+    transparent={displayStyle==='transparent-edges'}
+    opacity={displayStyle==='transparent-edges'?0.32:1}
+    depthWrite={displayStyle!=='transparent-edges'}
+    side={THREE.DoubleSide}/>;
 }
 
 function BoardPads({ board, displayStyle }: {
@@ -89,28 +105,21 @@ function BoardPads({ board, displayStyle }: {
     if (bottom.current) bottom.current.instanceMatrix.needsUpdate = true;
   }, [board, count]);
 
-  const geometry = useMemo(
-    () => new THREE.RingGeometry(board.holeRadiusMm, board.padOuterRadiusMm, 24),
-    [board.holeRadiusMm, board.padOuterRadiusMm],
-  );
-  const material=useMemo(() => {
-    if(displayStyle==='shaded') return new THREE.MeshStandardMaterial({
-      color:'#d1aa73',metalness:0.75,roughness:0.29,side:THREE.DoubleSide,
-    });
-    return new THREE.MeshBasicMaterial({
-      color:displayStyle==='wireframe'?'#ad9874':'#d1aa73',
-      transparent:displayStyle==='transparent-edges',
-      opacity:displayStyle==='transparent-edges'?0.32:1,
-      depthWrite:displayStyle!=='transparent-edges',
-      side:THREE.DoubleSide,
-    });
-  },[displayStyle]);
-  useEffect(()=>()=>material.dispose(),[material]);
-
+  // Keep both instanced meshes alive across all style changes. Passing
+  // material in the instancedMesh constructor args reconstructed the meshes
+  // on every style toggle, and R3F disposed the shared RingGeometry. On
+  // returning to Shaded the pad material was pointing at a dead GPU buffer
+  // until switching tabs forced a new board mount.
   return (
     <>
-      <instancedMesh ref={top} args={[geometry, material, count]} />
-      <instancedMesh ref={bottom} args={[geometry, material, count]} />
+      <instancedMesh ref={top} args={[undefined,undefined,count]}>
+        <ringGeometry args={[board.holeRadiusMm,board.padOuterRadiusMm,24]}/>
+        <BoardPadMaterial displayStyle={displayStyle}/>
+      </instancedMesh>
+      <instancedMesh ref={bottom} args={[undefined,undefined,count]}>
+        <ringGeometry args={[board.holeRadiusMm,board.padOuterRadiusMm,24]}/>
+        <BoardPadMaterial displayStyle={displayStyle}/>
+      </instancedMesh>
     </>
   );
 }
