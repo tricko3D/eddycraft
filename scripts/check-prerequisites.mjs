@@ -17,6 +17,10 @@ export function isSupportedMsvcHost(host) {
   return typeof host === 'string' && /^(x86_64|aarch64|i686)-pc-windows-msvc$/.test(host);
 }
 
+export function isSupportedMacHost(host) {
+  return typeof host === 'string' && /^(aarch64|x86_64)-apple-darwin$/.test(host);
+}
+
 function exec(command, args) {
   const result = spawnSync(command, args, { encoding: 'utf8', windowsHide: true });
   return {
@@ -47,18 +51,24 @@ export function runDoctor({ platform = process.platform, run = exec, exists = ex
         console.error('For this PowerShell session: $env:Path += ";$env:USERPROFILE\\.cargo\\bin"');
       }
     } else {
-      console.error('Install Rust and Cargo with: winget install --id Rustlang.Rustup');
+      if (platform === 'win32')
+        console.error('Install Rust and Cargo with: winget install --id Rustlang.Rustup');
+      else
+        console.error('Install Rust via https://rustup.rs, then restart Terminal.');
       console.error('Or visit https://rust-lang.org/tools/install/');
     }
     failures += 1;
   } else {
     console.log('[OK] ' + cargo.output);
-    if (platform === 'win32') {
+    if (platform === 'win32' || platform === 'darwin') {
       const compiler = run('rustc', ['-vV']);
       const host = compiler.ok ? rustHostFromVersion(compiler.output) : null;
-      if (!isSupportedMsvcHost(host)) {
-        console.error('[MISSING] Rust MSVC host toolchain required. Detected: ' + (host ?? 'unknown'));
-        console.error('Run: rustup default stable-msvc');
+      const supported = platform === 'win32' ? isSupportedMsvcHost(host) : isSupportedMacHost(host);
+      if (!supported) {
+        console.error('[MISSING] Native Rust target host required. Detected: ' + (host ?? 'unknown'));
+        console.error(platform === 'win32'
+          ? 'Run: rustup default stable-msvc'
+          : 'Run: rustup default stable, using your Mac architecture');
         failures += 1;
       } else {
         console.log('[OK] Rust target host ' + host);
@@ -89,12 +99,29 @@ export function runDoctor({ platform = process.platform, run = exec, exists = ex
       console.log('https://visualstudio.microsoft.com/visual-cpp-build-tools/');
     }
     console.log('[INFO] Microsoft Edge WebView2 Runtime is also required (normally already installed on Windows 10/11).');
+  } else if (platform === 'darwin') {
+    const tools = run('xcode-select', ['-p']);
+    if (!tools.ok || !tools.output) {
+      console.error('[MISSING] macOS Xcode Command Line Tools are required.');
+      console.error('Run: xcode-select --install');
+      failures += 1;
+    } else {
+      console.log('[OK] Apple developer command-line tools at ' + tools.output);
+    }
+    const clang = run('clang', ['--version']);
+    if (!clang.ok) {
+      console.error('[MISSING] Apple Clang compiler not available. Check Xcode Command Line Tools.');
+      failures += 1;
+    } else {
+      console.log('[OK] Apple Clang available');
+    }
+    console.log('[INFO] ProtoCad uses WKWebView on macOS; WebView2 and MSVC are not required.');
   } else {
-    console.log('[INFO] ProtoCad is Windows-first. Other platforms are not verified.');
+    console.log('[INFO] This platform has not been verified for ProtoCad desktop builds.');
   }
 
   if (failures) {
-    console.error('\n' + failures + ' prerequisite(s) need attention. See docs/windows-setup.md.\n');
+    console.error('\n' + failures + ' prerequisite(s) need attention. See docs/windows-setup.md or docs/macos-setup.md.\n');
     return 1;
   }
 

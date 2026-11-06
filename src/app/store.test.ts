@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { isDocumentDirty, useEditor } from './store';
 import { createDocument, isProjectDocument, type KiCadImport } from '../domain/document';
 import { dragWireRoute } from '../domain/route-drag';
+import { snapYawQuarterTurn } from '../domain/gizmo-movement';
 
 describe('editor document commands', () => {
   beforeEach(() => {
@@ -12,6 +13,64 @@ describe('editor document commands', () => {
     useEditor.getState().startWire({ column: 2, row: 4 });
     expect(useEditor.getState().selectedHole).toEqual({ column: 2, row: 4 });
     expect(useEditor.getState().document.wires).toHaveLength(0);
+  });
+
+  it('locks camera orbit during wire arrow drag and always releases the lock',()=>{
+    const editor=useEditor.getState();
+    editor.setTool('wire');
+    editor.startWire({column:4,row:5});
+    useEditor.getState().setWireHandleDragging(true);
+    expect(useEditor.getState().wireHandleDragging).toBe(true);
+    expect(useEditor.getState().tool).toBe('wire');
+    // Releasing or cancelling a handle drag restores orbit navigation.
+    useEditor.getState().setWireHandleDragging(false);
+    expect(useEditor.getState().wireHandleDragging).toBe(false);
+    useEditor.getState().setWireHandleDragging(true);
+    useEditor.getState().finishCurrentWire();
+    expect(useEditor.getState().wireHandleDragging).toBe(false);
+    useEditor.getState().startWire({column:4,row:5});
+    useEditor.getState().setWireHandleDragging(true);
+    useEditor.getState().finishWire();
+    expect(useEditor.getState().wireHandleDragging).toBe(false);
+    useEditor.getState().setWireHandleDragging(true);
+    useEditor.getState().setTool('select');
+    expect(useEditor.getState().wireHandleDragging).toBe(false);
+    useEditor.getState().setWireHandleDragging(true);
+    useEditor.getState().setDocument(createDocument());
+    expect(useEditor.getState().wireHandleDragging).toBe(false);
+  });
+
+  it('starts wiring through a mounted component without activating its selection',()=>{
+    const imported:KiCadImport={
+      sourcePath:'board.kicad_pro',schematicPath:'board.kicad_sch',
+      cliVersion:'10',netCount:0,sheets:[],
+      components:[{id:'connector',reference:'J1',value:'4-pin header',
+        footprint:'Connector:Header',libraryId:'Connector:Header',
+        sheetPath:'/',pins:{}}],
+    };
+    useEditor.getState().importKiCad(imported);
+    useEditor.getState().selectComponent('connector');
+    useEditor.getState().placeSelectedComponent({column:6,row:7});
+    expect(useEditor.getState().selectedComponentId).toBe('connector');
+
+    useEditor.getState().setTool('wire');
+    expect(useEditor.getState().tool).toBe('wire');
+    expect(useEditor.getState().selectedComponentId).toBeNull();
+
+    // The board hit target underneath the component supplies this hole;
+    // component mesh event handlers are absent in Wire mode.
+    useEditor.getState().startWire({column:6,row:7});
+    const state=useEditor.getState();
+    expect(state.tool).toBe('wire');
+    expect(state.activeWireId).not.toBeNull();
+    expect(state.document.wires).toHaveLength(1);
+    expect(state.document.wires[0].start).toEqual({
+      kind:'boardHole',hole:{column:6,row:7},
+    });
+    expect(state.document.placements).toHaveLength(1);
+    expect(state.document.placements?.[0].anchorHole).toEqual({
+      column:6,row:7,
+    });
   });
 
   it('allows starting, resuming, deleting, undoing and redoing a partial wire', () => {
@@ -204,8 +263,7 @@ describe('editor document commands', () => {
     };
     useEditor.getState().importKiCad(imported);
     useEditor.getState().selectComponent('uuid-a');
-    useEditor.getState().setTool('place');
-    useEditor.getState().startWire({ column: 2, row: 3 });
+    useEditor.getState().placeSelectedComponent({ column: 2, row: 3 });
     let state = useEditor.getState();
     expect(state.document.placements).toEqual([{
       componentId: 'uuid-a', anchorHole: { column: 2, row: 3 },
@@ -215,8 +273,7 @@ describe('editor document commands', () => {
     expect(state.tool).toBe('select');
     state.rotateSelectedComponent();
     expect(useEditor.getState().document.placements?.[0].rotationQuarterTurns).toBe(1);
-    useEditor.getState().setTool('place');
-    useEditor.getState().startWire({ column: 4, row: 5 });
+    useEditor.getState().placeSelectedComponent({ column: 4, row: 5 });
     state = useEditor.getState();
     expect(state.document.placements).toHaveLength(1);
     expect(state.document.placements?.[0].anchorHole).toEqual({ column: 4, row: 5 });
@@ -243,8 +300,7 @@ describe('editor document commands', () => {
     };
     useEditor.getState().importKiCad(imported);
     useEditor.getState().selectComponent('uuid-flip');
-    useEditor.getState().setTool('place');
-    useEditor.getState().startWire({ column: 8, row: 6 });
+    useEditor.getState().placeSelectedComponent({ column: 8, row: 6 });
     const original = useEditor.getState().document.placements![0];
     const before = useEditor.getState().history.length;
     useEditor.getState().flipSelectedComponent();
@@ -262,6 +318,208 @@ describe('editor document commands', () => {
     expect(useEditor.getState().document.placements).toHaveLength(0);
     useEditor.getState().undo();
     expect(useEditor.getState().document.placements?.[0].side).toBe('bottom');
+  });
+
+  it('locks a placement against drag, move, rotate, flip and unplace and persists undoably',()=>{
+    const imported: KiCadImport={
+      sourcePath:'demo.kicad_pro',schematicPath:'demo.kicad_sch',
+      cliVersion:'10',netCount:0,sheets:[],
+      components:[{id:'locked',reference:'U5',value:'Driver',
+        footprint:'Custom:Driver',libraryId:'MCU:Driver',sheetPath:'/',pins:{}}],
+    };
+    useEditor.getState().importKiCad(imported);
+    useEditor.getState().selectComponent('locked');
+    useEditor.getState().placeSelectedComponent({column:7,row:8});
+    const before=useEditor.getState().history.length;
+    useEditor.getState().setSelectedPlacementLocked(true);
+    const fixed=useEditor.getState().document;
+    expect(fixed.placements?.[0].locked).toBe(true);
+    expect(useEditor.getState().history).toHaveLength(before+1);
+    expect(isProjectDocument(JSON.parse(JSON.stringify(fixed)))).toBe(true);
+    expect(useEditor.getState().beginPlacementGesture('locked','move')).toBe(false);
+    useEditor.getState().setTool('move');
+    expect(useEditor.getState().tool).toBe('select');
+    useEditor.getState().rotateSelectedComponent();
+    useEditor.getState().flipSelectedComponent();
+    useEditor.getState().unplaceSelectedComponent();
+    expect(useEditor.getState().document.placements?.[0].locked).toBe(true);
+    expect(useEditor.getState().document.placements).toHaveLength(1);
+    expect(useEditor.getState().history).toHaveLength(before+1);
+    useEditor.getState().setSelectedPlacementLocked(false);
+    expect(useEditor.getState().document.placements?.[0].locked).toBe(false);
+    useEditor.getState().undo();
+    expect(useEditor.getState().document.placements?.[0].locked).toBe(true);
+    useEditor.getState().redo();
+    expect(useEditor.getState().document.placements?.[0].locked).toBe(false);
+    useEditor.getState().unplaceSelectedComponent();
+    expect(useEditor.getState().document.placements).toHaveLength(0);
+  });
+
+  it('previews only 90-degree rotations and commits one undoable change',()=>{
+    const imported:KiCadImport={
+      sourcePath:'demo.kicad_pro',schematicPath:'demo.kicad_sch',
+      cliVersion:'10',netCount:0,sheets:[],
+      components:[{id:'rotate',reference:'C4',value:'100uF',
+        footprint:'Custom:Capacitor',libraryId:'Device:C',sheetPath:'/',pins:{}}],
+    };
+    useEditor.getState().importKiCad(imported);
+    useEditor.getState().selectComponent('rotate');
+    useEditor.getState().placeSelectedComponent({column:4,row:5});
+    const base=useEditor.getState().document;
+    const count=useEditor.getState().history.length;
+    expect(useEditor.getState().beginPlacementGesture('rotate','rotate')).toBe(true);
+    const movement=[12.5,38.75,45,79.25,118.5,134.5,180,225,268];
+    for(const angle of movement) {
+      const quarterTurn=snapYawQuarterTurn(angle);
+      useEditor.getState().updatePlacementGesture({
+        ...base.placements![0],rotationQuarterTurns:quarterTurn,
+        rotationDeg:undefined,
+      });
+      const candidate=useEditor.getState().placementGesture?.candidate;
+      expect(candidate?.rotationQuarterTurns).toBe(quarterTurn);
+      expect(candidate?.rotationDeg).toBeUndefined();
+      // The live model and ball read candidate rotation during dragging.
+      expect([0,90,180,270]).toContain(candidate!.rotationQuarterTurns*90);
+      expect(useEditor.getState().document).toBe(base);
+      expect(useEditor.getState().history).toHaveLength(count);
+    }
+    expect(useEditor.getState().commitPlacementGesture()).toBe(true);
+    expect(useEditor.getState().document.placements?.[0].rotationQuarterTurns).toBe(3);
+    expect(useEditor.getState().document.placements?.[0].rotationDeg).toBeUndefined();
+    expect(useEditor.getState().history).toHaveLength(count+1);
+    expect(isProjectDocument(JSON.parse(JSON.stringify(useEditor.getState().document)))).toBe(true);
+    useEditor.getState().undo();
+    expect(useEditor.getState().document.placements?.[0].rotationQuarterTurns).toBe(0);
+    useEditor.getState().redo();
+    expect(useEditor.getState().document.placements?.[0].rotationQuarterTurns).toBe(3);
+  });
+
+  it('keeps browser drag preview transient until drop and cancels without creating history', () => {
+    const imported: KiCadImport = {
+      sourcePath:'test.kicad_pro',schematicPath:'test.kicad_sch',cliVersion:'10',
+      netCount:0,sheets:[],
+      components:[{id:'part',reference:'U1',value:'Module',
+        footprint:'Custom:Part',libraryId:'Part:Module',sheetPath:'/',pins:{}}],
+    };
+    useEditor.getState().importKiCad(imported);
+    const initial=useEditor.getState().document;
+    const initialHistory=useEditor.getState().history.length;
+    expect(useEditor.getState().beginPlacementGesture('part','browser')).toBe(true);
+    useEditor.getState().updatePlacementGesture({
+      componentId:'part',anchorHole:{column:5,row:6},
+      rotationQuarterTurns:0,side:'top',
+    });
+    expect(useEditor.getState().placementGesture?.overBoard).toBe(true);
+    expect(useEditor.getState().document).toBe(initial);
+    expect(useEditor.getState().history).toHaveLength(initialHistory);
+    useEditor.getState().cancelPlacementGesture();
+    expect(useEditor.getState().document).toBe(initial);
+    expect(useEditor.getState().history).toHaveLength(initialHistory);
+    expect(useEditor.getState().placementGesture).toBeNull();
+
+    useEditor.getState().beginPlacementGesture('part','browser');
+    useEditor.getState().updatePlacementGesture({
+      componentId:'part',anchorHole:{column:5,row:6},
+      rotationQuarterTurns:0,side:'bottom',
+    });
+    expect(useEditor.getState().commitPlacementGesture()).toBe(true);
+    expect(useEditor.getState().history).toHaveLength(initialHistory+1);
+    expect(useEditor.getState().document.placements?.[0].side).toBe('bottom');
+    expect(useEditor.getState().placementGesture).toBeNull();
+    useEditor.getState().undo();
+    expect(useEditor.getState().document.placements).toEqual([]);
+  });
+
+  it('commits one history entry after multiple gizmo move updates',()=>{
+    const imported: KiCadImport={
+      sourcePath:'test.kicad_pro',schematicPath:'test.kicad_sch',cliVersion:'10',
+      netCount:0,sheets:[],
+      components:[{id:'part',reference:'J2',value:'Header',
+        footprint:'Custom:Part',libraryId:'Conn:Header',sheetPath:'/',pins:{}}],
+    };
+    useEditor.getState().importKiCad(imported);
+    useEditor.getState().selectComponent('part');
+    useEditor.getState().placeSelectedComponent({column:2,row:3});
+    const before=useEditor.getState().history.length;
+    const original=useEditor.getState().document.placements![0];
+    expect(useEditor.getState().beginPlacementGesture('part','move')).toBe(true);
+    for (let column=4;column<=13;column++) {
+      useEditor.getState().updatePlacementGesture({
+        ...original,anchorHole:{column,row:4},
+      });
+    }
+    expect(useEditor.getState().history).toHaveLength(before);
+    expect(useEditor.getState().commitPlacementGesture()).toBe(true);
+    expect(useEditor.getState().history).toHaveLength(before+1);
+    expect(useEditor.getState().document.placements?.[0].anchorHole.column).toBe(13);
+    useEditor.getState().undo();
+    expect(useEditor.getState().document.placements?.[0]).toEqual(original);
+    useEditor.getState().redo();
+    expect(useEditor.getState().document.placements?.[0].anchorHole.column).toBe(13);
+  });
+
+  it('rejects invalid gesture drops without touching saved positions',()=>{
+    const imported: KiCadImport={
+      sourcePath:'test.kicad_pro',schematicPath:'test.kicad_sch',cliVersion:'10',
+      netCount:0,sheets:[],
+      components:[{id:'part',reference:'U9',value:'Controller',
+        footprint:'Custom:Part',libraryId:'MCU:Part',sheetPath:'/',pins:{}}],
+    };
+    useEditor.getState().importKiCad(imported);
+    const initial=useEditor.getState().document;
+    expect(useEditor.getState().beginPlacementGesture('part','browser')).toBe(true);
+    useEditor.getState().updatePlacementGesture(null);
+    expect(useEditor.getState().commitPlacementGesture()).toBe(false);
+    expect(useEditor.getState().document).toBe(initial);
+    expect(useEditor.getState().placementGesture).toBeNull();
+  });
+
+  it('separates selection from Move and clears component selection on empty background',()=>{
+    const imported:KiCadImport={
+      sourcePath:'test.kicad_pro',schematicPath:'test.kicad_sch',
+      cliVersion:'10',netCount:0,sheets:[],
+      components:[{id:'U',reference:'U3',value:'Driver',
+        footprint:'Custom:Driver',libraryId:'Device:Driver',sheetPath:'/',pins:{}}],
+    };
+    useEditor.getState().importKiCad(imported);
+    useEditor.getState().selectComponent('U');
+    expect(useEditor.getState().tool).toBe('select');
+    useEditor.getState().setTool('move');
+    expect(useEditor.getState().tool).toBe('select'); // not yet placed
+    useEditor.getState().placeSelectedComponent({column:4,row:7});
+    useEditor.getState().setTool('move');
+    expect(useEditor.getState().tool).toBe('move');
+    useEditor.getState().clearSelection();
+    expect(useEditor.getState().selectedComponentId).toBeNull();
+    expect(useEditor.getState().tool).toBe('select');
+    expect(useEditor.getState().document.placements).toHaveLength(1);
+  });
+
+  it('commits exact off-board free coordinates and preserves them through undo/redo',()=>{
+    const imported:KiCadImport={
+      sourcePath:'test.kicad_pro',schematicPath:'test.kicad_sch',
+      cliVersion:'10',netCount:0,sheets:[],
+      components:[{id:'U',reference:'U4',value:'Driver',
+        footprint:'Custom:Driver',libraryId:'Device:Driver',sheetPath:'/',pins:{}}],
+    };
+    useEditor.getState().importKiCad(imported);
+    useEditor.getState().selectComponent('U');
+    const base=useEditor.getState().history.length;
+    expect(useEditor.getState().beginPlacementGesture('U','browser')).toBe(true);
+    const free={
+      componentId:'U',anchorHole:{column:0,row:0},
+      freePositionMm:[96.75,-63.125] as [number,number],
+      rotationQuarterTurns:2 as const,side:'bottom' as const,
+    };
+    useEditor.getState().updatePlacementGesture(free);
+    expect(useEditor.getState().commitPlacementGesture()).toBe(true);
+    expect(useEditor.getState().history).toHaveLength(base+1);
+    expect(useEditor.getState().document.placements?.[0].freePositionMm).toEqual([96.75,-63.125]);
+    expect(isProjectDocument(JSON.parse(JSON.stringify(useEditor.getState().document)))).toBe(true);
+    useEditor.getState().undo();
+    expect(useEditor.getState().document.placements).toHaveLength(0);
+    useEditor.getState().redo();
+    expect(useEditor.getState().document.placements?.[0].freePositionMm).toEqual([96.75,-63.125]);
   });
 
   it('rejects duplicated component placements or invalid hole anchors', () => {

@@ -669,6 +669,7 @@ button svg { flex: 0 0 auto; }
 .component-placement-status { flex:0 0 15px; width:15px; height:18px;
   display:flex; align-items:center; justify-content:center; color:#a1aab7; }
 .component-placement-status.placed { color:#387f65; }
+.component-placement-status.staged { color:#bf873c; }
 .tree-line.selected .component-placement-status.placed { color:#28795d; }
 .component-context-menu { width:238px; min-width:238px; padding:6px; }
 .component-context-heading { padding:9px 10px 10px; display:flex;
@@ -680,3 +681,100 @@ button svg { flex: 0 0 auto; }
 .component-context-menu button:disabled { opacity:.42; cursor:default; }
 .component-context-menu button:hover:disabled { background:transparent; }
 .component-context-menu button:focus-visible { background:var(--blue-soft); }
+
+
+/* Phase 3: visual ghost, board-plane gizmos and placement warnings. */
+.tree-line[data-component-id] { cursor:grab; touch-action:none; }
+.tree-line[data-component-id]:active { cursor:grabbing; }
+.placement-gizmo-tooltip { display:inline-block; padding:5px 7px;
+  border:1px solid #a9bccf; border-radius:4px; background:#fdfefeea;
+  color:#3e526b; font:11px/1.3 system-ui, sans-serif; pointer-events:none;
+  white-space:nowrap; box-shadow:0 2px 7px #25364d29; }
+.placement-gesture-hud { position:absolute; right:18px; bottom:58px; z-index:4;
+  max-width:min(360px,calc(100% - 40px)); pointer-events:none;
+  display:flex; flex-direction:column; gap:5px; background:#fffefaed;
+  border:1px solid #d1d8e1; border-radius:5px; padding:11px 13px;
+  font-size:11px; color:#5c6a7d; box-shadow:0 3px 14px #14284320; }
+.placement-gesture-hud strong { font-size:12px; color:#334a62; }
+.placement-gesture-hud span { color:#74859a; }
+.placement-issue { color:#a16a21; font-size:11px; line-height:1.45; }
+
+
+/* Deliberate in-app confirmation, independent of Windows/native dialogs. */
+.unplace-confirm-overlay { position:fixed;inset:0;z-index:610;display:flex;
+  align-items:center;justify-content:center;padding:16px;background:#18273b99; }
+.unplace-confirm-dialog { width:min(420px,96vw);background:#fff;
+  border:1px solid #c5d0de;border-radius:9px;overflow:hidden;
+  color:#2b3e57;box-shadow:0 20px 75px #0f223e5c; }
+.unplace-confirm-dialog header { display:flex;justify-content:space-between;
+  align-items:center;padding:17px 20px 12px; }
+.unplace-confirm-heading { display:flex;align-items:center;gap:11px; }
+.unplace-confirm-heading svg { color:#c17b30; }
+.unplace-confirm-heading strong { font-size:14px;font-weight:680; }
+.unplace-confirm-close { background:none;border:0;padding:6px;
+  border-radius:4px;color:#65778e;cursor:pointer; }
+.unplace-confirm-close:hover { background:#eef2f7; }
+.unplace-confirm-dialog p { padding:0 20px 20px;margin:0;
+  color:#67788c;font-size:12px;line-height:1.65; }
+.unplace-confirm-dialog p strong { color:#334a67; }
+.unplace-confirm-dialog footer { display:flex;justify-content:flex-end;
+  gap:9px;padding:13px 20px;border-top:1px solid #e1e8f0;background:#fafbfd; }
+.unplace-confirm-dialog footer button { border:1px solid #cad4df;
+  border-radius:5px;padding:9px 13px;font-size:12px;cursor:pointer;
+  background:#fff;color:#455d79;display:flex;align-items:center;gap:7px; }
+.unplace-confirm-dialog footer button:hover { background:#edf1f6; }
+.unplace-confirm-dialog footer .unplace-confirm-danger { background:#bf413d;
+  border-color:#ae3430;color:#fff; }
+.unplace-confirm-dialog footer .unplace-confirm-danger:hover { background:#a9312e; }
+.unplace-confirm-dialog button:focus-visible { outline:2px solid #6097e4;outline-offset:2px; }
+
+.tree-line[data-component-id].placement-locked,
+.tree-line[data-component-id].placement-locked:active {cursor:default;}
+.component-lock-icon {display:flex;align-items:center;justify-content:center;
+  color:#687a91;flex:0 0 13px;}
+
+
+/* Desktop CAD behaviour: selectable text belongs in input controls only,
+ * including read-only fields. WebKit requires its prefixed property as well. */
+.cad-app, .cad-app * {
+  -webkit-user-select:none !important;
+  user-select:none !important;
+}
+.cad-app :is(input,textarea,select,[contenteditable="true"],[contenteditable=""],[role="textbox"]),
+.cad-app [contenteditable="true"] *,
+.cad-app [contenteditable=""] * {
+  -webkit-user-select:text !important;
+  user-select:text !important;
+}
+/* Schematic uses the same custom popup styling as the rest of ProtoCad. */
+.schematic-context-menu {
+  min-width:185px;
+  font-size:12px;
+}
+.schematic-context-menu button:focus-visible {
+  background:var(--blue-soft);
+}
+
+
+/* 3D Assembly tab-bar controls, modeled after small CAD view heads. */
+.document-tabs {position:relative;z-index:14;overflow:visible;}
+.document-tab-list {display:flex;align-items:stretch;gap:2px;}
+.assembly-view-controls {display:flex;align-items:center;gap:4px;padding:0 9px 0 3px;flex:0 0 auto;}
+.assembly-view-control {position:relative;display:flex;align-items:center;}
+.assembly-view-trigger {display:flex;align-items:center;gap:3px;height:29px;min-width:44px;
+  justify-content:center;padding:0 7px;background:transparent;border:1px solid transparent;
+  border-radius:4px;color:#627080;cursor:pointer;}
+.assembly-view-trigger:hover,.assembly-view-trigger.open {color:#235fca;background:#e6edf9;
+  border-color:#d2e0f5;}
+.assembly-view-trigger:focus-visible,.assembly-view-dropdown button:focus-visible {
+  outline:2px solid #508aea;outline-offset:1px;}
+.assembly-view-dropdown {position:absolute;right:0;top:calc(100% + 5px);min-width:220px;z-index:70;
+  background:#fff;border:1px solid #c7d2e0;border-radius:6px;padding:5px;
+  box-shadow:0 9px 26px #1b304233;display:flex;flex-direction:column;gap:1px;}
+.assembly-view-menu-heading {font-size:10px;font-weight:750;letter-spacing:.45px;text-transform:uppercase;
+  color:#8896a6;padding:9px 9px 5px;}
+.assembly-view-dropdown button {display:flex;align-items:center;gap:8px;width:100%;
+  border:0;background:transparent;color:#405169;min-height:30px;padding:6px 8px;
+  border-radius:4px;text-align:left;cursor:pointer;font-size:11.5px;white-space:nowrap;}
+.assembly-view-dropdown button:hover {background:#edf3ff;color:#225dc2;}
+.assembly-view-check {width:17px;display:flex;align-items:center;justify-content:center;color:#2e6fd6;}

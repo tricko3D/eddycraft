@@ -9,6 +9,7 @@ import { routeSegments, wireDiameter } from '../domain/wire-route';
 import { previewWirePieces } from '../domain/wire-render';
 import { solderedHoleSites } from '../domain/solder';
 import type { BoardDefinition, WirePath } from '../domain/document';
+import type { AssemblyDisplayStyle } from '../app/assembly-view-settings';
 
 /** Six clearly visible endpoint-axis arrows, each handle supports signed drag. */
 const ARROWS: ExtrusionDirection[] = ['forward', 'backward', 'left', 'right', 'up', 'down'];
@@ -23,6 +24,18 @@ const AXIS_COLORS: Record<string, string> = {
 };
 
 const OUTLINE_COLOR = '#15202E';
+function WireSurfaceMaterial({displayStyle,color,metal=false}:{
+  displayStyle:AssemblyDisplayStyle;color:string;metal?:boolean;
+}) {
+  if(displayStyle==='shaded') return <meshStandardMaterial color={color}
+    roughness={metal?0.28:0.42} metalness={metal?0.77:0.06}
+    emissive={metal?undefined:color} emissiveIntensity={metal?0:0.12}/>;
+  if(displayStyle==='unshaded') return <meshBasicMaterial color={color}/>;
+  if(displayStyle==='wireframe') return <meshBasicMaterial color={color} wireframe/>;
+  return <meshBasicMaterial color={color} transparent opacity={0.27}
+    depthWrite={false} side={THREE.DoubleSide}/>;
+}
+
 
 /** Screen-independent black helical hatch: wraps the cylinder rather than
  * drawing flat screen-space lines. Only uncommitted new material uses it. */
@@ -52,12 +65,14 @@ interface WireSegmentProps {
   color?: string;
   radius?: number;
   construction?: boolean;
+  displayStyle?:AssemblyDisplayStyle;
   onClick?: () => void;
 }
 
 /** SolidWorks-style dark silhouettes from a slightly enlarged backface shell. */
 export function WireSegment({
-  start, end, color = '#F66B2F', radius = 0.27, construction = false, onClick,
+  start, end, color = '#F66B2F', radius = 0.27, construction = false,
+  displayStyle='shaded', onClick,
 }: WireSegmentProps) {
   const transform = useMemo(() => {
     const startVector = new THREE.Vector3(...start);
@@ -76,16 +91,18 @@ export function WireSegment({
 
   return (
     <group position={transform.center} quaternion={transform.quaternion}>
-      <mesh scale={[radius * 1.15, transform.length + 0.014, radius * 1.15]}
-        onClick={onClick ? (event) => { event.stopPropagation(); onClick(); } : undefined}>
-        <cylinderGeometry args={[1, 1, 1, 16]} />
-        <meshBasicMaterial color={OUTLINE_COLOR} side={THREE.BackSide} />
-      </mesh>
+      {(displayStyle==='shaded'||displayStyle==='transparent-edges') &&
+        <mesh scale={[radius * 1.15, transform.length + 0.014, radius * 1.15]}
+          onClick={onClick ? (event) => { event.stopPropagation(); onClick(); } : undefined}>
+          <cylinderGeometry args={[1, 1, 1, 16]} />
+          <meshBasicMaterial color={OUTLINE_COLOR} side={THREE.BackSide}
+            transparent={displayStyle==='transparent-edges'}
+            opacity={displayStyle==='transparent-edges'?0.70:1}/>
+        </mesh>}
       <mesh scale={[radius, transform.length, radius]}
         onClick={onClick ? (event) => { event.stopPropagation(); onClick(); } : undefined}>
         <cylinderGeometry args={[1, 1, 1, 16]} />
-        <meshStandardMaterial color={color} roughness={0.42} metalness={0.06}
-          emissive={color} emissiveIntensity={0.12} />
+        <WireSurfaceMaterial displayStyle={displayStyle} color={color}/>
       </mesh>
       {construction && (
         <mesh scale={[radius * 1.025, transform.length, radius * 1.025]} renderOrder={3}>
@@ -108,7 +125,9 @@ export function WireSegment({
  * references are merged, so the start can also be an exit without stacking
  * artificial solder geometry.
  */
-function SolderedTerminations({ wire, board }: { wire: WirePath; board: BoardDefinition }) {
+function SolderedTerminations({wire,board,displayStyle}:{
+  wire:WirePath;board:BoardDefinition;displayStyle:AssemblyDisplayStyle;
+}) {
   const occupied = solderedHoleSites(wire);
   const solderRadius = Math.min(board.padOuterRadiusMm * 0.83, board.holeRadiusMm + 0.3);
   const barrelRadius = board.holeRadiusMm * 0.96;
@@ -122,16 +141,16 @@ function SolderedTerminations({ wire, board }: { wire: WirePath; board: BoardDef
           <group key={`${hole.column}:${hole.row}`} position={[x, 0, z]}>
             <mesh position={[0, -board.thicknessMm / 2, 0]}>
               <cylinderGeometry args={[barrelRadius, barrelRadius, board.thicknessMm + 0.20, 24]} />
-              <meshStandardMaterial color="#C9CDD4" metalness={0.76} roughness={0.31} />
+              <WireSurfaceMaterial displayStyle={displayStyle} color="#C9CDD4" metal/>
             </mesh>
             <mesh position={[0, 0.09, 0]} scale={[solderRadius, 0.145, solderRadius]}>
               <sphereGeometry args={[1, 24, 12]} />
-              <meshStandardMaterial color="#CBCFD6" metalness={0.81} roughness={0.28} />
+              <WireSurfaceMaterial displayStyle={displayStyle} color="#CBCFD6" metal/>
             </mesh>
             <mesh position={[0, -board.thicknessMm - 0.09, 0]}
               scale={[solderRadius, 0.145, solderRadius]}>
               <sphereGeometry args={[1, 24, 12]} />
-              <meshStandardMaterial color="#CBCFD6" metalness={0.81} roughness={0.28} />
+              <WireSurfaceMaterial displayStyle={displayStyle} color="#CBCFD6" metal/>
             </mesh>
           </group>
         );
@@ -140,12 +159,13 @@ function SolderedTerminations({ wire, board }: { wire: WirePath; board: BoardDef
   );
 }
 
-function WireMesh({ wire, originalWire, selected, editing, board }: {
+function WireMesh({ wire, originalWire, selected, editing, board, displayStyle }: {
   wire: WirePath;
   originalWire?: WirePath;
   selected: boolean;
   editing: boolean;
   board: BoardDefinition;
+  displayStyle:AssemblyDisplayStyle;
 }) {
   const selectWire = useEditor((s) => s.selectWire);
   const diameter = wireDiameter(wire);
@@ -158,14 +178,16 @@ function WireMesh({ wire, originalWire, selected, editing, board }: {
       ).map((piece, index) => (
         <WireSegment key={index} start={piece.from} end={piece.to}
           radius={diameter / 2} color={color} construction={piece.construction}
+          displayStyle={displayStyle}
           onClick={() => { if (!editing) selectWire(wire.id); }} />
       ))}
-      <SolderedTerminations wire={wire} board={board} />
+      <SolderedTerminations wire={wire} board={board}
+        displayStyle={displayStyle}/>
       {!editing && (
         <mesh position={wire.points[wire.points.length - 1]}
           onClick={(event) => { event.stopPropagation(); selectWire(wire.id); }}>
           <sphereGeometry args={[diameter * 0.64, 16, 12]} />
-          <meshStandardMaterial color={color} roughness={0.4} />
+          <WireSurfaceMaterial displayStyle={displayStyle} color={color}/>
         </mesh>
       )}
     </group>
@@ -183,6 +205,7 @@ function GizmoHandle({ wire, direction, board, onPreview, onDragState, muted }: 
   muted: boolean;
 }) {
   const camera = useThree((state) => state.camera);
+  const controls = useThree((state) => state.controls) as {enabled?:boolean} | null;
   const size = useThree((state) => state.size);
   const original = wire.points[wire.points.length - 1];
   const axis: Vec3 = axisFor(direction, wire.heading);
@@ -250,7 +273,12 @@ function GizmoHandle({ wire, direction, board, onPreview, onDragState, muted }: 
   function begin(event: ThreeEvent<PointerEvent>) {
     if (event.button !== 0) return;
     event.stopPropagation();
-    (event.target as Element | null)?.setPointerCapture(event.pointerId);
+    event.nativeEvent.preventDefault();
+    // OrbitControls listens to the same canvas pointer stream. Disable it
+    // immediately, even before the drag state propagates through React.
+    if (controls) controls.enabled = false;
+    try { (event.target as Element | null)?.setPointerCapture(event.pointerId); }
+    catch { /* Not all WebViews support capture for synthetic 3D targets. */ }
     dragging.current = true;
     onDragState(true);
     originalMouse.current = { x: event.clientX, y: event.clientY };
@@ -345,17 +373,24 @@ function GizmoHandle({ wire, direction, board, onPreview, onDragState, muted }: 
   );
 }
 
-export function Wires() {
+export function Wires({displayStyle='shaded'}:{
+  displayStyle?:AssemblyDisplayStyle;
+}) {
   const wires = useEditor((state) => state.document.wires);
   const board = useEditor((state) => state.document.board);
   const activeId = useEditor((state) => state.activeWireId);
   const selectedId = useEditor((state) => state.selectedWireId);
   const active = wires.find(wire => wire.id === activeId);
+  const setWireHandleDragging=useEditor(state=>state.setWireHandleDragging);
   const [preview, setPreview] = useState<WirePath | null>(null);
   const [draggingHandle, setDraggingHandle] = useState<HandleDirection | null>(null);
   useEffect(() => {
     setDraggingHandle(null);
     setPreview(null);
+    return () => {
+      // Finishing/deleting a wire mid-gesture must never strand OrbitControls.
+      useEditor.getState().setWireHandleDragging(false);
+    };
   }, [activeId]);
 
   return (
@@ -365,7 +400,8 @@ export function Wires() {
         const renderWire = editing && preview?.id === wire.id ? preview : wire;
         return <WireMesh key={wire.id} wire={renderWire} board={board}
           originalWire={editing && renderWire !== wire ? wire : undefined}
-          selected={wire.id === selectedId} editing={editing} />;
+          selected={wire.id === selectedId} editing={editing}
+          displayStyle={displayStyle}/>;
       })}
       {active && (
         <group key={active.id}>
@@ -373,8 +409,11 @@ export function Wires() {
             <GizmoHandle key={direction} wire={active} direction={direction}
               board={board} onPreview={setPreview}
               muted={draggingHandle !== null && draggingHandle !== direction}
-              onDragState={value => setDraggingHandle(current =>
-                value ? direction : current === direction ? null : current)} />)}
+              onDragState={value => {
+                setWireHandleDragging(value);
+                setDraggingHandle(current =>
+                  value ? direction : current === direction ? null : current);
+              }} />)}
 
         </group>
       )}
