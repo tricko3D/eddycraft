@@ -103,6 +103,35 @@ The current feature branch implements:
 
 Not yet validated: complete real-model appearance, scale and arbitrary KiCad 3D rotation on a Windows KiCad installation. GitHub Actions were intentionally disabled; the local command `npm run tauri:dev:checked` is the acceptance path. Individual KiCad footprints with exotic custom pad shapes/unsupported graphical primitives still need additional parser and rendering coverage. All Phase 2–4 interactions remain out of this branch's scope.
 
+
+### Missing KiCad footprint recovery
+
+Import now resolves each footprint's `Library:Footprint` reference using the
+project and versioned global `fp-lib-table` definitions, including nested
+tables and `kicad_common.json` path substitutions. Project tables take
+priority over global tables, and a saved manual mapping supplies fallback
+locations when a library is missing or moved.
+
+Unresolved footprints produce a modal that lists missing IDs and references.
+A selected `.pretty` directory maps its KiCad nickname to the folder, so
+all members of that library can resolve in one pass. An individual
+`.kicad_mod` can also be mapped explicitly. These preferences live only in
+ProtoCad's application data; source KiCad tables and files are not rewritten.
+Repairs update the imported component geometry without reimporting the
+schematic, and can be reopened through File > Resolve missing footprints.
+
+All resolution attempts and the effective nickname-to-path map are logged in
+`footprint-resolution.log` under ProtoCad's app-data `kicad` folder.
+The log includes the footprint table files checked, component references,
+searched paths and failures. Export is available from File > Export KiCad
+import diagnostics or from the repair dialog. Unlike a transient toast, this
+information remains available to attach to future bug reports. Diagnostics
+may contain local filesystem paths and should be reviewed before sharing.
+
+KiCad's non-native footprint library types (Altium, Eagle, etc.) are not
+parsed as `.kicad_mod` files. The resolver logs these as unsupported; users
+can explicitly select a KiCad-native footprint instead.
+
 ## Delivery checkpoints
 
 1. **Geometry foundation:** items 1–5. Demo actual full component models, including bottom-mounted parts and model viewer.
