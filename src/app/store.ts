@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import {
   createDocument, holePosition, DEFAULT_WIRE_DIAMETER,
-  type BoardHole, type ProjectDocument, type WirePath, type KiCadImport,
+  type BoardHole, type ProjectDocument, type WirePath, type KiCadImport, type MissingFootprint, type PhysicalFootprint,
 } from '../domain/document';
 import { axisFor, type ExtrusionDirection } from '../domain/geometry';
 import { dragWireRoute } from '../domain/route-drag';
@@ -33,6 +33,11 @@ interface EditorState {
   rotateSelectedComponent: () => void;
   unplaceSelectedComponent: () => void;
   importKiCad: (data: KiCadImport) => void;
+  resolveKiCadFootprints: (result: {
+    footprints: Record<string, PhysicalFootprint>;
+    missing: MissingFootprint[];
+    diagnosticsPath: string;
+  }) => void;
   hoveredHole: BoardHole | null;
   selectedHole: BoardHole | null;
   shortcutOpen: boolean;
@@ -144,6 +149,22 @@ export const useEditor = create<EditorState>((set, get) => ({
     selectedComponentId: null, selectedWireId: null, selectedHole: null,
     activeWireId: null, tool: 'select', notice: null,
   })),
+  resolveKiCadFootprints: (result) => set(state => {
+    const source = state.document.kicad;
+    if (!source) return {};
+    return {
+      ...pushDocument(state, {
+        ...state.document,
+        kicad: {
+          ...source,
+          footprints: { ...source.footprints, ...result.footprints },
+          missingFootprints: result.missing,
+          diagnosticsPath: result.diagnosticsPath,
+        },
+      }),
+      notice: null,
+    };
+  }),
   setNotice: (notice) => set({ notice }),
   setShortcutOpen: (shortcutOpen) => set({ shortcutOpen }),
   startWire: (hole) => {
