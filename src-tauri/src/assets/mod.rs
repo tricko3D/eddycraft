@@ -48,6 +48,13 @@ fn begin_bulk() -> Result<BulkRunGuard, String> {
     if state.active { return Err("Bulk model preparation is already running".into()); }
     CANCEL_REQUESTED.store(false, Ordering::Release);
     state.active = true;
+    if let Ok(mut latest) = LATEST_PROGRESS.get_or_init(|| Mutex::new(None)).lock() {
+        *latest = Some(AssetProgress {
+            phase: "indexing".into(), done: 0, total: 0,
+            cached: 0, converted: 0, failed: 0, source: String::new(),
+            elapsed_seconds: 0, eta_seconds: None, errors: Vec::new(),
+        });
+    }
     Ok(BulkRunGuard)
 }
 
@@ -113,8 +120,13 @@ pub async fn prepare_component_model(
 
 #[tauri::command]
 pub fn get_kicad_asset_progress() -> Option<AssetProgress> {
-    LATEST_PROGRESS.get_or_init(|| Mutex::new(None))
-        .lock().ok().and_then(|value| value.clone())
+    let mut progress = LATEST_PROGRESS.get_or_init(|| Mutex::new(None))
+        .lock().ok().and_then(|value| value.clone())?;
+    if CANCEL_REQUESTED.load(Ordering::Acquire) &&
+        matches!(progress.phase.as_str(), "indexing" | "hashing" | "converting") {
+        progress.phase = "cancelling".into();
+    }
+    Some(progress)
 }
 
 #[derive(Debug, Clone, Serialize)]
