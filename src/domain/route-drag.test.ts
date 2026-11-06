@@ -34,6 +34,15 @@ describe('continuous wire dragging', () => {
     expect(bent.points[3]).toEqual([10.16, 0, 0]);
   });
 
+  it('pulling the DOWN handle upward continues past the previous bend without releasing', () => {
+    const forward = edit(starter(), [1, 0, 0], 4);
+    const bent = edit(forward, [0, -1, 0], 2);
+    // Negative direction on the DOWN gizmo means mouse motion upward.
+    const reversed = edit(bent, [0, -1, 0], -5);
+    expect(reversed.points.at(-1)).toEqual([10.16, 2.7, 0]);
+    expect(reversed.points).toHaveLength(4);
+  });
+
   it('crosses the drilled hole in the SAME down drag, soldering at the bottom', () => {
     const atPad = edit(starter(), [0, -1, 0], 2);
     expect(atPad.throughHoles).toEqual([]);
