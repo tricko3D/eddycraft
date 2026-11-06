@@ -211,9 +211,9 @@ fn import_kicad_project_blocking(path: String) -> Result<ImportedKiCad, String> 
 
     let svg_folder = folder.join("sheets");
     fs::create_dir_all(&svg_folder).map_err(|error| error.to_string())?;
-    // The schematic is viewed on an infinite white canvas in ProtoCad.
-    // Exclude KiCad's paper border/title block and opaque page background.
-    cli_export(&cli, &["svg", "--exclude-drawing-sheet", "--no-background-color"], &svg_folder, &schematic)?;
+    // Keep KiCad's sheet frame/title block visible as vector artwork, but
+    // omit the opaque SVG page fill so ProtoCad's canvas remains continuous.
+    cli_export(&cli, &["svg", "--no-background-color"], &svg_folder, &schematic)?;
     let mut sheets = Vec::new();
     for entry in fs::read_dir(&svg_folder).map_err(|error| error.to_string())? {
         let entry = entry.map_err(|error| error.to_string())?;
