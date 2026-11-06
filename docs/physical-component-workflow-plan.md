@@ -1,6 +1,6 @@
 # Physical component workflow: implementation plan
 
-**Status:** Phase 1 is implemented on `feature/phase-1-physical-models`, pending local Windows validation. Phases 2–4 remain planned. This document is the approved scope, not a claim of production readiness.
+**Status:** Phase 1 passed initial user checks for compilation, custom footprints, real 3D models and model viewer. Phase 2 implementation is committed on `feature/phase-1-physical-models` and awaits local acceptance tests. Phases 3–4 remain planned. This document is not a claim that all CAD geometry is correct.
 **Captured:** 2026-11-06
 **Scope:** KiCad-backed component geometry, project-scoped model preparation, CAD-style browser/navigation, interactive placement and manipulation, automatic placement and verification.
 
@@ -45,6 +45,21 @@ Render the validated models with their materials, footprint-relative offsets, ro
 **5. Isolated 3D model viewer**
 
 Add a `View 3D model` modal with a separate 3D canvas, materials, multiple submeshes, orbit/pan/zoom, fit-to-model, reset orientation, useful lights and optional footprint/pad overlay. Avoid mixing model inspection camera state with the main assembly camera.
+
+### Phase 2 implementation notes, pending validation
+
+The existing feature branch now provides:
+- One unified component tree under **Components**, with a placed/unplaced status icon rather than separate categories, move buttons or placement labels.
+- Single-click selection that does not change the active view. Context menus on browser components expose Find in schematic, Find in board (only when placed), Place on board (only when unplaced), and View 3D model.
+- Right-click on a model in the 3D assembly exposes Find in schematic, Find in board, Find in assembly browser, View 3D model, Flip to other side and Unplace. KiCad-backed components cannot be deleted from their source; Unplace only removes the assembly placement.
+- The Property inspector remains descriptive, without component Move, Rotate 90°, Place or Unplace buttons. Its small collapse-arrow button was removed.
+- Find in board explicitly activates the assembly tab, preserves current camera orientation, re-targets the orbit controls at the part anchor and retains selection highlighting.
+- Find in assembly browser reopens the panel if closed, clears a conflicting filter, expands Components, and scrolls to the selected row. Selecting a schematic symbol also reveals its matching browser entry.
+- Flip to other side commits a single undoable change without altering the component's anchor hole or 90-degree rotation; regression tests cover undo and redo.
+
+**Manual verification required:** Verify right-click model picking with real imported GLB parts, correct context-menu placement at screen edges, navigation after switching tabs, selection/filter behaviour, flip/unplace undo and reopening assemblies. GitHub Actions remain paused at user request; use `npm run tauri:dev:checked` on Windows.
+
+**Known separate issue:** [#9](https://github.com/tricko3D/protocad/issues/9) tracks a real 3D model floating above the board and pins not entering holes. Phase 2 does not change the model transform or claim that this geometry issue is solved.
 
 ### Phase 2: Browser and navigation
 
