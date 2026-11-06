@@ -7,6 +7,7 @@ import type {
 } from '../domain/document';
 import { ComponentGeometry, SelectionOutline } from './PhysicalComponent';
 import { ComponentSolderJoints } from './ComponentSolder';
+import { BacksideFootprint } from './BacksideFootprint';
 import { PlacementGizmos } from './PlacementGizmos';
 import { componentGizmoLayout } from './component-gizmo-layout';
 import { useModelAssets } from './model-assets';
@@ -71,6 +72,9 @@ function PlacedModel({ component, footprint, placement, board, wires, tool, prev
         </group>
       </group>
     </group>
+    {resolvedFootprint && <BacksideFootprint
+      board={board} placement={placement} component={component}
+      footprint={resolvedFootprint} preview={preview}/>}
     {!preview && resolvedFootprint &&
       <ComponentSolderJoints board={board} placement={placement}
         footprint={resolvedFootprint} wires={wires}/>}
