@@ -30,7 +30,7 @@ type CommandId =
   | 'open' | 'save' | 'new' | 'undo' | 'redo' | 'open-palette'
   | 'view-isometric' | 'view-top' | 'view-bottom' | 'view-front' | 'view-left' | 'view-right'
   | 'toggle-grid' | 'toggle-browser' | 'toggle-inspector'
-  | 'help' | 'manage-models' | 'resolve-footprints' | 'view-3d-model' | 'import-kicad' | 'place-component' | 'move-component' | 'rotate-component'
+  | 'help' | 'manage-models' | 'export-import-diagnostics' | 'resolve-footprints' | 'view-3d-model' | 'import-kicad' | 'place-component' | 'move-component' | 'rotate-component'
   | 'edit-wire' | 'bend-wire' | 'junction' | 'measure' | 'highlight-net' | 'export-glb';
 
 interface RibbonAction {
@@ -221,6 +221,7 @@ const menus: Record<MenuName, MenuItem[]> = {
     { separator: true },
     { title: 'Import KiCad…', id: 'import-kicad' },
     { title: 'Resolve missing footprints…', id: 'resolve-footprints' },
+    { title: 'Export KiCad import diagnostics…', id: 'export-import-diagnostics' },
     { title: 'Export GLB…', id: 'export-glb', planned: true },
   ],
   Edit: [
@@ -1030,6 +1031,22 @@ export function App() {
       case 'resolve-footprints':
         if (state.document.kicad?.missingFootprints?.length) setRepairDialogOpen(true);
         else setNotice('There are no unresolved footprints in this assembly.');
+        break;
+      case 'export-import-diagnostics':
+        void (async () => {
+          try {
+            const target = await save({
+              title: 'Export KiCad import diagnostics',
+              defaultPath: 'protocad-footprint-diagnostics.log',
+              filters: [{name: 'Diagnostic log', extensions: ['log', 'txt']}],
+            });
+            if (typeof target !== 'string') return;
+            await invoke('export_kicad_import_diagnostics', {destination: target});
+            setNotice('KiCad import diagnostics saved.');
+          } catch (error) {
+            setNotice(String(error));
+          }
+        })();
         break;
       case 'manage-models': setModelSettingsOpen(true); break;
       case 'view-3d-model':
