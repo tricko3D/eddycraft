@@ -23,6 +23,7 @@ export function boardFaceFromCameraY(board:BoardDefinition,cameraY:number):'top'
   return cameraY < -board.thicknessMm/2 ? 'bottom' : 'top';
 }
 
+export const MAGNET_RADIUS_MM = 0.55;
 export const PAD_SNAP_TOLERANCE_MM = 0.2;
 const BODY_CLEARANCE_MM = 0.3;
 
@@ -34,14 +35,31 @@ export function nearestBoardHole(board: BoardDefinition, x: number, z: number): 
   return { column, row };
 }
 
-/** Uses the footprint anchor pad. No GLB center offsets or approximation from
- * a rendered model should affect snapping. */
+/** Always permits an exact free position, including outside the board.
+ * A magnetic snap occurs only within 0.55 mm of a drilled hole. The saved
+ * legacy anchorHole remains valid when a freePositionMm is present. */
 export function snapComponent(
   board: BoardDefinition, componentId: string, x: number, z: number,
   side: ComponentPlacement['side'], rotationQuarterTurns: 0 | 1 | 2 | 3,
 ): ComponentPlacement | null {
-  const anchorHole = nearestBoardHole(board,x,z);
-  return anchorHole ? { componentId, anchorHole, side, rotationQuarterTurns } : null;
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
+  const nearest = nearestBoardHole(board,x,z);
+  if (nearest) {
+    const [hx,,hz] = holePosition(board,nearest);
+    if (Math.hypot(x-hx,z-hz) <= MAGNET_RADIUS_MM)
+      return {componentId, anchorHole:nearest, side, rotationQuarterTurns};
+  }
+  // AnchorHole is only a schema-compatible reference for free poses.
+  const nearestColumn = Math.round(x/board.pitchMm+(board.columns-1)/2);
+  const nearestRow = Math.round(z/board.pitchMm+(board.rows-1)/2);
+  return {
+    componentId,side,rotationQuarterTurns,
+    anchorHole:{
+      column:Math.max(0,Math.min(board.columns-1,nearestColumn)),
+      row:Math.max(0,Math.min(board.rows-1,nearestRow)),
+    },
+    freePositionMm:[x,z],
+  };
 }
 
 export function placementFootprint(
@@ -129,18 +147,30 @@ export function validatePlacement(
     return { errors: ['Unsupported orientation'], warnings: [], canPlace: false };
   }
 
+  if (candidate.freePositionMm &&
+    (!Number.isFinite(candidate.freePositionMm[0]) ||
+      !Number.isFinite(candidate.freePositionMm[1])))
+    return {errors:['Invalid placement coordinates'],warnings:[],canPlace:false};
+
+  const extentCenter=componentFrame(board,candidate).position;
+  const halfW=(board.columns+1)*board.pitchMm/2;
+  const halfD=(board.rows+1)*board.pitchMm/2;
+  const staging=Math.abs(extentCenter[0])>halfW || Math.abs(extentCenter[2])>halfD;
   const footprint = placementFootprint(project,candidate.componentId);
   if (!footprint) {
     warnings.push('Footprint geometry unavailable; pad alignment cannot be verified');
   } else {
     const bounds = placementExtent(board,candidate,footprint);
-    const halfW = (board.columns+1)*board.pitchMm/2;
-    const halfD = (board.rows+1)*board.pitchMm/2;
     if (bounds.left < -halfW || bounds.right > halfW
         || bounds.top < -halfD || bounds.bottom > halfD)
-      warnings.push('Component outline extends beyond board edges');
+      if (!staging) warnings.push('Component outline extends beyond board edges');
 
     const assigned = new Set<string>();
+    if (staging) {
+      // Loose parts on the work area are not inserted into the board: no
+      // drill alignment or occupancy checks until they approach it.
+      return {errors:[],warnings:[],canPlace:true};
+    }
     for (const pad of footprint.pads.filter(p=>p.drillMm !== null)) {
       const position = padWorldPositionForPad(board,candidate,footprint,pad);
       if (!position) continue;
