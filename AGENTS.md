@@ -86,6 +86,21 @@ Read this file before modifying any code. The repository owner delegates technic
   Switching to Wire clears prior component selection. Restore all
   component hover, selection, context menu and manipulation interactions
   when leaving Wire mode. Regression tests cover this tool-specific policy.
+- **Wire gizmo dragging always locks the orbit camera.** On arrow pointerdown,
+  disable the active OrbitControls synchronously, then hold a transient
+  `wireHandleDragging` store flag until pointerup/cancel or the wire/tool
+  ends. This matters for Mac and Windows trackpads, whose primary drag
+  otherwise rotates the viewport and the wire handle simultaneously.
+  Never persist this gesture flag in the project document.
+- **Native WebView context menus are suppressed globally** outside text
+  inputs, including the schematic canvas and editor panels, so users never
+  see "Reload / Inspect Element". Do not block React right-click handlers,
+  since they open **ProtoCad-specific** context menus for components, wires,
+  and schematic views. Text selection and native text context menus are
+  permitted only in actual inputs (including readonly input/textarea),
+  selects and editable text controls. All ordinary UI text is nonselectable
+  on macOS/WebKit as well as Windows.
+- The visible wire-creation command is called **Wiring** (shortcut W).
 - Clicking empty board/canvas clears component selection. Hide contextually
   unavailable actions instead of leaving disabled clutter in ribbons,
   menus, and the command palette.
