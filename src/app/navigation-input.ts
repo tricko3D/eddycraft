@@ -1,34 +1,57 @@
-/** A webview exposes both a physical mouse and a trackpad as pointerType
- * "mouse"; this is a user preference, NOT automatic device detection. */
+/** Tauri's native backend enumerates connected HID/PnP devices.
+ * OS inventories can tell which devices are present, but not reliably which
+ * device emitted each browser-synthesized "mouse" click. When both are present,
+ * keep the original mouse mapping unless the user explicitly chooses Trackpad. */
 export type NavigationInput = 'mouse' | 'trackpad';
+export type NavigationPreference = 'auto' | NavigationInput;
+
+export interface PointingDevices {
+  hasMouse: boolean;
+  hasTrackpad: boolean;
+  available: boolean;
+}
 export const NAVIGATION_INPUT_KEY = 'protocad.navigation-input';
 
 export function defaultNavigationInput(platform: string): NavigationInput {
-  // Favor the usual built-in input on Macs, the historical mouse controls
-  // on Windows and Linux. External mice can override the preference.
   return /mac/i.test(platform) ? 'trackpad' : 'mouse';
 }
 
-export function validNavigationInput(value: unknown): value is NavigationInput {
-  return value === 'mouse' || value === 'trackpad';
+export function validNavigationPreference(value: unknown): value is NavigationPreference {
+  return value === 'auto' || value === 'mouse' || value === 'trackpad';
 }
 
-export function loadNavigationInput(
-  platform: string,
+export function loadNavigationPreference(
   getItem: (key: string) => string | null,
-): NavigationInput {
+): NavigationPreference {
   try {
     const stored = getItem(NAVIGATION_INPUT_KEY);
-    if (validNavigationInput(stored)) return stored;
+    if (validNavigationPreference(stored)) return stored;
   } catch {
-    // A disabled storage backend should not prevent the editor from starting.
+    // Webview storage can be disabled. Auto remains a safe fallback.
   }
-  return defaultNavigationInput(platform);
+  return 'auto';
 }
 
-export function storeNavigationInput(
-  value: NavigationInput, setItem: (key: string, value: string) => void,
+export function storeNavigationPreference(
+  value: NavigationPreference,
+  setItem: (key: string, value: string) => void,
 ): void {
   try { setItem(NAVIGATION_INPUT_KEY, value); }
-  catch { /* Webview storage can be unavailable under restrictive policies */ }
+  catch { /* Webview storage can be restricted. */ }
+}
+
+/** Automatic mode prefers the historical mouse controls when an identifiable
+ * separate mouse and a trackpad are BOTH connected. This is a limitation of
+ * device-presence detection, and Settings allows an explicit override. */
+export function resolveNavigationInput(
+  preference: NavigationPreference,
+  devices: PointingDevices | null,
+  platform: string,
+): NavigationInput {
+  if (preference !== 'auto') return preference;
+  if (devices?.available) {
+    if (devices.hasMouse) return 'mouse';
+    if (devices.hasTrackpad) return 'trackpad';
+  }
+  return defaultNavigationInput(platform);
 }
