@@ -1,12 +1,13 @@
 import { useEffect, useRef } from 'react';
 import {
-  Box, CircuitBoard, FlipHorizontal2, Focus, MapPin,
+  Box, CircuitBoard, FlipHorizontal2, Focus, Lock, Unlock, MapPin,
   RotateCcw,
 } from 'lucide-react';
 import type { KiCadComponent } from '../domain/document';
 
 export type ComponentMenuAction =
-  | 'schematic' | 'board' | 'browser' | 'model' | 'flip' | 'unplace';
+  | 'schematic' | 'board' | 'browser' | 'model' | 'flip' | 'unplace'
+  | 'lock' | 'unlock';
 
 export interface ComponentMenuTarget {
   kind: 'component';
@@ -17,11 +18,13 @@ export interface ComponentMenuTarget {
 }
 
 export function ComponentContextMenu({
-  menu, component, placed, staged = false, hasSchematicLocation, onAction, onClose,
+  menu, component, placed, locked = false, staged = false,
+  hasSchematicLocation, onAction, onClose,
 }: {
   menu: ComponentMenuTarget;
   component: KiCadComponent;
   placed: boolean;
+  locked?: boolean;
   staged?: boolean;
   hasSchematicLocation: boolean;
   onAction: (action: ComponentMenuAction, id: string) => void;
@@ -74,14 +77,20 @@ export function ComponentContextMenu({
         <button role="menuitem" onClick={() => action('model')}>
           <Box size={15}/> View 3D model
         </button>
-        {menu.source === 'viewport' && placed && <>
+        {placed && <>
           <div className="context-divider"/>
-          <button role="menuitem" onClick={() => action('flip')}>
-            <FlipHorizontal2 size={15}/> Flip to other side
+          <button role="menuitem" onClick={() => action(locked?'unlock':'lock')}>
+            {locked?<Unlock size={15}/>:<Lock size={15}/>}
+            {locked?'Unlock placement':'Lock placement'}
           </button>
-          <button role="menuitem" onClick={() => action('unplace')}>
-            <RotateCcw size={15}/> Unplace
-          </button>
+          {!locked && menu.source==='viewport' && <>
+            <button role="menuitem" onClick={() => action('flip')}>
+              <FlipHorizontal2 size={15}/> Flip to other side
+            </button>
+            <button role="menuitem" onClick={() => action('unplace')}>
+              <RotateCcw size={15}/> Unplace
+            </button>
+          </>}
         </>}
       </div>
     </div>
