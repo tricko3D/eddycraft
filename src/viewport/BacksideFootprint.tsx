@@ -82,15 +82,20 @@ function legendTexture(legend:BacksideFootprintLegend):THREE.CanvasTexture {
   return texture;
 }
 
-/** A virtual opposite-face silkscreen derived from KiCad geometry and
- * net names. Does not modify the actual imported footprint/project and is
- * transparent to raycasts, including in Wiring mode. */
-export function BacksideFootprint({board,placement,component,footprint,preview=false}:{
+/** Virtual silkscreen for either or both physical board sides.
+ * Solder side (opposite the mounted component) is on by default.
+ * Neither overlay changes KiCad's actual footprint or intercepts Wiring. */
+export function BacksideFootprint({
+  board,placement,component,footprint,preview=false,
+  showComponentSide=false,showSolderSide=true,
+}:{
   board:BoardDefinition;
   placement:ComponentPlacement;
   component:KiCadComponent;
   footprint:PhysicalFootprint;
   preview?:boolean;
+  showComponentSide?:boolean;
+  showSolderSide?:boolean;
 }) {
   const legend=useMemo(()=>buildBacksideFootprintLegend(footprint,component),
     [footprint,component]);
@@ -103,19 +108,30 @@ export function BacksideFootprint({board,placement,component,footprint,preview=f
   const centerX=(left+right)/2,centerZ=(top+bottom)/2;
   const width=right-left,height=bottom-top;
 
-  // Local -Y is the face opposite the placed component. The frame normal
-  // mirrors this for a bottom-mounted component, moving the print to top.
-  // Rotation by +π/2 faces the texture towards that opposite surface.
+  // Frame's local +Y is the physical component side. Local -Y is the
+  // opposite (solder) face. The negative frame scale mirrors both surfaces
+  // automatically for a component mounted on the bottom of the board.
+  const surfaceOffset=0.075;
+  const sharedMaterial=<meshBasicMaterial map={texture} transparent
+    opacity={preview?0.48:0.92} depthWrite={false}
+    side={THREE.DoubleSide} toneMapped={false}/>;
   return <group position={frame.position} rotation={[0,frame.rotationY,0]}
     scale={[1,frame.normal,1]}>
-    <group position={[-frame.anchor[0],-board.thicknessMm-0.075,-frame.anchor[1]]}>
-      <mesh position={[centerX,0,centerZ]} rotation={[Math.PI/2,0,0]}
-        renderOrder={2} raycast={()=>null}>
+    <group position={[-frame.anchor[0],0,-frame.anchor[1]]}>
+      {showSolderSide && <mesh
+        position={[centerX,-board.thicknessMm-surfaceOffset,centerZ]}
+        rotation={[Math.PI/2,0,0]} renderOrder={2} raycast={()=>null}>
+        <planeGeometry args={[width,height]}/>
+        {sharedMaterial}
+      </mesh>}
+      {showComponentSide && <mesh
+        position={[centerX,surfaceOffset,centerZ]}
+        rotation={[-Math.PI/2,0,0]} renderOrder={2} raycast={()=>null}>
         <planeGeometry args={[width,height]}/>
         <meshBasicMaterial map={texture} transparent
           opacity={preview?0.48:0.92} depthWrite={false}
           side={THREE.DoubleSide} toneMapped={false}/>
-      </mesh>
+      </mesh>}
     </group>
   </group>;
 }
