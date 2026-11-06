@@ -36,12 +36,17 @@ function PadShape({ pad }: { pad: PhysicalPad }) {
   const inner = through ? Math.max(0.04, Math.min(pad.drillMm![0], pad.drillMm![1]) / 2) : 0;
   const outer = Math.max(inner + 0.09, Math.min(pad.sizeMm[0], pad.sizeMm[1]) / 2);
   const padColor = pad.kind === 'np_thru_hole' ? '#73869a' : '#c7984c';
+  const oval = pad.shape === 'oval';
+  const ellipsoidScale: [number, number, number] = [
+    pad.sizeMm[0] / (2 * outer), pad.sizeMm[1] / (2 * outer), 1,
+  ];
   return (
     <group position={[pad.atMm[0], 0.12, pad.atMm[1]]}
       rotation={[0, -pad.rotationDeg * RAD, 0]}>
-      <mesh rotation={[-Math.PI / 2, 0, 0]}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]}
+        scale={through || oval ? ellipsoidScale : [1, 1, 1]}>
         {through ? <ringGeometry args={[inner, outer, 24]} />
-          : pad.shape === 'circle' || pad.shape === 'oval'
+          : pad.shape === 'circle' || oval
             ? <circleGeometry args={[outer, 24]} />
             : <planeGeometry args={pad.sizeMm} />}
         <meshStandardMaterial color={padColor} side={THREE.DoubleSide}
