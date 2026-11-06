@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { Bounds, OrbitControls, useBounds } from '@react-three/drei';
 import { Maximize2, RotateCcw, X } from 'lucide-react';
@@ -9,9 +9,9 @@ import { prioritizeFootprint, useModelAssets } from '../viewport/model-assets';
 
 function Fit({ revision }: { revision: number }) {
   const bounds = useBounds();
-  // Bounds only controls this modal's camera, never the assembly camera.
-  useMemo(() => { void revision; }, [revision]);
-  return <group onClick={() => bounds.refresh().clip().fit()} />;
+  // The view is isolated, and re-fits only when the model or user action changes.
+  useEffect(() => { bounds.refresh().clip().fit(); }, [bounds, revision]);
+  return null;
 }
 function ModelScene({ footprint, state, showFootprint, revision }: {
   footprint?: PhysicalFootprint;
@@ -75,7 +75,7 @@ export function ModelPreviewModal({ component, footprint, onClose }: {
   const [revision, setRevision] = useState(0);
   const materials = useMemo(() => availableMaterials(record), [record]);
 
-  useMemo(() => prioritizeFootprint(component.footprint), [component.footprint]);
+  useEffect(() => { prioritizeFootprint(component.footprint); }, [component.footprint]);
 
   return (
     <div className="model-viewer-overlay" role="presentation" onPointerDown={event => {
