@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { ask, open } from '@tauri-apps/plugin-dialog';
+import { reportAppEvent } from './app-logging';
 import { AlertCircle, Check, Clock3, FolderOpen, LoaderCircle, RefreshCcw, X } from 'lucide-react';
 
 export interface AssetInspection {
@@ -77,6 +78,7 @@ export function KiCadAssetSetup({ onClose, onCacheCleared }: {
       setDetails(status);
       setPhase(!status.installed ? 'missing' : status.ready ? 'complete' : 'ready');
     } catch (error) {
+      reportAppEvent('ERROR', 'kicad-model-settings', error);
       setFailure(String(error));
       setPhase('error');
     }
@@ -102,7 +104,7 @@ export function KiCadAssetSetup({ onClose, onCacheCleared }: {
       setPhase('cancelled');
       setFailure(null);
     } else if (progress?.phase === 'incomplete') {
-      setFailure('Some models could not be prepared. View the error log for details.');
+      setFailure('Some models could not be prepared. See Help > Application log.');
       setPhase('error');
     }
   }, [progress?.phase, inspect]);
@@ -125,9 +127,11 @@ export function KiCadAssetSetup({ onClose, onCacheCleared }: {
     try {
       const status = await invoke<AssetInspection>('prepare_kicad_assets', { cliOverride });
       setDetails(status);
-      if (!status.ready) throw new Error('Some models could not be prepared. See the error log.');
+      if (!status.ready) throw new Error('Some models could not be prepared. See Help > Application log.');
       setPhase('complete');
     } catch (error) {
+      if (!String(error).toLowerCase().includes('cancelled'))
+        reportAppEvent('ERROR', 'kicad-bulk-preparation', error);
       const reason = String(error);
       if (reason.toLowerCase().includes('cancelled')) {
         setFailure(null);
