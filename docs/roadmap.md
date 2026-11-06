@@ -14,3 +14,7 @@ Status must be updated from verified results, not from code being written. No re
 
 - Imported KiCad components can now be assigned a hole-anchored position on the perfboard, moved, rotated 90 degrees, unplaced, saved, and undone. Stable KiCad component instance IDs link placements back to the read-only source.
 - The assembly uses visibly generic 3D markers. Real KiCad STEP/VRML-derived GLB models are **not yet displayed**, and footprints, pad location, board collision checks, and electrical connectivity are not yet resolved. Do not infer physical manufacturing clearance from markers.
+
+## Next planned component-workflow overhaul
+
+See **[Physical component workflow implementation plan](physical-component-workflow-plan.md)** for the agreed ordered scope, UX decisions, phases, acceptance criteria and open design details. It covers footprint-accurate models, project-scoped automatic preparation, the isolated 3D viewer, unified component browser, context menus, drag placement, constrained 3D gizmos, bottom-side mounting, Place All and verification. **Planning reference only; not marked as implemented.**
