@@ -14,7 +14,8 @@ import type { LucideIcon } from 'lucide-react';
 import { isDocumentDirty, useEditor } from './store';
 import { RECOVERY_DEBOUNCE_MS, writeRecoverySnapshot } from './recovery';
 import { createDocument, holePosition, isProjectDocument, DEFAULT_WIRE_DIAMETER } from '../domain/document';
-import type { WirePath } from '../domain/document';
+import type { KiCadImport, WirePath } from '../domain/document';
+import { SchematicViewer } from './SchematicViewer';
 import { Workspace3D } from '../viewport/Workspace3D';
 import { WindowChrome } from './WindowChrome';
 import type { CameraCommand, ViewPreset } from '../viewport/Workspace3D';
@@ -100,7 +101,7 @@ const ribbon: Record<RibbonTab, RibbonGroup[]> = {
       { id: 'save', label: 'Save', icon: SaveIcon },
     ] },
     { title: 'Integration · planned', actions: [
-      { id: 'import-kicad', label: 'Import KiCad', icon: CircuitBoard, disabled: true },
+      { id: 'import-kicad', label: 'Import KiCad', icon: CircuitBoard, help: 'Read-only schematic import' },
       { id: 'export-glb', label: 'Export GLB', icon: Box, disabled: true },
     ] },
     { title: 'About', actions: [
@@ -213,7 +214,7 @@ const menus: Record<MenuName, MenuItem[]> = {
     { title: 'Open…', id: 'open', shortcut: 'Ctrl+O' },
     { title: 'Save', id: 'save', shortcut: 'Ctrl+S' },
     { separator: true },
-    { title: 'Import KiCad…', id: 'import-kicad', planned: true },
+    { title: 'Import KiCad…', id: 'import-kicad' },
     { title: 'Export GLB…', id: 'export-glb', planned: true },
   ],
   Edit: [
@@ -254,6 +255,7 @@ const toolsGroups: { title: string; actions: RibbonAction[] }[] = [
     ['edit-wire', 'bend-wire', 'junction'].includes(action.id)) },
   { title: 'Inspect', actions: allActions.filter(action =>
     ['measure', 'highlight-net'].includes(action.id)) },
+  { title: 'KiCad', actions: allActions.filter(action => action.id === 'import-kicad') },
 ];
 function Header({ onCommand, showGrid, browserOpen, inspectorOpen }: {
   onCommand: (id: CommandId) => void;
@@ -360,14 +362,18 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onClose }: {
   const selectedHole = useEditor((state) => state.selectedHole);
   const selectWire = useEditor((state) => state.selectWire);
   const selectBoard = useEditor((state) => state.selectBoard);
+  const selectedComponentId = useEditor((state) => state.selectedComponentId);
+  const selectComponent = useEditor((state) => state.selectComponent);
   const [expanded, setExpanded] = useState({
-    boards: true, wires: true,
+    boards: true, components: true, wires: true,
   });
   const [filter, setFilter] = useState('');
 
   const toggle = (key: keyof typeof expanded) =>
     setExpanded((current) => ({ ...current, [key]: !current[key] }));
   const matches = (value: string) => value.toLowerCase().includes(filter.trim().toLowerCase());
+  const filteredComponents = (document.kicad?.components ?? [])
+    .filter(component => matches(`${component.reference} ${component.value} ${component.footprint}`));
   const filteredWires = document.wires
     .map((wire, index) => ({ wire, index }))
     .filter(({ wire, index }) => matches(`Wire ${String(index + 1).padStart(3, '0')}`) || matches(wire.id));
@@ -392,7 +398,7 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onClose }: {
             <span className="tree-count">1</span>
           </div>
           {expanded.boards && matches(document.board.label) && (
-            <div className={selectedWireId === null && selectedHole === null ? 'tree-line depth-2 selected' : 'tree-line depth-2'}>
+            <div className={selectedWireId === null && selectedComponentId === null && selectedHole === null ? 'tree-line depth-2 selected' : 'tree-line depth-2'}>
               <span className="tree-indent" /><CircuitBoard size={14} />
               <button className="tree-line-label" title={document.board.label} onClick={selectBoard}>{document.board.label}</button>
               <button className="tree-eye" onClick={onToggleBoard} title={showBoard ? 'Hide board' : 'Show board'} aria-label={showBoard ? 'Hide board' : 'Show board'}>
@@ -401,6 +407,26 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onClose }: {
             </div>
           )}
         </div>
+        {document.kicad && <div className="tree-section">
+          <div className="tree-line depth-1">
+            <TreeToggle open={expanded.components} onClick={() => toggle('components')} />
+            <CircuitBoard size={15} />
+            <button className="tree-line-label" onClick={() => toggle('components')}>Unplaced components</button>
+            <span className="tree-count">{document.kicad.components.length}</span>
+          </div>
+          {expanded.components && filteredComponents.map(component => (
+            <div className={selectedComponentId === component.id
+              ? 'tree-line depth-2 selected' : 'tree-line depth-2'} key={component.id}>
+              <span className="tree-indent" /><Box size={13} />
+              <button className="tree-line-label" onClick={() => selectComponent(component.id)}
+                title={component.footprint || component.value}>
+                <strong>{component.reference}</strong> · {component.value || 'No value'}
+              </button>
+            </div>
+          ))}
+          {expanded.components && filteredComponents.length === 0 &&
+            <div className="tree-message">No matching components</div>}
+        </div>}
         <div className="tree-section">
           <div className="tree-line depth-1">
             <TreeToggle open={expanded.wires} onClick={() => toggle('wires')} />
