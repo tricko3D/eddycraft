@@ -27,7 +27,7 @@ type CommandId =
   | 'open' | 'save' | 'new' | 'undo' | 'redo' | 'open-palette'
   | 'view-isometric' | 'view-top' | 'view-bottom' | 'view-front' | 'view-left' | 'view-right'
   | 'toggle-grid' | 'toggle-browser' | 'toggle-inspector'
-  | 'help' | 'import-kicad' | 'place-component' | 'move-component' | 'rotate-component'
+  | 'help' | 'manage-models' | 'import-kicad' | 'place-component' | 'move-component' | 'rotate-component'
   | 'edit-wire' | 'bend-wire' | 'junction' | 'measure' | 'highlight-net' | 'export-glb';
 
 interface RibbonAction {
@@ -206,8 +206,8 @@ function Brand() {
 }
 
 
-type MenuName = 'File' | 'Edit' | 'View' | 'Tools' | 'Help';
-const menuNames: MenuName[] = ['File', 'Edit', 'View', 'Tools', 'Help'];
+type MenuName = 'File' | 'Edit' | 'View' | 'Tools' | 'Settings' | 'Help';
+const menuNames: MenuName[] = ['File', 'Edit', 'View', 'Tools', 'Settings', 'Help'];
 interface MenuItem { title?: string; id?: CommandId; shortcut?: string; separator?: boolean; planned?: boolean }
 const menus: Record<MenuName, MenuItem[]> = {
   File: [
@@ -244,6 +244,7 @@ const menus: Record<MenuName, MenuItem[]> = {
     { separator: true },
     { title: 'Command palette', id: 'open-palette', shortcut: 'Ctrl+K' },
   ],
+  Settings: [{ title: '3D models…', id: 'manage-models' }],
   Help: [{ title: 'Controls and shortcuts', id: 'help' }],
 };
 const toolsGroups: { title: string; actions: RibbonAction[] }[] = [
@@ -836,8 +837,7 @@ export function App() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'assembly' | 'schematic'>('assembly');
   const [schematicFocus, setSchematicFocus] = useState<SchematicFocusRequest | null>(null);
-  const [librariesReady, setLibrariesReady] = useState(() => !isTauri());
-  const [customAssetProject, setCustomAssetProject] = useState<string | null>(null);
+  const [modelSettingsOpen, setModelSettingsOpen] = useState(false);
   const [importBusy, setImportBusy] = useState(false);
   const importInProgress = useRef(false);
   const notice = useEditor((state) => state.notice);
@@ -952,21 +952,20 @@ export function App() {
       setNotice('KiCad import requires the ProtoCad desktop application.');
       return;
     }
-    if (importInProgress.current || documentChangeInProgress.current || customAssetProject) return;
+    if (importInProgress.current || documentChangeInProgress.current) return;
     try {
       const chosen = await open({
         title: 'Select KiCad project or root schematic', multiple: false, directory: false,
         filters: [{ name: 'KiCad project', extensions: ['kicad_pro', 'kicad_sch'] }],
       });
-      if (typeof chosen === 'string') setCustomAssetProject(chosen);
+      if (typeof chosen === 'string') await importChosenKiCad(chosen);
     } catch (error) {
       setNotice(String(error));
     }
-  }, [customAssetProject, setNotice]);
+  }, [setNotice]);
 
-  const importAfterPreparation = useCallback(async () => {
-    const chosen = customAssetProject;
-    if (!chosen || importInProgress.current) return;
+  const importChosenKiCad = async (chosen: string) => {
+    if (importInProgress.current) return;
     importInProgress.current = true;
     setImportBusy(true);
     try {
@@ -983,9 +982,8 @@ export function App() {
     } finally {
       setImportBusy(false);
       importInProgress.current = false;
-      setCustomAssetProject(null);
     }
-  }, [customAssetProject, setNotice]);
+  };
 
   const runCommand = useCallback((command: CommandId) => {
     const state = useEditor.getState();
@@ -1003,6 +1001,7 @@ export function App() {
       case 'save': void runNative(saveAssembly); break;
       case 'new': void requestDocumentAction('new'); break;
       case 'import-kicad': void importSelectedKiCad(); break;
+      case 'manage-models': setModelSettingsOpen(true); break;
       case 'undo': state.undo(); break;
       case 'redo': state.redo(); break;
       case 'view-isometric': case 'view-top': case 'view-bottom':
@@ -1024,7 +1023,7 @@ export function App() {
 
   useEffect(() => {
     function onKeyboard(event: KeyboardEvent) {
-      if (!librariesReady || customAssetProject) return;
+      if (modelSettingsOpen) return;
       const input = event.target instanceof HTMLElement &&
         (event.target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName));
       const key = event.key.toLowerCase();
@@ -1067,19 +1066,10 @@ export function App() {
     }
     window.addEventListener('keydown', onKeyboard);
     return () => window.removeEventListener('keydown', onKeyboard);
-  }, [paletteOpen, runCommand, librariesReady, customAssetProject]);
+  }, [paletteOpen, runCommand, modelSettingsOpen]);
 
   const browserStyle = useMemo(() => ({ width: browserWidth }), [browserWidth]);
   const inspectorStyle = useMemo(() => ({ width: inspectorWidth }), [inspectorWidth]);
-
-  if (!librariesReady) {
-    return <KiCadAssetSetup onReady={() => setLibrariesReady(true)} />;
-  }
-  if (customAssetProject) {
-    return <KiCadAssetSetup key={customAssetProject} projectPath={customAssetProject}
-      onReady={() => { void importAfterPreparation(); }}
-      onCancel={() => setCustomAssetProject(null)} />;
-  }
 
   return (
     <div className="cad-app">
@@ -1144,6 +1134,7 @@ export function App() {
           onClick={() => setInspectorOpen(true)}><PanelRightOpen size={18} /></button>}
       </div>
       <StatusBar />
+      {modelSettingsOpen && <KiCadAssetSetup onClose={() => setModelSettingsOpen(false)} />}
       {paletteOpen && <CommandPalette query={paletteQuery} onQuery={setPaletteQuery}
         onClose={() => setPaletteOpen(false)} onCommand={runCommand} />}
       {contextMenu && <ContextMenu menu={contextMenu} onClose={() => setContextMenu(null)} onCommand={runCommand} />}
