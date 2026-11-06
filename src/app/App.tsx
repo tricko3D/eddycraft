@@ -1205,6 +1205,7 @@ export function App() {
                   onSelectComponent={id => {
                     useEditor.getState().selectComponent(id);
                     setBrowserOpen(true);
+                    setBrowserFocus(previous => ({ id, revision: (previous?.revision ?? 0) + 1 }));
                   }} />
               : <>
                 <Workspace3D showGrid={showGrid} showBoard={showBoard} cameraCommand={cameraCommand}
