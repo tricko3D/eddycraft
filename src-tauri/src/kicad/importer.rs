@@ -72,6 +72,17 @@ pub(crate) fn kicad_cli() -> Result<(PathBuf, String), String> {
     if let Some(path) = env::var_os("KICAD_CLI") {
         candidates.push(PathBuf::from(path));
     }
+    #[cfg(target_os = "macos")]
+    {
+        // Finder launches don't receive the shell PATH. KiCad's supported
+        // macOS CLI resides inside its application bundle.
+        candidates.push(PathBuf::from(
+            "/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli"));
+        if let Some(home) = env::var_os("HOME") {
+            candidates.push(PathBuf::from(home)
+                .join("Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli"));
+        }
+    }
     candidates.push(PathBuf::from("kicad-cli"));
     candidates.push(PathBuf::from("kicad-cli.exe"));
 
