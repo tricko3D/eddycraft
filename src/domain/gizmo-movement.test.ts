@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   normalizedQuarterTurn, normalizeYawDegrees, shortestAngleDelta,
-  angleFromScreenPointer, snapYawDegrees,
+  angleFromScreenPointer, angleFromProjectedRingPointer, snapYawDegrees,
   projectedAxisOffsetMm, projectedAxisSteps,
 } from './gizmo-movement';
 
@@ -46,6 +46,26 @@ describe('3D component gizmo movement', () => {
     expect(shortestAngleDelta(-Math.PI+0.1,Math.PI-0.1)).toBeCloseTo(0.2);
     expect(shortestAngleDelta(Math.PI-0.1,-Math.PI+0.1)).toBeCloseTo(-0.2);
     expect(shortestAngleDelta(1.4,0.8)).toBeCloseTo(0.6);
+  });
+  it('inverts an obliquely projected 3D ring into real 90-degree Y turns',()=>{
+    const center:[number,number]=[320,260];
+    // View from an oblique angle: the world Z axis leans and is foreshortened.
+    // On screen the east-to-north quarter turn appears to be only 26.6 degrees.
+    const screenX:[number,number]=[100,0];
+    const screenZ:[number,number]=[40,20];
+    const angle=(dx:number,dy:number)=>
+      angleFromProjectedRingPointer(center[0]+dx,center[1]+dy,
+        center[0],center[1],screenX,screenZ);
+    expect(angle(100,0)).toBeCloseTo(0);
+    expect(angle(40,20)).toBeCloseTo(Math.PI/2);
+    expect(angle(-100,0)).toBeCloseTo(Math.PI);
+    expect(angle(-40,-20)).toBeCloseTo(-Math.PI/2);
+    expect(angle(140,20)).toBeCloseTo(Math.PI/4);
+    const screenBearing=angleFromScreenPointer(360,280,...center);
+    expect(screenBearing).not.toBeCloseTo(Math.PI/2);
+    // Ring nearly edge-on: safely falls back instead of computing NaNs.
+    expect(angleFromProjectedRingPointer(330,260,...center,
+      [100,0],[100,0.01])).toBeNull();
   });
   it('magnetically snaps within 9 degrees of each cardinal yaw',()=>{
     for (const yaw of [0,90,180,270]) {
