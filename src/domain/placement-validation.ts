@@ -2,7 +2,7 @@ import {
   holePosition, type BoardDefinition, type BoardHole, type ComponentPlacement,
   type PhysicalFootprint, type ProjectDocument,
 } from './document';
-import { componentFrame, padWorldPosition } from './physical-placement';
+import { componentFrame, padWorldPositionForPad } from './physical-placement';
 
 export interface PlacementValidation {
   /** Hard geometry failures. Warnings describe questionable but manually
@@ -94,7 +94,7 @@ export function drilledHoles(
   const result: BoardHole[] = [];
   for (const pad of footprint.pads) {
     if (!pad.drillMm) continue;
-    const world = padWorldPosition(board,placement,footprint,pad.number);
+    const world = padWorldPositionForPad(board,placement,footprint,pad);
     if (!world) continue;
     const nearest = nearestBoardHole(board,world[0],world[2]);
     if (!nearest) continue;
@@ -137,7 +137,7 @@ export function validatePlacement(
 
     const assigned = new Set<string>();
     for (const pad of footprint.pads.filter(p=>p.drillMm !== null)) {
-      const position = padWorldPosition(board,candidate,footprint,pad.number);
+      const position = padWorldPositionForPad(board,candidate,footprint,pad);
       if (!position) continue;
       const nearest = nearestBoardHole(board,position[0],position[2]);
       if (!nearest) {
