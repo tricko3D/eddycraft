@@ -52,16 +52,28 @@ Read this file before modifying any code. The repository owner delegates technic
 ## Viewport visibility and CAD display styles
 
 - The **3D Assembly document-tab bar** contains an Eye visibility menu for
-  **Footprints, Components, Wires, Board and Grid**, and a Cube display-style
+  **Footprint component side, Footprint solder side, Components, Wires, Board and Grid**, and a Cube display-style
   menu with **Shaded, Unshaded, Wireframe and Transparent with edges**.
   A setting must alter rendering only; it must not remove a component, wire
   or footprint from the project. The eye menu's footprint option controls
-  the **virtual opposite-face footprint legends**, not the underlying KiCad
+  the **virtual footprint guides**, separately on the component and solder
+  faces, not the underlying KiCad
   source or the physical model. The existing browser board-eye and View/Grid
   command operate on the same visibility state.
+- By default only **Footprint solder side** is enabled. The user may enable
+  **Footprint component side** as well to show both. Footprints are not
+  dependent on Components visibility: hiding 3D meshes must preserve the
+  virtual footprint guides on the enabled faces. Migrate the previous single
+  Footprints visibility preference to the new solder-side setting.
 - Persist these **per-device preferences** in localStorage using
   `src/app/assembly-view-settings.ts`, never in the project document. Loading
   corrupt/older preferences should fall back to visible/shaded defaults.
+- Changing the display style repeatedly must preserve all board/pad geometry
+  and source materials. Do NOT pass style-dependent materials via the
+  instancedMesh constructor `args` when geometry is shared, because R3F may
+  remount and dispose shared geometry. Keep pad meshes mounted and swap
+  declarative material attachments. Shared cached feature-edge geometry and
+  materials must not be auto-disposed when a style is hidden.
 - Display styles apply to the 3D board, imported component GLBs, placed leads,
   solder and wires. In Unshaded use flat colors. Wireframe displays geometry
   lines. **Transparent with edges** uses faint transparent surfaces plus
