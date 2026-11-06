@@ -669,6 +669,7 @@ button svg { flex: 0 0 auto; }
 .component-placement-status { flex:0 0 15px; width:15px; height:18px;
   display:flex; align-items:center; justify-content:center; color:#a1aab7; }
 .component-placement-status.placed { color:#387f65; }
+.component-placement-status.staged { color:#bf873c; }
 .tree-line.selected .component-placement-status.placed { color:#28795d; }
 .component-context-menu { width:238px; min-width:238px; padding:6px; }
 .component-context-heading { padding:9px 10px 10px; display:flex;
