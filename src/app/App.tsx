@@ -26,6 +26,11 @@ import { reportAppEvent } from './app-logging';
 import { MissingFootprintDialog, type FootprintRepairResult } from './MissingFootprintDialog';
 import { prepareProjectModels, prioritizeFootprint, clearModelResources } from '../viewport/model-assets';
 import { Workspace3D } from '../viewport/Workspace3D';
+import { AssemblyViewControls } from './AssemblyViewControls';
+import {
+  loadAssemblyViewSettings, saveAssemblyViewSettings, toggleAssemblyLayer,
+  type AssemblyLayer, type AssemblyDisplayStyle,
+} from './assembly-view-settings';
 import { WindowChrome } from './WindowChrome';
 import type { BoardProjector, CameraCommand, ViewPreset } from '../viewport/Workspace3D';
 import { snapComponent, isStagedOffBoard } from '../domain/placement-validation';
@@ -897,8 +902,20 @@ export function App() {
   const [inspectorOpen, setInspectorOpen] = useState(() => window.innerWidth >= 1150);
   const [browserWidth, setBrowserWidth] = useState(265);
   const [inspectorWidth, setInspectorWidth] = useState(276);
-  const [showBoard, setShowBoard] = useState(true);
-  const [showGrid, setShowGrid] = useState(true);
+  const [assemblyView,setAssemblyView]=useState(()=>
+    loadAssemblyViewSettings(key=>window.localStorage.getItem(key)));
+  const showBoard=assemblyView.visibility.board;
+  const showGrid=assemblyView.visibility.grid;
+  useEffect(()=>{
+    saveAssemblyViewSettings(assemblyView,
+      (key,value)=>window.localStorage.setItem(key,value));
+  },[assemblyView]);
+  const toggleLayer=useCallback((layer:AssemblyLayer)=>{
+    setAssemblyView(view=>toggleAssemblyLayer(view,layer));
+  },[]);
+  const setDisplayStyle=useCallback((style:AssemblyDisplayStyle)=>{
+    setAssemblyView(view=>({...view,style}));
+  },[]);
   const [navigationPreference, setNavigationPreference] = useState<NavigationPreference>(() =>
     loadNavigationPreference(key => window.localStorage.getItem(key)));
   const [pointingDevices, setPointingDevices] = useState<PointingDevices | null>(null);
@@ -1285,7 +1302,7 @@ export function App() {
           revision: previous.revision + 1,
         }));
         break;
-      case 'toggle-grid': setShowGrid((value) => !value); break;
+      case 'toggle-grid': toggleLayer('grid'); break;
       case 'toggle-browser': setBrowserOpen((value) => !value); break;
       case 'toggle-inspector': setInspectorOpen((value) => !value); break;
       case 'open-palette': setPaletteQuery(''); setPaletteOpen(true); break;
@@ -1293,7 +1310,7 @@ export function App() {
       default: break; // Planned commands remain disabled in the UI.
     }
     state.setShortcutOpen(false);
-  }, [runNative, requestDocumentAction, importSelectedKiCad]);
+  }, [runNative, requestDocumentAction, importSelectedKiCad, toggleLayer]);
 
   useEffect(() => {
     function onKeyboard(event: KeyboardEvent) {
@@ -1390,7 +1407,7 @@ export function App() {
         {browserOpen && (
           <>
             <div className="browser-column" style={browserStyle}>
-              <ProjectTree showBoard={showBoard} onToggleBoard={() => setShowBoard((value) => !value)}
+              <ProjectTree showBoard={showBoard} onToggleBoard={() => toggleLayer('board')}
                 onClose={() => setBrowserOpen(false)}
                 focusComponent={browserFocus}
                 onStartComponentDrag={beginBrowserDrag}
@@ -1410,14 +1427,19 @@ export function App() {
           title="Expand assembly browser" aria-label="Expand assembly browser"
           onClick={() => setBrowserOpen(true)}><PanelLeftOpen size={18} /></button>}
         <section className="workspace-panel">
-          <div className="document-tabs" role="tablist" aria-label="Workspace views">
-            <button className={activeTab === 'assembly' ? 'document-tab active' : 'document-tab'}
-              role="tab" aria-selected={activeTab === 'assembly'}
-              onClick={() => setActiveTab('assembly')}><Box size={15} /> 3D Assembly</button>
-            {kicad && <button className={activeTab === 'schematic' ? 'document-tab active' : 'document-tab'}
-              role="tab" aria-selected={activeTab === 'schematic'}
-              onClick={() => setActiveTab('schematic')}><CircuitBoard size={15} /> Schematic</button>}
+          <div className="document-tabs" aria-label="Workspace views">
+            <div className="document-tab-list" role="tablist" aria-label="Workspace tabs">
+              <button className={activeTab === 'assembly' ? 'document-tab active' : 'document-tab'}
+                role="tab" aria-selected={activeTab === 'assembly'}
+                onClick={() => setActiveTab('assembly')}><Box size={15} /> 3D Assembly</button>
+              {kicad && <button className={activeTab === 'schematic' ? 'document-tab active' : 'document-tab'}
+                role="tab" aria-selected={activeTab === 'schematic'}
+                onClick={() => setActiveTab('schematic')}><CircuitBoard size={15} /> Schematic</button>}
+            </div>
             <span className="document-tab-fill" />
+            {activeTab === 'assembly' && <AssemblyViewControls
+              settings={assemblyView} onToggleLayer={toggleLayer}
+              onSetStyle={setDisplayStyle}/>}
           </div>
           <div className="viewport-wrap">
             {activeTab === 'schematic' && kicad
@@ -1434,7 +1456,8 @@ export function App() {
                     setComponentMenu({kind:'component',id,x,y,source:'schematic'});
                   }} />
               : <>
-                <Workspace3D showGrid={showGrid} showBoard={showBoard} cameraCommand={cameraCommand}
+                <Workspace3D visibility={assemblyView.visibility}
+                  displayStyle={assemblyView.style} cameraCommand={cameraCommand}
                   navigationInput={navigationInput}
                   onProjector={updateProjector}
                   onComponentMenu={(id, x, y) => {
