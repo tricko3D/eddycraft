@@ -3,7 +3,7 @@
 //! exports -> validated cache -> atomic library index. No models are rendered
 //! or converted in the browser. On subsequent launches only changed sources
 //! are reprocessed; project-owned model directories are handled separately.
-mod catalog;
+pub(crate) mod catalog;
 mod convert;
 mod on_demand;
 
