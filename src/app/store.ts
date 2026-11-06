@@ -195,42 +195,55 @@ export const useEditor = create<EditorState>((set, get) => ({
     const placement = previous
       ? { ...previous, anchorHole: { ...hole } }
       : { componentId, anchorHole: { ...hole }, rotationQuarterTurns: 0 as const, side: 'top' as const };
+    const check = validatePlacement(state.document,placement);
+    if (!check.canPlace) return { notice:check.errors.join('; ') };
     return {
       ...pushDocument(state, {
         ...state.document,
         placements: [...existing.filter(p => p.componentId !== componentId), placement],
       }),
       tool: 'select', placementGesture: null, activeWireId: null, selectedHole: null, selectedWireId: null,
-      notice: previous ? 'Component moved. Undo with Ctrl+Z.' : 'Component placed. Undo with Ctrl+Z.',
+      notice: check.warnings.length ? `Placement warning: ${check.warnings.join('; ')}`
+        : previous ? 'Component moved. Undo with Ctrl+Z.' : 'Component placed. Undo with Ctrl+Z.',
     };
   }),
   rotateSelectedComponent: () => set((state) => {
-    const id = state.selectedComponentId;
-    if (!id || !(state.document.placements ?? []).some(p => p.componentId === id)) {
-      return { notice: 'Place this component before rotating it.' };
-    }
+    const id=state.selectedComponentId;
+    const previous=state.document.placements?.find(p=>p.componentId===id);
+    if (!previous) return { notice:'Place this component before rotating it.' };
+    const updated: ComponentPlacement={
+      ...previous,
+      rotationQuarterTurns:((previous.rotationQuarterTurns+1)%4) as 0|1|2|3,
+    };
+    const validation=validatePlacement(state.document,updated);
+    if (!validation.canPlace) return {notice:validation.errors.join('; ')};
     return {
-      ...pushDocument(state, {
+      ...pushDocument(state,{
         ...state.document,
-        placements: state.document.placements!.map(p =>
-          p.componentId === id
-            ? { ...p, rotationQuarterTurns: ((p.rotationQuarterTurns + 1) % 4) as 0 | 1 | 2 | 3 }
-            : p),
+        placements:state.document.placements!.map(p=>p.componentId===id?updated:p),
       }),
-      notice: null,
+      placementGesture:null,
+      notice:validation.warnings.length
+        ? `Placement warning: ${validation.warnings.join('; ')}` : null,
     };
   }),
   flipSelectedComponent: () => set((state) => {
-    const id = state.selectedComponentId;
-    if (!id || !(state.document.placements ?? []).some(p => p.componentId === id)) return {};
+    const id=state.selectedComponentId;
+    const previous=state.document.placements?.find(p=>p.componentId===id);
+    if (!previous) return {};
+    const updated: ComponentPlacement={
+      ...previous,side:previous.side==='top'?'bottom':'top',
+    };
+    const validation=validatePlacement(state.document,updated);
+    if (!validation.canPlace) return {notice:validation.errors.join('; ')};
     return {
-      ...pushDocument(state, {
+      ...pushDocument(state,{
         ...state.document,
-        placements: state.document.placements!.map(placement => placement.componentId === id
-          ? { ...placement, side: placement.side === 'top' ? 'bottom' as const : 'top' as const }
-          : placement),
+        placements:state.document.placements!.map(p=>p.componentId===id?updated:p),
       }),
-      notice: null,
+      placementGesture:null,
+      notice:validation.warnings.length
+        ? `Placement warning: ${validation.warnings.join('; ')}` : null,
     };
   }),
   unplaceSelectedComponent: () => set((state) => {
