@@ -842,7 +842,6 @@ export function App() {
   const [schematicFocus, setSchematicFocus] = useState<SchematicFocusRequest | null>(null);
   const [modelSettingsOpen, setModelSettingsOpen] = useState(false);
   const [modelPreviewId, setModelPreviewId] = useState<string | null>(null);
-  const [cacheRevision, setCacheRevision] = useState(0);
   const [importBusy, setImportBusy] = useState(false);
   const importInProgress = useRef(false);
   const notice = useEditor((state) => state.notice);
@@ -860,7 +859,7 @@ export function App() {
     }
     const placed = (project.placements ?? []).map(p => p.componentId);
     return prepareProjectModels(kicad, selectedComponentId, placed);
-  }, [kicad, cacheRevision, project.id]);
+  }, [kicad, project.id]);
   useEffect(() => {
     if (!kicad || !selectedComponentId) return;
     const component = kicad.components.find(c => c.id === selectedComponentId);
@@ -1162,10 +1161,7 @@ export function App() {
       <StatusBar />
       {modelSettingsOpen && <KiCadAssetSetup
         onClose={() => setModelSettingsOpen(false)}
-        onCacheCleared={() => {
-          clearModelResources();
-          setCacheRevision(previous => previous + 1);
-        }} />}
+        onCacheCleared={() => clearModelResources()} />}
       {modelPreviewId && kicad && (() => {
         const component = kicad.components.find(c => c.id === modelPreviewId);
         return component ? <ModelPreviewModal key={component.id}
