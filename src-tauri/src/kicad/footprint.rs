@@ -126,7 +126,7 @@ fn bounds(pads: &[PhysicalPad], graphics: &[PhysicalGraphic]) -> [f64; 4] {
     // Courtyard, then fabrication, then pads. Bounding from silkscreen would
     // incorrectly include reference text and graphical decorations.
     let chosen = ["F.CrtYd", "B.CrtYd", "F.Fab", "B.Fab"].iter()
-        .find(|layer| graphics.iter().any(|g| g.layer == **layer));
+        .find(|layer| graphics.iter().any(|g| g.layer.as_str() == *layer));
     if let Some(layer) = chosen {
         for g in graphics.iter().filter(|g| g.layer == *layer) {
             for p in &g.points_mm { include_bounds(&mut extent,p[0],p[1]); }
