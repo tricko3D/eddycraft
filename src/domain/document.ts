@@ -104,6 +104,12 @@ export interface KiCadSheet {
   locations?: KiCadSymbolLocation[];
 }
 
+export interface MissingFootprint {
+  id: string;
+  references: string[];
+  reason: string;
+  searched: string[];
+}
 export interface KiCadImport {
   sourcePath: string;
   schematicPath: string;
@@ -114,6 +120,9 @@ export interface KiCadImport {
   sheets: KiCadSheet[];
   netCount: number;
   mappingWarnings?: string[];
+  /** Separate from schematic symbol mapping warnings, supports repair after import. */
+  missingFootprints?: MissingFootprint[];
+  diagnosticsPath?: string;
 }
 
 /** Physical position of an imported KiCad component, measured by a perfboard hole.
@@ -255,6 +264,16 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
           || Array.isArray(kicad.footprints)
           || !Object.entries(kicad.footprints).every(([id, f]) =>
             physicalFootprintValid(f) && f.id === id)))
+      || (kicad.missingFootprints !== undefined &&
+        (!Array.isArray(kicad.missingFootprints) ||
+          !kicad.missingFootprints.every(item =>
+            item && typeof item.id === 'string' &&
+            typeof item.reason === 'string' &&
+            Array.isArray(item.references) &&
+            item.references.every(ref => typeof ref === 'string') &&
+            Array.isArray(item.searched) &&
+            item.searched.every(path => typeof path === 'string'))))
+      || (kicad.diagnosticsPath !== undefined && typeof kicad.diagnosticsPath !== 'string')
       || (kicad.mappingWarnings !== undefined &&
         (!Array.isArray(kicad.mappingWarnings) ||
           !kicad.mappingWarnings.every(w => typeof w === 'string')))
