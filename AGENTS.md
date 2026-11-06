@@ -49,6 +49,32 @@ Read this file before modifying any code. The repository owner delegates technic
 - Vertical arrows must share the active wire tip's exact X/Z axis; do not visually move them sideways. Never fade committed wire segments. Only new, uncommitted drag-preview portions get black diagonal construction hatching wrapped around their cylinders.
 - Solder graphics fill each occupied drilled hole with a barrel and fillets on both top and bottom pads, including the wire starting hole. They are visual geometry, not automatic KiCad net joins.
 
+## Viewport visibility and CAD display styles
+
+- The **3D Assembly document-tab bar** contains an Eye visibility menu for
+  **Footprints, Components, Wires, Board and Grid**, and a Cube display-style
+  menu with **Shaded, Unshaded, Wireframe and Transparent with edges**.
+  A setting must alter rendering only; it must not remove a component, wire
+  or footprint from the project. The eye menu's footprint option controls
+  the **virtual opposite-face footprint legends**, not the underlying KiCad
+  source or the physical model. The existing browser board-eye and View/Grid
+  command operate on the same visibility state.
+- Persist these **per-device preferences** in localStorage using
+  `src/app/assembly-view-settings.ts`, never in the project document. Loading
+  corrupt/older preferences should fall back to visible/shaded defaults.
+- Display styles apply to the 3D board, imported component GLBs, placed leads,
+  solder and wires. In Unshaded use flat colors. Wireframe displays geometry
+  lines. **Transparent with edges** uses faint transparent surfaces plus
+  `THREE.EdgesGeometry` at a meaningful crease-angle threshold to avoid
+  showing most triangles in tessellated STEP/GLB objects. Cache feature edges
+  by source geometry and preserve original GLB materials. Keep the 3D
+  interaction hit targets active and feature-edge lines non-raycast, so view
+  modes never prevent part selection or hole wiring.
+- If Components or Wires are hidden mid-gesture, cancel/release the relevant
+  drag and camera lock. Visibility and shading controls should only appear
+  while the 3D Assembly tab is active, with keyboard-accessible menus and
+  checkmarks to reveal current settings.
+
 ## Component manipulation and staging
 
 - Hovering a 3D component highlights the actual model. Clicking selects
