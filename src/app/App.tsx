@@ -1114,11 +1114,17 @@ export function App() {
       case 'model':
         setModelPreviewId(id);
         break;
+      case 'lock':
+        if (placement) state.setSelectedPlacementLocked(true);
+        break;
+      case 'unlock':
+        if (placement) state.setSelectedPlacementLocked(false);
+        break;
       case 'flip':
-        if (placement) state.flipSelectedComponent();
+        if (placement && !placement.locked) state.flipSelectedComponent();
         break;
       case 'unplace':
-        if (placement) setPendingUnplaceId(id);
+        if (placement && !placement.locked) setPendingUnplaceId(id);
         break;
     }
   }, [locateComponent, setNotice]);
@@ -1170,13 +1176,13 @@ export function App() {
       case 'wire': state.setTool('wire'); break;
       case 'move-component':
         if (state.selectedComponentId && state.document.placements?.some(
-          placement=>placement.componentId===state.selectedComponentId)) {
+          placement=>placement.componentId===state.selectedComponentId && !placement.locked)) {
           state.setTool('move');setActiveTab('assembly');
         }
         break;
       case 'unplace-component':
         if (state.selectedComponentId && state.document.placements?.some(
-          placement=>placement.componentId===state.selectedComponentId))
+          placement=>placement.componentId===state.selectedComponentId && !placement.locked))
           setPendingUnplaceId(state.selectedComponentId);
         break;
       case 'finish-wire': state.finishCurrentWire(); break;
@@ -1282,7 +1288,7 @@ export function App() {
         if (event.key === 'Delete' || event.key === 'Backspace') {
           const state=useEditor.getState();
           if (state.selectedComponentId && state.document.placements?.some(
-            placement=>placement.componentId===state.selectedComponentId)) {
+            placement=>placement.componentId===state.selectedComponentId && !placement.locked)) {
             event.preventDefault();
             setPendingUnplaceId(state.selectedComponentId);
           } else if (state.selectedWireId) {
@@ -1429,11 +1435,12 @@ export function App() {
         if (!component) return null;
         const placement=project.placements?.find(p=>p.componentId===component.id);
         const placed=Boolean(placement);
+        const locked=Boolean(placement?.locked);
         const staged=Boolean(placement && isStagedOffBoard(project.board,placement));
         const mapped = kicad.sheets.some(sheet =>
           sheet.locations?.some(location => location.componentId === component.id));
         return <ComponentContextMenu menu={componentMenu} component={component}
-          placed={placed} staged={staged} hasSchematicLocation={mapped}
+          placed={placed} locked={locked} staged={staged} hasSchematicLocation={mapped}
           onAction={componentAction} onClose={() => setComponentMenu(null)} />;
       })()}
       {helpOpen && <div className="help-overlay" onMouseDown={(event) => {
