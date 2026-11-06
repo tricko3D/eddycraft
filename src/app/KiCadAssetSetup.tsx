@@ -32,7 +32,6 @@ export interface AssetProgress {
   etaSeconds: number | null;
   errors: string[];
 }
-interface ErrorLog { path: string; contents: string }
 
 function timeHuman(s: number | null): string {
   if (s === null) return 'Calculating…';
@@ -51,8 +50,6 @@ export function KiCadAssetSetup({ onClose, onCacheCleared }: {
   const [progress, setProgress] = useState<AssetProgress | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [cliOverride, setCliOverride] = useState<string | undefined>();
-  const [errorLog, setErrorLog] = useState<ErrorLog | null>(null);
-  const [readingLog, setReadingLog] = useState(false);
   const [clearingCache, setClearingCache] = useState(false);
   const [info, setInfo] = useState<string | null>(null);
 
@@ -125,7 +122,6 @@ export function KiCadAssetSetup({ onClose, onCacheCleared }: {
     setInfo(null);
     setProgress(null);
     setFailure(null);
-    setErrorLog(null);
     try {
       const status = await invoke<AssetInspection>('prepare_kicad_assets', { cliOverride });
       setDetails(status);
@@ -164,24 +160,13 @@ export function KiCadAssetSetup({ onClose, onCacheCleared }: {
       await invoke<void>('clear_kicad_asset_cache');
       setProgress(null);
       setDetails(null);
-      setErrorLog(null);
-      setInfo('Prepared models cleared.');
+        setInfo('Prepared models cleared.');
       onCacheCleared?.();
       await inspect(cliOverride);
     } catch (error) {
       setFailure(String(error));
     } finally {
       setClearingCache(false);
-    }
-  };
-  const readLog = async () => {
-    setReadingLog(true);
-    try {
-      setErrorLog(await invoke<ErrorLog>('read_kicad_asset_log'));
-    } catch (error) {
-      setFailure(String(error));
-    } finally {
-      setReadingLog(false);
     }
   };
   const total = progress?.total ?? details?.conversionJobs ?? 0;
@@ -256,20 +241,11 @@ export function KiCadAssetSetup({ onClose, onCacheCleared }: {
               {details?.message ?? 'Choose the KiCad installation to prepare its models.'}
             </p>}
             {phase === 'error' && <p className="asset-setup-error">
-              {failure ?? 'Model preparation did not finish.'} The error log is saved on your computer.
+              {failure ?? 'Model preparation did not finish.'} See Help > Application log for details.
             </p>}
             {failure && phase !== 'error' && <p className="asset-setup-error">{failure}</p>}
             {info && <p className="asset-setup-note" role="status">{info}</p>}
-            {errorLog && <div className="asset-log">
-              <strong>Error log</strong>
-              <small>{errorLog.path}</small>
-              <textarea readOnly value={errorLog.contents || 'No errors recorded yet.'}
-                aria-label="3D model error log" rows={9} />
-            </div>}
             <div className="asset-setup-actions">
-              <button className="asset-setup-outline" onClick={() => void readLog()} disabled={readingLog}>
-                {readingLog ? 'Opening…' : 'View error log'}
-              </button>
               {phase === 'missing' && <button className="asset-setup-outline" onClick={() => void chooseKiCad()}>
                 <FolderOpen size={15} /> Find KiCad
               </button>}
