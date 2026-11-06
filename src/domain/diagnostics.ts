@@ -1,0 +1,51 @@
+import type {ProjectDocument} from './document';
+import {validatePlacement,isStagedOffBoard} from './placement-validation';
+import {boardHasHole} from './perfboard-library';
+import type {ModelRecord} from '../viewport/model-assets';
+import type {PlaceAllIssue} from './place-all';
+
+export type DiagnosticSeverity='error'|'warning';
+export interface Diagnostic {
+  id:string;severity:DiagnosticSeverity;source:string;message:string;
+  componentId?:string;wireId?:string;
+}
+export function collectDiagnostics(
+  doc:ProjectDocument,models:Record<string,ModelRecord>={},
+  autoPlacementIssues:PlaceAllIssue[]=[],
+):Diagnostic[] {
+  const all:Diagnostic[]=[];
+  const emit=(severity:DiagnosticSeverity,source:string,message:string,
+    componentId?:string,wireId?:string)=>{
+    all.push({id:`${source}:${componentId??wireId??''}:${message}`,
+      severity,source,message,componentId,wireId});
+  };
+  for(const missing of doc.kicad?.missingFootprints??[]) {
+    emit('error','KiCad footprint',`${missing.references.join(', ')}: ${missing.reason}`,missing.id);
+  }
+  for(const warning of doc.kicad?.mappingWarnings??[])
+    emit('warning','KiCad mapping',warning);
+  for(const component of doc.kicad?.components??[]) {
+    const record=models[component.footprint];
+    if(record?.status==='failed'||record?.status==='missing') {
+      emit('warning','3D model',`${component.reference}: ${record.errors[0]??'3D model unavailable'}`,component.id);
+    } else if(record?.status==='partial') {
+      emit('warning','3D model',`${component.reference}: some model parts unavailable`,component.id);
+    }
+  }
+  for(const placement of doc.placements??[]) {
+    const ref=doc.kicad?.components.find(c=>c.id===placement.componentId)?.reference??placement.componentId;
+    const checks=validatePlacement(doc,placement);
+    checks.errors.forEach(msg=>emit('error','Placement',`${ref}: ${msg}`,placement.componentId));
+    checks.warnings.forEach(msg=>emit('warning','Placement',`${ref}: ${msg}`,placement.componentId));
+    if(isStagedOffBoard(doc.board,placement))
+      emit('warning','Placement',`${ref}: staged outside the board`,placement.componentId);
+  }
+  for(const wire of doc.wires) {
+    const holes=[wire.start.hole,...(wire.throughHoles??[]).map(j=>j.hole)];
+    if(holes.some(h=>!boardHasHole(doc.board,h.column,h.row)))
+      emit('error','Wiring','Wire references a hole outside the current board',undefined,wire.id);
+  }
+  for(const issue of autoPlacementIssues)
+    emit('warning','Place All',`${issue.reference}: ${issue.reason}`,issue.componentId);
+  return all;
+}
