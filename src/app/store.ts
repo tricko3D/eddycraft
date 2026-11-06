@@ -8,8 +8,20 @@ import { dragWireRoute } from '../domain/route-drag';
 
 export type ActiveTool = 'select' | 'wire';
 
+/** Snapshot equality, not wire count, defines whether the assembly is modified. */
+export function isDocumentDirty(state: Pick<EditorState, 'document' | 'savedSnapshot'>): boolean {
+  return JSON.stringify(state.document) !== state.savedSnapshot;
+}
+
+const initialDocument = createDocument();
+
 interface EditorState {
   document: ProjectDocument;
+  /** Last successfully loaded or manually saved version, independent of recovery snapshots. */
+  savedSnapshot: string;
+  /** User-chosen native file path. Null means Save must open a file picker. */
+  projectPath: string | null;
+  markSaved: (document: ProjectDocument, path: string) => void;
   history: ProjectDocument[];
   future: ProjectDocument[];
   tool: ActiveTool;
@@ -33,7 +45,7 @@ interface EditorState {
   finishWire: () => void;
   setShortcutOpen: (open: boolean) => void;
   setNotice: (notice: string | null) => void;
-  setDocument: (document: ProjectDocument) => void;
+  setDocument: (document: ProjectDocument, path?: string | null) => void;
   undo: () => void;
   redo: () => void;
 }
@@ -43,7 +55,9 @@ function pushDocument(state: EditorState, document: ProjectDocument) {
 }
 
 export const useEditor = create<EditorState>((set, get) => ({
-  document: createDocument(),
+  document: initialDocument,
+  savedSnapshot: JSON.stringify(initialDocument),
+  projectPath: null,
   history: [],
   future: [],
   tool: 'select',
@@ -164,8 +178,14 @@ export const useEditor = create<EditorState>((set, get) => ({
     ? { activeWireId: null, selectedWireId: null, shortcutOpen: false, notice: null }
     : {}),
   finishWire: () => set({ activeWireId: null, tool: 'select', shortcutOpen: false }),
-  setDocument: (document) => set({
-    document, history: [], future: [], selectedWireId: null,
+  markSaved: (savedDocument, path) => set((state) =>
+    state.document.id !== savedDocument.id ? {} : {
+      savedSnapshot: JSON.stringify(savedDocument),
+      projectPath: path,
+    }),
+  setDocument: (document, path = null) => set({
+    document, savedSnapshot: JSON.stringify(document), projectPath: path,
+    history: [], future: [], selectedWireId: null,
     activeWireId: null, selectedHole: null, tool: 'select', notice: null,
   }),
   undo: () => set((state) => {
