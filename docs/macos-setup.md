@@ -53,9 +53,11 @@ src-tauri/target/release/bundle/dmg/ProtoCad_*.dmg
 
 The exact DMG filename includes the version and target architecture.
 
-For faster iteration without creating a DMG, run:
+For faster iteration without creating a DMG, first generate the
+platform icon on a fresh checkout, then run:
 
 ```bash
+npm run tauri:icon
 npm run tauri:dev:checked
 ```
 
