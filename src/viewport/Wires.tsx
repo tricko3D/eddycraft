@@ -10,7 +10,7 @@ import type { WirePath } from '../domain/document';
 
 const DIRECTIONS: ExtrusionDirection[] = ['forward', 'left', 'right', 'up', 'down'];
 
-export function WireSegment({ start, end, color = '#ec9d62', onClick }: {
+export function WireSegment({ start, end, color = '#cc7540', onClick }: {
   start: Vec3; end: Vec3; color?: string; onClick?: () => void;
 }) {
   const transform = useMemo(() => {
@@ -46,13 +46,13 @@ function WireMesh({ wire, selected }: { wire: WirePath; selected: boolean }) {
           key={i}
           start={wire.points[i]}
           end={point}
-          color={selected ? '#ffd09b' : '#e78e58'}
+          color={selected ? '#2b70e8' : '#cc7540'}
           onClick={() => selectWire(wire.id)}
         />
       ))}
       <mesh position={wire.points[wire.points.length - 1]}>
         <sphereGeometry args={[0.35, 12, 10]} />
-        <meshBasicMaterial color={selected ? '#ffe9b0' : '#e78e58'} />
+        <meshBasicMaterial color={selected ? '#3977e8' : '#d8884b'} />
       </mesh>
     </group>
   );

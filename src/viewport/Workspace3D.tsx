@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
 import { GizmoHelper, GizmoViewport, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
@@ -14,6 +14,7 @@ export interface CameraCommand {
 
 interface Workspace3DProps {
   showGrid: boolean;
+  showBoard: boolean;
   cameraCommand: CameraCommand;
 }
 
@@ -49,7 +50,7 @@ function CameraController({ command }: { command: CameraCommand }) {
   return null;
 }
 
-function Scene({ showGrid, cameraCommand }: Workspace3DProps) {
+function Scene({ showGrid, showBoard, cameraCommand }: Workspace3DProps) {
   return (
     <>
       <color attach="background" args={['#f1f3f6']} />
@@ -58,7 +59,7 @@ function Scene({ showGrid, cameraCommand }: Workspace3DProps) {
       <directionalLight position={[30, 55, 35]} intensity={2.5} />
       <directionalLight position={[-25, 18, -15]} intensity={0.8} />
       {showGrid && <gridHelper args={[250, 100, '#d5d9e1', '#e0e4ea']} position={[0, -2.6, 0]} />}
-      <Board />
+      {showBoard && <Board />}
       <Wires />
       <OrbitControls
         makeDefault
@@ -82,18 +83,16 @@ function Scene({ showGrid, cameraCommand }: Workspace3DProps) {
   );
 }
 
-export function Workspace3D({ showGrid, cameraCommand }: Workspace3DProps) {
-  const canvasRef = useRef<HTMLDivElement>(null);
-
+export function Workspace3D({ showGrid, showBoard, cameraCommand }: Workspace3DProps) {
   return (
-    <div className="cad-canvas" ref={canvasRef}>
+    <div className="cad-canvas">
       <Canvas
         camera={{ position: [62, 75, 74], fov: 45, near: 0.1, far: 1000 }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
         dpr={[1, 2]}
         onCreated={({ gl }) => { gl.outputColorSpace = THREE.SRGBColorSpace; }}
       >
-        <Scene showGrid={showGrid} cameraCommand={cameraCommand} />
+        <Scene showGrid={showGrid} showBoard={showBoard} cameraCommand={cameraCommand} />
       </Canvas>
     </div>
   );

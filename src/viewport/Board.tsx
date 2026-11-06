@@ -38,7 +38,7 @@ function BoardBody({ board }: { board: BoardDefinition }) {
 
   return (
     <mesh geometry={geometry} receiveShadow>
-      <meshStandardMaterial color="#176b53" roughness={0.78} metalness={0.04} side={THREE.DoubleSide} />
+      <meshStandardMaterial color="#b99a68" roughness={0.78} metalness={0.04} side={THREE.DoubleSide} />
     </mesh>
   );
 }
@@ -73,7 +73,7 @@ function BoardPads({ board }: { board: BoardDefinition }) {
   );
   const material = useMemo(
     () => new THREE.MeshStandardMaterial({
-      color: '#c8a46b', metalness: 0.75, roughness: 0.29, side: THREE.DoubleSide,
+      color: '#d1aa73', metalness: 0.75, roughness: 0.29, side: THREE.DoubleSide,
     }), [],
   );
 
@@ -133,8 +133,8 @@ function HoleHitTargets({ board }: { board: BoardDefinition }) {
         <cylinderGeometry args={[board.holeRadiusMm + 0.18, board.holeRadiusMm + 0.18, 0.2, 12]} />
         <meshBasicMaterial transparent opacity={0.001} depthWrite={false} />
       </instancedMesh>
-      {selected && <HoleHalo board={board} hole={selected} color="#73e0c8" />}
-      {hovered && <HoleHalo board={board} hole={hovered} color="#f4d395" />}
+      {selected && <HoleHalo board={board} hole={selected} color="#3475e8" />}
+      {hovered && <HoleHalo board={board} hole={hovered} color="#79a7e9" />}
     </>
   );
 }
