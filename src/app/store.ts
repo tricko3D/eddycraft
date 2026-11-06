@@ -38,6 +38,9 @@ interface EditorState {
   future: ProjectDocument[];
   tool: ActiveTool;
   activeWireId: string | null;
+  /** Transient wire-handle gesture: the camera cannot orbit during it. */
+  wireHandleDragging: boolean;
+  setWireHandleDragging: (dragging:boolean) => void;
   selectedWireId: string | null;
   selectedComponentId: string | null;
   placementGesture: PlacementGesture | null;
@@ -100,6 +103,8 @@ export const useEditor = create<EditorState>((set, get) => ({
   future: [],
   tool: 'select',
   activeWireId: null,
+  wireHandleDragging: false,
+  setWireHandleDragging: (dragging) => set({wireHandleDragging: dragging}),
   selectedWireId: null,
   selectedComponentId: null,
   placementGesture: null,
@@ -110,6 +115,7 @@ export const useEditor = create<EditorState>((set, get) => ({
 
   setTool: (tool) => set({
     placementGesture: null,
+    wireHandleDragging: false,
     tool: tool==='move' && !(get().document.placements??[])
       .some(p=>p.componentId===get().selectedComponentId && !p.locked) ? 'select' : tool,
     activeWireId: tool==='wire'?get().activeWireId:null,
@@ -448,9 +454,9 @@ export const useEditor = create<EditorState>((set, get) => ({
     return pushDocument(state, { ...state.document, name: trimmed });
   }),
   finishCurrentWire: () => set((state) => state.tool === 'wire'
-    ? { activeWireId: null, selectedWireId: null, shortcutOpen: false, notice: null }
+    ? { activeWireId: null, selectedWireId: null, wireHandleDragging:false, shortcutOpen: false, notice: null }
     : {}),
-  finishWire: () => set({ activeWireId: null, tool: 'select', shortcutOpen: false }),
+  finishWire: () => set({ activeWireId: null, wireHandleDragging:false, tool: 'select', shortcutOpen: false }),
   markSaved: (savedDocument, path) => set((state) =>
     state.document.id !== savedDocument.id ? {} : {
       savedSnapshot: JSON.stringify(savedDocument),
@@ -459,7 +465,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   setDocument: (document, path = null) => set({
     document, savedSnapshot: JSON.stringify(document), projectPath: path,
     history: [], future: [], selectedComponentId: null, selectedWireId: null, placementGesture: null,
-    activeWireId: null, selectedHole: null, hoveredHole: null,
+    activeWireId: null, wireHandleDragging:false, selectedHole: null, hoveredHole: null,
     shortcutOpen: false, tool: 'select', notice: null,
   }),
   undo: () => set((state) => {
@@ -468,6 +474,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     return {
       document: previous,
       placementGesture: null,
+      wireHandleDragging:false,
       selectedComponentId: previous.kicad?.components.some(component =>
         component.id === state.selectedComponentId) ? state.selectedComponentId : null,
       history: state.history.slice(0, -1),
@@ -484,6 +491,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     return {
       document: next,
       placementGesture: null,
+      wireHandleDragging:false,
       selectedComponentId: next.kicad?.components.some(component =>
         component.id === state.selectedComponentId) ? state.selectedComponentId : null,
       history: [...state.history, state.document],
