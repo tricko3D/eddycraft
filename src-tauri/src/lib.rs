@@ -1,6 +1,7 @@
 pub mod kicad;
 mod assets;
 mod recovery;
+mod logging;
 
 use std::fs;
 use std::path::PathBuf;
@@ -43,7 +44,13 @@ fn app_health() -> &'static str {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
+.plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            if let Err(error) = logging::initialize(app.handle()) {
+                eprintln!("Could not initialize ProtoCad application log: {error}");
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             app_health,
             save_project,
@@ -51,17 +58,18 @@ pub fn run() {
             recovery::write_recovery_snapshot,
             kicad::importer::import_kicad_project,
             kicad::library_resolver::repair_kicad_footprints,
-            kicad::library_resolver::read_kicad_import_diagnostics,
-            kicad::library_resolver::export_kicad_import_diagnostics,
             assets::inspect_kicad_assets,
             assets::prepare_kicad_assets,
             assets::inspect_kicad_project_assets,
             assets::prepare_kicad_project_assets,
-            assets::read_kicad_asset_log,
             assets::get_kicad_asset_progress,
             assets::cancel_kicad_asset_preparation,
             assets::clear_kicad_asset_cache,
-            assets::prepare_component_model
+            assets::prepare_component_model,
+            assets::read_cached_model,
+            logging::log_client_event,
+            logging::read_application_log,
+            logging::export_application_log
         ])
         .run(tauri::generate_context!())
         .expect("error while running ProtoCad");
