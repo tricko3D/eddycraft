@@ -1,4 +1,5 @@
 pub mod kicad;
+mod recovery;
 
 use std::fs;
 use std::path::PathBuf;
@@ -45,7 +46,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             app_health,
             save_project,
-            load_project
+            load_project,
+            recovery::write_recovery_snapshot
         ])
         .run(tauri::generate_context!())
         .expect("error while running ProtoCad");
