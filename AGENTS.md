@@ -46,7 +46,7 @@ Read this file before modifying any code. The repository owner delegates technic
 
 - A wire may pass through the board only at a drilled hole wide enough for the wire. Continuing a downward drag through to the bottom creates a physical soldered-through-hole joint on the underside pad. It does not imply KiCad net connectivity.
 
-- Vertical arrows must share the active wire tip's exact X/Z axis; do not visually move them sideways. The viewport can locally fade a small wire section when a gizmo overlaps it.
+- Vertical arrows must share the active wire tip's exact X/Z axis; do not visually move them sideways. Never fade committed wire segments. Only new, uncommitted drag-preview portions get black diagonal construction hatching wrapped around their cylinders.
 - Solder graphics fill each occupied drilled hole with a barrel and fillets on both top and bottom pads, including the wire starting hole. They are visual geometry, not automatic KiCad net joins.
 
 ## Document lifecycle & recovery
