@@ -6,7 +6,7 @@ import {
 import { axisFor, type ExtrusionDirection } from '../domain/geometry';
 import { dragWireRoute } from '../domain/route-drag';
 
-export type ActiveTool = 'select' | 'wire';
+export type ActiveTool = 'select' | 'wire' | 'place';
 
 /** Snapshot equality, not wire count, defines whether the assembly is modified. */
 export function isDocumentDirty(state: Pick<EditorState, 'document' | 'savedSnapshot'>): boolean {
@@ -29,6 +29,9 @@ interface EditorState {
   selectedWireId: string | null;
   selectedComponentId: string | null;
   selectComponent: (id: string) => void;
+  placeSelectedComponent: (hole: BoardHole) => void;
+  rotateSelectedComponent: () => void;
+  unplaceSelectedComponent: () => void;
   importKiCad: (data: KiCadImport) => void;
   hoveredHole: BoardHole | null;
   selectedHole: BoardHole | null;
@@ -74,11 +77,67 @@ export const useEditor = create<EditorState>((set, get) => ({
 
   setTool: (tool) => set({
     tool, activeWireId: tool === 'wire' ? get().activeWireId : null, shortcutOpen: false,
+    notice: tool === 'place' && !get().selectedComponentId
+      ? 'Select a KiCad component before placing it.' : null,
   }),
   setHoveredHole: (hole) => set({ hoveredHole: hole }),
   selectComponent: (id) => set((state) => {
     if (!state.document.kicad?.components.some(component => component.id === id)) return {};
     return { selectedComponentId: id, selectedWireId: null, selectedHole: null };
+  }),
+  placeSelectedComponent: (hole) => set((state) => {
+    const componentId = state.selectedComponentId;
+    if (!componentId || !state.document.kicad?.components.some(c => c.id === componentId)) {
+      return { notice: 'Choose an imported KiCad component first.', tool: 'select' };
+    }
+    const board = state.document.board;
+    if (!Number.isInteger(hole.column) || !Number.isInteger(hole.row)
+      || hole.column < 0 || hole.row < 0 || hole.column >= board.columns || hole.row >= board.rows) {
+      return { notice: 'Component anchor must be on a drilled board hole.' };
+    }
+    const existing = state.document.placements ?? [];
+    const previous = existing.find(p => p.componentId === componentId);
+    if (previous?.anchorHole.column === hole.column && previous.anchorHole.row === hole.row) {
+      return { tool: 'select', notice: 'Component already at this hole.' };
+    }
+    const placement = previous
+      ? { ...previous, anchorHole: { ...hole } }
+      : { componentId, anchorHole: { ...hole }, rotationQuarterTurns: 0 as const, side: 'top' as const };
+    return {
+      ...pushDocument(state, {
+        ...state.document,
+        placements: [...existing.filter(p => p.componentId !== componentId), placement],
+      }),
+      tool: 'select', activeWireId: null, selectedHole: null, selectedWireId: null,
+      notice: previous ? 'Component moved. Undo with Ctrl+Z.' : 'Component placed. Undo with Ctrl+Z.',
+    };
+  }),
+  rotateSelectedComponent: () => set((state) => {
+    const id = state.selectedComponentId;
+    if (!id || !(state.document.placements ?? []).some(p => p.componentId === id)) {
+      return { notice: 'Place this component before rotating it.' };
+    }
+    return {
+      ...pushDocument(state, {
+        ...state.document,
+        placements: state.document.placements!.map(p =>
+          p.componentId === id
+            ? { ...p, rotationQuarterTurns: ((p.rotationQuarterTurns + 1) % 4) as 0 | 1 | 2 | 3 }
+            : p),
+      }),
+      notice: null,
+    };
+  }),
+  unplaceSelectedComponent: () => set((state) => {
+    const id = state.selectedComponentId;
+    if (!id || !(state.document.placements ?? []).some(p => p.componentId === id)) return {};
+    return {
+      ...pushDocument(state, {
+        ...state.document,
+        placements: state.document.placements!.filter(p => p.componentId !== id),
+      }),
+      tool: 'select', notice: 'Placement removed. Undo with Ctrl+Z.',
+    };
   }),
   importKiCad: (data) => set((state) => ({
     ...pushDocument(state, { ...state.document, kicad: data }),
@@ -87,7 +146,9 @@ export const useEditor = create<EditorState>((set, get) => ({
   })),
   setNotice: (notice) => set({ notice }),
   setShortcutOpen: (shortcutOpen) => set({ shortcutOpen }),
-  startWire: (hole) => set((state) => {
+  startWire: (hole) => {
+    if (get().tool === 'place') { get().placeSelectedComponent(hole); return; }
+    set((state) => {
     if (state.tool !== 'wire') {
       return { selectedHole: hole, selectedWireId: null, activeWireId: null };
     }
@@ -113,7 +174,8 @@ export const useEditor = create<EditorState>((set, get) => ({
       selectedHole: null,
       notice: null,
     };
-  }),
+    });
+  },
   extendActiveWire: (direction, signedSteps) => {
     const state = get();
     const wire = state.document.wires.find((w) => w.id === state.activeWireId);
