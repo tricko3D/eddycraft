@@ -307,3 +307,40 @@ button svg { flex: 0 0 auto; }
   .ribbon-action { min-height: 43px; padding: 3px 7px; gap: 3px; }
   .ribbon-action svg { width: 16px; height: 16px; }
 }
+
+
+/* Traditional CAD menu bar, one horizontal command strip, no ribbon tabs */
+.app-header { height: 39px; min-height: 39px; padding: 0 12px; gap: 10px; z-index: 30; }
+.brand { font-size: 13px; }
+.brand-icon { width: 27px; height: 27px; }
+.header-divider { margin: 0; }
+.document-name { margin-left: auto; font-size: 11px; font-weight: 500; color: #667282; max-width: 280px; }
+.cad-menubar { display: flex; align-items: stretch; align-self: stretch; gap: 2px; }
+.cad-menu-root { position: relative; display: flex; }
+.cad-menu-trigger { border: 0; background: transparent; border-radius: 3px; padding: 0 12px; font-size: 12px; color: #454f5e; }
+.cad-menu-trigger:hover, .cad-menu-trigger.open { background: #e9edf3; color: #1655bb; }
+.cad-menu-dropdown { position: absolute; top: calc(100% + 1px); left: 0; z-index: 50; min-width: 220px; background: white; border: 1px solid #cbd2dc; border-radius: 4px; padding: 5px; box-shadow: 0 5px 16px #21304929; }
+.cad-menu-item { width: 100%; min-height: 28px; display: flex; align-items: center; gap: 6px; border: 0; background: transparent; border-radius: 3px; padding: 4px 9px 4px 4px; white-space: nowrap; text-align: left; font-size: 11.5px; color: #384454; }
+.cad-menu-item:hover:not(:disabled) { color: #1854be; background: #e8efff; }
+.cad-menu-item:disabled { color: #9ca4ae; opacity: .65; }
+.cad-menu-check { width: 18px; min-width: 18px; text-align: center; color: #2869d6; font-weight: 700; }
+.cad-menu-label { flex: 1; }
+.cad-menu-shortcut { margin-left: 18px; font: 10px var(--mono); color: #8794a4; }
+.cad-menu-separator { height: 1px; margin: 4px 5px; background: #e5e8ed; }
+.command-strip { min-height: 42px; height: 42px; flex: 0 0 42px; display: flex; align-items: center; padding: 4px 7px; overflow-x: auto; overflow-y: hidden; gap: 0; background: #f8f9fb; border-bottom: 1px solid var(--edge); scrollbar-width: thin; }
+.command-group { height: 30px; flex: 0 0 auto; display: flex; align-items: center; gap: 2px; padding: 0 7px; border-right: 1px solid #daddE5; }
+.command-group:first-child { padding-left: 2px; }
+.command-group:last-child { border-right: 0; }
+.command-tool { min-width: 0; height: 29px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 8px; background: transparent; border: 1px solid transparent; border-radius: 4px; white-space: nowrap; color: #485362; font-size: 11px; }
+.command-tool:hover:not(:disabled) { background: #edf0f5; border-color: #dce2eb; }
+.command-tool.active { background: var(--blue-soft); border-color: var(--blue-border); color: #174fbb; font-weight: 650; }
+.command-tool:disabled { opacity: .36; }
+/* Collapsed panels have no persistent rail; their only control protrudes from the viewport edge. */
+.panel-edge-tab { position: absolute; z-index: 12; top: 52px; width: 35px; height: 42px; background: #fff; color: #5d6878; border: 1px solid #cbd3df; display: grid; place-items: center; box-shadow: 1px 2px 5px #2030491c; }
+.panel-edge-tab:hover { color: #1f5fc9; background: #edf3ff; }
+.panel-edge-left { left: 0; border-left: 0; border-radius: 0 4px 4px 0; }
+.panel-edge-right { right: 0; border-right: 0; border-radius: 4px 0 0 4px; }
+.browser-panel .panel-heading .tiny-icon, .inspector-panel .panel-heading .tiny-icon { color: #687788; }
+.browser-panel .panel-heading .tiny-icon:hover, .inspector-panel .panel-heading .tiny-icon:hover { color: #1759be; background: #e6efff; }
+@media (max-width: 830px) { .cad-menu-trigger { padding: 0 8px; } .document-name { max-width: 150px; } }
+@media (max-width: 740px) { .document-name { display: none; } }

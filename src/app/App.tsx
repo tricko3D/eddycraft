@@ -4,7 +4,7 @@ import { open, save } from '@tauri-apps/plugin-dialog';
 import {
   Box, Cable, Check, ChevronDown, ChevronRight, CircleHelp, CircuitBoard,
   Command, Eye, EyeOff, FilePlus2, FolderOpen, GitBranch, Grid2X2,
-  GripVertical, Info, Layers3, Maximize, Menu, MoreHorizontal,
+  GripVertical, Info, Layers3, Maximize,
   MousePointer2, Move3D, PanelLeftClose, PanelLeftOpen,
   PanelRightClose, PanelRightOpen, Redo2, Rotate3D, Ruler, Save as SaveIcon,
   Search, Settings2, Trash2, Undo2, Waypoints, X,
@@ -19,7 +19,7 @@ import type { CameraCommand, ViewPreset } from '../viewport/Workspace3D';
 type RibbonTab = 'Assembly' | 'Wiring' | 'Inspect' | 'View' | 'Tools';
 type CommandId =
   | 'select' | 'wire' | 'finish-wire' | 'delete-wire'
-  | 'open' | 'save' | 'new' | 'undo' | 'redo'
+  | 'open' | 'save' | 'new' | 'undo' | 'redo' | 'open-palette'
   | 'view-isometric' | 'view-top' | 'view-bottom' | 'view-front' | 'view-left' | 'view-right'
   | 'toggle-grid' | 'toggle-browser' | 'toggle-inspector'
   | 'help' | 'import-kicad' | 'place-component' | 'move-component' | 'rotate-component'
@@ -37,8 +37,6 @@ interface RibbonGroup {
   title: string;
   actions: RibbonAction[];
 }
-
-const ribbonTabs: RibbonTab[] = ['Assembly', 'Wiring', 'Inspect', 'View', 'Tools'];
 
 const ribbon: Record<RibbonTab, RibbonGroup[]> = {
   Assembly: [
@@ -163,99 +161,144 @@ function Brand() {
   );
 }
 
-function Header({ onCommand, onSearch, browserOpen, inspectorOpen }: {
-  onCommand: (command: CommandId) => void;
-  onSearch: () => void;
+
+type MenuName = 'File' | 'Edit' | 'View' | 'Tools' | 'Help';
+const menuNames: MenuName[] = ['File', 'Edit', 'View', 'Tools', 'Help'];
+interface MenuItem { title?: string; id?: CommandId; shortcut?: string; separator?: boolean; planned?: boolean }
+const menus: Record<MenuName, MenuItem[]> = {
+  File: [
+    { title: 'New assembly', id: 'new', shortcut: 'Ctrl+N' },
+    { title: 'Open…', id: 'open', shortcut: 'Ctrl+O' },
+    { title: 'Save', id: 'save', shortcut: 'Ctrl+S' },
+    { separator: true },
+    { title: 'Import KiCad…', id: 'import-kicad', planned: true },
+    { title: 'Export GLB…', id: 'export-glb', planned: true },
+  ],
+  Edit: [
+    { title: 'Undo', id: 'undo', shortcut: 'Ctrl+Z' },
+    { title: 'Redo', id: 'redo', shortcut: 'Ctrl+Y' },
+    { separator: true },
+    { title: 'Select', id: 'select', shortcut: 'Esc' },
+    { title: 'Delete wire', id: 'delete-wire', shortcut: 'Delete' },
+  ],
+  View: [
+    { title: 'Isometric', id: 'view-isometric' },
+    { title: 'Top', id: 'view-top' }, { title: 'Bottom', id: 'view-bottom' },
+    { title: 'Front', id: 'view-front' }, { title: 'Left', id: 'view-left' }, { title: 'Right', id: 'view-right' },
+    { separator: true },
+    { title: 'Show grid', id: 'toggle-grid' },
+    { title: 'Assembly browser', id: 'toggle-browser' },
+    { title: 'Properties inspector', id: 'toggle-inspector' },
+  ],
+  Tools: [
+    { title: 'Create wire', id: 'wire', shortcut: 'W' },
+    { title: 'Finish wire', id: 'finish-wire', shortcut: 'Esc' },
+    { title: 'Delete wire', id: 'delete-wire', shortcut: 'Delete' },
+    { separator: true },
+    { title: 'Measure', id: 'measure', planned: true },
+    { title: 'Solder junction', id: 'junction', planned: true },
+    { separator: true },
+    { title: 'Command palette', id: 'open-palette', shortcut: 'Ctrl+K' },
+  ],
+  Help: [{ title: 'Controls and shortcuts', id: 'help' }],
+};
+const toolsGroups: { title: string; actions: RibbonAction[] }[] = [
+  { title: 'Select', actions: allActions.filter(action => ['select'].includes(action.id)) },
+  { title: 'Placement', actions: allActions.filter(action =>
+    ['place-component', 'move-component', 'rotate-component'].includes(action.id)) },
+  { title: 'Wiring', actions: allActions.filter(action =>
+    ['wire', 'finish-wire', 'delete-wire'].includes(action.id)) },
+  { title: 'Edit wire', actions: allActions.filter(action =>
+    ['edit-wire', 'bend-wire', 'junction'].includes(action.id)) },
+  { title: 'Inspect', actions: allActions.filter(action =>
+    ['measure', 'highlight-net'].includes(action.id)) },
+];
+function Header({ onCommand, showGrid, browserOpen, inspectorOpen }: {
+  onCommand: (id: CommandId) => void;
+  showGrid: boolean;
   browserOpen: boolean;
   inspectorOpen: boolean;
 }) {
-  const name = useEditor((state) => state.document.name);
-  const history = useEditor((state) => state.history.length);
-  const future = useEditor((state) => state.future.length);
-
+  const name = useEditor(state => state.document.name);
+  const history = useEditor(state => state.history.length);
+  const future = useEditor(state => state.future.length);
+  const selectedWireId = useEditor(state => state.selectedWireId);
+  const activeWireId = useEditor(state => state.activeWireId);
+  const [opened, setOpened] = useState<MenuName | null>(null);
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!opened) return;
+    const outside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !ref.current?.contains(event.target)) setOpened(null);
+    };
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpened(null); };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape); };
+  }, [opened]);
+  const checked = (id: CommandId | undefined) => id === 'toggle-grid' ? showGrid :
+    id === 'toggle-browser' ? browserOpen : id === 'toggle-inspector' ? inspectorOpen : false;
+  const disabled = (item: MenuItem) => !!item.planned ||
+    (item.id === 'undo' && !history) || (item.id === 'redo' && !future) ||
+    (item.id === 'delete-wire' && !selectedWireId) ||
+    (item.id === 'finish-wire' && !activeWireId);
   return (
     <header className="app-header">
       <Brand />
-      <div className="header-divider" />
-      <div className="document-name" title={name}>{name}<span className="doc-extension">.protocad</span></div>
+      <span className="header-divider" />
+      <nav className="cad-menubar" aria-label="Application menu" ref={ref}>
+        {menuNames.map(name => (
+          <div className="cad-menu-root" key={name}>
+            <button className={opened === name ? 'cad-menu-trigger open' : 'cad-menu-trigger'}
+              aria-haspopup="menu" aria-expanded={opened === name}
+              onClick={() => setOpened(current => current === name ? null : name)}
+              onKeyDown={event => { if (event.key === 'ArrowDown') { event.preventDefault(); setOpened(name); } }}>
+              {name}
+            </button>
+            {opened === name && <div className="cad-menu-dropdown" role="menu" aria-label={name + ' commands'}>
+              {menus[name].map((item, index) => item.separator ? (
+                <div className="cad-menu-separator" key={'separator-' + index} role="separator" />
+              ) : (
+                <button className="cad-menu-item" role="menuitem" key={item.id + '-' + index}
+                  disabled={disabled(item)} onClick={() => {
+                    if (item.id) onCommand(item.id);
+                    setOpened(null);
+                  }}>
+                  <span className="cad-menu-check">{checked(item.id) ? '✓' : ''}</span>
+                  <span className="cad-menu-label">{item.title}</span>
+                  {item.shortcut && <span className="cad-menu-shortcut">{item.shortcut}</span>}
+                </button>
+              ))}
+            </div>}
+          </div>
+        ))}
+      </nav>
       <div className="header-spacer" />
-      <button className="command-search-trigger" onClick={onSearch} title="Search commands (Ctrl+K)">
-        <Search size={15} /><span>Search commands...</span><kbd>Ctrl K</kbd>
-      </button>
-      <div className="header-actions">
-        <button className="header-icon" title="New assembly" onClick={() => onCommand('new')}><FilePlus2 size={17} /></button>
-        <button className="header-icon" title="Open assembly" onClick={() => onCommand('open')}><FolderOpen size={17} /></button>
-        <button className="header-icon" title="Save assembly" onClick={() => onCommand('save')}><SaveIcon size={17} /></button>
-        <span className="header-divider small" />
-        <button className="header-icon" title="Undo (Ctrl+Z)" onClick={() => onCommand('undo')} disabled={history === 0}><Undo2 size={17} /></button>
-        <button className="header-icon" title="Redo (Ctrl+Y)" onClick={() => onCommand('redo')} disabled={future === 0}><Redo2 size={17} /></button>
-        <span className="header-divider small" />
-        <button className="header-icon" title="Toggle assembly browser" aria-pressed={browserOpen} onClick={() => onCommand('toggle-browser')}>
-          {browserOpen ? <PanelLeftClose size={17} /> : <PanelLeftOpen size={17} />}
-        </button>
-        <button className="header-icon" title="Toggle properties inspector" aria-pressed={inspectorOpen} onClick={() => onCommand('toggle-inspector')}>
-          {inspectorOpen ? <PanelRightClose size={17} /> : <PanelRightOpen size={17} />}
-        </button>
-      </div>
+      <div className="document-name" title={name}>{name}<span className="doc-extension">.protocad</span></div>
     </header>
   );
 }
-
-function CommandRibbon({ activeTab, onTabChange, onCommand, showGrid }: {
-  activeTab: RibbonTab;
-  onTabChange: (tab: RibbonTab) => void;
-  onCommand: (command: CommandId) => void;
-  showGrid: boolean;
-}) {
-  const tool = useEditor((state) => state.tool);
-  const activeWireId = useEditor((state) => state.activeWireId);
-  const selectedWireId = useEditor((state) => state.selectedWireId);
-
+function CommandStrip({ onCommand }: { onCommand: (id: CommandId) => void }) {
+  const tool = useEditor(state => state.tool);
+  const selectedWireId = useEditor(state => state.selectedWireId);
+  const activeWireId = useEditor(state => state.activeWireId);
   return (
-    <section className="ribbon-shell" aria-label="Command ribbon">
-      <nav className="ribbon-tabs" aria-label="Ribbon tabs">
-        <div className="app-menu-label"><Menu size={14} /> FILE</div>
-        {ribbonTabs.map((tab) => (
-          <button key={tab} className={tab === activeTab ? 'ribbon-tab active' : 'ribbon-tab'}
-            onClick={() => onTabChange(tab)} aria-current={tab === activeTab ? 'page' : undefined}>{tab}</button>
-        ))}
-        <span className="ribbon-tab-spacer" />
-        <span className="ribbon-scope"><span className="scope-dot" /> 3D ASSEMBLY</span>
-      </nav>
-      <div className="ribbon-content">
-        {ribbon[activeTab].map((group) => (
-          <div className="ribbon-group" key={group.title}>
-            <div className="ribbon-group-actions">
-              {group.actions.map(({ id, label, icon: Icon, disabled, help }) => {
-                const unavailable = disabled || (id === 'finish-wire' && !activeWireId)
-                  || (id === 'delete-wire' && !selectedWireId);
-                const active = (id === 'select' && tool === 'select') ||
-                  (id === 'wire' && tool === 'wire') || (id === 'toggle-grid' && showGrid);
-                return (
-                  <button key={id} className={active ? 'ribbon-action active' : 'ribbon-action'}
-                    disabled={unavailable}
-                    aria-pressed={active}
-                    title={unavailable && disabled ? `${label} · Not implemented yet` : help || label}
-                    onClick={() => onCommand(id)}>
-                    <Icon size={20} strokeWidth={1.65} />
-                    <span>{label}</span>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="ribbon-group-title">{group.title}</div>
-          </div>
-        ))}
-        <div className="ribbon-fill" />
-        <div className="ribbon-context-note">
-          <span>DESIGN MODE</span>
-          <strong>{activeTab === 'Wiring' ? 'Manual routing' : 'Perfboard assembly'}</strong>
-          <small>Experimental workspace</small>
-        </div>
-      </div>
-    </section>
+    <div className="command-strip" role="toolbar" aria-label="CAD tools">
+      {toolsGroups.map(group => <div className="command-group" key={group.title} aria-label={group.title}>
+        {group.actions.map(({ id, label, icon: Icon, disabled, help }) => {
+          const unavailable = disabled || (id === 'finish-wire' && !activeWireId) ||
+            (id === 'delete-wire' && !selectedWireId);
+          const active = (id === 'select' && tool === 'select') || (id === 'wire' && tool === 'wire');
+          return <button key={id} className={active ? 'command-tool active' : 'command-tool'}
+            disabled={unavailable} aria-pressed={active}
+            title={disabled ? label + ' · Not implemented yet' : help || label}
+            onClick={() => onCommand(id)}><Icon size={16} strokeWidth={1.75} /><span>{label}</span></button>;
+        })}
+      </div>)}
+    </div>
   );
 }
+
 
 function TreeToggle({ open, onClick }: { open: boolean; onClick: () => void }) {
   return (
@@ -265,10 +308,11 @@ function TreeToggle({ open, onClick }: { open: boolean; onClick: () => void }) {
   );
 }
 
-function ProjectTree({ showBoard, onToggleBoard, onWireMenu }: {
+function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onClose }: {
   showBoard: boolean;
   onToggleBoard: () => void;
   onWireMenu: (id: string, x: number, y: number) => void;
+  onClose: () => void;
 }) {
   const document = useEditor((state) => state.document);
   const selectedWireId = useEditor((state) => state.selectedWireId);
@@ -291,7 +335,7 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu }: {
     <aside className="browser-panel" aria-label="Assembly browser">
       <div className="panel-heading">
         <span>ASSEMBLY BROWSER</span>
-        <button className="tiny-icon" title="Browser options (not available)" disabled><MoreHorizontal size={16} /></button>
+        <button className="tiny-icon" title="Collapse assembly browser" aria-label="Collapse assembly browser" onClick={onClose}><PanelLeftClose size={16} /></button>
       </div>
       <div className="browser-filter"><Search size={13} />
         <input placeholder="Filter browser" value={filter} onChange={(event) => setFilter(event.target.value)} aria-label="Filter assembly browser" />
@@ -437,7 +481,7 @@ function Inspector({ onClose }: { onClose: () => void }) {
     <aside className="inspector-panel" aria-label="Properties inspector">
       <div className="panel-heading">
         <span>PROPERTIES</span>
-        <button className="tiny-icon" title="Close properties" onClick={onClose}><X size={15} /></button>
+        <button className="tiny-icon" title="Collapse properties inspector" aria-label="Collapse properties inspector" onClick={onClose}><PanelRightClose size={16} /></button>
       </div>
       <div className="inspector-scroll">
         <div className="inspector-selection">
@@ -563,28 +607,7 @@ function ResizeGrip({ direction, onResize }: {
   );
 }
 
-function ViewportToolbar({ onCommand, showGrid, preset }: {
-  onCommand: (command: CommandId) => void;
-  showGrid: boolean;
-  preset: ViewPreset;
-}) {
-  return (
-    <div className="viewport-hud" aria-label="Viewport camera controls">
-      <div className="hud-group">
-        <button className="hud-action" title="Isometric view" onClick={() => onCommand('view-isometric')} aria-pressed={preset === 'isometric'}><Box size={16} /></button>
-        <button className="hud-action" title="Top view" onClick={() => onCommand('view-top')} aria-pressed={preset === 'top'}><Layers3 size={16} /></button>
-        <button className="hud-action" title="Front view" onClick={() => onCommand('view-front')} aria-pressed={preset === 'front'}><Maximize size={16} /></button>
-      </div>
-      <span className="hud-divider" />
-      <div className="hud-group">
-        <button className="hud-action" title="Fit all (isometric)" onClick={() => onCommand('view-isometric')}><Maximize size={16} /></button>
-        <button className="hud-action" title={showGrid ? 'Hide grid' : 'Show grid'} onClick={() => onCommand('toggle-grid')} aria-pressed={showGrid}><Grid2X2 size={16} /></button>
-      </div>
-      <span className="hud-divider" />
-      <div className="hud-caption">SHADED <ChevronDown size={11} /></div>
-    </div>
-  );
-}
+
 
 function Shortcuts({ onCommand }: { onCommand: (command: CommandId) => void }) {
   const open = useEditor((state) => state.shortcutOpen);
@@ -695,7 +718,6 @@ function StatusBar({ showGrid, showBoard }: { showGrid: boolean; showBoard: bool
 }
 
 export function App() {
-  const [activeTab, setActiveTab] = useState<RibbonTab>('Assembly');
   const [browserOpen, setBrowserOpen] = useState(() => window.innerWidth >= 780);
   const [inspectorOpen, setInspectorOpen] = useState(() => window.innerWidth >= 1150);
   const [browserWidth, setBrowserWidth] = useState(265);
@@ -707,11 +729,8 @@ export function App() {
   const [paletteQuery, setPaletteQuery] = useState('');
   const [contextMenu, setContextMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
-  const tool = useEditor((state) => state.tool);
-  const activeWireId = useEditor((state) => state.activeWireId);
   const notice = useEditor((state) => state.notice);
   const setNotice = useEditor((state) => state.setNotice);
-  const document = useEditor((state) => state.document);
 
   const runNative = useCallback(async (action: () => Promise<string>) => {
     try { setNotice(await action()); }
@@ -722,7 +741,7 @@ export function App() {
     const state = useEditor.getState();
     switch (command) {
       case 'select': state.finishWire(); break;
-      case 'wire': state.setTool('wire'); setActiveTab('Wiring'); break;
+      case 'wire': state.setTool('wire'); break;
       case 'finish-wire': state.finishWire(); break;
       case 'delete-wire':
         if (state.selectedWireId) state.deleteWire(state.selectedWireId);
@@ -733,7 +752,6 @@ export function App() {
         if (state.document.wires.length && !window.confirm('Create a new assembly? Unsaved changes will be lost.')) break;
         state.setDocument(createDocument());
         state.setNotice('New assembly created');
-        setActiveTab('Assembly');
         break;
       case 'undo': state.undo(); break;
       case 'redo': state.redo(); break;
@@ -747,6 +765,7 @@ export function App() {
       case 'toggle-grid': setShowGrid((value) => !value); break;
       case 'toggle-browser': setBrowserOpen((value) => !value); break;
       case 'toggle-inspector': setInspectorOpen((value) => !value); break;
+      case 'open-palette': setPaletteQuery(''); setPaletteOpen(true); break;
       case 'help': setHelpOpen((value) => !value); break;
       default: break; // Planned commands remain disabled in the UI.
     }
@@ -782,6 +801,8 @@ export function App() {
         event.preventDefault(); runCommand('save');
       } else if ((event.ctrlKey || event.metaKey) && key === 'o') {
         event.preventDefault(); runCommand('open');
+      } else if ((event.ctrlKey || event.metaKey) && key === 'n') {
+        event.preventDefault(); runCommand('new');
       } else if (!event.ctrlKey && !event.metaKey && !event.altKey) {
         if (key === 'w') runCommand('wire');
         if (key === 's') useEditor.getState().setShortcutOpen(!useEditor.getState().shortcutOpen);
@@ -797,20 +818,22 @@ export function App() {
 
   return (
     <div className="cad-app">
-      <Header onCommand={runCommand} onSearch={() => { setPaletteOpen(true); setPaletteQuery(''); }}
-        browserOpen={browserOpen} inspectorOpen={inspectorOpen} />
-      <CommandRibbon activeTab={activeTab} onTabChange={setActiveTab}
-        onCommand={runCommand} showGrid={showGrid} />
+      <Header onCommand={runCommand} showGrid={showGrid} browserOpen={browserOpen} inspectorOpen={inspectorOpen} />
+      <CommandStrip onCommand={runCommand} />
       <div className="work-area">
         {browserOpen && (
           <>
             <div className="browser-column" style={browserStyle}>
               <ProjectTree showBoard={showBoard} onToggleBoard={() => setShowBoard((value) => !value)}
+                onClose={() => setBrowserOpen(false)}
                 onWireMenu={(id, x, y) => setContextMenu({ id, x, y })} />
             </div>
             <ResizeGrip direction="left" onResize={setBrowserWidth} />
           </>
         )}
+        {!browserOpen && <button className="panel-edge-tab panel-edge-left"
+          title="Expand assembly browser" aria-label="Expand assembly browser"
+          onClick={() => setBrowserOpen(true)}><PanelLeftOpen size={18} /></button>}
         <section className="workspace-panel">
           <div className="document-tabs">
             <button className="document-tab active"><Box size={15} /> Assembly <span className="doc-tab-dot" /></button>
@@ -818,19 +841,10 @@ export function App() {
               <GitBranch size={15} /> Schematic <span className="small-coming-soon">PLANNED</span>
             </button>
             <span className="document-tab-fill" />
-            <span className="document-tab-label">WORKSPACE / 3D</span>
           </div>
           <div className="viewport-wrap">
             <Workspace3D showGrid={showGrid} showBoard={showBoard} cameraCommand={cameraCommand} />
-            <ViewportToolbar onCommand={runCommand} showGrid={showGrid} preset={cameraCommand.preset} />
-            <div className="viewport-mode">COMPONENT SIDE <span>·</span> {document.board.pitchMm.toFixed(2)} MM GRID</div>
             <Shortcuts onCommand={runCommand} />
-            <div className="viewport-help">
-              {tool === 'wire'
-                ? activeWireId ? 'Drag a direction arrow to extend · S for shortcuts · Esc to finish'
-                  : 'WIRE TOOL · Select a board hole to start'
-                : 'MIDDLE DRAG  Orbit    ·    RIGHT DRAG  Pan    ·    W  Create wire'}
-            </div>
             {notice && <div className="cad-toast" role="status">
               <span>{notice}</span>
               <button title="Dismiss message" onClick={() => setNotice(null)}><X size={14} /></button>
@@ -845,6 +859,9 @@ export function App() {
             </div>
           </>
         )}
+        {!inspectorOpen && <button className="panel-edge-tab panel-edge-right"
+          title="Expand properties inspector" aria-label="Expand properties inspector"
+          onClick={() => setInspectorOpen(true)}><PanelRightOpen size={18} /></button>}
       </div>
       <StatusBar showGrid={showGrid} showBoard={showBoard} />
       {paletteOpen && <CommandPalette query={paletteQuery} onQuery={setPaletteQuery}
