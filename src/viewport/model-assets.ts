@@ -4,7 +4,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { create } from 'zustand';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Group } from 'three';
-import type { KiCadImport } from '../domain/document';
+import type { KiCadImport, PhysicalFootprint } from '../domain/document';
 
 export type ModelState = 'preparing' | 'ready' | 'partial' | 'missing' | 'failed';
 export interface LoadedPart {
@@ -16,6 +16,7 @@ export interface ModelRecord {
   status: ModelState;
   parts: LoadedPart[];
   errors: string[];
+  footprint?: PhysicalFootprint;
 }
 interface ModelStore {
   records: Record<string, ModelRecord>;
@@ -35,6 +36,7 @@ interface NativeResult {
   status: string;
   models: NativePart[];
   errors: string[];
+  footprint?: PhysicalFootprint | null;
 }
 
 const loader = new GLTFLoader();
@@ -117,7 +119,10 @@ export function prepareProjectModels(source: KiCadImport, selected: string | nul
         const status: ModelState = errors.length
           ? (parts.length ? 'partial' : 'failed')
           : parts.length ? 'ready' : 'missing';
-        useModelAssets.getState().setRecord(id, { status, parts, errors });
+        useModelAssets.getState().setRecord(id, {
+          status, parts, errors,
+          footprint: result.footprint ?? source.footprints?.[id],
+        });
       } catch (error) {
         if (!isCurrent(myGeneration)) return;
         useModelAssets.getState().setRecord(id, {
