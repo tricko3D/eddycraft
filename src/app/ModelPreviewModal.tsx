@@ -10,7 +10,7 @@ import { prioritizeFootprint, useModelAssets } from '../viewport/model-assets';
 function Fit({ revision }: { revision: number }) {
   const bounds = useBounds();
   // The view is isolated, and re-fits only when the model or user action changes.
-  useEffect(() => { bounds.refresh().clip().fit(); }, [bounds, revision]);
+  useEffect(() => { bounds.refresh().clip().fit(); }, [revision]);
   return null;
 }
 function ResetOrientation({ revision }: { revision: number }) {
