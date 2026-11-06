@@ -909,10 +909,23 @@ export function App() {
   useEffect(() => {
     if (!isTauri()) return;
     let live = true;
-    void invoke<PointingDevices>('detect_pointing_devices')
-      .then(devices => { if (live) setPointingDevices(devices); })
-      .catch(error => reportAppEvent('WARN', 'native-input-detection', error));
-    return () => { live = false; };
+    let pending = false;
+    const refreshDevices = () => {
+      if (pending) return;
+      pending = true;
+      void invoke<PointingDevices>('detect_pointing_devices')
+        .then(devices => { if (live) setPointingDevices(devices); })
+        .catch(error => reportAppEvent('WARN', 'native-input-detection', error))
+        .finally(() => { pending = false; });
+    };
+    refreshDevices();
+    // A mouse may be attached or disconnected while ProtoCad is open.
+    // Refresh when the app regains focus without continuous HID polling.
+    window.addEventListener('focus', refreshDevices);
+    return () => {
+      live = false;
+      window.removeEventListener('focus', refreshDevices);
+    };
   }, []);
   const navigationInput = resolveNavigationInput(
     navigationPreference, pointingDevices, navigator.platform || navigator.userAgent,
