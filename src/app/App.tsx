@@ -1450,11 +1450,13 @@ export function App() {
       {componentMenu && kicad && (() => {
         const component = kicad.components.find(c => c.id === componentMenu.id);
         if (!component) return null;
-        const placed = Boolean(project.placements?.some(p => p.componentId === component.id));
+        const placement=project.placements?.find(p=>p.componentId===component.id);
+        const placed=Boolean(placement);
+        const staged=Boolean(placement && isStagedOffBoard(project.board,placement));
         const mapped = kicad.sheets.some(sheet =>
           sheet.locations?.some(location => location.componentId === component.id));
         return <ComponentContextMenu menu={componentMenu} component={component}
-          placed={placed} hasSchematicLocation={mapped}
+          placed={placed} staged={staged} hasSchematicLocation={mapped}
           onAction={componentAction} onClose={() => setComponentMenu(null)} />;
       })()}
       {helpOpen && <div className="help-overlay" onMouseDown={(event) => {
