@@ -52,6 +52,7 @@ pub fn run() {
             kicad::importer::import_kicad_project,
             assets::inspect_kicad_assets,
             assets::prepare_kicad_assets,
+            assets::inspect_kicad_project_assets,
             assets::prepare_kicad_project_assets
         ])
         .run(tauri::generate_context!())

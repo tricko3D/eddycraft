@@ -72,6 +72,11 @@ pub fn detect_installation(override_cli: Option<&str>) -> Result<LibraryInstalla
     } else {
         crate::kicad::importer::kicad_cli()?
     };
+    let supports_glb = Command::new(&cli).args(["pcb", "export", "glb", "--help"])
+        .output().is_ok_and(|status| status.status.success());
+    if !supports_glb {
+        return Err(format!("KiCad {} does not offer the native PCB GLB export needed for STEP conversion. KiCad 9 or later with 3D export support is required.", version));
+    }
     let root = cli.canonicalize().unwrap_or(cli.clone());
     let prefix = root.parent().and_then(Path::parent)
         .ok_or("Cannot determine KiCad installation directory")?;
