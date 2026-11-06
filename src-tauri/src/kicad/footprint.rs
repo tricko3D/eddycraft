@@ -95,11 +95,13 @@ fn pad(node: &Expr) -> Option<PhysicalPad> {
     if size_mm.iter().any(|n| *n <= 0.0) { return None; }
     let at = node.child("at");
     let drill_mm = node.child("drill").and_then(|d| {
-        let x = d.values().iter().skip(1).find_map(Expr::atom)
-            .and_then(|n| n.parse::<f64>().ok())?;
-        if !x.is_finite() || x <= 0.0 { return None; }
-        let y = d.values().iter().skip(2).find_map(Expr::atom)
-            .and_then(|n| n.parse::<f64>().ok()).unwrap_or(x);
+        // KiCad uses either (drill 0.8) or (drill oval 0.8 1.0).
+        let measures: Vec<f64> = d.values().iter().skip(1)
+            .filter_map(|token| token.atom()?.parse::<f64>().ok())
+            .filter(|n| n.is_finite() && *n > 0.0)
+            .collect();
+        let x = *measures.first()?;
+        let y = measures.get(1).copied().unwrap_or(x);
         Some([x,y])
     });
     Some(PhysicalPad {
