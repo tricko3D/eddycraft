@@ -916,6 +916,10 @@ export function App() {
       const candidate=projected?snapComponent(state.document.board,drag.id,
         projected.x,projected.z,projected.side,
         previous?.rotationQuarterTurns??original?.rotationQuarterTurns??0):null;
+      if (candidate && original) {
+        candidate.rotationDeg=original.rotationDeg;
+        candidate.locked=original.locked;
+      }
       state.updatePlacementGesture(candidate);
     };
     const pointerUp=(event:PointerEvent)=>{
@@ -928,9 +932,14 @@ export function App() {
       if (projected) {
         const original=state.document.placements?.find(p=>p.componentId===drag.id);
         const current=state.placementGesture?.candidate;
-        state.updatePlacementGesture(snapComponent(state.document.board,
+        const candidate=snapComponent(state.document.board,
           drag.id,projected.x,projected.z,projected.side,
-          current?.rotationQuarterTurns??original?.rotationQuarterTurns??0));
+          current?.rotationQuarterTurns??original?.rotationQuarterTurns??0);
+        if (candidate && original) {
+          candidate.rotationDeg=original.rotationDeg;
+          candidate.locked=original.locked;
+        }
+        state.updatePlacementGesture(candidate);
       } else state.updatePlacementGesture(null);
       if (event.type==='pointercancel') state.cancelPlacementGesture();
       else state.commitPlacementGesture();
