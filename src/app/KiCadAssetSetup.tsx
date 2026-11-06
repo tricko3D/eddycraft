@@ -245,7 +245,7 @@ export function KiCadAssetSetup({ onClose, onCacheCleared }: {
               {details?.message ?? 'Choose the KiCad installation to prepare its models.'}
             </p>}
             {phase === 'error' && <p className="asset-setup-error">
-              {failure ?? 'Model preparation did not finish.'} See Help > Application log for details.
+              {failure ?? 'Model preparation did not finish.'} See Help &gt; Application log for details.
             </p>}
             {failure && phase !== 'error' && <p className="asset-setup-error">{failure}</p>}
             {info && <p className="asset-setup-note" role="status">{info}</p>}
