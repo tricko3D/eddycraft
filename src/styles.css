@@ -425,15 +425,15 @@ button svg { flex: 0 0 auto; }
   .schematic-toolbar .schematic-readonly { display:none; }
 }
 
-/* Mandatory native library preparation, before the editor can be used. */
-.asset-setup-screen { position:fixed; inset:0; z-index:500; background:#f0f3f8;
+/* Optional 3D model settings dialog */
+.asset-setup-screen { position:fixed; inset:0; z-index:500; background:#26354a77;
   display:flex; align-items:center; justify-content:center; flex-direction:column;
   padding:30px; color:#202c3d; overflow:auto; }
 .asset-setup-card { background:#fff; width:min(100%,680px); border:1px solid #d5dde7;
   border-radius:10px; box-shadow:0 12px 45px #15243b17; overflow:hidden;
   padding:28px 32px 26px; }
 .asset-setup-brand { display:flex; align-items:center; gap:13px; padding-bottom:21px;
-  border-bottom:1px solid #e7ebf1; margin-bottom:27px; color:#255cc3; }
+  border-bottom:1px solid #e7ebf1; margin-bottom:27px; color:#255cc3; justify-content:space-between; }
 .asset-setup-brand strong { font-weight:750; font-size:17px; display:block; color:#192b45; }
 .asset-setup-brand small { font-size:9px; letter-spacing:1.25px;
   color:#77869a; font-weight:700; display:block; margin-top:3px; }
@@ -499,3 +499,12 @@ button svg { flex: 0 0 auto; }
   .asset-setup-metrics>div { padding:8px; }
   .asset-setup-screen { padding:12px; }
 }
+
+/* Conversion diagnostics are intentionally hidden until explicitly requested. */
+.asset-log { display:flex; flex-direction:column; gap:8px; margin-top:18px;
+  border:1px solid #dce3ec; border-radius:5px; padding:13px; }
+.asset-log strong { font-size:12px; }
+.asset-log small { color:#66758a; overflow-wrap:anywhere; }
+.asset-log textarea { width:100%; resize:vertical; min-height:94px;
+  border:1px solid #dce3ec; border-radius:4px; padding:9px;
+  background:#fafbfe; color:#404b5c; font:11px var(--mono); user-select:text; }
