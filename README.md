@@ -45,4 +45,4 @@ This repository remains separate from Perfboard Studio. All code or assets reuse
 
 ## Current physical placement limitation
 
-The initial placement flow saves component anchors to perfboard holes and displays generic 3D placeholders. It does not yet resolve KiCad footprint coordinates, pad geometry or actual cached KiCad 3D models into the scene. Model conversion still requires a native KiCad installation; a successful CI build does not establish that real models have been converted on the user's machine.
+The initial placement flow saves component anchors to perfboard holes and displays generic 3D placeholders. It does not yet resolve KiCad footprint coordinates, pad geometry or actual cached KiCad 3D models into the scene. Model preparation runs only for placed parts, or optionally for the entire library under Settings > 3D models. Bulk preparation may take 1–2 hours. Conversion failures are recorded in a local model-import.log and can be inspected in Settings. The viewport still uses generic markers until actual mesh rendering and footprint transforms are implemented.
