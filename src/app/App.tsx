@@ -976,13 +976,13 @@ export function App() {
         }
         setActiveTab('assembly');
         setShowBoard(true);
+        const [x, , z] = holePosition(state.document.board, placement.anchorHole);
+        const focus: [number, number, number] = [
+          x, placement.side === 'bottom' ? -state.document.board.thicknessMm : 0, z,
+        ];
         setCameraCommand(previous => ({
           ...previous,
-          focus: [
-            holePosition(state.document.board, placement.anchorHole)[0],
-            placement.side === 'bottom' ? -state.document.board.thicknessMm : 0,
-            holePosition(state.document.board, placement.anchorHole)[2],
-          ],
+          focus,
           revision: previous.revision + 1,
         }));
         setNotice(null);
