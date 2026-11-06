@@ -78,6 +78,14 @@ Read this file before modifying any code. The repository owner delegates technic
 - **Delete/Backspace** on a mounted/staged component opens an in-app
   confirmation and Unplaces the physical object only. The KiCad source is
   never deleted. Undo restores the placement.
+- **Wire tool has priority over 3D component meshes.** In Wire mode,
+  placed component models and previews must not register R3F pointer
+  interaction handlers or occlude the board's hole hit targets. Their
+  3D render remains visible but left-clicking through them selects the
+  underlying perfboard hole and starts a wire, not component Move/Select.
+  Switching to Wire clears prior component selection. Restore all
+  component hover, selection, context menu and manipulation interactions
+  when leaving Wire mode. Regression tests cover this tool-specific policy.
 - Clicking empty board/canvas clears component selection. Hide contextually
   unavailable actions instead of leaving disabled clutter in ribbons,
   menus, and the command palette.
