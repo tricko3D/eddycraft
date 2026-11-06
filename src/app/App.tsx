@@ -29,6 +29,10 @@ import { Workspace3D } from '../viewport/Workspace3D';
 import { WindowChrome } from './WindowChrome';
 import type { BoardProjector, CameraCommand, ViewPreset } from '../viewport/Workspace3D';
 import { snapComponent, isStagedOffBoard } from '../domain/placement-validation';
+import {
+  loadNavigationPreference, resolveNavigationInput, storeNavigationPreference,
+  type NavigationInput, type NavigationPreference, type PointingDevices,
+} from './navigation-input';
 
 type RibbonTab = 'Assembly' | 'Wiring' | 'Inspect' | 'View' | 'Tools';
 type CommandId =
@@ -36,6 +40,7 @@ type CommandId =
   | 'open' | 'save' | 'new' | 'undo' | 'redo' | 'open-palette'
   | 'view-isometric' | 'view-top' | 'view-bottom' | 'view-front' | 'view-left' | 'view-right'
   | 'toggle-grid' | 'toggle-browser' | 'toggle-inspector'
+  | 'navigation-auto' | 'navigation-mouse' | 'navigation-trackpad'
   | 'help' | 'manage-models' | 'application-log' | 'resolve-footprints' | 'view-3d-model' | 'import-kicad' | 'move-component'
   | 'edit-wire' | 'bend-wire' | 'junction' | 'measure' | 'highlight-net' | 'export-glb';
 
@@ -255,7 +260,13 @@ const menus: Record<MenuName, MenuItem[]> = {
     { separator: true },
     { title: 'Command palette', id: 'open-palette', shortcut: 'Ctrl+K' },
   ],
-  Settings: [{ title: '3D models…', id: 'manage-models' }],
+  Settings: [
+    { title: 'Automatic navigation', id: 'navigation-auto' },
+    { title: 'Mouse navigation', id: 'navigation-mouse' },
+    { title: 'Trackpad navigation', id: 'navigation-trackpad' },
+    { separator: true },
+    { title: '3D models…', id: 'manage-models' },
+  ],
   Help: [
     { title: 'Controls and shortcuts', id: 'help' },
     { separator: true },
@@ -285,11 +296,13 @@ function withoutEmptySeparators(items:MenuItem[]):MenuItem[] {
   return results;
 }
 
-function Header({ onCommand, showGrid, browserOpen, inspectorOpen }: {
+function Header({ onCommand, showGrid, browserOpen, inspectorOpen, navigationPreference, navigationInput }: {
   onCommand: (id: CommandId) => void;
   showGrid: boolean;
   browserOpen: boolean;
   inspectorOpen: boolean;
+  navigationPreference: NavigationPreference;
+  navigationInput: NavigationInput;
 }) {
   const name = useEditor(state => state.document.name);
   const history = useEditor(state => state.history.length);
@@ -319,7 +332,11 @@ function Header({ onCommand, showGrid, browserOpen, inspectorOpen }: {
     return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape); };
   }, [opened]);
   const checked = (id: CommandId | undefined) => id === 'toggle-grid' ? showGrid :
-    id === 'toggle-browser' ? browserOpen : id === 'toggle-inspector' ? inspectorOpen : false;
+    id === 'toggle-browser' ? browserOpen :
+    id === 'toggle-inspector' ? inspectorOpen :
+    id === 'navigation-auto' ? navigationPreference === 'auto' :
+    id === 'navigation-mouse' ? navigationPreference === 'mouse' :
+    id === 'navigation-trackpad' ? navigationPreference === 'trackpad' : false;
   const visibleItems=(name:MenuName)=>withoutEmptySeparators(
     menus[name].filter(item=>item.separator||(!item.planned && commandAvailable(item.id,availability))),
   );
@@ -346,7 +363,8 @@ function Header({ onCommand, showGrid, browserOpen, inspectorOpen }: {
                     setOpened(null);
                   }}>
                   <span className="cad-menu-check">{checked(item.id) ? '✓' : ''}</span>
-                  <span className="cad-menu-label">{item.title}</span>
+                  <span className="cad-menu-label">{item.id === 'navigation-auto'
+                    ? `Automatic navigation (${navigationInput})` : item.title}</span>
                   {item.shortcut && <span className="cad-menu-shortcut">{item.shortcut}</span>}
                 </button>
               ))}
@@ -881,6 +899,24 @@ export function App() {
   const [inspectorWidth, setInspectorWidth] = useState(276);
   const [showBoard, setShowBoard] = useState(true);
   const [showGrid, setShowGrid] = useState(true);
+  const [navigationPreference, setNavigationPreference] = useState<NavigationPreference>(() =>
+    loadNavigationPreference(key => window.localStorage.getItem(key)));
+  const [pointingDevices, setPointingDevices] = useState<PointingDevices | null>(null);
+  useEffect(() => {
+    storeNavigationPreference(navigationPreference,
+      (key, value) => window.localStorage.setItem(key, value));
+  }, [navigationPreference]);
+  useEffect(() => {
+    if (!isTauri()) return;
+    let live = true;
+    void invoke<PointingDevices>('detect_pointing_devices')
+      .then(devices => { if (live) setPointingDevices(devices); })
+      .catch(error => reportAppEvent('WARN', 'native-input-detection', error));
+    return () => { live = false; };
+  }, []);
+  const navigationInput = resolveNavigationInput(
+    navigationPreference, pointingDevices, navigator.platform || navigator.userAgent,
+  );
   const [cameraCommand, setCameraCommand] = useState<CameraCommand>({ preset: 'isometric', revision: 0 });
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState('');
@@ -1221,6 +1257,9 @@ export function App() {
         break;
       case 'application-log': setAppLogOpen(true); break;
       case 'manage-models': setModelSettingsOpen(true); break;
+      case 'navigation-auto': setNavigationPreference('auto'); break;
+      case 'navigation-mouse': setNavigationPreference('mouse'); break;
+      case 'navigation-trackpad': setNavigationPreference('trackpad'); break;
       case 'view-3d-model':
         if (state.selectedComponentId) setModelPreviewId(state.selectedComponentId);
         break;
@@ -1330,7 +1369,9 @@ export function App() {
 
   return (
     <div className="cad-app">
-      <Header onCommand={runCommand} showGrid={showGrid} browserOpen={browserOpen} inspectorOpen={inspectorOpen} />
+      <Header onCommand={runCommand} showGrid={showGrid} browserOpen={browserOpen}
+        inspectorOpen={inspectorOpen} navigationPreference={navigationPreference}
+        navigationInput={navigationInput} />
       <CommandStrip onCommand={runCommand} />
       <div className="work-area">
         {browserOpen && (
@@ -1376,6 +1417,7 @@ export function App() {
                   }} />
               : <>
                 <Workspace3D showGrid={showGrid} showBoard={showBoard} cameraCommand={cameraCommand}
+                  navigationInput={navigationInput}
                   onProjector={updateProjector}
                   onComponentMenu={(id, x, y) => {
                     setContextMenu(null);
