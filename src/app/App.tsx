@@ -766,10 +766,15 @@ export function App() {
   const [paletteQuery, setPaletteQuery] = useState('');
   const [contextMenu, setContextMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<'assembly' | 'schematic'>('assembly');
+  const [importBusy, setImportBusy] = useState(false);
+  const importInProgress = useRef(false);
   const notice = useEditor((state) => state.notice);
   const setNotice = useEditor((state) => state.setNotice);
 
   const project = useEditor((state) => state.document);
+  const kicad = project.kicad;
+  useEffect(() => { if (!kicad) setActiveTab('assembly'); }, [kicad]);
   const observedDocument = useRef(project);
   const documentChangeInProgress = useRef(false);
   const closingInProgress = useRef(false);
@@ -847,6 +852,32 @@ export function App() {
     return () => { disposed = true; unlisten?.(); };
   }, [setNotice]);
 
+  const importSelectedKiCad = useCallback(async () => {
+    if (!isTauri()) {
+      setNotice('KiCad import requires the ProtoCad desktop application.');
+      return;
+    }
+    if (importInProgress.current || documentChangeInProgress.current) return;
+    try {
+      const chosen = await open({
+        title: 'Select KiCad project or root schematic', multiple: false, directory: false,
+        filters: [{ name: 'KiCad project', extensions: ['kicad_pro', 'kicad_sch'] }],
+      });
+      if (typeof chosen !== 'string') return;
+      importInProgress.current = true;
+      setImportBusy(true);
+      const data = await invoke<KiCadImport>('import_kicad_project', { path: chosen });
+      useEditor.getState().importKiCad(data);
+      setActiveTab('schematic');
+      setNotice(`Imported ${data.components.length} components and ${data.sheets.length} schematic sheets`);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : String(error));
+    } finally {
+      setImportBusy(false);
+      importInProgress.current = false;
+    }
+  }, [setNotice]);
+
   const runCommand = useCallback((command: CommandId) => {
     const state = useEditor.getState();
     switch (command) {
@@ -859,6 +890,7 @@ export function App() {
       case 'open': void requestDocumentAction('open'); break;
       case 'save': void runNative(saveAssembly); break;
       case 'new': void requestDocumentAction('new'); break;
+      case 'import-kicad': void importSelectedKiCad(); break;
       case 'undo': state.undo(); break;
       case 'redo': state.redo(); break;
       case 'view-isometric': case 'view-top': case 'view-bottom':
@@ -876,7 +908,7 @@ export function App() {
       default: break; // Planned commands remain disabled in the UI.
     }
     state.setShortcutOpen(false);
-  }, [runNative, requestDocumentAction]);
+  }, [runNative, requestDocumentAction, importSelectedKiCad]);
 
   useEffect(() => {
     function onKeyboard(event: KeyboardEvent) {
@@ -946,9 +978,25 @@ export function App() {
           title="Expand assembly browser" aria-label="Expand assembly browser"
           onClick={() => setBrowserOpen(true)}><PanelLeftOpen size={18} /></button>}
         <section className="workspace-panel">
+          <div className="document-tabs" role="tablist" aria-label="Workspace views">
+            <button className={activeTab === 'assembly' ? 'document-tab active' : 'document-tab'}
+              role="tab" aria-selected={activeTab === 'assembly'}
+              onClick={() => setActiveTab('assembly')}><Box size={15} /> 3D Assembly</button>
+            {kicad && <button className={activeTab === 'schematic' ? 'document-tab active' : 'document-tab'}
+              role="tab" aria-selected={activeTab === 'schematic'}
+              onClick={() => setActiveTab('schematic')}><CircuitBoard size={15} /> Schematic</button>}
+            <span className="document-tab-fill" />
+          </div>
           <div className="viewport-wrap">
-            <Workspace3D showGrid={showGrid} showBoard={showBoard} cameraCommand={cameraCommand} />
-            <Shortcuts onCommand={runCommand} />
+            {activeTab === 'schematic' && kicad
+              ? <SchematicViewer source={kicad} />
+              : <>
+                <Workspace3D showGrid={showGrid} showBoard={showBoard} cameraCommand={cameraCommand} />
+                <Shortcuts onCommand={runCommand} />
+              </>}
+            {importBusy && <div className="kicad-import-busy" role="status">
+              Importing KiCad schematic and component netlist…
+            </div>}
             {notice && <div className="cad-toast" role="status">
               <span>{notice}</span>
               <button title="Dismiss message" onClick={() => setNotice(null)}><X size={14} /></button>
