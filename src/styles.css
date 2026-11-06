@@ -768,7 +768,7 @@ button svg { flex: 0 0 auto; }
   border-color:#d2e0f5;}
 .assembly-view-trigger:focus-visible,.assembly-view-dropdown button:focus-visible {
   outline:2px solid #508aea;outline-offset:1px;}
-.assembly-view-dropdown {position:absolute;right:0;top:calc(100% + 5px);min-width:188px;z-index:70;
+.assembly-view-dropdown {position:absolute;right:0;top:calc(100% + 5px);min-width:220px;z-index:70;
   background:#fff;border:1px solid #c7d2e0;border-radius:6px;padding:5px;
   box-shadow:0 9px 26px #1b304233;display:flex;flex-direction:column;gap:1px;}
 .assembly-view-menu-heading {font-size:10px;font-weight:750;letter-spacing:.45px;text-transform:uppercase;
@@ -782,6 +782,3 @@ button svg { flex: 0 0 auto; }
 .assembly-view-style-label {display:flex;flex-direction:column;gap:2px;}
 .assembly-view-style-label strong {font-size:11.5px;font-weight:600;}
 .assembly-view-style-label small {font-size:9.7px;color:#8090a4;}
-.assembly-view-menu-footnote {display:flex;gap:5px;align-items:center;border-top:1px solid #e5eaf0;
-  margin:6px 4px 1px;padding:8px 5px 4px;color:#909da9;font-size:9.5px;line-height:1.35;
-  white-space:normal;}
