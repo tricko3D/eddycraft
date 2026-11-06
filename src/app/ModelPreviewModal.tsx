@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Canvas } from '@react-three/fiber';
+import { Canvas, useThree } from '@react-three/fiber';
 import { Bounds, OrbitControls, useBounds } from '@react-three/drei';
 import { Maximize2, RotateCcw, X } from 'lucide-react';
 import * as THREE from 'three';
@@ -13,11 +13,23 @@ function Fit({ revision }: { revision: number }) {
   useEffect(() => { bounds.refresh().clip().fit(); }, [bounds, revision]);
   return null;
 }
-function ModelScene({ footprint, state, showFootprint, revision }: {
+function ResetOrientation({ revision }: { revision: number }) {
+  const { camera, controls } = useThree();
+  useEffect(() => {
+    camera.position.set(24, 18, 30);
+    camera.up.set(0, 1, 0);
+    const orbit = controls as unknown as { target: THREE.Vector3; update: () => void } | null;
+    if (orbit) { orbit.target.set(0, 0, 0); orbit.update(); }
+    else camera.lookAt(0, 0, 0);
+  }, [camera, controls, revision]);
+  return null;
+}
+function ModelScene({ footprint, state, showFootprint, revision, resetRevision }: {
   footprint?: PhysicalFootprint;
   state?: ReturnType<typeof useModelAssets.getState>['records'][string];
   showFootprint: boolean;
   revision: number;
+  resetRevision: number;
 }) {
   return (
     <>
@@ -26,6 +38,7 @@ function ModelScene({ footprint, state, showFootprint, revision }: {
       <hemisphereLight args={['#ffffff','#8697aa',1.5]}/>
       <directionalLight position={[30,40,45]} intensity={2.0}/>
       <directionalLight position={[-30,15,-20]} intensity={0.85}/>
+      <ResetOrientation revision={resetRevision}/>
       <Bounds key={revision} fit clip observe margin={1.5}>
         <ComponentGeometry footprint={footprint} record={state} showFootprint={showFootprint}/>
         <Fit revision={revision}/>
@@ -73,6 +86,7 @@ export function ModelPreviewModal({ component, footprint, onClose }: {
   const record = useModelAssets(state => state.records[component.footprint]);
   const [showFootprint, setShowFootprint] = useState(false);
   const [revision, setRevision] = useState(0);
+  const [resetRevision, setResetRevision] = useState(0);
   const materials = useMemo(() => availableMaterials(record), [record]);
 
   useEffect(() => { prioritizeFootprint(component.footprint); }, [component.footprint]);
@@ -93,7 +107,8 @@ export function ModelPreviewModal({ component, footprint, onClose }: {
         <div className="model-viewer-canvas">
           <Canvas camera={{ position: [24,18,30], fov: 42, near: 0.01, far: 200000 }}>
             <ModelScene footprint={footprint} state={record} showFootprint={showFootprint}
-              revision={revision + (record?.parts.length ?? 0) * 100}/>
+              revision={revision + (record?.parts.length ?? 0) * 100}
+              resetRevision={resetRevision}/>
           </Canvas>
           <div className="model-viewer-hint">
             {record?.status === 'preparing' ? 'Preparing model…'
@@ -106,7 +121,10 @@ export function ModelPreviewModal({ component, footprint, onClose }: {
             onChange={event => { setShowFootprint(event.target.checked); setRevision(i=>i+1); }}/>
             Show footprint and pads</label>
           <button onClick={() => setRevision(i => i+1)}><Maximize2 size={14}/> Fit view</button>
-          <button onClick={() => setRevision(i => i+1)}><RotateCcw size={14}/> Reset view</button>
+          <button onClick={() => {
+            setResetRevision(i => i+1);
+            setRevision(i => i+1);
+          }}><RotateCcw size={14}/> Reset view</button>
         </div>
         <div className="model-viewer-materials">
           <strong>Materials ({materials.length})</strong>
