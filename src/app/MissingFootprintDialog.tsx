@@ -2,14 +2,8 @@ import { useEffect, useState } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { AlertTriangle, CheckCircle2, ClipboardCopy, FileText, FolderOpen, RefreshCcw, X } from 'lucide-react';
-import type { KiCadImport, PhysicalFootprint } from '../domain/document';
+import type { KiCadImport, PhysicalFootprint, MissingFootprint } from '../domain/document';
 
-export interface MissingFootprint {
-  id: string;
-  references: string[];
-  reason: string;
-  searched: string[];
-}
 export interface FootprintRepairResult {
   footprints: Record<string, PhysicalFootprint>;
   missing: MissingFootprint[];
