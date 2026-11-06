@@ -61,6 +61,12 @@ export function KiCadAssetSetup({ onClose }: { onClose: () => void }) {
         setFailure('3D model preparation is available in the desktop app.');
         return;
       }
+      const running = await invoke<AssetProgress | null>('get_kicad_asset_progress');
+      if (running && ['indexing', 'hashing', 'converting'].includes(running.phase)) {
+        setProgress(running);
+        setPhase('running');
+        return;
+      }
       const status = await invoke<AssetInspection>('inspect_kicad_assets', { cliOverride: override });
       setDetails(status);
       setPhase(!status.installed ? 'missing' : status.ready ? 'complete' : 'ready');
