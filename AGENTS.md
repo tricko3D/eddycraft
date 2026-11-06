@@ -78,6 +78,18 @@ Read this file before modifying any code. The repository owner delegates technic
 - **Delete/Backspace** on a mounted/staged component opens an in-app
   confirmation and Unplaces the physical object only. The KiCad source is
   never deleted. Undo restores the placement.
+- **Opposite-face footprint guide:** A committed KiCad component on the top
+  face projects its footprint outline, pad rings, numbered pins and available
+  KiCad pin/net labels onto the **underside** of the perfboard, as a white,
+  silkscreen-style virtual marking. A component on the underside projects
+  onto the **top**. Include reference/value labels. Use F.SilkS artwork when
+  available, falling back to fab outlines or the footprint bounds. Do not
+  invent electrical pin names: label pins with imported KiCad connection
+  strings when present, omit unconnected placeholders.
+  The projection follows the same footprint anchor and rotation as the
+  component, and must disappear while staged off-board. It is a **single
+  transparent, non-pickable texture**, not an actual edit to KiCad silkscreen
+  or a new physical part. It must NEVER obstruct hole picking in Wiring mode.
 - **Placed through-hole component pins receive visible solder joints.**
   Their physical joint assignment comes from the actual KiCad footprint
   through-hole pad instance, transformed by placement side, orientation and
