@@ -84,6 +84,7 @@ export function ModelPreviewModal({ component, footprint, onClose }: {
   onClose: () => void;
 }) {
   const record = useModelAssets(state => state.records[component.footprint]);
+  const resolvedFootprint = footprint ?? record?.footprint;
   const [showFootprint, setShowFootprint] = useState(false);
   const [revision, setRevision] = useState(0);
   const [resetRevision, setResetRevision] = useState(0);
@@ -106,7 +107,7 @@ export function ModelPreviewModal({ component, footprint, onClose }: {
         </header>
         <div className="model-viewer-canvas">
           <Canvas camera={{ position: [24,18,30], fov: 42, near: 0.01, far: 200000 }}>
-            <ModelScene footprint={footprint} state={record} showFootprint={showFootprint}
+            <ModelScene footprint={resolvedFootprint} state={record} showFootprint={showFootprint}
               revision={revision + (record?.parts.length ?? 0) * 100}
               resetRevision={resetRevision}/>
           </Canvas>
