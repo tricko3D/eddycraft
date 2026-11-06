@@ -120,7 +120,7 @@ describe('footprint-based placement and snapping',()=>{
     p.kicad!.footprints!['Custom:DIP4'].pads[1].atMm=[2,-1.27];
     // The slightly off-grid lead is allowed to bend into a nearby hole,
     // rather than being treated as disconnected.
-    expect(validatePlacement(p,at()).warnings.join(' ')).toMatch(/Pad 2 needs a 0\\.73 mm bent lead/);
+    expect(validatePlacement(p,at()).warnings.join(' ')).toMatch(/Pad 2 needs a 0\.73 mm bent lead/);
     expect(drilledHoles(p.board,at(),p.kicad!.footprints!['Custom:DIP4'])).toHaveLength(3);
   });
   it('warns when a drill is wider than the drilled board hole',()=>{
