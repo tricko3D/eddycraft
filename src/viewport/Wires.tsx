@@ -149,12 +149,14 @@ function WireMesh({ wire, selected, editing, board, gizmoFocus, gizmoHovered }: 
 
 type HandleDirection = ExtrusionDirection;
 
-function GizmoHandle({ wire, direction, board, onPreview, onHover }: {
+function GizmoHandle({ wire, direction, board, onPreview, onHover, onDragState, muted }: {
   wire: WirePath;
   direction: HandleDirection;
   board: BoardDefinition;
   onPreview: (wire: WirePath | null) => void;
   onHover: (hovered: boolean) => void;
+  onDragState: (dragging: boolean) => void;
+  muted: boolean;
 }) {
   const camera = useThree((state) => state.camera);
   const size = useThree((state) => state.size);
@@ -181,7 +183,8 @@ function GizmoHandle({ wire, direction, board, onPreview, onHover }: {
 
   const color = AXIS_COLORS[direction];
   const active = hovered || dragging.current;
-  const opacity = active ? 1 : 0.84;
+  // The held axis remains prominent; all others fade immediately on pointer-down.
+  const opacity = muted ? 0.075 : active ? 1 : 0.84;
   const shaftRadius = active ? 0.21 : 0.14;
   const coneRadius = active ? 0.47 : 0.38;
   const highlightColor = active ? '#102948' : '#1D3857';
@@ -225,6 +228,7 @@ function GizmoHandle({ wire, direction, board, onPreview, onHover }: {
     event.stopPropagation();
     (event.target as Element | null)?.setPointerCapture(event.pointerId);
     dragging.current = true;
+    onDragState(true);
     originalMouse.current = { x: event.clientX, y: event.clientY };
     calculateScreenStep();
     candidateRef.current = null;
@@ -252,6 +256,7 @@ function GizmoHandle({ wire, direction, board, onPreview, onHover }: {
     event.stopPropagation();
     if (!dragging.current) return;
     dragging.current = false;
+    onDragState(false);
     if (commit && candidateRef.current) commitWireDrag(candidateRef.current);
     candidateRef.current = null;
     onPreview(null);
@@ -292,7 +297,7 @@ function GizmoHandle({ wire, direction, board, onPreview, onHover }: {
   const tip = vector.clone().multiplyScalar(arrowLength + 0.16).add(offset);
 
   return (
-    <group position={original} {...events}>
+    <group position={original} {...(muted ? {} : events)}>
       <mesh position={center} quaternion={arrowQuaternion} renderOrder={8}>
         <cylinderGeometry args={[shaftRadius, shaftRadius, arrowLength, 12]} />
         <meshBasicMaterial color={color} transparent opacity={opacity}
@@ -328,7 +333,12 @@ export function Wires() {
   const active = wires.find(wire => wire.id === activeId);
   const [preview, setPreview] = useState<WirePath | null>(null);
   const [hoveredHandle, setHoveredHandle] = useState<HandleDirection | null>(null);
-  useEffect(() => { setHoveredHandle(null); setPreview(null); }, [activeId]);
+  const [draggingHandle, setDraggingHandle] = useState<HandleDirection | null>(null);
+  useEffect(() => {
+    setHoveredHandle(null);
+    setDraggingHandle(null);
+    setPreview(null);
+  }, [activeId]);
 
   return (
     <>
@@ -345,6 +355,9 @@ export function Wires() {
           {ARROWS.map((direction) =>
             <GizmoHandle key={direction} wire={active} direction={direction}
               board={board} onPreview={setPreview}
+              muted={draggingHandle !== null && draggingHandle !== direction}
+              onDragState={value => setDraggingHandle(current =>
+                value ? direction : current === direction ? null : current)}
               onHover={value => setHoveredHandle(current =>
                 value ? direction : current === direction ? null : current)} />)}
 
