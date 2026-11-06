@@ -33,6 +33,9 @@ pub struct FootprintRepair {
     pub footprints: BTreeMap<String, PhysicalFootprint>,
     pub missing: Vec<MissingFootprint>,
     pub diagnostics_path: String,
+    /// Every parsed KiCad nickname to library-directory mapping, with manual
+    /// overrides applied. Exposed for diagnostics and user inspection.
+    pub registered_libraries: BTreeMap<String, String>,
 }
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -239,7 +242,17 @@ pub fn resolve(
     let tables = parsed_tables(&install,project,&mut warnings);
     let mut footprints = BTreeMap::new();
     let mut missing = Vec::new();
+    let mut registered_libraries: BTreeMap<String, String> = tables.iter()
+        .map(|(name,path)| (name.clone(),path.to_string_lossy().into_owned())).collect();
+    for (name,path) in &overrides.libraries {
+        registered_libraries.insert(name.clone(),path.clone());
+    }
     let mut report = format!("Source: {}\nKiCad: {}\n\n",project.display(),install.version);
+    report.push_str("Registered footprint libraries (nickname -> path):\n");
+    for (name,path) in &registered_libraries {
+        report.push_str(&format!("  {name} -> {path}\n"));
+    }
+    report.push('\n');
     for warning in &warnings { report.push_str(&format!("Library table warning: {warning}\n")); }
     let unique: BTreeMap<String, BTreeSet<String>> = ids.iter()
         .filter(|(id,_)| !id.is_empty())
@@ -262,7 +275,7 @@ pub fn resolve(
         }
     }
     let diagnostics_path = append_diagnostics(app,event,&report)?;
-    Ok(FootprintRepair {footprints,missing,diagnostics_path})
+    Ok(FootprintRepair {footprints,missing,diagnostics_path,registered_libraries})
 }
 #[tauri::command]
 pub async fn repair_kicad_footprints(
