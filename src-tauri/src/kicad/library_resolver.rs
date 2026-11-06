@@ -227,9 +227,11 @@ fn candidate_paths(
     let folder = format!("{library}.pretty");
     let root = project_dir(project);
     let mut out = Vec::new();
+    // KiCad's registered libraries are authoritative when their file exists.
+    // Saved manual repairs provide a fallback for unavailable/moved tables.
+    if let Some(dir) = tables.get(library) { out.push(dir.join(&file)); }
     if let Some(single) = overrides.files.get(id) { out.push(PathBuf::from(single)); }
     if let Some(dir) = overrides.libraries.get(library) { out.push(PathBuf::from(dir).join(&file)); }
-    if let Some(dir) = tables.get(library) { out.push(dir.join(&file)); }
     out.push(root.join(&folder).join(&file));
     out.push(root.join("footprints").join(&folder).join(&file));
     for dir in &install.footprint_roots { out.push(dir.join(&folder).join(&file)); }
@@ -411,6 +413,54 @@ mod tests {
         assert!(warnings.is_empty(),"{warnings:?}");
         assert_eq!(result.unwrap().pads.len(),1);
         assert!(paths.iter().any(|p|p.contains("custom.pretty")));
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn expands_configured_path_variables_from_kicad_common_json() {
+        let dir = env::temp_dir().join(format!("protocad-config-vars-{}",std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("custom.pretty")).unwrap();
+        fs::write(dir.join("kicad_common.json"),r#"{
+            "environment":{"vars":{"PROTOCAD_TEST_FOOTPRINT_LIBRARY":"custom.pretty"}}
+        }"#).unwrap();
+        fs::write(dir.join("fp-lib-table"),r#"(fp_lib_table
+            (lib (name "TestConfig") (type "KiCad")
+                (uri "${PROTOCAD_TEST_FOOTPRINT_LIBRARY}") (options "") (descr "")))"#).unwrap();
+        fs::write(dir.join("custom.pretty").join("Part.kicad_mod"),
+            r#"(footprint "Part" (pad "1" thru_hole circle
+                (at 0 0) (size 1.6 1.6) (drill 0.8)))"#).unwrap();
+        let project = dir.join("demo.kicad_pro");
+        let mut warnings = Vec::new();
+        let tables = parsed_tables(&install(),&project,&mut warnings);
+        assert!(warnings.is_empty(),"{warnings:?}");
+        assert_eq!(tables["TestConfig"],dir.join("custom.pretty"));
+        let (found,_,_) = lookup(&install(),&project,"TestConfig:Part",
+            &LibraryOverrides::default(),&tables);
+        assert!(found.is_some());
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn nested_tables_resolve_library_nicknames() {
+        let dir = env::temp_dir().join(format!("protocad-nested-fp-{}",std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("nested.pretty")).unwrap();
+        fs::write(dir.join("fp-lib-table"),r#"(fp_lib_table
+            (lib (name "Outer") (type "Table") (uri "${KIPRJMOD}/inside.table")
+                 (options "") (descr "")))"#).unwrap();
+        fs::write(dir.join("inside.table"),r#"(fp_lib_table
+            (lib (name "Inner") (type "KiCad")
+                 (uri "${KIPRJMOD}/nested.pretty") (options "") (descr "")))"#).unwrap();
+        fs::write(dir.join("nested.pretty").join("Part.kicad_mod"),
+            r#"(footprint "Part" (pad "1" thru_hole circle
+                (at 0 0) (size 1.6 1.6) (drill 0.8)))"#).unwrap();
+        let mut warnings = Vec::new();
+        let project = dir.join("demo.kicad_pro");
+        let tables = parsed_tables(&install(),&project,&mut warnings);
+        assert!(warnings.is_empty(),"{warnings:?}");
+        assert_eq!(tables["Inner"],dir.join("nested.pretty"));
+        let (found,_,_) = lookup(&install(),&project,"Inner:Part",
+            &LibraryOverrides::default(),&tables);
+        assert!(found.is_some());
         fs::remove_dir_all(dir).unwrap();
     }
     #[test]
