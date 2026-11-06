@@ -809,8 +809,13 @@ export function App() {
     documentChangeInProgress.current = true;
     try {
       if (!await confirmReplacingModifiedDocument()) return;
-      if (action === 'new') useEditor.getState().setDocument(createDocument());
-      else await openAssembly();
+      if (action === 'new') {
+        useEditor.getState().setDocument(createDocument());
+        // Switch away from any previously loaded KiCad schematic immediately.
+        setActiveTab('assembly');
+      } else if (await openAssembly()) {
+        setActiveTab('assembly');
+      }
     } catch (error) {
       setNotice(error instanceof Error ? error.message : String(error));
     } finally {

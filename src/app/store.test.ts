@@ -159,6 +159,40 @@ describe('editor document commands', () => {
     expect(useEditor.getState().document.kicad?.sheets).toHaveLength(1);
   });
 
+  it('starts a fresh assembly after opening an imported KiCad project', () => {
+    const opened = createDocument();
+    opened.name = 'Previous controller';
+    opened.kicad = {
+      sourcePath: 'controller.kicad_pro',
+      schematicPath: 'controller.kicad_sch',
+      cliVersion: '9.0',
+      netCount: 1,
+      components: [{ id: 'root:U1', reference: 'U1', value: 'ESP32',
+        footprint: 'Module:ESP32', libraryId: 'MCU:ESP32',
+        sheetPath: '/', pins: { '1': 'GND' } }],
+      sheets: [{ id: 'root', name: 'Root', svg: '<svg/>' }],
+    };
+    useEditor.getState().setDocument(opened, 'C:\\projects\\controller.protocad');
+    useEditor.getState().selectComponent('root:U1');
+    useEditor.getState().setHoveredHole({ column: 3, row: 3 });
+    useEditor.getState().setShortcutOpen(true);
+
+    const next = createDocument();
+    useEditor.getState().setDocument(next);
+
+    const state = useEditor.getState();
+    expect(state.document.id).not.toBe(opened.id);
+    expect(state.document.kicad).toBeUndefined();
+    expect(state.document.wires).toEqual([]);
+    expect(state.projectPath).toBeNull();
+    expect(state.selectedComponentId).toBeNull();
+    expect(state.hoveredHole).toBeNull();
+    expect(state.shortcutOpen).toBe(false);
+    expect(state.history).toEqual([]);
+    expect(state.future).toEqual([]);
+    expect(isDocumentDirty(state)).toBe(false);
+  });
+
   it('renames the project without mutating the previous document history', () => {
     const initial = useEditor.getState().document.name;
     useEditor.getState().renameProject('Test board');

@@ -200,7 +200,8 @@ export const useEditor = create<EditorState>((set, get) => ({
   setDocument: (document, path = null) => set({
     document, savedSnapshot: JSON.stringify(document), projectPath: path,
     history: [], future: [], selectedComponentId: null, selectedWireId: null,
-    activeWireId: null, selectedHole: null, tool: 'select', notice: null,
+    activeWireId: null, selectedHole: null, hoveredHole: null,
+    shortcutOpen: false, tool: 'select', notice: null,
   }),
   undo: () => set((state) => {
     if (!state.history.length) return {};
