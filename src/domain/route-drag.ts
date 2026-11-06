@@ -92,10 +92,10 @@ export function dragWireRoute(
   const step = Math.abs(unit[1]) > 0.5 ? wireDiameter(wire) : board.pitchMm;
   let remaining = Math.abs(signedSteps) * step;
   const points: Vec3[] = wire.points.map(point => [...point] as Vec3);
-  let retracted = false;
 
-  // Retraction is allowed in either drag direction, but an inward motion on a
-  // positive-pointing handle never spawns backwards geometry automatically.
+  // Consume any trailing collinear segment pointing opposite the drag.
+  // This remains reversible because every preview is rebuilt from the same
+  // immutable snapshot at pointer-down, including mid-drag sign changes.
   while (remaining > EPS && points.length > 1) {
     const end = points[points.length - 1];
     const previous = points[points.length - 2];
@@ -103,7 +103,6 @@ export function dragWireRoute(
     const segmentLength = norm(segment);
     if (!sameLine(segment, direction) || dot(segment, direction) >= -EPS) break;
 
-    retracted = true;
     if (remaining >= segmentLength - EPS) {
       points.pop();
       remaining -= segmentLength;
@@ -113,35 +112,26 @@ export function dragWireRoute(
     }
   }
 
-  if (signedSteps < 0 && !retracted) return null;
-
   if (remaining > EPS) {
-    // Negative drags must de-extrude, not accidentally create a U-turn.
-    // Exception: a vertical drag that has already consumed its former leg
-    // can continue past an actual horizontal bend, producing the new vertical
-    // leg in the SAME gesture. At the starting anchor, never reverse.
-    const continueAfterBend = signedSteps >= 0 ||
-      (retracted && Math.abs(direction[1]) > 0.5 && points.length > 1);
-    if (continueAfterBend) {
-      const end = points[points.length - 1];
-      const target = cleanPoint(add(end, scaled(direction, remaining)));
-      if (points.length === 1) points.push(target);
-      else {
-        const lastSegment = subtract(end, points[points.length - 2]);
-        if (sameLine(lastSegment, direction) && dot(lastSegment, direction) > EPS) {
-          points[points.length - 1] = target;
-        } else {
-          points.push(target);
-        }
+    // All four arrows are bidirectional. Their orientation is a visual affordance,
+    // not a restriction: dragging in either direction uses the same constrained
+    // axis. Retraction consumes the opposing tail first; any remaining distance
+    // continues as a new leg, even across a bend in the same mouse gesture.
+    const end = points[points.length - 1];
+    const target = cleanPoint(add(end, scaled(direction, remaining)));
+    if (points.length === 1) {
+      points.push(target);
+    } else {
+      const lastSegment = subtract(end, points[points.length - 2]);
+      if (sameLine(lastSegment, direction) && dot(lastSegment, direction) > EPS) {
+        points[points.length - 1] = target;
+      } else {
+        points.push(target);
       }
     }
   }
 
-  if (points.length < 2) {
-    // A complete retract to the fixed start leaves a tiny, editable lead in
-    // the existing direction instead of deleting the electrical anchor.
-    return null;
-  }
+  if (points.length < 2) return null;
   if (!routeIsPhysical(points, board, wireDiameter(wire))) return null;
   if (points.length === wire.points.length &&
     points.every((point, i) => samePoint(point, wire.points[i]))) return null;
