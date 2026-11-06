@@ -273,6 +273,41 @@ const toolsGroups: { title: string; actions: RibbonAction[] }[] = [
     ['measure', 'highlight-net'].includes(action.id)) },
   { title: 'KiCad', actions: allActions.filter(action => action.id === 'import-kicad') },
 ];
+interface CommandContext {
+  history:number;
+  future:number;
+  selectedWireId:string|null;
+  activeWireId:string|null;
+  selectedComponentId:string|null;
+  placedComponent:boolean;
+  hasMissingFootprints:boolean;
+}
+function commandAvailable(id:CommandId|undefined,c:CommandContext):boolean {
+  if (!id) return true;
+  switch(id) {
+    case 'undo':return c.history>0;
+    case 'redo':return c.future>0;
+    case 'delete-wire':return Boolean(c.selectedWireId);
+    case 'finish-wire':return Boolean(c.activeWireId);
+    case 'move-component':case 'unplace-component':return c.placedComponent;
+    case 'view-3d-model':return Boolean(c.selectedComponentId);
+    case 'resolve-footprints':return c.hasMissingFootprints;
+    case 'export-glb':case 'edit-wire':case 'bend-wire':case 'junction':
+    case 'measure':case 'highlight-net':return false;
+    default:return true;
+  }
+}
+function withoutEmptySeparators(items:MenuItem[]):MenuItem[] {
+  const results:MenuItem[]=[];
+  for(const item of items) {
+    if (item.separator) {
+      if (results.length && !results[results.length-1].separator) results.push(item);
+    } else results.push(item);
+  }
+  if (results[results.length-1]?.separator) results.pop();
+  return results;
+}
+
 function Header({ onCommand, showGrid, browserOpen, inspectorOpen }: {
   onCommand: (id: CommandId) => void;
   showGrid: boolean;
@@ -284,6 +319,14 @@ function Header({ onCommand, showGrid, browserOpen, inspectorOpen }: {
   const future = useEditor(state => state.future.length);
   const selectedWireId = useEditor(state => state.selectedWireId);
   const activeWireId = useEditor(state => state.activeWireId);
+  const selectedComponentId=useEditor(state=>state.selectedComponentId);
+  const placedComponent=useEditor(state=>(state.document.placements??[])
+    .some(p=>p.componentId===state.selectedComponentId));
+  const hasMissingFootprints=useEditor(state=>Boolean(state.document.kicad?.missingFootprints?.length));
+  const availability:CommandContext={
+    history,future,selectedWireId,activeWireId,selectedComponentId,
+    placedComponent,hasMissingFootprints,
+  };
   const [opened, setOpened] = useState<MenuName | null>(null);
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -298,10 +341,9 @@ function Header({ onCommand, showGrid, browserOpen, inspectorOpen }: {
   }, [opened]);
   const checked = (id: CommandId | undefined) => id === 'toggle-grid' ? showGrid :
     id === 'toggle-browser' ? browserOpen : id === 'toggle-inspector' ? inspectorOpen : false;
-  const disabled = (item: MenuItem) => !!item.planned ||
-    (item.id === 'undo' && !history) || (item.id === 'redo' && !future) ||
-    (item.id === 'delete-wire' && !selectedWireId) ||
-    (item.id === 'finish-wire' && !activeWireId);
+  const visibleItems=(name:MenuName)=>withoutEmptySeparators(
+    menus[name].filter(item=>item.separator||(!item.planned && commandAvailable(item.id,availability))),
+  );
   return (
     <header className="app-header">
       <Brand />
@@ -316,11 +358,11 @@ function Header({ onCommand, showGrid, browserOpen, inspectorOpen }: {
               {name}
             </button>
             {opened === name && <div className="cad-menu-dropdown" role="menu" aria-label={name + ' commands'}>
-              {menus[name].map((item, index) => item.separator ? (
+              {visibleItems(name).map((item, index) => item.separator ? (
                 <div className="cad-menu-separator" key={'separator-' + index} role="separator" />
               ) : (
                 <button className="cad-menu-item" role="menuitem" key={item.id + '-' + index}
-                  disabled={disabled(item)} onClick={() => {
+                  onClick={() => {
                     if (item.id) onCommand(item.id);
                     setOpened(null);
                   }}>
@@ -343,19 +385,26 @@ function CommandStrip({ onCommand }: { onCommand: (id: CommandId) => void }) {
   const activeWireId = useEditor(state => state.activeWireId);
   const selectedComponentId = useEditor(state => state.selectedComponentId);
   const placedComponent = useEditor(state => !!state.document.placements?.some(p => p.componentId === state.selectedComponentId));
+  const history=useEditor(state=>state.history.length);
+  const future=useEditor(state=>state.future.length);
+  const hasMissingFootprints=useEditor(state=>Boolean(state.document.kicad?.missingFootprints?.length));
+  const availability:CommandContext={
+    history,future,selectedWireId,activeWireId,selectedComponentId,
+    placedComponent,hasMissingFootprints,
+  };
+  const visibleGroups=toolsGroups.map(group=>({
+    ...group,actions:group.actions.filter(action=>
+      !action.disabled && commandAvailable(action.id,availability)),
+  })).filter(group=>group.actions.length>0);
   return (
     <div className="command-strip" role="toolbar" aria-label="CAD tools">
-      {toolsGroups.map(group => <div className="command-group" key={group.title} aria-label={group.title}>
-        {group.actions.map(({ id, label, icon: Icon, disabled, help }) => {
-          const unavailable = disabled || (id === 'finish-wire' && !activeWireId) ||
-            (id === 'delete-wire' && !selectedWireId) ||
-            (['place-component', 'move-component', 'view-3d-model'].includes(id) && !selectedComponentId) ||
-            (id === 'rotate-component' && !placedComponent);
-          const active = (id === 'select' && tool === 'select') || (id === 'wire' && tool === 'wire') ||
-            (['place-component', 'move-component'].includes(id) && tool === 'place');
+      {visibleGroups.map(group => <div className="command-group" key={group.title} aria-label={group.title}>
+        {group.actions.map(({ id, label, icon: Icon, help }) => {
+          const active=(id==='select' && tool==='select')
+            || (id==='wire' && tool==='wire')
+            || (id==='move-component' && tool==='move');
           return <button key={id} className={active ? 'command-tool active' : 'command-tool'}
-            disabled={unavailable} aria-pressed={active}
-            title={disabled ? label + ' · Not implemented yet' : help || label}
+            aria-pressed={active} title={help||label}
             onClick={() => onCommand(id)}><Icon size={16} strokeWidth={1.75} /><span>{label}</span></button>;
         })}
       </div>)}
@@ -730,9 +779,22 @@ function CommandPalette({ query, onQuery, onClose, onCommand }: {
   onCommand: (command: CommandId) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
+  const selectedComponentId=useEditor(state=>state.selectedComponentId);
+  const selectedWireId=useEditor(state=>state.selectedWireId);
+  const activeWireId=useEditor(state=>state.activeWireId);
+  const history=useEditor(state=>state.history.length);
+  const future=useEditor(state=>state.future.length);
+  const placedComponent=useEditor(state=>(state.document.placements??[])
+    .some(p=>p.componentId===state.selectedComponentId));
+  const hasMissingFootprints=useEditor(state=>Boolean(state.document.kicad?.missingFootprints?.length));
+  const availability:CommandContext={
+    history,future,selectedWireId,activeWireId,selectedComponentId,
+    placedComponent,hasMissingFootprints,
+  };
   useEffect(() => { input.current?.focus(); }, []);
   const items = allActions.filter((action) =>
-    !action.disabled && `${action.label} ${action.id}`.toLowerCase().includes(query.toLowerCase()));
+    !action.disabled && commandAvailable(action.id,availability)
+    && `${action.label} ${action.id}`.toLowerCase().includes(query.toLowerCase()));
   return (
     <div className="palette-backdrop" onMouseDown={(event) => {
       if (event.target === event.currentTarget) onClose();
