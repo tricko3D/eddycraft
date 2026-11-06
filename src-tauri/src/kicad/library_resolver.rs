@@ -162,33 +162,53 @@ fn resolve_uri(uri: &str, project: &Path, install: &LibraryInstallation,
     let path = PathBuf::from(normal);
     Some(if path.is_absolute() { path } else { root.join(path) })
 }
+fn read_table(
+    file: &Path, install: &LibraryInstallation, project: &Path,
+    vars: &BTreeMap<String,String>, mappings: &mut BTreeMap<String,PathBuf>,
+    visited: &mut BTreeSet<PathBuf>, warnings: &mut Vec<String>, depth: usize,
+) {
+    if !file.is_file() { return; }
+    if depth >= 8 {
+        warnings.push(format!("Nested footprint table limit reached at {}",file.display()));
+        return;
+    }
+    let normalized = file.canonicalize().unwrap_or_else(|_|file.to_owned());
+    if !visited.insert(normalized) { return; }
+    let source = match fs::read_to_string(file) {
+        Ok(source) => source,
+        Err(e) => { warnings.push(format!("Cannot read {}: {e}",file.display())); return; }
+    };
+    let root = match parse_kicad_expression(&source, "fp_lib_table") {
+        Ok(root) => root,
+        Err(e) => { warnings.push(format!("Invalid {}: {e}",file.display())); return; }
+    };
+    for lib in root.children("lib") {
+        let (Some(name),Some(uri)) = (lib.field("name"),lib.field("uri")) else { continue };
+        let kind = lib.field("type").unwrap_or("KiCad");
+        let Some(path) = resolve_uri(uri,project,install,vars) else {
+            warnings.push(format!("Cannot expand library path for {name} in {}",file.display()));
+            continue;
+        };
+        match kind {
+            "KiCad" => { mappings.insert(name.to_owned(),path); },
+            "Table" => read_table(&path,install,project,vars,mappings,visited,warnings,depth+1),
+            other => warnings.push(format!(
+                "Footprint library {name} uses unsupported format {other} in {}",file.display())),
+        }
+    }
+}
 fn parsed_tables(
     install: &LibraryInstallation, project: &Path,
     warnings: &mut Vec<String>,
 ) -> BTreeMap<String, PathBuf> {
-    let mut all = BTreeMap::new();
     let vars = configured_variables(project,install,warnings);
+    let mut all = BTreeMap::new();
+    let mut visited = BTreeSet::new();
     // Global first, project-specific registration takes precedence.
     let mut paths = table_paths(project, &install.version);
     if !paths.is_empty() { paths.rotate_left(1); }
     for table in paths {
-        if !table.is_file() { continue; }
-        let source = match fs::read_to_string(&table) {
-            Ok(source) => source,
-            Err(e) => { warnings.push(format!("Cannot read {}: {e}", table.display())); continue; }
-        };
-        let root = match parse_kicad_expression(&source, "fp_lib_table") {
-            Ok(root) => root,
-            Err(e) => { warnings.push(format!("Invalid {}: {e}", table.display())); continue; }
-        };
-        for lib in root.children("lib") {
-            if let (Some(name),Some(uri)) = (lib.field("name"), lib.field("uri")) {
-                match resolve_uri(uri, project, install, &vars) {
-                    Some(path) => { all.insert(name.to_owned(), path); },
-                    None => warnings.push(format!("Cannot expand library path for {name} in {}",table.display())),
-                }
-            }
-        }
+        read_table(&table,install,project,&vars,&mut all,&mut visited,warnings,0);
     }
     all
 }
