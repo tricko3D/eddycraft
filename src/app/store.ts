@@ -307,7 +307,8 @@ export const useEditor = create<EditorState>((set, get) => ({
   startWire: (hole) => {
     set((state) => {
     if (state.tool !== 'wire') {
-      return { selectedHole: hole, selectedWireId: null, activeWireId: null };
+      return { selectedHole:hole, selectedWireId:null, selectedComponentId:null,
+        activeWireId:null, tool:state.tool==='move'?'select':state.tool };
     }
     // Only one conductor may be actively extruded. A second board click must
     // never silently abandon the current route or create a new wire.
