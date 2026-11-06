@@ -14,15 +14,16 @@ import { componentGizmoLayout } from './component-gizmo-layout';
 import { useModelAssets } from './model-assets';
 
 function PlacedModel({ component, footprint, placement, board, wires, tool,
-  preview = false, warning = false, showFootprints = true,
-  displayStyle = 'shaded', onComponentMenu }: {
+  preview = false, warning = false, showFootprintComponentSide = false,
+  showFootprintSolderSide = true, displayStyle = 'shaded', onComponentMenu }: {
   component: KiCadComponent;
   footprint?: PhysicalFootprint;
   placement: ComponentPlacement;
   board: BoardDefinition;
   wires: WirePath[];
   tool: ActiveTool;
-  showFootprints?:boolean;
+  showFootprintComponentSide?:boolean;
+  showFootprintSolderSide?:boolean;
   displayStyle?:AssemblyDisplayStyle;
   preview?: boolean;
   warning?: boolean;
@@ -77,9 +78,11 @@ function PlacedModel({ component, footprint, placement, board, wires, tool,
         </group>
       </group>
     </group>
-    {showFootprints && resolvedFootprint && <BacksideFootprint
-      board={board} placement={placement} component={component}
-      footprint={resolvedFootprint} preview={preview}/>}
+    {(showFootprintComponentSide || showFootprintSolderSide) && resolvedFootprint &&
+      <BacksideFootprint board={board} placement={placement} component={component}
+        footprint={resolvedFootprint} preview={preview}
+        showComponentSide={showFootprintComponentSide}
+        showSolderSide={showFootprintSolderSide}/>}
     {!preview && resolvedFootprint &&
       <ComponentSolderJoints board={board} placement={placement}
         footprint={resolvedFootprint} wires={wires} displayStyle={displayStyle}/>}
@@ -89,10 +92,12 @@ function PlacedModel({ component, footprint, placement, board, wires, tool,
 /** The committed placement stays unchanged until a gesture finishes. During
  * drag/rotation the selected instance is visually substituted by translucent
  * geometry, but document history and serialization remain untouched. */
-export function PlacedComponents({ onComponentMenu, showFootprints = true,
+export function PlacedComponents({ onComponentMenu,
+  showFootprintComponentSide = false, showFootprintSolderSide = true,
   displayStyle = 'shaded' }: {
   onComponentMenu?: (id: string, x: number, y: number) => void;
-  showFootprints?: boolean;
+  showFootprintComponentSide?:boolean;
+  showFootprintSolderSide?:boolean;
   displayStyle?: AssemblyDisplayStyle;
 }) {
   const board = useEditor(state=>state.document.board);
@@ -131,7 +136,9 @@ export function PlacedComponents({ onComponentMenu, showFootprints = true,
       return <PlacedModel key={component.id} component={component}
         footprint={footprints?.[component.footprint]}
         placement={placement} board={board} wires={wires} tool={tool}
-        showFootprints={showFootprints} displayStyle={displayStyle}
+        showFootprintComponentSide={showFootprintComponentSide}
+        showFootprintSolderSide={showFootprintSolderSide}
+        displayStyle={displayStyle}
         onComponentMenu={onComponentMenu}/>;
     })}
     {showGizmo && selectedPlacement && selectedComponent && layout &&
@@ -143,7 +150,9 @@ export function PlacedComponents({ onComponentMenu, showFootprints = true,
         component={ghostComponent}
         footprint={footprints?.[ghostComponent.footprint]}
         placement={ghost} board={board} wires={wires} tool={tool} preview
-        showFootprints={showFootprints} displayStyle={displayStyle}
+        showFootprintComponentSide={showFootprintComponentSide}
+        showFootprintSolderSide={showFootprintSolderSide}
+        displayStyle={displayStyle}
         warning={Boolean(gesture?.validation?.warnings.length
           || gesture?.validation?.errors.length)}/>}
   </group>;
