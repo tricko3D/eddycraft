@@ -21,25 +21,25 @@ pub struct SymbolLocation {
 }
 
 #[derive(Debug, Clone)]
-enum Expr {
+pub(crate) enum Expr {
     Atom(String),
     List(Vec<Expr>),
 }
 
 impl Expr {
-    fn atom(&self) -> Option<&str> {
+    pub(crate) fn atom(&self) -> Option<&str> {
         if let Self::Atom(value) = self { Some(value) } else { None }
     }
-    fn values(&self) -> &[Expr] {
+    pub(crate) fn values(&self) -> &[Expr] {
         if let Self::List(items) = self { items } else { &[] }
     }
-    fn kind(&self) -> &str {
+    pub(crate) fn kind(&self) -> &str {
         self.values().first().and_then(Expr::atom).unwrap_or_default()
     }
     fn child(&self, key: &str) -> Option<&Expr> {
         self.values().iter().find(|expr| expr.kind() == key)
     }
-    fn children<'a>(&'a self, key: &'a str) -> impl Iterator<Item = &'a Expr> {
+    pub(crate) fn children<'a>(&'a self, key: &'a str) -> impl Iterator<Item = &'a Expr> {
         self.values().iter().filter(move |expr| expr.kind() == key)
     }
     fn arg(&self, index: usize) -> Option<&str> {
@@ -135,6 +135,16 @@ pub(crate) fn catalogue_symbol_ids(source: &str) -> Result<Vec<String>, String> 
     Ok(root.children("symbol")
         .filter_map(|symbol| symbol.arg(1).map(str::to_owned))
         .collect())
+}
+
+/// Shared lossless-enough KiCad list reader for footprint geometry.
+pub(crate) fn parse_kicad_expression(source: &str, expected: &str) -> Result<Expr, String> {
+    let mut reader = Reader { data: source.as_bytes(), index: 0 };
+    let expr = reader.parse(0)?;
+    if expr.kind() != expected { return Err(format!("Unexpected KiCad expression root: {}", expr.kind())); }
+    reader.skip_space();
+    if reader.index != reader.data.len() { return Err("Trailing KiCad tokens".into()); }
+    Ok(expr)
 }
 
 fn parse_sexp(source: &str) -> Result<Expr, String> {
