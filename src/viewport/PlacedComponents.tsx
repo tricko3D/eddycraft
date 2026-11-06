@@ -8,14 +8,13 @@ import { PlacementGizmos } from './PlacementGizmos';
 import { useModelAssets } from './model-assets';
 
 function PlacedModel({ component, footprint, placement, board, preview = false,
-  warning = false, showGizmos = false, onComponentMenu }: {
+  warning = false, onComponentMenu }: {
   component: KiCadComponent;
   footprint?: PhysicalFootprint;
   placement: ComponentPlacement;
   board: BoardDefinition;
   preview?: boolean;
   warning?: boolean;
-  showGizmos?: boolean;
   onComponentMenu?: (id: string, x: number, y: number) => void;
 }) {
   const selected = useEditor(state => state.selectedComponentId === component.id);
@@ -27,7 +26,11 @@ function PlacedModel({ component, footprint, placement, board, preview = false,
     <group position={frame.position} rotation={[0,frame.rotationY,0]}
       onClick={event => {
         event.stopPropagation();
-        if (preview) return;
+        if (preview) {
+          const state=useEditor.getState();
+          if (state.placementGesture?.source==='command') state.commitPlacementGesture();
+          return;
+        }
         select(component.id);
       }}
       onContextMenu={event => {
@@ -45,9 +48,6 @@ function PlacedModel({ component, footprint, placement, board, preview = false,
         </group>
       </group>
     </group>
-    {!preview && selected && showGizmos &&
-      <PlacementGizmos componentId={component.id} placement={placement}
-        board={board} footprint={resolvedFootprint}/>}
   </>;
 }
 
@@ -63,9 +63,17 @@ export function PlacedComponents({ onComponentMenu }: {
   const placements = useEditor(state=>state.document.placements);
   const gesture = useEditor(state=>state.placementGesture);
   const tool = useEditor(state=>state.tool);
+  const selectedComponentId = useEditor(state=>state.selectedComponentId);
   const byId = new Map((components??[]).map(c=>[c.id,c]));
   const ghost = gesture?.candidate && gesture.overBoard ? gesture.candidate : null;
   const ghostComponent = ghost ? byId.get(ghost.componentId) : undefined;
+  const selectedPlacement = (placements??[]).find(p=>p.componentId===selectedComponentId);
+  const selectedComponent = selectedPlacement && byId.get(selectedPlacement.componentId);
+  // Keep the gizmo mounted for the entire pointer gesture, even while the
+  // committed model is temporarily replaced by its translucent preview.
+  const showGizmo = Boolean(selectedPlacement && selectedComponent
+    && tool==='select' && (!gesture ||
+       gesture.source==='move' || gesture.source==='rotate'));
   return <group>
     {(placements??[]).map(placement=>{
       const component = byId.get(placement.componentId);
@@ -74,9 +82,12 @@ export function PlacedComponents({ onComponentMenu }: {
       return <PlacedModel key={component.id} component={component}
         footprint={footprints?.[component.footprint]}
         placement={placement} board={board}
-        showGizmos={tool==='select' && !gesture}
         onComponentMenu={onComponentMenu}/>;
     })}
+    {showGizmo && selectedPlacement && selectedComponent &&
+      <PlacementGizmos key={selectedComponent.id} componentId={selectedComponent.id}
+        placement={selectedPlacement} board={board}
+        footprint={footprints?.[selectedComponent.footprint]}/>}
     {ghost && ghostComponent &&
       <PlacedModel key={`preview-${ghost.componentId}`}
         component={ghostComponent}
