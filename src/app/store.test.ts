@@ -15,6 +15,31 @@ describe('editor document commands', () => {
     expect(useEditor.getState().document.wires).toHaveLength(0);
   });
 
+  it('locks camera orbit during wire arrow drag and always releases the lock',()=>{
+    const editor=useEditor.getState();
+    editor.setTool('wire');
+    editor.startWire({column:4,row:5});
+    useEditor.getState().setWireHandleDragging(true);
+    expect(useEditor.getState().wireHandleDragging).toBe(true);
+    expect(useEditor.getState().tool).toBe('wire');
+    // Releasing or cancelling a handle drag restores orbit navigation.
+    useEditor.getState().setWireHandleDragging(false);
+    expect(useEditor.getState().wireHandleDragging).toBe(false);
+    useEditor.getState().setWireHandleDragging(true);
+    useEditor.getState().finishCurrentWire();
+    expect(useEditor.getState().wireHandleDragging).toBe(false);
+    useEditor.getState().startWire({column:4,row:5});
+    useEditor.getState().setWireHandleDragging(true);
+    useEditor.getState().finishWire();
+    expect(useEditor.getState().wireHandleDragging).toBe(false);
+    useEditor.getState().setWireHandleDragging(true);
+    useEditor.getState().setTool('select');
+    expect(useEditor.getState().wireHandleDragging).toBe(false);
+    useEditor.getState().setWireHandleDragging(true);
+    useEditor.getState().setDocument(createDocument());
+    expect(useEditor.getState().wireHandleDragging).toBe(false);
+  });
+
   it('starts wiring through a mounted component without activating its selection',()=>{
     const imported:KiCadImport={
       sourcePath:'board.kicad_pro',schematicPath:'board.kicad_sch',
