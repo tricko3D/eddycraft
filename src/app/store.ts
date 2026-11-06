@@ -31,6 +31,7 @@ interface EditorState {
   selectComponent: (id: string) => void;
   placeSelectedComponent: (hole: BoardHole) => void;
   rotateSelectedComponent: () => void;
+  flipSelectedComponent: () => void;
   unplaceSelectedComponent: () => void;
   importKiCad: (data: KiCadImport) => void;
   resolveKiCadFootprints: (result: {
@@ -129,6 +130,19 @@ export const useEditor = create<EditorState>((set, get) => ({
           p.componentId === id
             ? { ...p, rotationQuarterTurns: ((p.rotationQuarterTurns + 1) % 4) as 0 | 1 | 2 | 3 }
             : p),
+      }),
+      notice: null,
+    };
+  }),
+  flipSelectedComponent: () => set((state) => {
+    const id = state.selectedComponentId;
+    if (!id || !(state.document.placements ?? []).some(p => p.componentId === id)) return {};
+    return {
+      ...pushDocument(state, {
+        ...state.document,
+        placements: state.document.placements!.map(placement => placement.componentId === id
+          ? { ...placement, side: placement.side === 'top' ? 'bottom' as const : 'top' as const }
+          : placement),
       }),
       notice: null,
     };
