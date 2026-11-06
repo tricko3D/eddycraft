@@ -57,6 +57,16 @@ Read AGENTS.md, docs/architecture.md and docs/product.md before making changes. 
 
 This repository remains separate from Perfboard Studio. All code or assets reused from other projects require a license review.
 
-## Current physical placement limitation
+## Physical placement and current limitations
 
-The initial placement flow saves component anchors to perfboard holes and displays generic 3D placeholders. It does not yet resolve KiCad footprint coordinates, pad geometry or actual cached KiCad 3D models into the scene. Model preparation runs only for placed parts, or optionally for the entire library under Settings > 3D models. Bulk preparation may take 1–2 hours. Relevant errors and warnings are recorded in a single local app.log, available through Help > Application log. The viewport still uses generic markers until actual mesh rendering and footprint transforms are implemented.
+ProtoCad now imports KiCad footprint definitions and can prepare and render
+cached 3D component models, including in an isolated model viewer. The
+`feature/phase-3-interactive-placement` branch adds drag-to-place, physical
+3D axis/rotation/flip gizmos and conservative pad/hole placement warnings.
+
+It remains a prototype, **not an electrical design-rule checker** or
+manufacturing validation tool. Exact 3D model-to-board height alignment is
+not yet reliable for every component, see
+[issue #9](https://github.com/tricko3D/protocad/issues/9).
+Important warnings and errors go into the single local app.log under
+Help > Application log.
