@@ -64,8 +64,8 @@ export function angleFromScreenPointer(
 export function snapYawDegrees(
   rawDegrees:number,
   currentStop:number|null=null,
-  enterTolerance=9,
-  releaseTolerance=14,
+  enterTolerance=15,
+  releaseTolerance=22,
 ): {angle:number; stop:number|null} {
   const angle=normalizeYawDegrees(rawDegrees);
   if (!Number.isFinite(angle)) return {angle:0,stop:null};
