@@ -7,7 +7,7 @@ import {
   Command, Eye, EyeOff, FilePlus2, FolderOpen, GitBranch, Grid2X2,
   GripVertical, Layers3, Maximize,
   MousePointer2, Move3D, PanelLeftClose, PanelLeftOpen,
-  PanelRightClose, PanelRightOpen, Rotate3D, Ruler, Save as SaveIcon,
+  PanelRightOpen, Rotate3D, Ruler, Save as SaveIcon,
   Search, Settings2, Trash2, Waypoints, X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -818,6 +818,8 @@ export function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState('');
   const [contextMenu, setContextMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [componentMenu, setComponentMenu] = useState<ComponentMenuTarget | null>(null);
+  const [browserFocus, setBrowserFocus] = useState<{ id: string; revision: number } | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'assembly' | 'schematic'>('assembly');
   const [schematicFocus, setSchematicFocus] = useState<SchematicFocusRequest | null>(null);
@@ -957,6 +959,60 @@ export function App() {
     setNotice(null);
   }, [setNotice]);
 
+  const componentAction = useCallback((action: ComponentMenuAction, id: string) => {
+    const state = useEditor.getState();
+    const source = state.document.kicad;
+    if (!source?.components.some(component => component.id === id)) return;
+    state.selectComponent(id);
+    const placement = state.document.placements?.find(item => item.componentId === id);
+    switch (action) {
+      case 'schematic':
+        locateComponent(id);
+        break;
+      case 'board':
+        if (!placement) {
+          setNotice('This component has not been placed on the board.');
+          break;
+        }
+        setActiveTab('assembly');
+        setShowBoard(true);
+        setCameraCommand(previous => ({
+          ...previous,
+          focus: [
+            holePosition(state.document.board, placement.anchorHole)[0],
+            placement.side === 'bottom' ? -state.document.board.thicknessMm : 0,
+            holePosition(state.document.board, placement.anchorHole)[2],
+          ],
+          revision: previous.revision + 1,
+        }));
+        setNotice(null);
+        break;
+      case 'browser':
+        setBrowserOpen(true);
+        setBrowserFocus(previous => ({ id, revision: (previous?.revision ?? 0) + 1 }));
+        setNotice(null);
+        break;
+      case 'place':
+        if (placement) {
+          setActiveTab('assembly');
+          setNotice('Component already on the board. Use Find in board to locate it.');
+          break;
+        }
+        setActiveTab('assembly');
+        state.setTool('place');
+        break;
+      case 'model':
+        setModelPreviewId(id);
+        break;
+      case 'flip':
+        if (placement) state.flipSelectedComponent();
+        break;
+      case 'unplace':
+        if (placement) state.unplaceSelectedComponent();
+        break;
+    }
+  }, [locateComponent, setNotice]);
+
   const importSelectedKiCad = useCallback(async () => {
     if (!isTauri()) {
       setNotice('KiCad import requires the ProtoCad desktop application.');
@@ -1064,6 +1120,7 @@ export function App() {
       if (event.key === 'Escape') {
         setPaletteOpen(false);
         setContextMenu(null);
+        setComponentMenu(null);
         setHelpOpen(false);
         useEditor.getState().finishWire();
         useEditor.getState().setShortcutOpen(false);
@@ -1109,8 +1166,15 @@ export function App() {
             <div className="browser-column" style={browserStyle}>
               <ProjectTree showBoard={showBoard} onToggleBoard={() => setShowBoard((value) => !value)}
                 onClose={() => setBrowserOpen(false)}
-                onWireMenu={(id, x, y) => setContextMenu({ id, x, y })}
-                onLocateComponent={locateComponent} />
+                focusComponent={browserFocus}
+                onWireMenu={(id, x, y) => {
+                  setComponentMenu(null);
+                  setContextMenu({ id, x, y });
+                }}
+                onComponentMenu={(id, x, y) => {
+                  setContextMenu(null);
+                  setComponentMenu({ kind: 'component', id, x, y, source: 'browser' });
+                }} />
             </div>
             <ResizeGrip direction="left" onResize={setBrowserWidth} />
           </>
@@ -1137,7 +1201,11 @@ export function App() {
                     setBrowserOpen(true);
                   }} />
               : <>
-                <Workspace3D showGrid={showGrid} showBoard={showBoard} cameraCommand={cameraCommand} />
+                <Workspace3D showGrid={showGrid} showBoard={showBoard} cameraCommand={cameraCommand}
+                  onComponentMenu={(id, x, y) => {
+                    setContextMenu(null);
+                    setComponentMenu({ kind: 'component', id, x, y, source: 'viewport' });
+                  }} />
                 <Shortcuts onCommand={runCommand} />
               </>}
             {importBusy && <div className="kicad-import-busy" role="status">
@@ -1182,6 +1250,16 @@ export function App() {
       {paletteOpen && <CommandPalette query={paletteQuery} onQuery={setPaletteQuery}
         onClose={() => setPaletteOpen(false)} onCommand={runCommand} />}
       {contextMenu && <ContextMenu menu={contextMenu} onClose={() => setContextMenu(null)} onCommand={runCommand} />}
+      {componentMenu && kicad && (() => {
+        const component = kicad.components.find(c => c.id === componentMenu.id);
+        if (!component) return null;
+        const placed = Boolean(project.placements?.some(p => p.componentId === component.id));
+        const mapped = kicad.sheets.some(sheet =>
+          sheet.locations?.some(location => location.componentId === component.id));
+        return <ComponentContextMenu menu={componentMenu} component={component}
+          placed={placed} hasSchematicLocation={mapped}
+          onAction={componentAction} onClose={() => setComponentMenu(null)} />;
+      })()}
       {helpOpen && <div className="help-overlay" onMouseDown={(event) => {
         if (event.target === event.currentTarget) setHelpOpen(false);
       }}>
