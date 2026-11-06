@@ -108,6 +108,7 @@ function BoardProjectionBridge({ onProjector }: {
 }
 
 function Scene({ showGrid, showBoard, cameraCommand, onComponentMenu, onProjector }: Workspace3DProps) {
+  const manipulating = useEditor(state => Boolean(state.placementGesture));
   return (
     <>
       <color attach="background" args={['#f1f3f6']} />
@@ -120,6 +121,7 @@ function Scene({ showGrid, showBoard, cameraCommand, onComponentMenu, onProjecto
       <Wires />
       <PlacedComponents onComponentMenu={onComponentMenu} />
       <OrbitControls
+        enabled={!manipulating}
         makeDefault
         target={[0, 0, 0]}
         mouseButtons={{
