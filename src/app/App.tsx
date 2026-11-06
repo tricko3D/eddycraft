@@ -846,6 +846,27 @@ export function App() {
   const project = useEditor((state) => state.document);
   const kicad = project.kicad;
   const selectedComponentId = useEditor((state) => state.selectedComponentId);
+  const requestedModels = useRef(new Set<string>());
+  // Only prepare models actually needed by the physical assembly. This never
+  // blocks schematic import or board editing, and does not alter source files.
+  useEffect(() => {
+    if (!isTauri() || !kicad) return;
+    const components = new Map(kicad.components.map(component => [component.id, component]));
+    for (const placement of project.placements ?? []) {
+      const component = components.get(placement.componentId);
+      if (!component?.footprint) continue;
+      const key = `${project.id}:${kicad.sourcePath}:${component.id}:${component.footprint}`;
+      if (requestedModels.current.has(key)) continue;
+      requestedModels.current.add(key);
+      void invoke<{ status: string; paths: string[] }>('prepare_component_model', {
+        footprint: component.footprint, projectPath: kicad.sourcePath,
+      }).then(result => {
+        if (result.status === 'busy') requestedModels.current.delete(key);
+      }).catch(() => {
+        setNotice(`The 3D model for ${component.reference} could not be prepared. View the error log in Settings.`);
+      });
+    }
+  }, [kicad, project.id, project.placements, setNotice]);
   useEffect(() => {
     if (!kicad) {
       setActiveTab('assembly');
