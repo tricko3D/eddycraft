@@ -3,11 +3,11 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { message, open, save } from '@tauri-apps/plugin-dialog';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
-  Box, Cable, Check, ChevronDown, ChevronRight, CircleCheck, CircleDashed, CircleHelp, CircuitBoard,
+  Box, Cable, Check, ChevronDown, ChevronRight, CircleCheck, CircleDashed, CircleDot, CircleHelp, CircuitBoard,
   Command, Eye, EyeOff, FilePlus2, FolderOpen, GitBranch, Grid2X2,
-  GripVertical, Layers3, Maximize,
+  GripVertical, Layers3, Lock, Maximize,
   MousePointer2, Move3D, PanelLeftClose, PanelLeftOpen,
-  PanelRightOpen, Rotate3D, Ruler, Save as SaveIcon,
+  PanelRightOpen, Ruler, Save as SaveIcon,
   Search, Settings2, Trash2, Waypoints, X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -20,20 +20,33 @@ import { KiCadAssetSetup } from './KiCadAssetSetup';
 import { ModelPreviewModal } from './ModelPreviewModal';
 import { ApplicationLogDialog } from './ApplicationLogDialog';
 import { ComponentContextMenu, type ComponentMenuAction, type ComponentMenuTarget } from './ComponentActions';
+import { ConfirmUnplaceDialog } from './ConfirmUnplaceDialog';
+import { commandAvailable, type CommandContext } from './command-availability';
 import { reportAppEvent } from './app-logging';
 import { MissingFootprintDialog, type FootprintRepairResult } from './MissingFootprintDialog';
 import { prepareProjectModels, prioritizeFootprint, clearModelResources } from '../viewport/model-assets';
 import { Workspace3D } from '../viewport/Workspace3D';
+import { AssemblyViewControls } from './AssemblyViewControls';
+import {
+  loadAssemblyViewSettings, saveAssemblyViewSettings, toggleAssemblyLayer,
+  type AssemblyLayer, type AssemblyDisplayStyle,
+} from './assembly-view-settings';
 import { WindowChrome } from './WindowChrome';
-import type { CameraCommand, ViewPreset } from '../viewport/Workspace3D';
+import type { BoardProjector, CameraCommand, ViewPreset } from '../viewport/Workspace3D';
+import { snapComponent, isStagedOffBoard } from '../domain/placement-validation';
+import {
+  loadNavigationPreference, resolveNavigationInput, storeNavigationPreference,
+  type NavigationInput, type NavigationPreference, type PointingDevices,
+} from './navigation-input';
 
 type RibbonTab = 'Assembly' | 'Wiring' | 'Inspect' | 'View' | 'Tools';
 type CommandId =
-  | 'select' | 'wire' | 'finish-wire' | 'delete-wire'
+  | 'select' | 'wire' | 'finish-wire' | 'delete-wire' | 'unplace-component'
   | 'open' | 'save' | 'new' | 'undo' | 'redo' | 'open-palette'
   | 'view-isometric' | 'view-top' | 'view-bottom' | 'view-front' | 'view-left' | 'view-right'
   | 'toggle-grid' | 'toggle-browser' | 'toggle-inspector'
-  | 'help' | 'manage-models' | 'application-log' | 'resolve-footprints' | 'view-3d-model' | 'import-kicad' | 'place-component' | 'move-component' | 'rotate-component'
+  | 'navigation-auto' | 'navigation-mouse' | 'navigation-trackpad'
+  | 'help' | 'manage-models' | 'application-log' | 'resolve-footprints' | 'view-3d-model' | 'import-kicad' | 'move-component'
   | 'edit-wire' | 'bend-wire' | 'junction' | 'measure' | 'highlight-net' | 'export-glb';
 
 interface RibbonAction {
@@ -53,12 +66,11 @@ const ribbon: Record<RibbonTab, RibbonGroup[]> = {
   Assembly: [
     { title: 'Selection', actions: [
       { id: 'select', label: 'Select', icon: MousePointer2, help: 'Select a hole or a wire · Escape' },
-      { id: 'wire', label: 'Create Wire', icon: Cable, help: 'Start manual extrusion · W' },
+      { id: 'wire', label: 'Wiring', icon: Cable, help: 'Start manual extrusion · W' },
     ] },
     { title: 'Components', actions: [
-      { id: 'place-component', label: 'Place', icon: CircuitBoard, help: 'Choose an imported component and click a board hole' },
-      { id: 'move-component', label: 'Move', icon: Move3D, help: 'Choose a placed component and click its new anchor hole' },
-      { id: 'rotate-component', label: 'Rotate', icon: Rotate3D, help: 'Rotate selected placed component 90°' },
+      { id: 'move-component', label: 'Move', icon: Move3D,
+        help: 'Manipulate the selected placed component with 3D handles' },
     ] },
     { title: 'Workspace', actions: [
       { id: 'view-isometric', label: 'Isometric', icon: Box },
@@ -67,7 +79,7 @@ const ribbon: Record<RibbonTab, RibbonGroup[]> = {
   ],
   Wiring: [
     { title: 'Manual wiring', actions: [
-      { id: 'wire', label: 'Create Wire', icon: Cable, help: 'Start a conductor from a board hole · W' },
+      { id: 'wire', label: 'Wiring', icon: Cable, help: 'Start a conductor from a board hole · W' },
       { id: 'finish-wire', label: 'Finish Wire', icon: Check, help: 'Finish this wire and stay in Wire mode · Space' },
       { id: 'delete-wire', label: 'Delete Wire', icon: Trash2, help: 'Remove the selected wire · Delete' },
     ] },
@@ -231,6 +243,7 @@ const menus: Record<MenuName, MenuItem[]> = {
     { title: 'Redo', id: 'redo', shortcut: 'Ctrl+Y' },
     { separator: true },
     { title: 'Select', id: 'select', shortcut: 'Esc' },
+    { title: 'Unplace component', id: 'unplace-component', shortcut: 'Delete' },
     { title: 'Delete wire', id: 'delete-wire', shortcut: 'Delete' },
   ],
   View: [
@@ -243,7 +256,7 @@ const menus: Record<MenuName, MenuItem[]> = {
     { title: 'Properties inspector', id: 'toggle-inspector' },
   ],
   Tools: [
-    { title: 'Create wire', id: 'wire', shortcut: 'W' },
+    { title: 'Wiring', id: 'wire', shortcut: 'W' },
     { title: 'Finish wire', id: 'finish-wire', shortcut: 'Space' },
     { title: 'Delete wire', id: 'delete-wire', shortcut: 'Delete' },
     { separator: true },
@@ -252,7 +265,13 @@ const menus: Record<MenuName, MenuItem[]> = {
     { separator: true },
     { title: 'Command palette', id: 'open-palette', shortcut: 'Ctrl+K' },
   ],
-  Settings: [{ title: '3D models…', id: 'manage-models' }],
+  Settings: [
+    { title: 'Automatic navigation', id: 'navigation-auto' },
+    { title: 'Mouse navigation', id: 'navigation-mouse' },
+    { title: 'Trackpad navigation', id: 'navigation-trackpad' },
+    { separator: true },
+    { title: '3D models…', id: 'manage-models' },
+  ],
   Help: [
     { title: 'Controls and shortcuts', id: 'help' },
     { separator: true },
@@ -262,7 +281,7 @@ const menus: Record<MenuName, MenuItem[]> = {
 const toolsGroups: { title: string; actions: RibbonAction[] }[] = [
   { title: 'Select', actions: allActions.filter(action => ['select'].includes(action.id)) },
   { title: 'Placement', actions: allActions.filter(action =>
-    ['place-component', 'move-component', 'rotate-component'].includes(action.id)) },
+    action.id === 'move-component') },
   { title: 'Wiring', actions: allActions.filter(action =>
     ['wire', 'finish-wire', 'delete-wire'].includes(action.id)) },
   { title: 'Edit wire', actions: allActions.filter(action =>
@@ -271,17 +290,40 @@ const toolsGroups: { title: string; actions: RibbonAction[] }[] = [
     ['measure', 'highlight-net'].includes(action.id)) },
   { title: 'KiCad', actions: allActions.filter(action => action.id === 'import-kicad') },
 ];
-function Header({ onCommand, showGrid, browserOpen, inspectorOpen }: {
+function withoutEmptySeparators(items:MenuItem[]):MenuItem[] {
+  const results:MenuItem[]=[];
+  for(const item of items) {
+    if (item.separator) {
+      if (results.length && !results[results.length-1].separator) results.push(item);
+    } else results.push(item);
+  }
+  if (results[results.length-1]?.separator) results.pop();
+  return results;
+}
+
+function Header({ onCommand, showGrid, browserOpen, inspectorOpen, navigationPreference, navigationInput }: {
   onCommand: (id: CommandId) => void;
   showGrid: boolean;
   browserOpen: boolean;
   inspectorOpen: boolean;
+  navigationPreference: NavigationPreference;
+  navigationInput: NavigationInput;
 }) {
   const name = useEditor(state => state.document.name);
   const history = useEditor(state => state.history.length);
   const future = useEditor(state => state.future.length);
   const selectedWireId = useEditor(state => state.selectedWireId);
   const activeWireId = useEditor(state => state.activeWireId);
+  const selectedComponentId=useEditor(state=>state.selectedComponentId);
+  const placedComponent=useEditor(state=>(state.document.placements??[])
+    .some(p=>p.componentId===state.selectedComponentId));
+  const lockedPlacement=useEditor(state=>(state.document.placements??[])
+    .some(p=>p.componentId===state.selectedComponentId && Boolean(p.locked)));
+  const hasMissingFootprints=useEditor(state=>Boolean(state.document.kicad?.missingFootprints?.length));
+  const availability:CommandContext={
+    history,future,selectedWireId,activeWireId,selectedComponentId,
+    placedComponent,lockedPlacement,hasMissingFootprints,
+  };
   const [opened, setOpened] = useState<MenuName | null>(null);
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -295,11 +337,14 @@ function Header({ onCommand, showGrid, browserOpen, inspectorOpen }: {
     return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape); };
   }, [opened]);
   const checked = (id: CommandId | undefined) => id === 'toggle-grid' ? showGrid :
-    id === 'toggle-browser' ? browserOpen : id === 'toggle-inspector' ? inspectorOpen : false;
-  const disabled = (item: MenuItem) => !!item.planned ||
-    (item.id === 'undo' && !history) || (item.id === 'redo' && !future) ||
-    (item.id === 'delete-wire' && !selectedWireId) ||
-    (item.id === 'finish-wire' && !activeWireId);
+    id === 'toggle-browser' ? browserOpen :
+    id === 'toggle-inspector' ? inspectorOpen :
+    id === 'navigation-auto' ? navigationPreference === 'auto' :
+    id === 'navigation-mouse' ? navigationPreference === 'mouse' :
+    id === 'navigation-trackpad' ? navigationPreference === 'trackpad' : false;
+  const visibleItems=(name:MenuName)=>withoutEmptySeparators(
+    menus[name].filter(item=>item.separator||(!item.planned && commandAvailable(item.id,availability))),
+  );
   return (
     <header className="app-header">
       <Brand />
@@ -314,16 +359,17 @@ function Header({ onCommand, showGrid, browserOpen, inspectorOpen }: {
               {name}
             </button>
             {opened === name && <div className="cad-menu-dropdown" role="menu" aria-label={name + ' commands'}>
-              {menus[name].map((item, index) => item.separator ? (
+              {visibleItems(name).map((item, index) => item.separator ? (
                 <div className="cad-menu-separator" key={'separator-' + index} role="separator" />
               ) : (
                 <button className="cad-menu-item" role="menuitem" key={item.id + '-' + index}
-                  disabled={disabled(item)} onClick={() => {
+                  onClick={() => {
                     if (item.id) onCommand(item.id);
                     setOpened(null);
                   }}>
                   <span className="cad-menu-check">{checked(item.id) ? '✓' : ''}</span>
-                  <span className="cad-menu-label">{item.title}</span>
+                  <span className="cad-menu-label">{item.id === 'navigation-auto'
+                    ? `Automatic navigation (${navigationInput})` : item.title}</span>
                   {item.shortcut && <span className="cad-menu-shortcut">{item.shortcut}</span>}
                 </button>
               ))}
@@ -341,19 +387,28 @@ function CommandStrip({ onCommand }: { onCommand: (id: CommandId) => void }) {
   const activeWireId = useEditor(state => state.activeWireId);
   const selectedComponentId = useEditor(state => state.selectedComponentId);
   const placedComponent = useEditor(state => !!state.document.placements?.some(p => p.componentId === state.selectedComponentId));
+  const lockedPlacement=useEditor(state=>Boolean(state.document.placements?.some(p=>
+    p.componentId===state.selectedComponentId && p.locked)));
+  const history=useEditor(state=>state.history.length);
+  const future=useEditor(state=>state.future.length);
+  const hasMissingFootprints=useEditor(state=>Boolean(state.document.kicad?.missingFootprints?.length));
+  const availability:CommandContext={
+    history,future,selectedWireId,activeWireId,selectedComponentId,
+    placedComponent,lockedPlacement,hasMissingFootprints,
+  };
+  const visibleGroups=toolsGroups.map(group=>({
+    ...group,actions:group.actions.filter(action=>
+      !action.disabled && commandAvailable(action.id,availability)),
+  })).filter(group=>group.actions.length>0);
   return (
     <div className="command-strip" role="toolbar" aria-label="CAD tools">
-      {toolsGroups.map(group => <div className="command-group" key={group.title} aria-label={group.title}>
-        {group.actions.map(({ id, label, icon: Icon, disabled, help }) => {
-          const unavailable = disabled || (id === 'finish-wire' && !activeWireId) ||
-            (id === 'delete-wire' && !selectedWireId) ||
-            (['place-component', 'move-component', 'view-3d-model'].includes(id) && !selectedComponentId) ||
-            (id === 'rotate-component' && !placedComponent);
-          const active = (id === 'select' && tool === 'select') || (id === 'wire' && tool === 'wire') ||
-            (['place-component', 'move-component'].includes(id) && tool === 'place');
+      {visibleGroups.map(group => <div className="command-group" key={group.title} aria-label={group.title}>
+        {group.actions.map(({ id, label, icon: Icon, help }) => {
+          const active=(id==='select' && tool==='select')
+            || (id==='wire' && tool==='wire')
+            || (id==='move-component' && tool==='move');
           return <button key={id} className={active ? 'command-tool active' : 'command-tool'}
-            disabled={unavailable} aria-pressed={active}
-            title={disabled ? label + ' · Not implemented yet' : help || label}
+            aria-pressed={active} title={help||label}
             onClick={() => onCommand(id)}><Icon size={16} strokeWidth={1.75} /><span>{label}</span></button>;
         })}
       </div>)}
@@ -370,11 +425,13 @@ function TreeToggle({ open, onClick }: { open: boolean; onClick: () => void }) {
   );
 }
 
-function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu, focusComponent, onClose }: {
+function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
+  onStartComponentDrag, focusComponent, onClose }: {
   showBoard: boolean;
   onToggleBoard: () => void;
   onWireMenu: (id: string, x: number, y: number) => void;
   onComponentMenu: (id: string, x: number, y: number) => void;
+  onStartComponentDrag: (id:string, x:number, y:number, pointerId:number)=>void;
   focusComponent: { id: string; revision: number } | null;
   onClose: () => void;
 }) {
@@ -450,10 +507,19 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu, fo
             <span className="tree-count">{document.kicad.components.length}</span>
           </div>
           {expanded.components && filteredComponents.map(component => {
-            const placed = placedIds.has(component.id);
+            const placed=placedIds.has(component.id);
+            const placement=document.placements?.find(p=>p.componentId===component.id);
+            const staged=Boolean(placement && isStagedOffBoard(document.board,placement));
             return <div className={selectedComponentId === component.id
-                ? 'tree-line depth-2 selected' : 'tree-line depth-2'}
+                ? placement?.locked ? 'tree-line depth-2 selected placement-locked'
+                  : 'tree-line depth-2 selected'
+                : placement?.locked ? 'tree-line depth-2 placement-locked'
+                  : 'tree-line depth-2'}
               key={component.id} data-component-id={component.id}
+              onPointerDown={event => {
+                if (event.button === 0 && !placement?.locked) onStartComponentDrag(component.id,
+                  event.clientX,event.clientY,event.pointerId);
+              }}
               onClick={() => selectComponent(component.id)}
               onContextMenu={event => {
                 event.preventDefault();
@@ -461,11 +527,16 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu, fo
                 onComponentMenu(component.id, event.clientX, event.clientY);
               }}>
               <span className="tree-indent"/>
-              <span className={placed ? 'component-placement-status placed' : 'component-placement-status'}
-                title={placed ? 'On board' : 'Not on board'}
-                aria-label={placed ? 'On board' : 'Not on board'}>
-                {placed ? <CircleCheck size={14}/> : <CircleDashed size={14}/>}
+              <span className={placed ? staged
+                  ? 'component-placement-status staged' : 'component-placement-status placed'
+                  : 'component-placement-status'}
+                title={staged?'Staged off board':placed?'On board':'Not placed'}
+                aria-label={staged?'Staged off board':placed?'On board':'Not placed'}>
+                {staged ? <CircleDot size={14}/> :
+                  placed ? <CircleCheck size={14}/> : <CircleDashed size={14}/>}
               </span>
+              {placement?.locked && <span className="component-lock-icon"
+                title="Placement locked" aria-label="Placement locked"><Lock size={12}/></span>}
               <button className="tree-line-label"
                 title={component.footprint || component.value}>
                 <strong>{component.reference}</strong> · {component.value || 'No value'}
@@ -583,9 +654,13 @@ function Inspector() {
               <PropertyRow label="Sheet instance" value={component.sheetPath} mono />
             </PropertySection>
             {placement && <PropertySection title="Physical placement">
-              <PropertyRow label="Anchor hole" value={`C${placement.anchorHole.column + 1} · R${placement.anchorHole.row + 1}`} mono />
-              <PropertyRow label="Rotation" value={`${placement.rotationQuarterTurns * 90}°`} mono />
+              {placement.freePositionMm
+                ? <PropertyRow label="Free position" value={`X ${formatMm(placement.freePositionMm[0])} · Z ${formatMm(placement.freePositionMm[1])} mm`} mono />
+                : <PropertyRow label="Anchor hole" value={`C${placement.anchorHole.column + 1} · R${placement.anchorHole.row + 1}`} mono />}
+              <PropertyRow label="Rotation" value={`${(placement.rotationDeg ??
+                  placement.rotationQuarterTurns*90).toFixed(1)}°`} mono />
               <PropertyRow label="Side" value={placement.side} />
+              <PropertyRow label="Placement" value={placement.locked?'Locked':'Unlocked'} />
             </PropertySection>}
             <PropertySection title="Pin connections">
               {Object.entries(component.pins).length
@@ -709,7 +784,7 @@ function Shortcuts({ onCommand }: { onCommand: (command: CommandId) => void }) {
     <div className="shortcut-bar" role="menu" aria-label="Contextual S shortcut bar">
       <div className="shortcut-key">S</div>
       <button onClick={() => onCommand('select')}><MousePointer2 size={17} /> Select</button>
-      <button onClick={() => onCommand('wire')}><Cable size={17} /> Wire</button>
+      <button onClick={() => onCommand('wire')}><Cable size={17} /> Wiring</button>
       {active && <button onClick={() => onCommand('finish-wire')}><Check size={17} /> Finish · Space</button>}
       {selected && <button onClick={() => onCommand('delete-wire')}><Trash2 size={17} /> Delete</button>}
     </div>
@@ -722,9 +797,24 @@ function CommandPalette({ query, onQuery, onClose, onCommand }: {
   onCommand: (command: CommandId) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
+  const selectedComponentId=useEditor(state=>state.selectedComponentId);
+  const selectedWireId=useEditor(state=>state.selectedWireId);
+  const activeWireId=useEditor(state=>state.activeWireId);
+  const history=useEditor(state=>state.history.length);
+  const future=useEditor(state=>state.future.length);
+  const placedComponent=useEditor(state=>(state.document.placements??[])
+    .some(p=>p.componentId===state.selectedComponentId));
+  const lockedPlacement=useEditor(state=>(state.document.placements??[])
+    .some(p=>p.componentId===state.selectedComponentId && Boolean(p.locked)));
+  const hasMissingFootprints=useEditor(state=>Boolean(state.document.kicad?.missingFootprints?.length));
+  const availability:CommandContext={
+    history,future,selectedWireId,activeWireId,selectedComponentId,
+    placedComponent,lockedPlacement,hasMissingFootprints,
+  };
   useEffect(() => { input.current?.focus(); }, []);
   const items = allActions.filter((action) =>
-    !action.disabled && `${action.label} ${action.id}`.toLowerCase().includes(query.toLowerCase()));
+    !action.disabled && commandAvailable(action.id,availability)
+    && `${action.label} ${action.id}`.toLowerCase().includes(query.toLowerCase()));
   return (
     <div className="palette-backdrop" onMouseDown={(event) => {
       if (event.target === event.currentTarget) onClose();
@@ -788,7 +878,7 @@ function StatusBar() {
 
   return (
     <footer className="cad-statusbar">
-      <div className="ready"><span className="ready-indicator" /> {tool === 'wire' ? 'Wire' : tool === 'place' ? 'Place component: click a board hole' : 'Ready'}</div>
+      <div className="ready"><span className="ready-indicator" /> {tool==='wire'?'Wire' : tool==='move'?'Move component' : 'Ready'}</div>
       {(activeWireId || selectedWireId || selectedHole) && <>
         <span className="status-divider" />
         <span>{activeWireId ? 'Editing wire' : selectedWireId ? 'Wire selected' : 'Hole selected'}</span>
@@ -812,14 +902,134 @@ export function App() {
   const [inspectorOpen, setInspectorOpen] = useState(() => window.innerWidth >= 1150);
   const [browserWidth, setBrowserWidth] = useState(265);
   const [inspectorWidth, setInspectorWidth] = useState(276);
-  const [showBoard, setShowBoard] = useState(true);
-  const [showGrid, setShowGrid] = useState(true);
+  const [assemblyView,setAssemblyView]=useState(()=>
+    loadAssemblyViewSettings(key=>window.localStorage.getItem(key)));
+  const showBoard=assemblyView.visibility.board;
+  const showGrid=assemblyView.visibility.grid;
+  useEffect(()=>{
+    saveAssemblyViewSettings(assemblyView,
+      (key,value)=>window.localStorage.setItem(key,value));
+  },[assemblyView]);
+  const toggleLayer=useCallback((layer:AssemblyLayer)=>{
+    // Hiding an actively manipulated object also ends its pointer gesture,
+    // otherwise orbit could remain locked when its handles unmount.
+    if(layer==='components' && assemblyView.visibility.components)
+      useEditor.getState().cancelPlacementGesture();
+    if(layer==='wires' && assemblyView.visibility.wires)
+      useEditor.getState().setWireHandleDragging(false);
+    setAssemblyView(view=>toggleAssemblyLayer(view,layer));
+  },[assemblyView.visibility.components,assemblyView.visibility.wires]);
+  const setDisplayStyle=useCallback((style:AssemblyDisplayStyle)=>{
+    setAssemblyView(view=>({...view,style}));
+  },[]);
+  const [navigationPreference, setNavigationPreference] = useState<NavigationPreference>(() =>
+    loadNavigationPreference(key => window.localStorage.getItem(key)));
+  const [pointingDevices, setPointingDevices] = useState<PointingDevices | null>(null);
+  useEffect(() => {
+    storeNavigationPreference(navigationPreference,
+      (key, value) => window.localStorage.setItem(key, value));
+  }, [navigationPreference]);
+  useEffect(() => {
+    if (!isTauri()) return;
+    let live = true;
+    let pending = false;
+    const refreshDevices = () => {
+      if (pending) return;
+      pending = true;
+      void invoke<PointingDevices>('detect_pointing_devices')
+        .then(devices => { if (live) setPointingDevices(devices); })
+        .catch(error => reportAppEvent('WARN', 'native-input-detection', error))
+        .finally(() => { pending = false; });
+    };
+    refreshDevices();
+    // A mouse may be attached or disconnected while ProtoCad is open.
+    // Refresh when the app regains focus without continuous HID polling.
+    window.addEventListener('focus', refreshDevices);
+    return () => {
+      live = false;
+      window.removeEventListener('focus', refreshDevices);
+    };
+  }, []);
+  const navigationInput = resolveNavigationInput(
+    navigationPreference, pointingDevices, navigator.platform || navigator.userAgent,
+  );
   const [cameraCommand, setCameraCommand] = useState<CameraCommand>({ preset: 'isometric', revision: 0 });
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState('');
   const [contextMenu, setContextMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [componentMenu, setComponentMenu] = useState<ComponentMenuTarget | null>(null);
+  const [pendingUnplaceId,setPendingUnplaceId]=useState<string|null>(null);
   const [browserFocus, setBrowserFocus] = useState<{ id: string; revision: number } | null>(null);
+  const boardProjectorRef = useRef<BoardProjector | null>(null);
+  const browserDragRef = useRef<{
+    id:string; pointerId:number; startX:number; startY:number; started:boolean;
+  }|null>(null);
+  const updateProjector = useCallback((projector:BoardProjector|null)=>{
+    boardProjectorRef.current=projector;
+  },[]);
+  const beginBrowserDrag = useCallback((
+    id:string, startX:number, startY:number, pointerId:number,
+  )=>{
+    browserDragRef.current={id,startX,startY,pointerId,started:false};
+  },[]);
+  useEffect(()=>{
+    const pointerMove=(event:PointerEvent)=>{
+      const drag=browserDragRef.current;
+      if (!drag || drag.pointerId!==event.pointerId) return;
+      if (!drag.started) {
+        if (Math.hypot(event.clientX-drag.startX,event.clientY-drag.startY)<6) return;
+        if (!useEditor.getState().beginPlacementGesture(drag.id,'browser')) {
+          browserDragRef.current=null;return;
+        }
+        drag.started=true;
+        setComponentMenu(null);
+        setContextMenu(null);
+        setActiveTab('assembly');
+      }
+      const state=useEditor.getState();
+      const projected=boardProjectorRef.current?.(event.clientX,event.clientY);
+      const original=state.document.placements?.find(p=>p.componentId===drag.id);
+      const previous=state.placementGesture?.candidate;
+      const candidate=projected?snapComponent(state.document.board,drag.id,
+        projected.x,projected.z,projected.side,
+        previous?.rotationQuarterTurns??original?.rotationQuarterTurns??0):null;
+      if (candidate && original) {
+        candidate.rotationDeg=original.rotationDeg;
+        candidate.locked=original.locked;
+      }
+      state.updatePlacementGesture(candidate);
+    };
+    const pointerUp=(event:PointerEvent)=>{
+      const drag=browserDragRef.current;
+      if (!drag || event.pointerId!==drag.pointerId) return;
+      browserDragRef.current=null;
+      if (!drag.started) return;
+      const state=useEditor.getState();
+      const projected=boardProjectorRef.current?.(event.clientX,event.clientY);
+      if (projected) {
+        const original=state.document.placements?.find(p=>p.componentId===drag.id);
+        const current=state.placementGesture?.candidate;
+        const candidate=snapComponent(state.document.board,
+          drag.id,projected.x,projected.z,projected.side,
+          current?.rotationQuarterTurns??original?.rotationQuarterTurns??0);
+        if (candidate && original) {
+          candidate.rotationDeg=original.rotationDeg;
+          candidate.locked=original.locked;
+        }
+        state.updatePlacementGesture(candidate);
+      } else state.updatePlacementGesture(null);
+      if (event.type==='pointercancel') state.cancelPlacementGesture();
+      else state.commitPlacementGesture();
+    };
+    window.addEventListener('pointermove',pointerMove);
+    window.addEventListener('pointerup',pointerUp);
+    window.addEventListener('pointercancel',pointerUp);
+    return ()=>{
+      window.removeEventListener('pointermove',pointerMove);
+      window.removeEventListener('pointerup',pointerUp);
+      window.removeEventListener('pointercancel',pointerUp);
+    };
+  },[]);
   const [helpOpen, setHelpOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'assembly' | 'schematic'>('assembly');
   const [schematicFocus, setSchematicFocus] = useState<SchematicFocusRequest | null>(null);
@@ -835,6 +1045,7 @@ export function App() {
   const project = useEditor((state) => state.document);
   const kicad = project.kicad;
   const selectedComponentId = useEditor((state) => state.selectedComponentId);
+  const placementGesture = useEditor(state=>state.placementGesture);
   // Saved projects with unresolved footprints offer the same repair workflow.
   useEffect(() => {
     setRepairDialogOpen(Boolean(kicad?.missingFootprints?.length));
@@ -976,7 +1187,9 @@ export function App() {
         }
         setActiveTab('assembly');
         setShowBoard(true);
-        const [x, , z] = holePosition(state.document.board, placement.anchorHole);
+        const [x,z]=placement.freePositionMm
+          ?? (([hx,,hz])=>[hx,hz] as [number,number])(
+            holePosition(state.document.board,placement.anchorHole));
         const focus: [number, number, number] = [
           x, placement.side === 'bottom' ? -state.document.board.thicknessMm : 0, z,
         ];
@@ -992,23 +1205,20 @@ export function App() {
         setBrowserFocus(previous => ({ id, revision: (previous?.revision ?? 0) + 1 }));
         setNotice(null);
         break;
-      case 'place':
-        if (placement) {
-          setActiveTab('assembly');
-          setNotice('Component already on the board. Use Find in board to locate it.');
-          break;
-        }
-        setActiveTab('assembly');
-        state.setTool('place');
-        break;
       case 'model':
         setModelPreviewId(id);
         break;
+      case 'lock':
+        if (placement) state.setSelectedPlacementLocked(true);
+        break;
+      case 'unlock':
+        if (placement) state.setSelectedPlacementLocked(false);
+        break;
       case 'flip':
-        if (placement) state.flipSelectedComponent();
+        if (placement && !placement.locked) state.flipSelectedComponent();
         break;
       case 'unplace':
-        if (placement) state.unplaceSelectedComponent();
+        if (placement && !placement.locked) setPendingUnplaceId(id);
         break;
     }
   }, [locateComponent, setNotice]);
@@ -1058,9 +1268,17 @@ export function App() {
     switch (command) {
       case 'select': state.finishWire(); break;
       case 'wire': state.setTool('wire'); break;
-      case 'place-component': case 'move-component':
-        state.setTool('place'); setActiveTab('assembly'); break;
-      case 'rotate-component': state.rotateSelectedComponent(); break;
+      case 'move-component':
+        if (state.selectedComponentId && state.document.placements?.some(
+          placement=>placement.componentId===state.selectedComponentId && !placement.locked)) {
+          state.setTool('move');setActiveTab('assembly');
+        }
+        break;
+      case 'unplace-component':
+        if (state.selectedComponentId && state.document.placements?.some(
+          placement=>placement.componentId===state.selectedComponentId && !placement.locked))
+          setPendingUnplaceId(state.selectedComponentId);
+        break;
       case 'finish-wire': state.finishCurrentWire(); break;
       case 'delete-wire':
         if (state.selectedWireId) state.deleteWire(state.selectedWireId);
@@ -1075,6 +1293,9 @@ export function App() {
         break;
       case 'application-log': setAppLogOpen(true); break;
       case 'manage-models': setModelSettingsOpen(true); break;
+      case 'navigation-auto': setNavigationPreference('auto'); break;
+      case 'navigation-mouse': setNavigationPreference('mouse'); break;
+      case 'navigation-trackpad': setNavigationPreference('trackpad'); break;
       case 'view-3d-model':
         if (state.selectedComponentId) setModelPreviewId(state.selectedComponentId);
         break;
@@ -1087,7 +1308,7 @@ export function App() {
           revision: previous.revision + 1,
         }));
         break;
-      case 'toggle-grid': setShowGrid((value) => !value); break;
+      case 'toggle-grid': toggleLayer('grid'); break;
       case 'toggle-browser': setBrowserOpen((value) => !value); break;
       case 'toggle-inspector': setInspectorOpen((value) => !value); break;
       case 'open-palette': setPaletteQuery(''); setPaletteOpen(true); break;
@@ -1095,10 +1316,14 @@ export function App() {
       default: break; // Planned commands remain disabled in the UI.
     }
     state.setShortcutOpen(false);
-  }, [runNative, requestDocumentAction, importSelectedKiCad]);
+  }, [runNative, requestDocumentAction, importSelectedKiCad, toggleLayer]);
 
   useEffect(() => {
     function onKeyboard(event: KeyboardEvent) {
+      if (pendingUnplaceId) {
+        if (event.key==='Escape') setPendingUnplaceId(null);
+        return;
+      }
       if (modelSettingsOpen || modelPreviewId || repairDialogOpen || appLogOpen) {
         if (event.key === 'Escape') {
           if (appLogOpen) setAppLogOpen(false);
@@ -1118,6 +1343,12 @@ export function App() {
         return;
       }
       if (event.key === 'Escape') {
+        if (useEditor.getState().placementGesture) {
+          browserDragRef.current=null;
+          useEditor.getState().cancelPlacementGesture();
+          event.preventDefault();
+          return;
+        }
         if (componentMenu || contextMenu) {
           setComponentMenu(null);
           setContextMenu(null);
@@ -1151,28 +1382,41 @@ export function App() {
       } else if (!event.ctrlKey && !event.metaKey && !event.altKey) {
         if (key === 'w') runCommand('wire');
         if (key === 's') useEditor.getState().setShortcutOpen(!useEditor.getState().shortcutOpen);
-        if (event.key === 'Delete' || event.key === 'Backspace') runCommand('delete-wire');
+        if (event.key === 'Delete' || event.key === 'Backspace') {
+          const state=useEditor.getState();
+          if (state.selectedComponentId && state.document.placements?.some(
+            placement=>placement.componentId===state.selectedComponentId && !placement.locked)) {
+            event.preventDefault();
+            setPendingUnplaceId(state.selectedComponentId);
+          } else if (state.selectedWireId) {
+            event.preventDefault();
+            runCommand('delete-wire');
+          }
+        }
       }
     }
     window.addEventListener('keydown', onKeyboard);
     return () => window.removeEventListener('keydown', onKeyboard);
   }, [paletteOpen, runCommand, modelSettingsOpen, modelPreviewId,
-    repairDialogOpen, appLogOpen, componentMenu, contextMenu]);
+    repairDialogOpen, appLogOpen, componentMenu, contextMenu, pendingUnplaceId]);
 
   const browserStyle = useMemo(() => ({ width: browserWidth }), [browserWidth]);
   const inspectorStyle = useMemo(() => ({ width: inspectorWidth }), [inspectorWidth]);
 
   return (
     <div className="cad-app">
-      <Header onCommand={runCommand} showGrid={showGrid} browserOpen={browserOpen} inspectorOpen={inspectorOpen} />
+      <Header onCommand={runCommand} showGrid={showGrid} browserOpen={browserOpen}
+        inspectorOpen={inspectorOpen} navigationPreference={navigationPreference}
+        navigationInput={navigationInput} />
       <CommandStrip onCommand={runCommand} />
       <div className="work-area">
         {browserOpen && (
           <>
             <div className="browser-column" style={browserStyle}>
-              <ProjectTree showBoard={showBoard} onToggleBoard={() => setShowBoard((value) => !value)}
+              <ProjectTree showBoard={showBoard} onToggleBoard={() => toggleLayer('board')}
                 onClose={() => setBrowserOpen(false)}
                 focusComponent={browserFocus}
+                onStartComponentDrag={beginBrowserDrag}
                 onWireMenu={(id, x, y) => {
                   setComponentMenu(null);
                   setContextMenu({ id, x, y });
@@ -1189,14 +1433,19 @@ export function App() {
           title="Expand assembly browser" aria-label="Expand assembly browser"
           onClick={() => setBrowserOpen(true)}><PanelLeftOpen size={18} /></button>}
         <section className="workspace-panel">
-          <div className="document-tabs" role="tablist" aria-label="Workspace views">
-            <button className={activeTab === 'assembly' ? 'document-tab active' : 'document-tab'}
-              role="tab" aria-selected={activeTab === 'assembly'}
-              onClick={() => setActiveTab('assembly')}><Box size={15} /> 3D Assembly</button>
-            {kicad && <button className={activeTab === 'schematic' ? 'document-tab active' : 'document-tab'}
-              role="tab" aria-selected={activeTab === 'schematic'}
-              onClick={() => setActiveTab('schematic')}><CircuitBoard size={15} /> Schematic</button>}
+          <div className="document-tabs" aria-label="Workspace views">
+            <div className="document-tab-list" role="tablist" aria-label="Workspace tabs">
+              <button className={activeTab === 'assembly' ? 'document-tab active' : 'document-tab'}
+                role="tab" aria-selected={activeTab === 'assembly'}
+                onClick={() => setActiveTab('assembly')}><Box size={15} /> 3D Assembly</button>
+              {kicad && <button className={activeTab === 'schematic' ? 'document-tab active' : 'document-tab'}
+                role="tab" aria-selected={activeTab === 'schematic'}
+                onClick={() => setActiveTab('schematic')}><CircuitBoard size={15} /> Schematic</button>}
+            </div>
             <span className="document-tab-fill" />
+            {activeTab === 'assembly' && <AssemblyViewControls
+              settings={assemblyView} onToggleLayer={toggleLayer}
+              onSetStyle={setDisplayStyle}/>}
           </div>
           <div className="viewport-wrap">
             {activeTab === 'schematic' && kicad
@@ -1206,15 +1455,40 @@ export function App() {
                     useEditor.getState().selectComponent(id);
                     setBrowserOpen(true);
                     setBrowserFocus(previous => ({ id, revision: (previous?.revision ?? 0) + 1 }));
+                  }}
+                  onComponentContextMenu={(id,x,y)=>{
+                    useEditor.getState().selectComponent(id);
+                    setContextMenu(null);
+                    setComponentMenu({kind:'component',id,x,y,source:'schematic'});
                   }} />
               : <>
-                <Workspace3D showGrid={showGrid} showBoard={showBoard} cameraCommand={cameraCommand}
+                <Workspace3D visibility={assemblyView.visibility}
+                  displayStyle={assemblyView.style} cameraCommand={cameraCommand}
+                  navigationInput={navigationInput}
+                  onProjector={updateProjector}
                   onComponentMenu={(id, x, y) => {
                     setContextMenu(null);
                     setComponentMenu({ kind: 'component', id, x, y, source: 'viewport' });
                   }} />
                 <Shortcuts onCommand={runCommand} />
               </>}
+            {placementGesture && activeTab === 'assembly' && <div
+              className="placement-gesture-hud" role="status">
+              <strong>{placementGesture.source === 'rotate' ? 'Rotate component' :
+                placementGesture.source === 'move' ? 'Move component' :
+                'Place component'}</strong>
+              <span>{placementGesture.candidate
+                ? 'Release to confirm · Esc to cancel'
+                : 'Drag into workspace · Esc to cancel'}</span>
+              {placementGesture.validation?.errors.map(error=>
+                <div className="placement-issue" key={error}>{error}</div>)}
+              {placementGesture.validation?.warnings.slice(0,3).map(warning=>
+                <div className="placement-issue" key={warning}>{warning}</div>)}
+              {(placementGesture.validation?.warnings.length??0)>3 &&
+                <div className="placement-issue">
+                  +{placementGesture.validation!.warnings.length-3} other placement warnings
+                </div>}
+            </div>}
             {importBusy && <div className="kicad-import-busy" role="status">
               Importing KiCad schematic and component netlist…
             </div>}
@@ -1238,6 +1512,17 @@ export function App() {
       </div>
       <StatusBar />
       {appLogOpen && <ApplicationLogDialog onClose={() => setAppLogOpen(false)} />}
+      {pendingUnplaceId && (() => {
+        const component=project.kicad?.components.find(c=>c.id===pendingUnplaceId);
+        if (!component || !project.placements?.some(p=>p.componentId===pendingUnplaceId)) return null;
+        return <ConfirmUnplaceDialog reference={component.reference}
+          onCancel={() => setPendingUnplaceId(null)}
+          onConfirm={() => {
+            useEditor.getState().selectComponent(pendingUnplaceId);
+            useEditor.getState().unplaceSelectedComponent();
+            setPendingUnplaceId(null);
+          }}/>;
+      })()}
       {modelSettingsOpen && <KiCadAssetSetup
         onClose={() => setModelSettingsOpen(false)}
         onCacheCleared={() => clearModelResources()} />}
@@ -1260,11 +1545,14 @@ export function App() {
       {componentMenu && kicad && (() => {
         const component = kicad.components.find(c => c.id === componentMenu.id);
         if (!component) return null;
-        const placed = Boolean(project.placements?.some(p => p.componentId === component.id));
+        const placement=project.placements?.find(p=>p.componentId===component.id);
+        const placed=Boolean(placement);
+        const locked=Boolean(placement?.locked);
+        const staged=Boolean(placement && isStagedOffBoard(project.board,placement));
         const mapped = kicad.sheets.some(sheet =>
           sheet.locations?.some(location => location.componentId === component.id));
         return <ComponentContextMenu menu={componentMenu} component={component}
-          placed={placed} hasSchematicLocation={mapped}
+          placed={placed} locked={locked} staged={staged} hasSchematicLocation={mapped}
           onAction={componentAction} onClose={() => setComponentMenu(null)} />;
       })()}
       {helpOpen && <div className="help-overlay" onMouseDown={(event) => {
@@ -1275,7 +1563,7 @@ export function App() {
             <button className="tiny-icon" onClick={() => setHelpOpen(false)} title="Close help"><X size={16} /></button>
           </div>
           <div className="help-rows">
-            <span>W</span><span>Create wire</span>
+            <span>W</span><span>Wiring</span>
             <span>S</span><span>Contextual shortcut bar</span>
             <span>Space</span><span>Finish wire, stay in Wire mode</span>
             <span>Esc</span><span>Exit wire mode / close menu</span>
@@ -1283,7 +1571,7 @@ export function App() {
             
             <span>Drag continuously</span><span>Reverse a bend, continue through a drilled hole</span>
             <span>Soldered holes</span><span>Starting and through-hole terminals show filled solder on both faces</span>
-            <span>Middle drag</span><span>Orbit camera</span>
+            <span>{navigationInput==='mouse'?'Middle drag':'Primary drag'}</span><span>Orbit camera</span>
             <span>Right drag</span><span>Pan camera</span>
             <span>Wheel</span><span>Inverted zoom</span>
             <span>Ctrl + Z / Y</span><span>Undo / redo</span>

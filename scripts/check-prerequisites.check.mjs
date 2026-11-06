@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isSupportedMsvcHost, rustHostFromVersion, runDoctor } from './check-prerequisites.mjs';
+import { isSupportedMsvcHost, isSupportedMacHost, rustHostFromVersion, runDoctor } from './check-prerequisites.mjs';
 
 test('extracts the stable host from rustc version output', () => {
   assert.equal(rustHostFromVersion('rustc 1.91.0\nhost: x86_64-pc-windows-msvc\nrelease: 1.91.0'), 'x86_64-pc-windows-msvc');
@@ -53,5 +53,59 @@ test('healthy Windows dependencies succeed', () => {
   } finally {
     console.error = originalError;
     console.log = originalLog;
+  }
+});
+
+test('accepts Apple Silicon and Intel Rust macOS hosts', () => {
+  assert.equal(isSupportedMacHost('aarch64-apple-darwin'), true);
+  assert.equal(isSupportedMacHost('x86_64-apple-darwin'), true);
+  assert.equal(isSupportedMacHost('x86_64-pc-windows-msvc'), false);
+});
+
+test('healthy macOS toolchain passes native prerequisite checks', () => {
+  const oldError = console.error;
+  const oldLog = console.log;
+  console.error = () => {};
+  console.log = () => {};
+  try {
+    const status = runDoctor({
+      platform:'darwin',
+      run:(command) => {
+        if (command === 'cargo') return {ok:true,output:'cargo 1.91.0',error:''};
+        if (command === 'rustc') return {
+          ok:true,output:'rustc 1.91.0\nhost: aarch64-apple-darwin',error:'',
+        };
+        if (command === 'xcode-select') return {ok:true,output:'/Library/Developer/CommandLineTools',error:''};
+        if (command === 'clang') return {ok:true,output:'Apple clang 17.0',error:''};
+        throw new Error('Unexpected command ' + command);
+      },
+    });
+    assert.equal(status,0);
+  } finally {
+    console.error = oldError;
+    console.log = oldLog;
+  }
+});
+
+test('macOS without command line developer tools fails before Tauri', () => {
+  const oldError = console.error;
+  const oldLog = console.log;
+  console.error = () => {};
+  console.log = () => {};
+  try {
+    const status = runDoctor({
+      platform:'darwin',
+      run:(command) => {
+        if (command === 'cargo') return {ok:true,output:'cargo 1.91.0',error:''};
+        if (command === 'rustc') return {
+          ok:true,output:'host: x86_64-apple-darwin',error:'',
+        };
+        return {ok:false,output:'',error:'missing'};
+      },
+    });
+    assert.equal(status,1);
+  } finally {
+    console.error = oldError;
+    console.log = oldLog;
   }
 });

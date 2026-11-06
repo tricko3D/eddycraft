@@ -1,12 +1,24 @@
 import { create } from 'zustand';
 import {
   createDocument, holePosition, DEFAULT_WIRE_DIAMETER,
-  type BoardHole, type ProjectDocument, type WirePath, type KiCadImport, type MissingFootprint, type PhysicalFootprint,
+  type BoardHole, type ProjectDocument, type WirePath, type KiCadImport, type MissingFootprint, type PhysicalFootprint, type ComponentPlacement,
 } from '../domain/document';
 import { axisFor, type ExtrusionDirection } from '../domain/geometry';
+import { validatePlacement, type PlacementValidation } from '../domain/placement-validation';
 import { dragWireRoute } from '../domain/route-drag';
 
-export type ActiveTool = 'select' | 'wire' | 'place';
+export type ActiveTool = 'select' | 'wire' | 'move';
+
+export interface PlacementGesture {
+  componentId: string;
+  source: 'browser' | 'move' | 'rotate' | 'command';
+  /** Null until pointer projection first intersects the board. */
+  candidate: ComponentPlacement | null;
+  /** A temporary edit, not part of the saved project or undo history. */
+  validation: PlacementValidation | null;
+  overBoard: boolean;
+}
+
 
 /** Snapshot equality, not wire count, defines whether the assembly is modified. */
 export function isDocumentDirty(state: Pick<EditorState, 'document' | 'savedSnapshot'>): boolean {
@@ -26,13 +38,23 @@ interface EditorState {
   future: ProjectDocument[];
   tool: ActiveTool;
   activeWireId: string | null;
+  /** Transient wire-handle gesture: the camera cannot orbit during it. */
+  wireHandleDragging: boolean;
+  setWireHandleDragging: (dragging:boolean) => void;
   selectedWireId: string | null;
   selectedComponentId: string | null;
+  placementGesture: PlacementGesture | null;
   selectComponent: (id: string) => void;
+  clearSelection: () => void;
   placeSelectedComponent: (hole: BoardHole) => void;
   rotateSelectedComponent: () => void;
   flipSelectedComponent: () => void;
+  setSelectedPlacementLocked: (locked:boolean) => void;
   unplaceSelectedComponent: () => void;
+  beginPlacementGesture: (componentId: string, source: PlacementGesture['source']) => boolean;
+  updatePlacementGesture: (candidate: ComponentPlacement | null) => void;
+  commitPlacementGesture: () => boolean;
+  cancelPlacementGesture: () => void;
   importKiCad: (data: KiCadImport) => void;
   resolveKiCadFootprints: (result: {
     footprints: Record<string, PhysicalFootprint>;
@@ -62,6 +84,13 @@ interface EditorState {
   redo: () => void;
 }
 
+function placementWarningText(warnings:string[]):string|null {
+  if (!warnings.length) return null;
+  const shown=warnings.slice(0,2).join('; ');
+  const extra=warnings.length>2 ? `; +${warnings.length-2} more warnings` : '';
+  return `Placement warning: ${shown}${extra}`;
+}
+
 function pushDocument(state: EditorState, document: ProjectDocument) {
   return { document, history: [...state.history, state.document].slice(-100), future: [] };
 }
@@ -74,23 +103,127 @@ export const useEditor = create<EditorState>((set, get) => ({
   future: [],
   tool: 'select',
   activeWireId: null,
+  wireHandleDragging: false,
+  setWireHandleDragging: (dragging) => set({wireHandleDragging: dragging}),
   selectedWireId: null,
   selectedComponentId: null,
+  placementGesture: null,
   hoveredHole: null,
   selectedHole: null,
   shortcutOpen: false,
   notice: null,
 
   setTool: (tool) => set({
-    tool, activeWireId: tool === 'wire' ? get().activeWireId : null, shortcutOpen: false,
-    notice: tool === 'place' && !get().selectedComponentId
-      ? 'Select a KiCad component before placing it.' : null,
+    placementGesture: null,
+    wireHandleDragging: false,
+    tool: tool==='move' && !(get().document.placements??[])
+      .some(p=>p.componentId===get().selectedComponentId && !p.locked) ? 'select' : tool,
+    activeWireId: tool==='wire'?get().activeWireId:null,
+    // Wire mode owns board picking. Clear an old component selection so its
+    // inspection/selection affordances cannot suggest it is still the target.
+    selectedComponentId: tool==='wire'?null:get().selectedComponentId,
+    shortcutOpen:false, notice:null,
   }),
   setHoveredHole: (hole) => set({ hoveredHole: hole }),
   selectComponent: (id) => set((state) => {
     if (!state.document.kicad?.components.some(component => component.id === id)) return {};
-    return { selectedComponentId: id, selectedWireId: null, selectedHole: null };
+    return {
+      selectedComponentId:id,selectedWireId:null,selectedHole:null,
+      tool: state.tool==='move' &&
+        !(state.document.placements??[]).some(p=>p.componentId===id && !p.locked)
+        ? 'select' : state.tool,
+    };
   }),
+  clearSelection: () => set(state => state.activeWireId
+    ? {} : {
+        selectedComponentId:null,selectedWireId:null,selectedHole:null,
+        placementGesture:null,tool:state.tool==='move'?'select':state.tool,
+      }),
+  beginPlacementGesture: (componentId, source) => {
+    const state = get();
+    if (!state.document.kicad?.components.some(c => c.id===componentId)) return false;
+    const original = state.document.placements?.find(p=>p.componentId===componentId);
+    if (original?.locked) {
+      set({notice:'Unlock this component before changing its placement.'});
+      return false;
+    }
+    const candidate = original ? { ...original, anchorHole:{...original.anchorHole} } : null;
+    set({
+      selectedComponentId: componentId, selectedWireId: null, selectedHole: null,
+      activeWireId: null, shortcutOpen: false,
+      placementGesture: {
+        componentId, source, candidate,
+        validation: candidate ? validatePlacement(state.document,candidate) : null,
+        overBoard: Boolean(candidate && source !== 'browser'),
+      },
+      notice:null,
+    });
+    return true;
+  },
+  updatePlacementGesture: (candidate) => set((state) => {
+    const gesture = state.placementGesture;
+    if (!gesture) return {};
+    if (candidate && gesture.componentId!==candidate.componentId) return {};
+    const old = gesture.candidate;
+    if (old?.anchorHole.column===candidate?.anchorHole.column
+      && old?.anchorHole.row===candidate?.anchorHole.row
+      && old?.rotationQuarterTurns===candidate?.rotationQuarterTurns
+      && old?.rotationDeg===candidate?.rotationDeg
+      && old?.side===candidate?.side
+      && old?.freePositionMm?.[0]===candidate?.freePositionMm?.[0]
+      && old?.freePositionMm?.[1]===candidate?.freePositionMm?.[1]
+      && gesture.overBoard===Boolean(candidate)) return {};
+    return {
+      placementGesture: { ...gesture, candidate, overBoard:Boolean(candidate),
+        validation:candidate?validatePlacement(state.document,candidate):null },
+    };
+  }),
+  commitPlacementGesture: () => {
+    const state = get();
+    const gesture = state.placementGesture;
+    if (!gesture) return false;
+    const placement = gesture.candidate;
+    if (state.document.placements?.some(p =>
+      p.componentId===gesture.componentId && p.locked)) {
+      set({placementGesture:null,tool:'select',notice:'Placement is locked.'});
+      return false;
+    }
+    const issues = placement && validatePlacement(state.document,placement);
+    if (!placement || !gesture.overBoard || !issues?.canPlace) {
+      set({ placementGesture:null,tool:gesture.source==='move'||gesture.source==='rotate'
+        ? 'move':'select',notice:issues?.errors.join('; ')||null });
+      return false;
+    }
+    const existing = state.document.placements??[];
+    const previous = existing.find(p=>p.componentId===gesture.componentId);
+    if (previous && previous.anchorHole.column===placement.anchorHole.column
+      && previous.anchorHole.row===placement.anchorHole.row
+      && previous.rotationQuarterTurns===placement.rotationQuarterTurns
+      && previous.rotationDeg===placement.rotationDeg
+      && previous.side===placement.side
+      && previous.freePositionMm?.[0]===placement.freePositionMm?.[0]
+      && previous.freePositionMm?.[1]===placement.freePositionMm?.[1]) {
+      set({placementGesture:null,
+        tool:gesture.source==='move'||gesture.source==='rotate'?'move':'select',
+        notice:null});
+      return true;
+    }
+    set({
+      ...pushDocument(state,{
+        ...state.document,
+        placements:[...existing.filter(p=>p.componentId!==gesture.componentId),placement],
+      }),
+      placementGesture:null,
+      tool:gesture.source==='move'||gesture.source==='rotate'?'move':'select',
+      activeWireId:null,selectedWireId:null,
+      notice:placementWarningText(issues.warnings),
+    });
+    return true;
+  },
+  cancelPlacementGesture: () => set(state=>state.placementGesture ? {
+    placementGesture:null, tool:state.tool==='move'?'move':'select',
+    notice:null,
+  } : {}),
   placeSelectedComponent: (hole) => set((state) => {
     const componentId = state.selectedComponentId;
     if (!componentId || !state.document.kicad?.components.some(c => c.id === componentId)) {
@@ -103,53 +236,86 @@ export const useEditor = create<EditorState>((set, get) => ({
     }
     const existing = state.document.placements ?? [];
     const previous = existing.find(p => p.componentId === componentId);
-    if (previous?.anchorHole.column === hole.column && previous.anchorHole.row === hole.row) {
+    if (previous?.locked) return {notice:'Unlock this component before moving it.'};
+    if (previous?.anchorHole.column === hole.column && previous.anchorHole.row === hole.row
+      && !previous.freePositionMm) {
       return { tool: 'select', notice: 'Component already at this hole.' };
     }
     const placement = previous
-      ? { ...previous, anchorHole: { ...hole } }
+      ? { ...previous, anchorHole: { ...hole }, freePositionMm: undefined }
       : { componentId, anchorHole: { ...hole }, rotationQuarterTurns: 0 as const, side: 'top' as const };
+    const check = validatePlacement(state.document,placement);
+    if (!check.canPlace) return { notice:check.errors.join('; ') };
     return {
       ...pushDocument(state, {
         ...state.document,
         placements: [...existing.filter(p => p.componentId !== componentId), placement],
       }),
-      tool: 'select', activeWireId: null, selectedHole: null, selectedWireId: null,
-      notice: previous ? 'Component moved. Undo with Ctrl+Z.' : 'Component placed. Undo with Ctrl+Z.',
+      tool: 'select', placementGesture: null, activeWireId: null, selectedHole: null, selectedWireId: null,
+      notice: placementWarningText(check.warnings)
+        ?? (previous ? 'Component moved. Undo with Ctrl+Z.' : 'Component placed. Undo with Ctrl+Z.'),
     };
   }),
   rotateSelectedComponent: () => set((state) => {
-    const id = state.selectedComponentId;
-    if (!id || !(state.document.placements ?? []).some(p => p.componentId === id)) {
-      return { notice: 'Place this component before rotating it.' };
-    }
+    const id=state.selectedComponentId;
+    const previous=state.document.placements?.find(p=>p.componentId===id);
+    if (!previous) return { notice:'Place this component before rotating it.' };
+    if (previous.locked) return {notice:'Unlock this component before rotating it.'};
+    const updated: ComponentPlacement={
+      ...previous,
+      rotationQuarterTurns:((previous.rotationQuarterTurns+1)%4) as 0|1|2|3,
+      rotationDeg:undefined,
+    };
+    const validation=validatePlacement(state.document,updated);
+    if (!validation.canPlace) return {notice:validation.errors.join('; ')};
     return {
-      ...pushDocument(state, {
+      ...pushDocument(state,{
         ...state.document,
-        placements: state.document.placements!.map(p =>
-          p.componentId === id
-            ? { ...p, rotationQuarterTurns: ((p.rotationQuarterTurns + 1) % 4) as 0 | 1 | 2 | 3 }
-            : p),
+        placements:state.document.placements!.map(p=>p.componentId===id?updated:p),
       }),
-      notice: null,
+      placementGesture:null,
+      notice:placementWarningText(validation.warnings),
     };
   }),
   flipSelectedComponent: () => set((state) => {
-    const id = state.selectedComponentId;
-    if (!id || !(state.document.placements ?? []).some(p => p.componentId === id)) return {};
+    const id=state.selectedComponentId;
+    const previous=state.document.placements?.find(p=>p.componentId===id);
+    if (!previous) return {};
+    if (previous.locked) return {notice:'Unlock this component before flipping it.'};
+    const updated: ComponentPlacement={
+      ...previous,side:previous.side==='top'?'bottom':'top',
+    };
+    const validation=validatePlacement(state.document,updated);
+    if (!validation.canPlace) return {notice:validation.errors.join('; ')};
     return {
-      ...pushDocument(state, {
+      ...pushDocument(state,{
         ...state.document,
-        placements: state.document.placements!.map(placement => placement.componentId === id
-          ? { ...placement, side: placement.side === 'top' ? 'bottom' as const : 'top' as const }
-          : placement),
+        placements:state.document.placements!.map(p=>p.componentId===id?updated:p),
       }),
-      notice: null,
+      placementGesture:null,
+      notice:placementWarningText(validation.warnings),
+    };
+  }),
+  setSelectedPlacementLocked: (locked) => set(state => {
+    const id=state.selectedComponentId;
+    const placement=state.document.placements?.find(p=>p.componentId===id);
+    if (!id || !placement || Boolean(placement.locked)===locked) return {};
+    return {
+      ...pushDocument(state,{
+        ...state.document,
+        placements:state.document.placements!.map(p =>
+          p.componentId===id ? {...p,locked} : p),
+      }),
+      placementGesture:null,
+      tool:'select',
+      notice:locked?'Placement locked.':'Placement unlocked.',
     };
   }),
   unplaceSelectedComponent: () => set((state) => {
     const id = state.selectedComponentId;
     if (!id || !(state.document.placements ?? []).some(p => p.componentId === id)) return {};
+    if (state.document.placements?.some(p=>p.componentId===id && p.locked))
+      return {notice:'Unlock this component before unplacing it.'};
     return {
       ...pushDocument(state, {
         ...state.document,
@@ -161,7 +327,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   importKiCad: (data) => set((state) => ({
     ...pushDocument(state, { ...state.document, kicad: data }),
     selectedComponentId: null, selectedWireId: null, selectedHole: null,
-    activeWireId: null, tool: 'select', notice: null,
+    activeWireId: null, placementGesture: null, tool: 'select', notice: null,
   })),
   resolveKiCadFootprints: (result) => set(state => {
     const source = state.document.kicad;
@@ -182,10 +348,10 @@ export const useEditor = create<EditorState>((set, get) => ({
   setNotice: (notice) => set({ notice }),
   setShortcutOpen: (shortcutOpen) => set({ shortcutOpen }),
   startWire: (hole) => {
-    if (get().tool === 'place') { get().placeSelectedComponent(hole); return; }
     set((state) => {
     if (state.tool !== 'wire') {
-      return { selectedHole: hole, selectedWireId: null, activeWireId: null };
+      return { selectedHole:hole, selectedWireId:null, selectedComponentId:null,
+        activeWireId:null, tool:state.tool==='move'?'select':state.tool };
     }
     // Only one conductor may be actively extruded. A second board click must
     // never silently abandon the current route or create a new wire.
@@ -247,13 +413,15 @@ export const useEditor = create<EditorState>((set, get) => ({
     return {
       selectedWireId: id,
       selectedComponentId: null,
+      tool: state.tool==='move'?'select':state.tool,
       selectedHole: null,
       activeWireId: state.tool === 'wire' ? id : null,
     };
   }),
   selectBoard: () => set((state) => state.activeWireId
     ? { notice: 'Press Space to finish the current wire before selecting the board.' }
-    : { selectedWireId: null, selectedComponentId: null, selectedHole: null, activeWireId: null }),
+    : { selectedWireId:null, selectedComponentId:null, selectedHole:null,
+        activeWireId:null,tool:state.tool==='move'?'select':state.tool }),
   resumeWire: (id) => set((state) => {
     if (!state.document.wires.some((wire) => wire.id === id)) return {};
     if (state.activeWireId && state.activeWireId !== id) {
@@ -286,9 +454,9 @@ export const useEditor = create<EditorState>((set, get) => ({
     return pushDocument(state, { ...state.document, name: trimmed });
   }),
   finishCurrentWire: () => set((state) => state.tool === 'wire'
-    ? { activeWireId: null, selectedWireId: null, shortcutOpen: false, notice: null }
+    ? { activeWireId: null, selectedWireId: null, wireHandleDragging:false, shortcutOpen: false, notice: null }
     : {}),
-  finishWire: () => set({ activeWireId: null, tool: 'select', shortcutOpen: false }),
+  finishWire: () => set({ activeWireId: null, wireHandleDragging:false, tool: 'select', shortcutOpen: false }),
   markSaved: (savedDocument, path) => set((state) =>
     state.document.id !== savedDocument.id ? {} : {
       savedSnapshot: JSON.stringify(savedDocument),
@@ -296,8 +464,8 @@ export const useEditor = create<EditorState>((set, get) => ({
     }),
   setDocument: (document, path = null) => set({
     document, savedSnapshot: JSON.stringify(document), projectPath: path,
-    history: [], future: [], selectedComponentId: null, selectedWireId: null,
-    activeWireId: null, selectedHole: null, hoveredHole: null,
+    history: [], future: [], selectedComponentId: null, selectedWireId: null, placementGesture: null,
+    activeWireId: null, wireHandleDragging:false, selectedHole: null, hoveredHole: null,
     shortcutOpen: false, tool: 'select', notice: null,
   }),
   undo: () => set((state) => {
@@ -305,6 +473,8 @@ export const useEditor = create<EditorState>((set, get) => ({
     const previous = state.history[state.history.length - 1];
     return {
       document: previous,
+      placementGesture: null,
+      wireHandleDragging:false,
       selectedComponentId: previous.kicad?.components.some(component =>
         component.id === state.selectedComponentId) ? state.selectedComponentId : null,
       history: state.history.slice(0, -1),
@@ -320,6 +490,8 @@ export const useEditor = create<EditorState>((set, get) => ({
     const next = state.future[0];
     return {
       document: next,
+      placementGesture: null,
+      wireHandleDragging:false,
       selectedComponentId: next.kicad?.components.some(component =>
         component.id === state.selectedComponentId) ? state.selectedComponentId : null,
       history: [...state.history, state.document],

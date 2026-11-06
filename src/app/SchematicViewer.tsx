@@ -19,6 +19,7 @@ interface SchematicViewerProps {
   selectedComponentId: string | null;
   focusRequest: SchematicFocusRequest | null;
   onSelectComponent: (id: string) => void;
+  onComponentContextMenu?: (id: string, x: number, y: number) => void;
 }
 
 /**
@@ -26,11 +27,13 @@ interface SchematicViewerProps {
  * source schematic positions, not text recognition or injected SVG markup.
  */
 export function SchematicViewer({
-  source, selectedComponentId, focusRequest, onSelectComponent,
+  source, selectedComponentId, focusRequest, onSelectComponent, onComponentContextMenu,
 }: SchematicViewerProps) {
   const [page, setPage] = useState(0);
   const [camera, setCamera] = useState<SchematicCamera>({ scale: 1, x: 0, y: 0 });
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [sheetMenu,setSheetMenu]=useState<{x:number;y:number}|null>(null);
+  const sheetMenuRef=useRef<HTMLDivElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const image = useRef<HTMLImageElement>(null);
   const fittedScale = useRef(1);
@@ -51,7 +54,20 @@ export function SchematicViewer({
     setPage(0);
     pendingFocus.current = null;
     setHoveredId(null);
+    setSheetMenu(null);
   }, [source]);
+  useEffect(() => {
+    if (!sheetMenu) return;
+    sheetMenuRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
+    const onEscape=(event:KeyboardEvent)=>{
+      if(event.key!=='Escape') return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      setSheetMenu(null);
+    };
+    window.addEventListener('keydown',onEscape,true);
+    return ()=>window.removeEventListener('keydown',onEscape,true);
+  },[sheetMenu]);
 
   const sheet = source.sheets[page] ?? source.sheets[0];
   const locations = sheet?.locations ?? [];
@@ -190,6 +206,16 @@ export function SchematicViewer({
       </div>
       <div className="schematic-plane" ref={viewport}
         style={{ cursor: pointer.current ? 'grabbing' : hoveredId ? 'pointer' : 'grab' }}
+        onContextMenu={event=>{
+          event.preventDefault();
+          const hit=hitAt(event.clientX,event.clientY);
+          if(hit && onComponentContextMenu) {
+            setSheetMenu(null);
+            onComponentContextMenu(hit.componentId,event.clientX,event.clientY);
+          } else {
+            setSheetMenu({x:event.clientX,y:event.clientY});
+          }
+        }}
         onPointerDown={event => {
           if (event.button !== 0 && event.button !== 1) return;
           event.preventDefault();
@@ -258,6 +284,30 @@ export function SchematicViewer({
             style={schematicSymbolRect(loc, camera, imageDimensions.width, imageDimensions.height)} />
         ))}
       </div>
+      {sheetMenu && <div className="context-scrim schematic-context-scrim"
+        onPointerDown={event=>{
+          if(event.target===event.currentTarget) setSheetMenu(null);
+        }}
+        onContextMenu={event=>{event.preventDefault();setSheetMenu(null);}}>
+        <div ref={sheetMenuRef} role="menu" aria-label="Schematic view actions"
+          className="context-menu schematic-context-menu"
+          style={{
+            left:Math.max(8,Math.min(sheetMenu.x,window.innerWidth-210)),
+            top:Math.max(8,Math.min(sheetMenu.y,window.innerHeight-150)),
+          }}
+          onPointerDown={event=>event.stopPropagation()}
+          onContextMenu={event=>event.preventDefault()}>
+          <button role="menuitem" onClick={()=>{fit();setSheetMenu(null);}}>
+            <Maximize2 size={15}/> Fit schematic
+          </button>
+          <button role="menuitem" onClick={()=>{zoomAtCenter(1.2);setSheetMenu(null);}}>
+            <Plus size={15}/> Zoom in
+          </button>
+          <button role="menuitem" onClick={()=>{zoomAtCenter(1/1.2);setSheetMenu(null);}}>
+            <Minus size={15}/> Zoom out
+          </button>
+        </div>
+      </div>}
     </div>
   );
 }

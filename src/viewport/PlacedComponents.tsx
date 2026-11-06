@@ -1,61 +1,164 @@
-import { useEditor } from '../app/store';
+import { useEffect, useMemo, useState } from 'react';
+import { useEditor, type ActiveTool } from '../app/store';
+import { componentAcceptsPointer } from './component-interaction';
 import { componentFrame } from '../domain/physical-placement';
 import type {
-  BoardDefinition, ComponentPlacement, KiCadComponent, PhysicalFootprint,
+  BoardDefinition, ComponentPlacement, KiCadComponent, PhysicalFootprint, WirePath,
 } from '../domain/document';
 import { ComponentGeometry, SelectionOutline } from './PhysicalComponent';
+import { ComponentSolderJoints } from './ComponentSolder';
+import type { AssemblyDisplayStyle } from '../app/assembly-view-settings';
+import { BacksideFootprint } from './BacksideFootprint';
+import { PlacementGizmos } from './PlacementGizmos';
+import { componentGizmoLayout } from './component-gizmo-layout';
 import { useModelAssets } from './model-assets';
 
-function PlacedModel({ component, footprint, placement, board, onComponentMenu }: {
+function PlacedModel({ component, footprint, placement, board, wires, tool,
+  preview = false, warning = false, showComponentGeometry = true,
+  showFootprintComponentSide = false, showFootprintSolderSide = true,
+  displayStyle = 'shaded', onComponentMenu }: {
   component: KiCadComponent;
   footprint?: PhysicalFootprint;
   placement: ComponentPlacement;
   board: BoardDefinition;
+  wires: WirePath[];
+  tool: ActiveTool;
+  showComponentGeometry?:boolean;
+  showFootprintComponentSide?:boolean;
+  showFootprintSolderSide?:boolean;
+  displayStyle?:AssemblyDisplayStyle;
+  preview?: boolean;
+  warning?: boolean;
   onComponentMenu?: (id: string, x: number, y: number) => void;
 }) {
   const selected = useEditor(state => state.selectedComponentId === component.id);
-  const select = useEditor(state => state.selectComponent);
+  const [hovered,setHovered]=useState(false);
+  const interactive=showComponentGeometry && componentAcceptsPointer(tool,preview);
+  useEffect(()=>{
+    if (interactive) return;
+    setHovered(false);
+    // Clear a stale grab cursor if Wire was activated while the component
+    // was hovered. The Wire tool owns its own crosshair cursor.
+    if (document.body.style.cursor==='grab') document.body.style.cursor='';
+  },[interactive]);
   const model = useModelAssets(state => state.records[component.footprint]);
-  // Shared transform used by snapping and 3D assembly rendering.
   const resolvedFootprint = footprint ?? model?.footprint;
-  const frame = componentFrame(board, placement, resolvedFootprint);
-  return (
-    <group position={frame.position}
-      rotation={[0, frame.rotationY, 0]}
-      onClick={event => { event.stopPropagation(); select(component.id); }}
-      onContextMenu={event => {
+  const frame = componentFrame(board,placement,resolvedFootprint);
+  return <>
+    {showComponentGeometry && <group position={frame.position} rotation={[0,frame.rotationY,0]}
+      onPointerOver={interactive ? event=>{
+        event.stopPropagation();
+        setHovered(true);
+        document.body.style.cursor=placement.locked?'pointer':'grab';
+      } : undefined}
+      onPointerOut={interactive ? event=>{
+        event.stopPropagation();
+        setHovered(false);
+        document.body.style.cursor='';
+      } : undefined}
+      onClick={interactive ? event => {
+        event.stopPropagation();
+        const state=useEditor.getState();
+        state.selectComponent(component.id);
+        state.setTool(placement.locked?'select':'move');
+      } : undefined}
+      onContextMenu={interactive ? event => {
         event.stopPropagation();
         event.nativeEvent.preventDefault();
-        select(component.id);
-        onComponentMenu?.(component.id, event.nativeEvent.clientX, event.nativeEvent.clientY);
-      }}>
-      <group scale={[1, frame.normal, 1]}>
-        <group position={[-frame.anchor[0], 0, -frame.anchor[1]]}>
-          <ComponentGeometry footprint={resolvedFootprint} record={model} />
-          {selected && <SelectionOutline footprint={resolvedFootprint} />}
+        const state=useEditor.getState();
+        state.selectComponent(component.id);
+        state.setTool('select');
+        onComponentMenu?.(component.id,event.nativeEvent.clientX,event.nativeEvent.clientY);
+      } : undefined}>
+      <group scale={[1,frame.normal,1]}>
+        <group position={[-frame.anchor[0],0,-frame.anchor[1]]}>
+          <ComponentGeometry footprint={resolvedFootprint} record={model}
+            preview={preview} warning={warning} highlight={!preview && hovered}
+            displayStyle={displayStyle}/>
+          {interactive && (selected || (hovered && !model?.parts.length)) &&
+            <SelectionOutline footprint={resolvedFootprint}/>}
         </group>
       </group>
-    </group>
-  );
+    </group>}
+    {(showFootprintComponentSide || showFootprintSolderSide) && resolvedFootprint &&
+      <BacksideFootprint board={board} placement={placement} component={component}
+        footprint={resolvedFootprint} preview={preview}
+        showComponentSide={showFootprintComponentSide}
+        showSolderSide={showFootprintSolderSide}/>}
+    {showComponentGeometry && !preview && resolvedFootprint &&
+      <ComponentSolderJoints board={board} placement={placement}
+        footprint={resolvedFootprint} wires={wires} displayStyle={displayStyle}/>}
+  </>;
 }
 
-export function PlacedComponents({ onComponentMenu }: {
+/** The committed placement stays unchanged until a gesture finishes. During
+ * drag/rotation the selected instance is visually substituted by translucent
+ * geometry, but document history and serialization remain untouched. */
+export function PlacedComponents({ onComponentMenu, showComponents = true,
+  showFootprintComponentSide = false, showFootprintSolderSide = true,
+  displayStyle = 'shaded' }: {
   onComponentMenu?: (id: string, x: number, y: number) => void;
+  showComponents?:boolean;
+  showFootprintComponentSide?:boolean;
+  showFootprintSolderSide?:boolean;
+  displayStyle?: AssemblyDisplayStyle;
 }) {
-  const board = useEditor(state => state.document.board);
-  const components = useEditor(state => state.document.kicad?.components);
-  const footprints = useEditor(state => state.document.kicad?.footprints);
-  const placements = useEditor(state => state.document.placements);
-  const byId = new Map((components ?? []).map(c => [c.id,c]));
-  return (
-    <group>
-      {(placements ?? []).map(placement => {
-        const component = byId.get(placement.componentId);
-        if (!component) return null;
-        return <PlacedModel key={component.id} component={component}
-          footprint={footprints?.[component.footprint]}
-          placement={placement} board={board} onComponentMenu={onComponentMenu} />;
-      })}
-    </group>
-  );
+  const board = useEditor(state=>state.document.board);
+  const wires=useEditor(state=>state.document.wires);
+  const components = useEditor(state=>state.document.kicad?.components);
+  const footprints = useEditor(state=>state.document.kicad?.footprints);
+  const placements = useEditor(state=>state.document.placements);
+  const gesture = useEditor(state=>state.placementGesture);
+  const tool = useEditor(state=>state.tool);
+  const selectedComponentId = useEditor(state=>state.selectedComponentId);
+  const byId = new Map((components??[]).map(c=>[c.id,c]));
+  const ghost = gesture?.candidate ?? null;
+  const ghostComponent = ghost ? byId.get(ghost.componentId) : undefined;
+  const selectedPlacement = (placements??[]).find(p=>p.componentId===selectedComponentId);
+  const selectedComponent = selectedPlacement && byId.get(selectedPlacement.componentId);
+  const selectedModel=useModelAssets(state => selectedComponent
+    ? state.records[selectedComponent.footprint]:undefined);
+  const selectedFootprint=selectedComponent
+    ? footprints?.[selectedComponent.footprint]??selectedModel?.footprint:undefined;
+  const gizmoPlacement=gesture?.candidate?.componentId===selectedComponentId
+    ? gesture.candidate : selectedPlacement;
+  const layout=useMemo(()=>gizmoPlacement
+    ? componentGizmoLayout(board,gizmoPlacement,selectedFootprint,selectedModel)
+    : null,[board,gizmoPlacement,selectedFootprint,selectedModel]);
+  // Keep the gizmo mounted for the entire pointer gesture, even while the
+  // committed model is temporarily replaced by its translucent preview.
+  const showGizmo = Boolean(showComponents && selectedPlacement && selectedComponent
+    && !selectedPlacement.locked
+    && tool==='move' && (!gesture ||
+       gesture.source==='move' || gesture.source==='rotate'));
+  return <group>
+    {(placements??[]).map(placement=>{
+      const component = byId.get(placement.componentId);
+      if (!component) return null;
+      if (ghost?.componentId===component.id) return null;
+      return <PlacedModel key={component.id} component={component}
+        footprint={footprints?.[component.footprint]}
+        placement={placement} board={board} wires={wires} tool={tool}
+        showComponentGeometry={showComponents}
+        showFootprintComponentSide={showFootprintComponentSide}
+        showFootprintSolderSide={showFootprintSolderSide}
+        displayStyle={displayStyle}
+        onComponentMenu={onComponentMenu}/>;
+    })}
+    {showGizmo && selectedPlacement && selectedComponent && layout &&
+      <PlacementGizmos key={selectedComponent.id} componentId={selectedComponent.id}
+        placement={selectedPlacement} board={board}
+        footprint={selectedFootprint} layout={layout}/>}
+    {ghost && ghostComponent &&
+      <PlacedModel key={`preview-${ghost.componentId}`}
+        component={ghostComponent}
+        footprint={footprints?.[ghostComponent.footprint]}
+        placement={ghost} board={board} wires={wires} tool={tool} preview
+        showComponentGeometry={showComponents}
+        showFootprintComponentSide={showFootprintComponentSide}
+        showFootprintSolderSide={showFootprintSolderSide}
+        displayStyle={displayStyle}
+        warning={Boolean(gesture?.validation?.warnings.length
+          || gesture?.validation?.errors.length)}/>}
+  </group>;
 }

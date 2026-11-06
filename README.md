@@ -22,6 +22,54 @@ npm run tauri:dev
 
 A prerequisite check runs automatically before Tauri development and packaging. To preview just the frontend (without native file operations), use `npm run dev`.
 
+## Mouse and trackpad navigation
+
+ProtoCad's desktop backend reads the OS input-device inventory automatically
+(Apple HID on macOS, Plug-and-Play on Windows). Navigation defaults to:
+
+- **Mouse:** middle-click drag orbits, right-click drag pans, preserving the
+  original CAD navigation.
+- **Trackpad:** primary-click drag orbits, secondary-click drag pans, including
+  Windows precision touchpads and Mac trackpads.
+
+**Settings > Automatic navigation** uses detected connected devices. The
+Settings menu also offers **Mouse navigation** and **Trackpad navigation**
+overrides, saved across restarts. If a physical mouse and trackpad are both
+connected, automatic mode prefers the original mouse controls. Device
+enumeration cannot always attribute a synthesized WebView mouse click to a
+specific connected device, so use the override for mixed-device setups.
+If device discovery fails, macOS falls back to Trackpad, Windows to Mouse.
+
+## Assembly layer visibility and display modes
+
+Two small controls in the **3D Assembly** tab strip manage the viewport.
+The **eye** menu independently shows or hides **Footprint component side**,
+**Footprint solder side**, Components, Wires, Board and Grid. Footprints appear
+on the solder side by default. Enabling the component-side option displays the
+guides on both faces without changing the actual KiCad source. The **cube** menu
+selects **Shaded**, **Unshaded**, **Wireframe**, or **Transparent with edges**.
+The last mode combines see-through parts with geometric feature outlines,
+filtering most triangle seams introduced when KiCad STEP models are
+tessellated into GLBs. Controls change only the view and are remembered
+on that device; they do not delete or modify physical assembly data.
+
+## macOS setup and packaging
+
+On a Mac with Node 22+, Rust and Xcode Command Line Tools installed:
+
+```bash
+npm install
+npm run tauri:icon
+npm run tauri:dev:checked
+```
+
+On a fresh Mac checkout, generate the Tauri icons before starting the native app, otherwise `tauri::generate_context!()` can fail because `src-tauri/icons/icon.png` is missing. For a packaged `.app` and `.dmg`, run `npm run build:mac` instead, which generates the icons automatically.
+
+`build:mac` checks the code locally, generates macOS icons, then builds native
+`.app` and `.dmg` bundles. See the [macOS build guide](docs/macos-setup.md)
+for prerequisites, KiCad locations, outputs and signing limitations.
+macOS packaging has not yet been verified on an Apple machine.
+
 ## Tests and packaging
 
 ```powershell
@@ -43,6 +91,16 @@ Read AGENTS.md, docs/architecture.md and docs/product.md before making changes. 
 
 This repository remains separate from Perfboard Studio. All code or assets reused from other projects require a license review.
 
-## Current physical placement limitation
+## Physical placement and current limitations
 
-The initial placement flow saves component anchors to perfboard holes and displays generic 3D placeholders. It does not yet resolve KiCad footprint coordinates, pad geometry or actual cached KiCad 3D models into the scene. Model preparation runs only for placed parts, or optionally for the entire library under Settings > 3D models. Bulk preparation may take 1–2 hours. Relevant errors and warnings are recorded in a single local app.log, available through Help > Application log. The viewport still uses generic markers until actual mesh rendering and footprint transforms are implemented.
+ProtoCad now imports KiCad footprint definitions and can prepare and render
+cached 3D component models, including in an isolated model viewer. The
+`feature/phase-3-interactive-placement` branch adds drag-to-place, physical
+3D axis/rotation/flip gizmos and conservative pad/hole placement warnings.
+
+It remains a prototype, **not an electrical design-rule checker** or
+manufacturing validation tool. Exact 3D model-to-board height alignment is
+not yet reliable for every component, see
+[issue #9](https://github.com/tricko3D/protocad/issues/9).
+Important warnings and errors go into the single local app.log under
+Help > Application log.

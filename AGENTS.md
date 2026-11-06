@@ -6,7 +6,7 @@ Read this file before modifying any code. The repository owner delegates technic
 
 - Windows desktop, not a browser-hosted product. Tauri 2 / React / Three.js.
 - The sole physical editing viewport is 3D. A read-only KiCad schematic viewer is planned.
-- SolidWorks-inspired left project tree, middle-mouse orbit, configurable inverted wheel zoom, rectangular S shortcut bar, W wiring tool.
+- SolidWorks-inspired left project tree, configurable inverted wheel zoom, rectangular S shortcut bar, W wiring tool. **Never overwrite mouse navigation for trackpads:** Mouse mode preserves middle-mouse orbit/right-button pan. Trackpad mode uses primary-button orbit/right-button pan. Settings has Auto, Mouse and Trackpad choices persisted across sessions. Auto uses Rust native device enumeration (Apple HID/Windows PnP) with a mouse-first mixed-device rule and a manual override, because WebView events cannot reliably identify which device produced an individual synthesized click.
 - Wires are defined by structured geometry, never by Three.js mesh objects.
 - Wire extrusion exposes six bidirectional endpoint-axis arrows (forward/backward/left/right/up/down). Dragging is constrained to axes, never freehand.
 - Incomplete wires are allowed and saved. Diagnostics must never silently discard user geometry.
@@ -48,6 +48,129 @@ Read this file before modifying any code. The repository owner delegates technic
 
 - Vertical arrows must share the active wire tip's exact X/Z axis; do not visually move them sideways. Never fade committed wire segments. Only new, uncommitted drag-preview portions get black diagonal construction hatching wrapped around their cylinders.
 - Solder graphics fill each occupied drilled hole with a barrel and fillets on both top and bottom pads, including the wire starting hole. They are visual geometry, not automatic KiCad net joins.
+
+## Viewport visibility and CAD display styles
+
+- The **3D Assembly document-tab bar** contains an Eye visibility menu for
+  **Footprint component side, Footprint solder side, Components, Wires, Board and Grid**, and a Cube display-style
+  menu with **Shaded, Unshaded, Wireframe and Transparent with edges**.
+  A setting must alter rendering only; it must not remove a component, wire
+  or footprint from the project. The eye menu's footprint option controls
+  the **virtual footprint guides**, separately on the component and solder
+  faces, not the underlying KiCad
+  source or the physical model. The existing browser board-eye and View/Grid
+  command operate on the same visibility state.
+- By default only **Footprint solder side** is enabled. The user may enable
+  **Footprint component side** as well to show both. Footprints are not
+  dependent on Components visibility: hiding 3D meshes must preserve the
+  virtual footprint guides on the enabled faces. Migrate the previous single
+  Footprints visibility preference to the new solder-side setting.
+- Persist these **per-device preferences** in localStorage using
+  `src/app/assembly-view-settings.ts`, never in the project document. Loading
+  corrupt/older preferences should fall back to visible/shaded defaults.
+- Changing the display style repeatedly must preserve all board/pad geometry
+  and source materials. Do NOT pass style-dependent materials via the
+  instancedMesh constructor `args` when geometry is shared, because R3F may
+  remount and dispose shared geometry. Keep pad meshes mounted and swap
+  declarative material attachments. Shared cached feature-edge geometry and
+  materials must not be auto-disposed when a style is hidden.
+- Display styles apply to the 3D board, imported component GLBs, placed leads,
+  solder and wires. In Unshaded use flat colors. Wireframe displays geometry
+  lines. **Transparent with edges** uses faint transparent surfaces plus
+  `THREE.EdgesGeometry` at a meaningful crease-angle threshold to avoid
+  showing most triangles in tessellated STEP/GLB objects. Cache feature edges
+  by source geometry and preserve original GLB materials. Keep the 3D
+  interaction hit targets active and feature-edge lines non-raycast, so view
+  modes never prevent part selection or hole wiring.
+- If Components or Wires are hidden mid-gesture, cancel/release the relevant
+  drag and camera lock. Visibility and shading controls should only appear
+  while the 3D Assembly tab is active, with keyboard-accessible menus and
+  checkmarks to reveal current settings.
+
+## Component manipulation and staging
+
+- Hovering a 3D component highlights the actual model. Clicking selects
+  it and activates Move with its handles, unless the part is locked. Clicking
+  empty workspace deselects. The Select and Move ribbon tools remain distinct.
+  Rotation is by a **single draggable ball** on a horizontal ring around the
+  Y axis at the component body's vertical midpoint. Dragging **only**
+  produces 0°, 90°, 180° and 270° rotations, jumping at 45° thresholds,
+  never intermediate free yaw. Persist quarter-turns via
+  `rotationQuarterTurns` and clear any prior free-yaw override. Historical
+  documents with optional `rotationDeg` remain readable.
+- Gizmos use actual transformed model bounds, cached for fluid editing.
+  The rotation ring is centered vertically and horizontally around the model.
+  X/Z translation arrows are at its base. The flip handle is ABOVE its top,
+  with the current normal softly shaded and the opposite normal green.
+  There is no free Y translation or pitch/roll.
+- **No forced placement from outside the perfboard.** Anywhere over the
+  board substrate, components snap to the closest drilled hole. Outside its
+  outline, X/Z placement stays fully free with NO attraction back toward the
+  substrate. The optional `ComponentPlacement.freePositionMm` persists
+  staged coordinates, while older hole-anchored files remain valid.
+- Right-clicking a component exposes **Lock placement** or **Unlock
+  placement**. Optional `ComponentPlacement.locked` persists in the
+  assembly. Locked parts can still be selected and inspected but not moved,
+  rotated, flipped, or unplaced. Lock toggles are undoable; incompatible
+  actions are hidden contextually.
+- **Delete/Backspace** on a mounted/staged component opens an in-app
+  confirmation and Unplaces the physical object only. The KiCad source is
+  never deleted. Undo restores the placement.
+- **Opposite-face footprint guide:** A committed KiCad component on the top
+  face projects its footprint outline, pad rings, numbered pins and available
+  KiCad pin/net labels onto the **underside** of the perfboard, as a white,
+  silkscreen-style virtual marking. A component on the underside projects
+  onto the **top**. Include reference/value labels. Use F.SilkS artwork when
+  available, falling back to fab outlines or the footprint bounds. Do not
+  invent electrical pin names: label pins with imported KiCad connection
+  strings when present, omit unconnected placeholders.
+  The projection follows the same footprint anchor and rotation as the
+  component, and must disappear while staged off-board. It is a **single
+  transparent, non-pickable texture**, not an actual edit to KiCad silkscreen
+  or a new physical part. It must NEVER obstruct hole picking in Wiring mode.
+- **Placed through-hole component pins receive visible solder joints.**
+  Their physical joint assignment comes from the actual KiCad footprint
+  through-hole pad instance, transformed by placement side, orientation and
+  anchor, not from approximate GLB mesh bounds. Pad centers can reach the
+  nearest drilled hole by a **short visualized bent lead** for small pitch
+  mismatches (up to 1.15 mm on a 2.54 mm pitch perfboard, always below half
+  the configured board hole pitch). Distinct pads can share a hole only with
+  a collision warning. Off-board staged parts, SMD pads, non-plated mounting
+  holes, holes too small for the pin, or offsets exceeding the bend allowance
+  MUST NOT get fabricated solder.
+- Draw a small silver lead inside the selected hole, a bent segment from
+  pad to hole only when needed, and solder fillets on both pad faces, matching
+  established Wire visual style. Avoid stacking solder if a wire already
+  occupies that hole, and do NOT put the solder geometry in the component
+  picking group, so Wire mode can still click a drilled hole through it.
+  Lead geometry is illustrative, not actual model deformation; solder does
+  NOT infer KiCad electrical connectivity automatically.
+- **Wire tool has priority over 3D component meshes.** In Wire mode,
+  placed component models and previews must not register R3F pointer
+  interaction handlers or occlude the board's hole hit targets. Their
+  3D render remains visible but left-clicking through them selects the
+  underlying perfboard hole and starts a wire, not component Move/Select.
+  Switching to Wire clears prior component selection. Restore all
+  component hover, selection, context menu and manipulation interactions
+  when leaving Wire mode. Regression tests cover this tool-specific policy.
+- **Wire gizmo dragging always locks the orbit camera.** On arrow pointerdown,
+  disable the active OrbitControls synchronously, then hold a transient
+  `wireHandleDragging` store flag until pointerup/cancel or the wire/tool
+  ends. This matters for Mac and Windows trackpads, whose primary drag
+  otherwise rotates the viewport and the wire handle simultaneously.
+  Never persist this gesture flag in the project document.
+- **Native WebView context menus are suppressed globally** outside text
+  inputs, including the schematic canvas and editor panels, so users never
+  see "Reload / Inspect Element". Do not block React right-click handlers,
+  since they open **ProtoCad-specific** context menus for components, wires,
+  and schematic views. Text selection and native text context menus are
+  permitted only in actual inputs (including readonly input/textarea),
+  selects and editable text controls. All ordinary UI text is nonselectable
+  on macOS/WebKit as well as Windows.
+- The visible wire-creation command is called **Wiring** (shortcut W).
+- Clicking empty board/canvas clears component selection. Hide contextually
+  unavailable actions instead of leaving disabled clutter in ribbons,
+  menus, and the command palette.
 
 ## Document lifecycle & recovery
 
