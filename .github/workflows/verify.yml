@@ -16,13 +16,23 @@ permissions:
 jobs:
   frontend:
     runs-on: ubuntu-latest
+    env:
+      npm_config_cache: ${{ github.workspace }}/.npm
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+          package-manager-cache: false
+      - name: Restore npm package downloads
+        uses: actions/cache@v4
+        with:
+          path: .npm
+          key: ${{ runner.os }}-npm-downloads-${{ hashFiles('package.json') }}
+          restore-keys: |
+            ${{ runner.os }}-npm-downloads-
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm install --prefer-offline --no-audit --no-fund
       - name: Test prerequisite diagnostics
         run: npm run test:doctor
       - name: Typecheck
@@ -34,22 +44,38 @@ jobs:
 
   desktop:
     runs-on: windows-latest
+    env:
+      npm_config_cache: ${{ github.workspace }}/.npm
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+          package-manager-cache: false
       - uses: dtolnay/rust-toolchain@stable
+      - name: Restore npm package downloads
+        uses: actions/cache@v4
+        with:
+          path: .npm
+          key: ${{ runner.os }}-npm-downloads-${{ hashFiles('package.json') }}
+          restore-keys: |
+            ${{ runner.os }}-npm-downloads-
+      - name: Restore compiled Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          shared-key: protocad-windows
+          cache-on-failure: true
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm install --prefer-offline --no-audit --no-fund
       - name: Generate multi-resolution Windows icon
         run: npx tauri icon src-tauri/icon.svg
       - name: Build frontend assets for native tests
         run: npm run build
       - name: Rust unit tests
         run: cargo test --manifest-path src-tauri/Cargo.toml
-      - name: Windows Tauri build
-        run: npm run tauri:build
+      - name: Windows Tauri build (reuse frontend assets)
+        run: npm run tauri:build -- --config src-tauri/tauri.ci.conf.json
       - name: Attach installer
         if: success()
         uses: actions/upload-artifact@v4
