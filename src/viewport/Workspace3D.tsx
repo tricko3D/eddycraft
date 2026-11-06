@@ -8,6 +8,7 @@ import { PlacedComponents } from './PlacedComponents';
 import { useEditor } from '../app/store';
 import { boardFaceFromCameraY, type BoardProjection } from '../domain/placement-validation';
 import type { NavigationInput } from '../app/navigation-input';
+import type { AssemblyDisplayStyle, AssemblyVisibility } from '../app/assembly-view-settings';
 
 export type ViewPreset = 'isometric' | 'top' | 'bottom' | 'front' | 'back' | 'left' | 'right';
 
@@ -21,8 +22,8 @@ export interface CameraCommand {
 export type BoardProjector = (clientX:number,clientY:number)=>BoardProjection|null;
 
 interface Workspace3DProps {
-  showGrid: boolean;
-  showBoard: boolean;
+  visibility: AssemblyVisibility;
+  displayStyle: AssemblyDisplayStyle;
   cameraCommand: CameraCommand;
   navigationInput: NavigationInput;
   onComponentMenu?: (id: string, x: number, y: number) => void;
@@ -108,7 +109,7 @@ function BoardProjectionBridge({ onProjector }: {
   return null;
 }
 
-function Scene({ showGrid, showBoard, cameraCommand, navigationInput, onComponentMenu, onProjector }: Workspace3DProps) {
+function Scene({ visibility, displayStyle, cameraCommand, navigationInput, onComponentMenu, onProjector }: Workspace3DProps) {
   const manipulating = useEditor(state => Boolean(state.placementGesture));
   const wireHandleDragging=useEditor(state=>state.wireHandleDragging);
   return (
@@ -118,10 +119,11 @@ function Scene({ showGrid, showBoard, cameraCommand, navigationInput, onComponen
       <hemisphereLight args={['#ffffff', '#a3a9b2', 1.0]} />
       <directionalLight position={[30, 55, 35]} intensity={2.5} />
       <directionalLight position={[-25, 18, -15]} intensity={0.8} />
-      {showGrid && <gridHelper args={[250, 100, '#d5d9e1', '#e0e4ea']} position={[0, -2.6, 0]} />}
-      {showBoard && <Board />}
-      <Wires />
-      <PlacedComponents onComponentMenu={onComponentMenu} />
+      {visibility.grid && <gridHelper args={[250, 100, '#d5d9e1', '#e0e4ea']} position={[0, -2.6, 0]} />}
+      {visibility.board && <Board displayStyle={displayStyle}/>}
+      {visibility.wires && <Wires displayStyle={displayStyle}/>}
+      {visibility.components && <PlacedComponents displayStyle={displayStyle}
+        showFootprints={visibility.footprints} onComponentMenu={onComponentMenu} />}
       <OrbitControls
         enabled={!manipulating && !wireHandleDragging}
         makeDefault
@@ -154,7 +156,7 @@ function Scene({ showGrid, showBoard, cameraCommand, navigationInput, onComponen
   );
 }
 
-export function Workspace3D({ showGrid, showBoard, cameraCommand, navigationInput, onComponentMenu, onProjector }: Workspace3DProps) {
+export function Workspace3D({ visibility, displayStyle, cameraCommand, navigationInput, onComponentMenu, onProjector }: Workspace3DProps) {
   const handleProjector = useCallback((fn:BoardProjector|null) => {
     onProjector?.(fn);
   },[onProjector]);
@@ -167,7 +169,7 @@ export function Workspace3D({ showGrid, showBoard, cameraCommand, navigationInpu
         onPointerMissed={() => useEditor.getState().clearSelection()}
         onCreated={({ gl }) => { gl.outputColorSpace = THREE.SRGBColorSpace; }}
       >
-        <Scene showGrid={showGrid} showBoard={showBoard}
+        <Scene visibility={visibility} displayStyle={displayStyle}
           cameraCommand={cameraCommand} navigationInput={navigationInput} onComponentMenu={onComponentMenu}
           onProjector={handleProjector} />
       </Canvas>
