@@ -6,11 +6,12 @@ import type {
 import { ComponentGeometry, SelectionOutline } from './PhysicalComponent';
 import { useModelAssets } from './model-assets';
 
-function PlacedModel({ component, footprint, placement, board }: {
+function PlacedModel({ component, footprint, placement, board, onComponentMenu }: {
   component: KiCadComponent;
   footprint?: PhysicalFootprint;
   placement: ComponentPlacement;
   board: BoardDefinition;
+  onComponentMenu?: (id: string, x: number, y: number) => void;
 }) {
   const selected = useEditor(state => state.selectedComponentId === component.id);
   const select = useEditor(state => state.selectComponent);
@@ -21,7 +22,13 @@ function PlacedModel({ component, footprint, placement, board }: {
   return (
     <group position={frame.position}
       rotation={[0, frame.rotationY, 0]}
-      onClick={event => { event.stopPropagation(); select(component.id); }}>
+      onClick={event => { event.stopPropagation(); select(component.id); }}
+      onContextMenu={event => {
+        event.stopPropagation();
+        event.nativeEvent.preventDefault();
+        select(component.id);
+        onComponentMenu?.(component.id, event.nativeEvent.clientX, event.nativeEvent.clientY);
+      }}>
       <group scale={[1, frame.normal, 1]}>
         <group position={[-frame.anchor[0], 0, -frame.anchor[1]]}>
           <ComponentGeometry footprint={resolvedFootprint} record={model} />
@@ -32,7 +39,9 @@ function PlacedModel({ component, footprint, placement, board }: {
   );
 }
 
-export function PlacedComponents() {
+export function PlacedComponents({ onComponentMenu }: {
+  onComponentMenu?: (id: string, x: number, y: number) => void;
+}) {
   const board = useEditor(state => state.document.board);
   const components = useEditor(state => state.document.kicad?.components);
   const footprints = useEditor(state => state.document.kicad?.footprints);
@@ -45,7 +54,7 @@ export function PlacedComponents() {
         if (!component) return null;
         return <PlacedModel key={component.id} component={component}
           footprint={footprints?.[component.footprint]}
-          placement={placement} board={board} />;
+          placement={placement} board={board} onComponentMenu={onComponentMenu} />;
       })}
     </group>
   );
