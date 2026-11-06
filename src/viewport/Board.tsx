@@ -105,7 +105,7 @@ function HoleHitTargets({ board }: { board: BoardDefinition }) {
       ref.current?.setMatrixAt(i, dummy.matrix);
     }
     if (ref.current) ref.current.instanceMatrix.needsUpdate = true;
-  }, [board, count]);
+  }, [board, count, activeWireId]);
 
   const makeHole = (index: number): BoardHole => ({
     column: index % board.columns,
