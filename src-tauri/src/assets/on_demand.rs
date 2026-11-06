@@ -4,7 +4,7 @@ use std::{env, fs, path::{Path, PathBuf}, time::Instant};
 use serde::Serialize;
 use tauri::AppHandle;
 
-use super::{cache_base, catalog, convert, hashed_source, log_model_issue, JOB_MUTEX, CONVERTER_VERSION};
+use super::{cache_base, catalog, convert, hashed_source, log_model_issue, JOB_MUTEX, };
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -29,7 +29,7 @@ fn model_paths(source: &str) -> Vec<String> {
 }
 
 fn simple_name(name: &str) -> bool {
-    !name.is_empty() && !name.contains(['/', '\\', ':'])
+    !name.is_empty() && !name.chars().any(|ch| matches!(ch, '/' | '\\' | ':'))
         && name != "." && name != ".."
 }
 
