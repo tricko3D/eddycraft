@@ -259,7 +259,7 @@ export function KiCadAssetSetup({ onClose, onCacheCleared }: {
               {failure ?? 'Model preparation did not finish.'} The error log is saved on your computer.
             </p>}
             {failure && phase !== 'error' && <p className="asset-setup-error">{failure}</p>}
-            {info && <p className="asset-setup-note" role="status">{info}</p>}}
+            {info && <p className="asset-setup-note" role="status">{info}</p>}
             {errorLog && <div className="asset-log">
               <strong>Error log</strong>
               <small>{errorLog.path}</small>
