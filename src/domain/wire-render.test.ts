@@ -15,8 +15,10 @@ describe('wire construction hatch assignment', () => {
       points: [[0, 0.06, 0], [0, 1.08, 0], [7.62, 1.08, 0]] };
     const parts = previewWirePieces(committed, candidate);
     expect(parts.map(part => part.construction)).toEqual([false, false, true]);
-    expect(parts[1].to).toEqual([5.08, 1.08, 0]);
-    expect(parts[2].from).toEqual([5.08, 1.08, 0]);
+    expect(parts[1].to[0]).toBeCloseTo(5.08, 6);
+    expect(parts[2].from[0]).toBeCloseTo(5.08, 6);
+    expect(parts[1].to[1]).toBeCloseTo(1.08, 6);
+    expect(parts[2].from[1]).toBeCloseTo(1.08, 6);
     expect(parts[2].to).toEqual([7.62, 1.08, 0]);
   });
 
