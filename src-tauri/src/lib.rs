@@ -47,7 +47,8 @@ pub fn run() {
             app_health,
             save_project,
             load_project,
-            recovery::write_recovery_snapshot
+            recovery::write_recovery_snapshot,
+            kicad::importer::import_kicad_project
         ])
         .run(tauri::generate_context!())
         .expect("error while running ProtoCad");

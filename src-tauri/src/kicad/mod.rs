@@ -1,6 +1,8 @@
 //! KiCad import boundary. Full S-expression parsing/CLI integration follows in 0.3.
 //! This module owns source snapshots and change detection, never the UI.
 
+pub mod importer;
+
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
