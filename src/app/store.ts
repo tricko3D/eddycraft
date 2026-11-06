@@ -26,6 +26,10 @@ interface EditorState {
   startWire: (hole: BoardHole) => void;
   extendActiveWire: (direction: ExtrusionDirection, steps: number) => boolean;
   selectWire: (id: string) => void;
+  selectBoard: () => void;
+  resumeWire: (id: string) => void;
+  deleteWire: (id: string) => void;
+  renameProject: (name: string) => void;
   finishWire: () => void;
   setShortcutOpen: (open: boolean) => void;
   setNotice: (notice: string | null) => void;
@@ -57,7 +61,9 @@ export const useEditor = create<EditorState>((set, get) => ({
   setNotice: (notice) => set({ notice }),
   setShortcutOpen: (shortcutOpen) => set({ shortcutOpen }),
   startWire: (hole) => set((state) => {
-    if (state.tool !== 'wire') return { selectedHole: hole };
+    if (state.tool !== 'wire') {
+      return { selectedHole: hole, selectedWireId: null, activeWireId: null };
+    }
     const [x, , z] = holePosition(state.document.board, hole);
     const wire: WirePath = {
       id: crypto.randomUUID(),
@@ -73,7 +79,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       }),
       activeWireId: wire.id,
       selectedWireId: wire.id,
-      selectedHole: hole,
+      selectedHole: null,
       notice: 'Drag a directional arrow to extend the open wire.',
     };
   }),
@@ -86,7 +92,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       direction, steps, state.document.board.pitchMm,
     );
     if (!end || samePoint(end, wire.points[wire.points.length - 1])) {
-      set({ notice: 'Cannot pass through the board. Explicit through-hole routing is planned.' });
+      set({ notice: 'This would pass through the board. Through-hole routing is not available yet.' });
       return false;
     }
     const updated: WirePath = {
@@ -103,7 +109,43 @@ export const useEditor = create<EditorState>((set, get) => ({
     });
     return true;
   },
-  selectWire: (id) => set({ selectedWireId: id, activeWireId: get().tool === 'wire' ? id : null }),
+  selectWire: (id) => set((state) => {
+    if (!state.document.wires.some((wire) => wire.id === id)) return {};
+    return {
+      selectedWireId: id,
+      selectedHole: null,
+      activeWireId: state.tool === 'wire' ? id : null,
+    };
+  }),
+  selectBoard: () => set({ selectedWireId: null, selectedHole: null, activeWireId: null }),
+  resumeWire: (id) => set((state) => {
+    if (!state.document.wires.some((wire) => wire.id === id)) return {};
+    return {
+      selectedWireId: id,
+      selectedHole: null,
+      activeWireId: id,
+      tool: 'wire',
+      shortcutOpen: false,
+      notice: null,
+    };
+  }),
+  deleteWire: (id) => set((state) => {
+    if (!state.document.wires.some((wire) => wire.id === id)) return {};
+    return {
+      ...pushDocument(state, {
+        ...state.document,
+        wires: state.document.wires.filter((wire) => wire.id !== id),
+      }),
+      selectedWireId: state.selectedWireId === id ? null : state.selectedWireId,
+      activeWireId: state.activeWireId === id ? null : state.activeWireId,
+      notice: 'Wire deleted. Undo with Ctrl+Z.',
+    };
+  }),
+  renameProject: (name) => set((state) => {
+    const trimmed = name.trim();
+    if (!trimmed || trimmed === state.document.name) return {};
+    return pushDocument(state, { ...state.document, name: trimmed });
+  }),
   finishWire: () => set({ activeWireId: null, tool: 'select', shortcutOpen: false }),
   setDocument: (document) => set({
     document, history: [], future: [], selectedWireId: null,
@@ -118,6 +160,8 @@ export const useEditor = create<EditorState>((set, get) => ({
       future: [state.document, ...state.future],
       activeWireId: previous.wires.some((wire) => wire.id === state.activeWireId)
         ? state.activeWireId : null,
+      selectedWireId: previous.wires.some((wire) => wire.id === state.selectedWireId)
+        ? state.selectedWireId : null,
     };
   }),
   redo: () => set((state) => {
@@ -129,6 +173,8 @@ export const useEditor = create<EditorState>((set, get) => ({
       future: state.future.slice(1),
       activeWireId: next.wires.some((wire) => wire.id === state.activeWireId)
         ? state.activeWireId : null,
+      selectedWireId: next.wires.some((wire) => wire.id === state.selectedWireId)
+        ? state.selectedWireId : null,
     };
   }),
 }));

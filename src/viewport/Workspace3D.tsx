@@ -1,17 +1,63 @@
-import { Canvas } from '@react-three/fiber';
+import { useEffect, useRef } from 'react';
+import { Canvas, useThree } from '@react-three/fiber';
 import { GizmoHelper, GizmoViewport, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { Board } from './Board';
 import { Wires } from './Wires';
 
-function Scene() {
+export type ViewPreset = 'isometric' | 'top' | 'bottom' | 'front' | 'back' | 'left' | 'right';
+
+export interface CameraCommand {
+  preset: ViewPreset;
+  revision: number;
+}
+
+interface Workspace3DProps {
+  showGrid: boolean;
+  cameraCommand: CameraCommand;
+}
+
+const CAMERA_DISTANCE = 105;
+
+const CAMERA_POSITIONS: Record<ViewPreset, readonly [number, number, number]> = {
+  isometric: [62, 75, 74],
+  top: [0.01, CAMERA_DISTANCE, 0],
+  bottom: [0.01, -CAMERA_DISTANCE, 0],
+  front: [0, 12, CAMERA_DISTANCE],
+  back: [0, 12, -CAMERA_DISTANCE],
+  left: [-CAMERA_DISTANCE, 12, 0],
+  right: [CAMERA_DISTANCE, 12, 0],
+};
+
+function CameraController({ command }: { command: CameraCommand }) {
+  const { camera, controls, invalidate } = useThree();
+
+  useEffect(() => {
+    const orbit = controls as unknown as { target: THREE.Vector3; update: () => void } | null;
+    const [x, y, z] = CAMERA_POSITIONS[command.preset];
+    camera.position.set(x, y, z);
+    camera.up.set(0, 1, 0);
+    if (orbit) {
+      orbit.target.set(0, 0, 0);
+      orbit.update();
+    } else {
+      camera.lookAt(0, 0, 0);
+    }
+    invalidate();
+  }, [command, camera, controls, invalidate]);
+
+  return null;
+}
+
+function Scene({ showGrid, cameraCommand }: Workspace3DProps) {
   return (
     <>
-      <color attach="background" args={['#111b27']} />
-      <ambientLight intensity={1.15} />
-      <directionalLight position={[30, 55, 35]} intensity={2.3} />
-      <directionalLight position={[-25, 18, -15]} intensity={0.7} />
-      <gridHelper args={[180, 90, '#344555', '#273747']} position={[0, -2.6, 0]} />
+      <color attach="background" args={['#f1f3f6']} />
+      <ambientLight intensity={1.8} />
+      <hemisphereLight args={['#ffffff', '#a3a9b2', 1.0]} />
+      <directionalLight position={[30, 55, 35]} intensity={2.5} />
+      <directionalLight position={[-25, 18, -15]} intensity={0.8} />
+      {showGrid && <gridHelper args={[250, 100, '#d5d9e1', '#e0e4ea']} position={[0, -2.6, 0]} />}
       <Board />
       <Wires />
       <OrbitControls
@@ -24,31 +70,31 @@ function Scene() {
         }}
         zoomSpeed={-1}
         minDistance={12}
-        maxDistance={250}
+        maxDistance={260}
         enableDamping
         dampingFactor={0.14}
       />
-      <GizmoHelper alignment="bottom-right" margin={[76, 74]}>
-        <GizmoViewport
-          axisColors={['#df8c84', '#91ce9c', '#8cb8ec']}
-          labelColor="#111923"
-        />
+      <CameraController command={cameraCommand} />
+      <GizmoHelper alignment="bottom-right" margin={[68, 68]}>
+        <GizmoViewport axisColors={['#d66b62', '#5ca46f', '#5b8ce1']} labelColor="#ffffff" />
       </GizmoHelper>
     </>
   );
 }
 
-export function Workspace3D() {
+export function Workspace3D({ showGrid, cameraCommand }: Workspace3DProps) {
+  const canvasRef = useRef<HTMLDivElement>(null);
+
   return (
-    <Canvas
-      camera={{ position: [56, 71, 83], fov: 45, near: 0.1, far: 1000 }}
-      gl={{ antialias: true, powerPreference: 'high-performance' }}
-      dpr={[1, 2]}
-      onCreated={({ gl }) => {
-        gl.outputColorSpace = THREE.SRGBColorSpace;
-      }}
-    >
-      <Scene />
-    </Canvas>
+    <div className="cad-canvas" ref={canvasRef}>
+      <Canvas
+        camera={{ position: [62, 75, 74], fov: 45, near: 0.1, far: 1000 }}
+        gl={{ antialias: true, powerPreference: 'high-performance' }}
+        dpr={[1, 2]}
+        onCreated={({ gl }) => { gl.outputColorSpace = THREE.SRGBColorSpace; }}
+      >
+        <Scene showGrid={showGrid} cameraCommand={cameraCommand} />
+      </Canvas>
+    </div>
   );
 }
