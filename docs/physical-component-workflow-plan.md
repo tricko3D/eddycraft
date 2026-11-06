@@ -1,6 +1,6 @@
 # Physical component workflow: implementation plan
 
-**Status:** Approved direction for future implementation; **not implemented** by this document.
+**Status:** Phase 1 is implemented on `feature/phase-1-physical-models`, pending local Windows validation. Phases 2–4 remain planned. This document is the approved scope, not a claim of production readiness.
 **Captured:** 2026-11-06
 **Scope:** KiCad-backed component geometry, project-scoped model preparation, CAD-style browser/navigation, interactive placement and manipulation, automatic placement and verification.
 
@@ -91,6 +91,17 @@ Make missing/failed models individually retryable and easy to diagnose; show non
 **15. Test the complete workflow**
 
 Add tests for footprint/UUID/pad mapping, model-local transformations, material/GLB loading, both board faces, snapping, gizmo constraints, preview cancellation, context menus, focus navigation, saving/reopening, placement validation and automatic packing. Verify Windows Tauri native builds and representative real KiCad projects; do not conflate passing CI with actual runtime 3D conversions.
+
+## Phase 1 implementation notes, pending validation
+
+The current feature branch implements:
+- Read-only KiCad footprint parsing for pads, drills, basic fabrication/courtyard contours and each model's transform. Footprints are saved optionally in the existing assembly schema, so older projects remain readable.
+- A shared physical coordinate frame and tested pad-anchor world transforms on top and underside.
+- Asynchronous conversion of each unique project footprint on opening/importing a project, using the existing validated GLB cache. Missing models produce fallback footprint geometry.
+- Binary transport of validated local GLB cache entries to the desktop renderer, scene-node cloning, model materials and a separate orbitable 3D model inspection dialog.
+- Recovery of physical footprint definitions from the native model preparation result for legacy documents without `kicad.footprints`.
+
+Not yet validated: complete real-model appearance, scale and arbitrary KiCad 3D rotation on a Windows KiCad installation. GitHub Actions were intentionally disabled; the local command `npm run tauri:dev:checked` is the acceptance path. Individual KiCad footprints with exotic custom pad shapes/unsupported graphical primitives still need additional parser and rendering coverage. All Phase 2–4 interactions remain out of this branch's scope.
 
 ## Delivery checkpoints
 
