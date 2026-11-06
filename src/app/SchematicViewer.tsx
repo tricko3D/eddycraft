@@ -5,41 +5,58 @@ import {
   fitSchematic, panSchematic, zoomSchematicAt, constrainSchematicPan,
   MAX_ZOOM, MIN_ZOOM, type SchematicCamera,
 } from './schematic-camera';
+import {
+  cameraForSymbol, pickSchematicSymbol, schematicSymbolRect,
+} from './schematic-mapping';
+
+export interface SchematicFocusRequest {
+  componentId: string;
+  revision: number;
+}
+
+interface SchematicViewerProps {
+  source: KiCadImport;
+  selectedComponentId: string | null;
+  focusRequest: SchematicFocusRequest | null;
+  onSelectComponent: (id: string) => void;
+}
 
 /**
- * The SVG is an inert, non-interactive image on a borderless pan/zoom plane.
- * No scrollbars. Pan extends up to 50% of the viewport beyond the page,
- * and zoom is bounded relative to the fitted sheet.
+ * The KiCad SVG is an inert vector image. Hit targets come from the native
+ * source schematic positions, not text recognition or injected SVG markup.
  */
-export function SchematicViewer({ source }: { source: KiCadImport }) {
+export function SchematicViewer({
+  source, selectedComponentId, focusRequest, onSelectComponent,
+}: SchematicViewerProps) {
   const [page, setPage] = useState(0);
   const [camera, setCamera] = useState<SchematicCamera>({ scale: 1, x: 0, y: 0 });
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const image = useRef<HTMLImageElement>(null);
   const fittedScale = useRef(1);
   const hasManualView = useRef(false);
-  const pointer = useRef<{ id: number; clientX: number; clientY: number } | null>(null);
+  const pendingFocus = useRef<string | null>(null);
+  const pointer = useRef<{
+    id: number;
+    clientX: number;
+    clientY: number;
+    startX: number;
+    startY: number;
+    moved: boolean;
+  } | null>(null);
   const previousSize = useRef({ width: 0, height: 0 });
   const [imageDimensions, setImageDimensions] = useState({ width: 0, height: 0 });
 
-  useEffect(() => { setPage(0); }, [source]);
+  useEffect(() => {
+    setPage(0);
+    pendingFocus.current = null;
+    setHoveredId(null);
+  }, [source]);
+
   const sheet = source.sheets[page] ?? source.sheets[0];
+  const locations = sheet?.locations ?? [];
   const src = useMemo(() => sheet
     ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(sheet.svg)}` : '', [sheet]);
-
-  const fit = useCallback(() => {
-    const rect = viewport.current?.getBoundingClientRect();
-    const img = image.current;
-    if (!rect || !img) return;
-    const width = img.naturalWidth;
-    const height = img.naturalHeight;
-    if (!width || !height) return;
-    const next = fitSchematic(rect.width, rect.height, width, height);
-    fittedScale.current = next.scale;
-    hasManualView.current = false;
-    setCamera(next);
-    setImageDimensions({ width, height });
-  }, []);
 
   const constrain = useCallback((candidate: SchematicCamera): SchematicCamera => {
     const node = viewport.current;
@@ -48,6 +65,31 @@ export function SchematicViewer({ source }: { source: KiCadImport }) {
     const { width, height } = node.getBoundingClientRect();
     return constrainSchematicPan(candidate, width, height, img.naturalWidth, img.naturalHeight);
   }, []);
+
+  const fit = useCallback(() => {
+    const rect = viewport.current?.getBoundingClientRect();
+    const img = image.current;
+    if (!rect || !img?.naturalWidth || !img?.naturalHeight) return;
+    const next = fitSchematic(rect.width, rect.height, img.naturalWidth, img.naturalHeight);
+    fittedScale.current = next.scale;
+    hasManualView.current = false;
+    setCamera(next);
+    setImageDimensions({ width: img.naturalWidth, height: img.naturalHeight });
+  }, []);
+
+  const focusSymbol = useCallback((id: string): boolean => {
+    const img = image.current;
+    const rect = viewport.current?.getBoundingClientRect();
+    const target = source.sheets[page]?.locations?.find(loc => loc.componentId === id);
+    if (!img?.naturalWidth || !img?.naturalHeight || !rect || !target) return false;
+    const fitted = fitSchematic(rect.width, rect.height, img.naturalWidth, img.naturalHeight);
+    fittedScale.current = fitted.scale;
+    hasManualView.current = true;
+    setImageDimensions({ width: img.naturalWidth, height: img.naturalHeight });
+    setCamera(cameraForSymbol(target, fitted.scale,
+      rect.width, rect.height, img.naturalWidth, img.naturalHeight));
+    return true;
+  }, [page, source]);
 
   const zoomAt = useCallback((factor: number, x: number, y: number) => {
     if (!imageDimensions.width) return;
@@ -61,38 +103,64 @@ export function SchematicViewer({ source }: { source: KiCadImport }) {
     if (rect) zoomAt(factor, rect.width / 2, rect.height / 2);
   };
 
-  // Resizing the pane preserves pan/zoom after user interaction. Before that,
-  // the diagram remains fitted and centered on any window or splitter resize.
   useEffect(() => {
-    const canvas = viewport.current;
-    if (!canvas) return;
+    const plane = viewport.current;
+    if (!plane) return;
     const observer = new ResizeObserver(() => {
-      const rect = canvas.getBoundingClientRect();
+      const rect = plane.getBoundingClientRect();
       const prev = previousSize.current;
       previousSize.current = { width: rect.width, height: rect.height };
       const img = image.current;
       if (!img?.naturalWidth || !img?.naturalHeight) return;
-      const nextFit = fitSchematic(rect.width, rect.height, img.naturalWidth, img.naturalHeight);
-      fittedScale.current = nextFit.scale;
+      const fitted = fitSchematic(rect.width, rect.height, img.naturalWidth, img.naturalHeight);
+      fittedScale.current = fitted.scale;
       if (!hasManualView.current) {
-        setCamera(nextFit);
+        setCamera(fitted);
       } else if (prev.width && prev.height) {
         setCamera(current => constrain(panSchematic(current,
           (rect.width - prev.width) / 2, (rect.height - prev.height) / 2)));
       }
     });
-    observer.observe(canvas);
+    observer.observe(plane);
     return () => observer.disconnect();
   }, [constrain]);
 
   const changePage = (next: number) => {
     pointer.current = null;
     hasManualView.current = false;
+    setHoveredId(null);
     setImageDimensions({ width: 0, height: 0 });
     setPage(next);
   };
 
+  // A browser click navigates to the appropriate page and centres the item.
+  // A revision counter allows clicking an already-selected item to refocus it.
+  useEffect(() => {
+    if (!focusRequest) return;
+    const nextPage = source.sheets.findIndex(sheet =>
+      sheet.locations?.some(loc => loc.componentId === focusRequest.componentId));
+    if (nextPage < 0) return;
+    pendingFocus.current = focusRequest.componentId;
+    if (nextPage !== page) {
+      changePage(nextPage);
+    } else if (focusSymbol(focusRequest.componentId)) {
+      pendingFocus.current = null;
+    }
+  }, [focusRequest?.revision, source]);
+
   if (!sheet) return <div className="schematic-empty">No schematic sheets are available.</div>;
+
+  const currentSelections = locations.filter(loc => loc.componentId === selectedComponentId);
+  const pointerLocation = (clientX: number, clientY: number) => {
+    const rect = viewport.current?.getBoundingClientRect();
+    if (!rect) return null;
+    return { x: clientX - rect.left, y: clientY - rect.top };
+  };
+  const hitAt = (clientX: number, clientY: number) => {
+    const point = pointerLocation(clientX, clientY);
+    return point && pickSchematicSymbol(
+      locations, camera, imageDimensions.width, imageDimensions.height, point);
+  };
 
   return (
     <div className="schematic-viewer" aria-label="Read-only KiCad schematic">
@@ -105,45 +173,64 @@ export function SchematicViewer({ source }: { source: KiCadImport }) {
         </select>
         <span className="schematic-toolbar-count">{page + 1} / {source.sheets.length}</span>
         <span className="schematic-toolbar-spacer" />
-        <button title="Zoom out" aria-label="Zoom out" onClick={() => zoomAtCenter(1 / 1.2)}>
-          <Minus size={16} />
-        </button>
+        <button title="Zoom out" aria-label="Zoom out"
+          onClick={() => zoomAtCenter(1 / 1.2)}><Minus size={16} /></button>
         <span className="schematic-zoom">
           {Math.round(camera.scale / fittedScale.current * 100)}%
         </span>
-        <button title="Zoom in" aria-label="Zoom in" onClick={() => zoomAtCenter(1.2)}>
-          <Plus size={16} />
-        </button>
+        <button title="Zoom in" aria-label="Zoom in"
+          onClick={() => zoomAtCenter(1.2)}><Plus size={16} /></button>
         <button title="Fit schematic" aria-label="Fit schematic" onClick={fit}>
           <Maximize2 size={15} />
         </button>
-        <span className="schematic-readonly">Read only</span>
+        <span className="schematic-readonly">
+          {sheet.locations?.length ? 'Click a symbol to select' :
+            'Read only · Reimport for component mapping'}
+        </span>
       </div>
       <div className="schematic-plane" ref={viewport}
+        style={{ cursor: pointer.current ? 'grabbing' : hoveredId ? 'pointer' : 'grab' }}
         onPointerDown={event => {
           if (event.button !== 0 && event.button !== 1) return;
           event.preventDefault();
-          pointer.current = { id: event.pointerId, clientX: event.clientX, clientY: event.clientY };
+          pointer.current = {
+            id: event.pointerId, clientX: event.clientX, clientY: event.clientY,
+            startX: event.clientX, startY: event.clientY, moved: false,
+          };
           event.currentTarget.setPointerCapture(event.pointerId);
         }}
         onPointerMove={event => {
           const active = pointer.current;
-          if (!active || active.id !== event.pointerId) return;
+          if (!active || active.id !== event.pointerId) {
+            const hit = hitAt(event.clientX, event.clientY);
+            setHoveredId(current => current === hit?.componentId ? current : hit?.componentId ?? null);
+            return;
+          }
           const dx = event.clientX - active.clientX;
           const dy = event.clientY - active.clientY;
-          pointer.current = { ...active, clientX: event.clientX, clientY: event.clientY };
+          pointer.current = {
+            ...active, clientX: event.clientX, clientY: event.clientY,
+            moved: active.moved || Math.hypot(
+              event.clientX - active.startX, event.clientY - active.startY) > 4,
+          };
           if (dx || dy) {
             hasManualView.current = true;
             setCamera(current => constrain(panSchematic(current, dx, dy)));
           }
         }}
         onPointerUp={event => {
-          if (pointer.current?.id !== event.pointerId) return;
+          const active = pointer.current;
+          if (!active || active.id !== event.pointerId) return;
           pointer.current = null;
+          if (!active.moved && event.button === 0) {
+            const hit = hitAt(event.clientX, event.clientY);
+            if (hit) onSelectComponent(hit.componentId);
+          }
           if (event.currentTarget.hasPointerCapture(event.pointerId)) {
             event.currentTarget.releasePointerCapture(event.pointerId);
           }
         }}
+        onPointerLeave={() => setHoveredId(null)}
         onPointerCancel={() => { pointer.current = null; }}
         onLostPointerCapture={() => { pointer.current = null; }}
         onWheel={event => {
@@ -152,18 +239,24 @@ export function SchematicViewer({ source }: { source: KiCadImport }) {
           zoomAt(Math.exp(-event.deltaY * 0.0015),
             event.clientX - rect.left, event.clientY - rect.top);
         }}>
-        <img key={`${source.sourcePath}:${sheet.id}:${page}`} ref={image} className="schematic-svg"
-          src={src} alt={`KiCad sheet: ${sheet.name}`} draggable={false}
-          onLoad={fit}
+        <img key={`${source.sourcePath}:${sheet.id}:${page}`} ref={image}
+          className="schematic-svg" src={src} alt={`KiCad sheet: ${sheet.name}`}
+          draggable={false} onLoad={() => {
+            fit();
+            if (pendingFocus.current && focusSymbol(pendingFocus.current)) {
+              pendingFocus.current = null;
+            }
+          }}
           style={{
-            // Resize the SVG image itself so the browser rasterises vector
-            // glyphs at the target resolution instead of stretching a
-            // low-resolution WebView2 compositing texture.
-            left: camera.x,
-            top: camera.y,
+            left: camera.x, top: camera.y,
             width: imageDimensions.width ? imageDimensions.width * camera.scale : undefined,
             height: imageDimensions.height ? imageDimensions.height * camera.scale : undefined,
           }} />
+        {currentSelections.map((loc, index) => (
+          <div key={`${loc.componentId}:${index}`} className="schematic-selected-symbol"
+            aria-hidden="true"
+            style={schematicSymbolRect(loc, camera, imageDimensions.width, imageDimensions.height)} />
+        ))}
       </div>
     </div>
   );
