@@ -82,12 +82,25 @@ export interface KiCadImport {
   mappingWarnings?: string[];
 }
 
+/** Physical position of an imported KiCad component, measured by a perfboard hole.
+ *  Footprint geometry and electrical connections are NOT inferred from this
+ *  placeholder. Identity is the stable KiCad instance UUID.
+ */
+export interface ComponentPlacement {
+  componentId: string;
+  anchorHole: BoardHole;
+  rotationQuarterTurns: 0 | 1 | 2 | 3;
+  side: 'top' | 'bottom';
+}
+
 export interface ProjectDocument {
   schemaVersion: 1;
   id: string;
   name: string;
   board: BoardDefinition;
   wires: WirePath[];
+  /** Optional for existing 0.1 projects saved before physical placement. */
+  placements?: ComponentPlacement[];
   kicad?: KiCadImport;
 }
 
@@ -111,6 +124,7 @@ export function createDocument(): ProjectDocument {
     name: 'Untitled assembly',
     board: { ...DEFAULT_BOARD },
     wires: [],
+    placements: [],
   };
 }
 
@@ -143,6 +157,22 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
     || !Number.isFinite(b.padOuterRadiusMm)
     || b.padOuterRadiusMm <= b.holeRadiusMm
     || b.holeRadiusMm >= b.pitchMm / 2) return false;
+  if (candidate.placements !== undefined) {
+    if (!Array.isArray(candidate.placements)
+      || !candidate.placements.every(placement =>
+        placement && typeof placement.componentId === 'string'
+        && placement.componentId.length > 0
+        && Number.isInteger(placement.anchorHole?.column)
+        && placement.anchorHole.column >= 0 && placement.anchorHole.column < b.columns
+        && Number.isInteger(placement.anchorHole?.row)
+        && placement.anchorHole.row >= 0 && placement.anchorHole.row < b.rows
+        && Number.isInteger(placement.rotationQuarterTurns)
+        && placement.rotationQuarterTurns >= 0 && placement.rotationQuarterTurns <= 3
+        && (placement.side === 'top' || placement.side === 'bottom'))
+      || new Set(candidate.placements.map(p => p.componentId)).size !== candidate.placements.length) {
+      return false;
+    }
+  }
   if (candidate.kicad !== undefined) {
     const kicad = candidate.kicad;
     if (!kicad || typeof kicad !== 'object'
