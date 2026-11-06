@@ -8,7 +8,12 @@ import type { ModelRecord } from './model-assets';
 const RAD = Math.PI / 180;
 const METERS_TO_MM = 1000;
 export interface GizmoLayout {
+  /** Rotation ring goes through the visible body's vertical center. */
   center: [number,number,number];
+  /** X/Z arrows belong at the component's physical base. */
+  base: [number,number,number];
+  /** Flip controls sit beyond the top surface, on the outer side. */
+  top: [number,number,number];
   radius: number;
 }
 
@@ -58,8 +63,14 @@ export function componentGizmoLayout(
   const c=Math.cos(frame.rotationY),s=Math.sin(frame.rotationY);
   const x=frame.position[0]+localX*c+localZ*s;
   const z=frame.position[2]-localX*s+localZ*c;
-  const top=Math.max(0,bounds.max.y)+1.5;
-  const y=frame.position[1]+frame.normal*top;
-  const radius=Math.max(3.8,Math.min(14,Math.min(extent.x,extent.z)*0.46+2));
-  return {center:[x,y,z],radius};
+  const middleY=frame.position[1]+frame.normal*midpoint.y;
+  const bottomY=frame.position[1]+frame.normal*Math.max(0,bounds.min.y+0.15);
+  const topY=frame.position[1]+frame.normal*(Math.max(0,bounds.max.y)+3);
+  const radius=Math.max(3.5,Math.min(12,Math.min(extent.x,extent.z)*0.46+1.6));
+  return {
+    center:[x,middleY,z],
+    base:[x,bottomY,z],
+    top:[x,topY,z],
+    radius,
+  };
 }
