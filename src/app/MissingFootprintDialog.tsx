@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
-import { open, save } from '@tauri-apps/plugin-dialog';
-import { AlertTriangle, CheckCircle2, ClipboardCopy, FileText, FolderOpen, RefreshCcw, X } from 'lucide-react';
+import { open } from '@tauri-apps/plugin-dialog';
+import { AlertTriangle, CheckCircle2, FileText, FolderOpen, RefreshCcw, X } from 'lucide-react';
 import type { KiCadImport, PhysicalFootprint, MissingFootprint } from '../domain/document';
 
 export interface FootprintRepairResult {
@@ -10,7 +10,6 @@ export interface FootprintRepairResult {
   diagnosticsPath: string;
   registeredLibraries: Record<string,string>;
 }
-interface DiagnosticReport { path: string; contents: string }
 
 function componentIds(source: KiCadImport): [string, string[]][] {
   const aliases = new Map<string, Set<string>>();
@@ -32,8 +31,6 @@ export function MissingFootprintDialog({ source, onRepair, onClose }: {
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [registered, setRegistered] = useState<Record<string,string>>({});
-  const [diagnostics, setDiagnostics] = useState<DiagnosticReport | null>(null);
-  const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [showAliases, setShowAliases] = useState(false);
 
   const allIds = componentIds(source);
@@ -85,29 +82,6 @@ export function MissingFootprintDialog({ source, onRepair, onClose }: {
     } catch (err) { setError(String(err)); }
   };
 
-  const loadDiagnostics = async () => {
-    setShowDiagnostics(true);
-    setError(null);
-    try {
-      setDiagnostics(await invoke<DiagnosticReport>('read_kicad_import_diagnostics'));
-    } catch (err) { setError(String(err)); }
-  };
-  const exportDiagnostics = async () => {
-    try {
-      const path = await save({
-        title:'Save KiCad footprint diagnostics',
-        defaultPath:'protocad-footprint-diagnostics.log',
-        filters: [{ name:'Text diagnostics',extensions:['log','txt'] }],
-      });
-      if (typeof path !== 'string') return;
-      await invoke('export_kicad_import_diagnostics',{ destination:path });
-    } catch (err) { setError(String(err)); }
-  };
-  const copyDiagnostics = async () => {
-    if (!diagnostics) return;
-    try { await navigator.clipboard.writeText(diagnostics.contents); }
-    catch (err) { setError(String(err)); }
-  };
 
   return (
     <div className="footprint-repair-overlay" role="presentation" onMouseDown={event => {
@@ -166,22 +140,11 @@ export function MissingFootprintDialog({ source, onRepair, onClose }: {
           <button onClick={() => setShowAliases(v => !v)} aria-expanded={showAliases}>
             Registered libraries ({registeredRows.length})
           </button>
-          <button onClick={() => void loadDiagnostics()}>View diagnostics</button>
-          <button onClick={() => void exportDiagnostics()}>Export log</button>
         </div>
         {showAliases && <div className="footprint-repair-registered">
           {registeredRows.length ? registeredRows.map(([name,path]) =>
             <div key={name}><strong>{name}</strong><code>{path}</code></div>)
             : <p>No registered library mappings were discovered.</p>}
-        </div>}
-        {showDiagnostics && <div className="footprint-repair-log">
-          <div><strong>Import diagnostics</strong>
-            <button onClick={() => void copyDiagnostics()} disabled={!diagnostics}>
-              <ClipboardCopy size={14}/> Copy
-            </button></div>
-          {diagnostics && <small>{diagnostics.path}</small>}
-          <textarea readOnly value={diagnostics?.contents ?? 'Loading diagnostics…'} rows={7}
-            aria-label="Footprint diagnostics"/>
         </div>}
         <footer className="footprint-repair-footer">
           <button onClick={onClose}>Continue without footprints</button>
