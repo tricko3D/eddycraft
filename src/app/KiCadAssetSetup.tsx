@@ -196,13 +196,15 @@ export function KiCadAssetSetup({ onReady, projectPath, onCancel }: Props) {
             <div className="asset-setup-heading">
               <LoaderCircle className="asset-setup-spin" size={28} /><div>
                 <h2>Preparing KiCad assets</h2>
-                <p>{progress?.phase === 'indexing'
-                  ? 'Indexing symbols and footprints…'
+                <p>{progress?.phase === 'indexing' ? 'Indexing symbols and footprints…'
+                  : progress?.phase === 'hashing' ? 'Hashing model sources to reuse converted assets…'
                   : 'Converting STEP and VRML component models into GLB…'}</p>
               </div>
             </div>
             <div className="asset-setup-progress-header">
-              <span>{progress?.phase === 'indexing' ? 'Cataloguing' : '3D model conversion'}</span>
+              <span>{progress?.phase === 'indexing' ? 'Cataloguing'
+              : progress?.phase === 'hashing' ? 'Inspecting model hashes'
+              : '3D model conversion'}</span>
               <strong>{progress ? pct + '%' : 'Starting…'}</strong>
             </div>
             <div className="asset-setup-progress" role="progressbar" aria-label="3D model conversion"
