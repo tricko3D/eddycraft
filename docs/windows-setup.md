@@ -109,3 +109,15 @@ Do not automatically use `npm audit fix --force`, because it can introduce major
 - Tauri: https://v2.tauri.app/start/prerequisites/
 - Rust: https://rust-lang.org/tools/install/
 - WebView2: https://developer.microsoft.com/en-us/microsoft-edge/webview2/
+
+
+## Application diagnostics
+
+ProtoCad writes important native and frontend warnings, import/model-conversion
+failures, and uncaught UI errors to **one app-data `app.log`**. Help > Application
+log shows recent lines and can export the complete file. You do not need to
+find separate logs for KiCad, model conversion, or individual operations.
+
+The app imports relevant history from older log locations when upgrading.
+For failed Rust/TypeScript compilation *before ProtoCad starts*, the compiler
+output remains in the terminal because the application cannot run its logger.
