@@ -697,3 +697,32 @@ button svg { flex: 0 0 auto; }
 .placement-gesture-hud strong { font-size:12px; color:#334a62; }
 .placement-gesture-hud span { color:#74859a; }
 .placement-issue { color:#a16a21; font-size:11px; line-height:1.45; }
+
+
+/* Deliberate in-app confirmation, independent of Windows/native dialogs. */
+.unplace-confirm-overlay { position:fixed;inset:0;z-index:610;display:flex;
+  align-items:center;justify-content:center;padding:16px;background:#18273b99; }
+.unplace-confirm-dialog { width:min(420px,96vw);background:#fff;
+  border:1px solid #c5d0de;border-radius:9px;overflow:hidden;
+  color:#2b3e57;box-shadow:0 20px 75px #0f223e5c; }
+.unplace-confirm-dialog header { display:flex;justify-content:space-between;
+  align-items:center;padding:17px 20px 12px; }
+.unplace-confirm-heading { display:flex;align-items:center;gap:11px; }
+.unplace-confirm-heading svg { color:#c17b30; }
+.unplace-confirm-heading strong { font-size:14px;font-weight:680; }
+.unplace-confirm-close { background:none;border:0;padding:6px;
+  border-radius:4px;color:#65778e;cursor:pointer; }
+.unplace-confirm-close:hover { background:#eef2f7; }
+.unplace-confirm-dialog p { padding:0 20px 20px;margin:0;
+  color:#67788c;font-size:12px;line-height:1.65; }
+.unplace-confirm-dialog p strong { color:#334a67; }
+.unplace-confirm-dialog footer { display:flex;justify-content:flex-end;
+  gap:9px;padding:13px 20px;border-top:1px solid #e1e8f0;background:#fafbfd; }
+.unplace-confirm-dialog footer button { border:1px solid #cad4df;
+  border-radius:5px;padding:9px 13px;font-size:12px;cursor:pointer;
+  background:#fff;color:#455d79;display:flex;align-items:center;gap:7px; }
+.unplace-confirm-dialog footer button:hover { background:#edf1f6; }
+.unplace-confirm-dialog footer .unplace-confirm-danger { background:#bf413d;
+  border-color:#ae3430;color:#fff; }
+.unplace-confirm-dialog footer .unplace-confirm-danger:hover { background:#a9312e; }
+.unplace-confirm-dialog button:focus-visible { outline:2px solid #6097e4;outline-offset:2px; }
