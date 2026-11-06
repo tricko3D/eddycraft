@@ -75,6 +75,27 @@ Add browser context actions: `Find in schematic`, `Find in board`, `Place on boa
 
 `Find in schematic` selects the appropriate sheet and symbol; `Find in board` focuses/frames the placed component without moving it; `Find in assembly browser` scrolls to and selects its row. These commands should not alter physical placements or the source schematic.
 
+### Phase 3 view visibility and SolidWorks-style display modes
+
+- **3D Assembly tab-bar Eye menu:** independently toggle virtual footprints,
+  3D components and their solder/lead visuals, wires, board and reference
+  grid. Existing board-eye and grid shortcut share the same state. Hiding
+  an actively manipulated component or wire safely cancels the gesture.
+- **Cube menu:** Shaded (original GLB material lighting), Unshaded (flat
+  unlit colors), Wireframe (triangle lines), and Transparent with edges
+  (transparent surfaces overlaid with stronger feature outlines). The latter
+  uses `THREE.EdgesGeometry` with a 30° crease threshold and caches
+  geometry per source mesh to avoid recomputing or exposing most triangle
+  seams produced by the tessellation pipeline.
+- Modes apply to placed 3D parts, board, wires and solder/lead geometry.
+  Gizmos, clicking/hole picking and camera manipulation remain functional.
+  Visibility and shading are **per-device UI preferences**, persisted locally,
+  and never mutate the authoritative project document or KiCad source.
+- Added regression tests for independent layer toggles, corrupt preferences,
+  all display material variants and reusable feature-edge geometry.
+  This is committed but awaits real Windows/macOS visual and build testing.
+  GitHub Actions remain intentionally disabled.
+
 ### Phase 3 opposite-face virtual footprint silkscreen
 
 - When a KiCad component is placed on the **top**, an aligned footprint
