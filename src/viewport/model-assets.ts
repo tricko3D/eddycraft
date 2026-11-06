@@ -1,6 +1,7 @@
 /** Transient native model resources. Geometry is NOT a source of truth for
  * component positions, and never belongs in the serialised .protocad file. */
 import { invoke, isTauri } from '@tauri-apps/api/core';
+import { reportAppEvent } from '../app/app-logging';
 import { create } from 'zustand';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Group } from 'three';
@@ -112,6 +113,7 @@ export function prepareProjectModels(source: KiCadImport, selected: string | nul
             if (!isCurrent(myGeneration)) return;
             parts.push({ index: part.modelIndex, cacheKey: part.cacheKey, scene });
           } catch (error) {
+            reportAppEvent('ERROR', 'kicad-model-decoder', `${id}: ${String(error)}`);
             errors.push(String(error));
           }
         }
@@ -125,6 +127,7 @@ export function prepareProjectModels(source: KiCadImport, selected: string | nul
         });
       } catch (error) {
         if (!isCurrent(myGeneration)) return;
+        reportAppEvent('ERROR', 'kicad-model-preparation', `${id}: ${String(error)}`);
         useModelAssets.getState().setRecord(id, {
           status: 'failed', parts: [], errors: [String(error)],
         });
