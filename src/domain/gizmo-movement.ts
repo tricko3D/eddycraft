@@ -17,3 +17,19 @@ export function projectedAxisSteps(
   return Math.max(-10000, Math.min(10000,
     Math.round((dx * sx + dy * sy) / magnitude)));
 }
+
+/** Free movement along the selected world axis, measured in millimetres.
+ * A magnetic hole snap is a separate decision, so this function never forces
+ * a staged component onto the board. */
+export function projectedAxisOffsetMm(
+  movement:readonly [number,number],
+  screenPitch:readonly [number,number],
+  pitchMm:number,
+):number|null {
+  const [dx,dy]=movement,[sx,sy]=screenPitch;
+  const denom=sx*sx+sy*sy;
+  if (denom<4 || !Number.isFinite(denom) || !Number.isFinite(dx)
+    || !Number.isFinite(dy) || !Number.isFinite(pitchMm) || pitchMm<=0)
+    return null;
+  return (dx*sx+dy*sy)/denom*pitchMm;
+}
