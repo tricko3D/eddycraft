@@ -6,7 +6,8 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 export function rustHostFromVersion(output) {
   return output.split(/\r?\n/).find(line => line.startsWith('host: '))?.slice(6).trim() ?? null;
@@ -101,6 +102,6 @@ export function runDoctor({ platform = process.platform, run = exec, exists = ex
   return 0;
 }
 
-if (process.argv[1] && import.meta.url === new URL('file://' + process.argv[1].replace(/\\/g, '/')).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   process.exitCode = runDoctor();
 }
