@@ -49,6 +49,27 @@ Read this file before modifying any code. The repository owner delegates technic
 - Vertical arrows must share the active wire tip's exact X/Z axis; do not visually move them sideways. Never fade committed wire segments. Only new, uncommitted drag-preview portions get black diagonal construction hatching wrapped around their cylinders.
 - Solder graphics fill each occupied drilled hole with a barrel and fillets on both top and bottom pads, including the wire starting hole. They are visual geometry, not automatic KiCad net joins.
 
+## Component manipulation and staging
+
+- A selected component is not automatically in a manipulation mode. **Select**
+  and **Move** are distinct active tools. Rotation is done through the
+  component's 3D ring, not a separate ribbon command.
+- 3D gizmos use the actual transformed model bounds for their pivot and a
+  compact radius. The UI shows signed X/Z arrows and only Y-axis rotation,
+  plus a separate board-side flip handle. There is no free Y translation
+  or pitch/roll.
+- **No forced placement on the perfboard.** Arbitrary finite X/Z positions
+  are valid on either face, including staging beside the board. Snapping is
+  magnetic only near real drilled holes (0.55 mm in the current prototype).
+  The optional `ComponentPlacement.freePositionMm` preserves unsnapped
+  coordinates across save/reopen, and older hole-anchored records remain valid.
+- **Delete/Backspace** on a mounted/staged component opens an in-app
+  confirmation and Unplaces the physical object only. The KiCad source is
+  never deleted. Undo restores the placement.
+- Clicking empty board/canvas clears component selection. Hide contextually
+  unavailable actions instead of leaving disabled clutter in ribbons,
+  menus, and the command palette.
+
 ## Document lifecycle & recovery
 
 - A document is dirty when any serialized field differs from the last successful manual Save/Open snapshot. Undo can make it clean again.
