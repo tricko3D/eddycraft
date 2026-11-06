@@ -52,10 +52,24 @@ export interface KiCadComponent {
   pins: Record<string, string>;
 }
 
+export interface KiCadSymbolLocation {
+  componentId: string;
+  reference: string;
+  /** Center, hit rectangle and extents as fractions of the SVG page size. */
+  x: number;
+  y: number;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
 export interface KiCadSheet {
   id: string;
   name: string;
   svg: string;
+  /** Optional for V1 documents saved before symbol mapping was added. */
+  locations?: KiCadSymbolLocation[];
 }
 
 export interface KiCadImport {
@@ -65,6 +79,7 @@ export interface KiCadImport {
   components: KiCadComponent[];
   sheets: KiCadSheet[];
   netCount: number;
+  mappingWarnings?: string[];
 }
 
 export interface ProjectDocument {
@@ -145,9 +160,19 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
         && typeof item.sheetPath === 'string'
         && item.pins && typeof item.pins === 'object' && !Array.isArray(item.pins)
         && Object.values(item.pins).every(net => typeof net === 'string'))
+      || (kicad.mappingWarnings !== undefined &&
+        (!Array.isArray(kicad.mappingWarnings) ||
+          !kicad.mappingWarnings.every(w => typeof w === 'string')))
       || !kicad.sheets.every(sheet =>
         sheet && typeof sheet.id === 'string' && typeof sheet.name === 'string'
-        && typeof sheet.svg === 'string')) return false;
+        && typeof sheet.svg === 'string'
+        && (sheet.locations === undefined || (Array.isArray(sheet.locations)
+          && sheet.locations.every(loc =>
+            loc && typeof loc.componentId === 'string'
+            && typeof loc.reference === 'string'
+            && [loc.x, loc.y, loc.left, loc.top, loc.width, loc.height]
+              .every(n => typeof n === 'number' && Number.isFinite(n))
+            && loc.width > 0 && loc.height > 0))))) return false;
   }
   return candidate.wires.every((wire) =>
     wire && typeof wire.id === 'string'

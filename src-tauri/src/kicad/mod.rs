@@ -2,6 +2,7 @@
 //! This module owns source snapshots and change detection, never the UI.
 
 pub mod importer;
+pub mod mapping;
 
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
