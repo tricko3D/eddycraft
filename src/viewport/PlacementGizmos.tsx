@@ -4,18 +4,13 @@ import { FlipHorizontal2, Move, RotateCw } from 'lucide-react';
 import * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
 import { useEditor } from '../app/store';
-import {
-  nearestBoardHole, snapComponent,
-} from '../domain/placement-validation';
+import { snapComponent } from '../domain/placement-validation';
 import { holePosition, type BoardDefinition, type ComponentPlacement, type PhysicalFootprint } from '../domain/document';
 
 type GestureMode = 'move' | 'rotate';
 type Drag = {
   pointerId: number;
   mode: GestureMode;
-  startAngle: number;
-  startRotation: ComponentPlacement['rotationQuarterTurns'];
-  moved: boolean;
   detach: () => void;
 };
 
@@ -88,7 +83,6 @@ export function PlacementGizmos({ componentId, placement, board, footprint }: {
         state.updatePlacementGesture(null);
         return;
       }
-      drag.moved=true;
       if (mode==='move') {
         const candidate = snapComponent(board,componentId,point.x,point.z,
           placement.side,baseRotation);
@@ -116,8 +110,7 @@ export function PlacementGizmos({ componentId, placement, board, footprint }: {
       window.removeEventListener('pointercancel',onUp);
     };
     gestureRef.current={
-      pointerId:event.pointerId,mode,startAngle:initialAngle,
-      startRotation:baseRotation,moved:false,detach:cleanup,
+      pointerId:event.pointerId,mode,detach:cleanup,
     };
     window.addEventListener('pointermove',onMove);
     window.addEventListener('pointerup',onUp);
