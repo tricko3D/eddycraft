@@ -55,6 +55,7 @@ pub fn run() {
             assets::inspect_kicad_project_assets,
             assets::prepare_kicad_project_assets,
             assets::read_kicad_asset_log,
+            assets::get_kicad_asset_progress,
             assets::prepare_component_model
         ])
         .run(tauri::generate_context!())
