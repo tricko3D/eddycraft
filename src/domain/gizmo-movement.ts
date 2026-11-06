@@ -33,3 +33,15 @@ export function projectedAxisOffsetMm(
     return null;
   return (dx*sx+dy*sy)/denom*pitchMm;
 }
+
+/** Continuous Y-axis rotation, normalized without adding four-turn jumps
+ * when a user crosses the -π/+π boundary. */
+export function normalizeYawDegrees(degrees:number):number {
+  return ((degrees%360)+360)%360;
+}
+export function shortestAngleDelta(next:number,previous:number):number {
+  let delta=next-previous;
+  if(delta>Math.PI) delta-=Math.PI*2;
+  else if(delta< -Math.PI) delta+=Math.PI*2;
+  return delta;
+}
