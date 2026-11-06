@@ -338,7 +338,7 @@ function CommandStrip({ onCommand }: { onCommand: (id: CommandId) => void }) {
         {group.actions.map(({ id, label, icon: Icon, disabled, help }) => {
           const unavailable = disabled || (id === 'finish-wire' && !activeWireId) ||
             (id === 'delete-wire' && !selectedWireId) ||
-            (['place-component', 'move-component'].includes(id) && !selectedComponentId) ||
+            (['place-component', 'move-component', 'view-3d-model'].includes(id) && !selectedComponentId) ||
             (id === 'rotate-component' && !placedComponent);
           const active = (id === 'select' && tool === 'select') || (id === 'wire' && tool === 'wire') ||
             (['place-component', 'move-component'].includes(id) && tool === 'place');
