@@ -16,6 +16,7 @@ import { RECOVERY_DEBOUNCE_MS, writeRecoverySnapshot } from './recovery';
 import { createDocument, holePosition, isProjectDocument, DEFAULT_WIRE_DIAMETER } from '../domain/document';
 import type { KiCadImport, WirePath } from '../domain/document';
 import { SchematicViewer, type SchematicFocusRequest } from './SchematicViewer';
+import { KiCadAssetSetup } from './KiCadAssetSetup';
 import { Workspace3D } from '../viewport/Workspace3D';
 import { WindowChrome } from './WindowChrome';
 import type { CameraCommand, ViewPreset } from '../viewport/Workspace3D';
@@ -777,6 +778,8 @@ export function App() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'assembly' | 'schematic'>('assembly');
   const [schematicFocus, setSchematicFocus] = useState<SchematicFocusRequest | null>(null);
+  const [librariesReady, setLibrariesReady] = useState(() => !isTauri());
+  const [customAssetProject, setCustomAssetProject] = useState<string | null>(null);
   const [importBusy, setImportBusy] = useState(false);
   const importInProgress = useRef(false);
   const notice = useEditor((state) => state.notice);
@@ -891,15 +894,24 @@ export function App() {
       setNotice('KiCad import requires the ProtoCad desktop application.');
       return;
     }
-    if (importInProgress.current || documentChangeInProgress.current) return;
+    if (importInProgress.current || documentChangeInProgress.current || customAssetProject) return;
     try {
       const chosen = await open({
         title: 'Select KiCad project or root schematic', multiple: false, directory: false,
         filters: [{ name: 'KiCad project', extensions: ['kicad_pro', 'kicad_sch'] }],
       });
-      if (typeof chosen !== 'string') return;
-      importInProgress.current = true;
-      setImportBusy(true);
+      if (typeof chosen === 'string') setCustomAssetProject(chosen);
+    } catch (error) {
+      setNotice(String(error));
+    }
+  }, [customAssetProject, setNotice]);
+
+  const importAfterPreparation = useCallback(async () => {
+    const chosen = customAssetProject;
+    if (!chosen || importInProgress.current) return;
+    importInProgress.current = true;
+    setImportBusy(true);
+    try {
       const data = await invoke<KiCadImport>('import_kicad_project', { path: chosen });
       useEditor.getState().importKiCad(data);
       setActiveTab('schematic');
@@ -913,8 +925,9 @@ export function App() {
     } finally {
       setImportBusy(false);
       importInProgress.current = false;
+      setCustomAssetProject(null);
     }
-  }, [setNotice]);
+  }, [customAssetProject, setNotice]);
 
   const runCommand = useCallback((command: CommandId) => {
     const state = useEditor.getState();
@@ -950,6 +963,7 @@ export function App() {
 
   useEffect(() => {
     function onKeyboard(event: KeyboardEvent) {
+      if (!librariesReady || customAssetProject) return;
       const input = event.target instanceof HTMLElement &&
         (event.target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName));
       const key = event.key.toLowerCase();
@@ -992,10 +1006,19 @@ export function App() {
     }
     window.addEventListener('keydown', onKeyboard);
     return () => window.removeEventListener('keydown', onKeyboard);
-  }, [paletteOpen, runCommand]);
+  }, [paletteOpen, runCommand, librariesReady, customAssetProject]);
 
   const browserStyle = useMemo(() => ({ width: browserWidth }), [browserWidth]);
   const inspectorStyle = useMemo(() => ({ width: inspectorWidth }), [inspectorWidth]);
+
+  if (!librariesReady) {
+    return <KiCadAssetSetup onReady={() => setLibrariesReady(true)} />;
+  }
+  if (customAssetProject) {
+    return <KiCadAssetSetup key={customAssetProject} projectPath={customAssetProject}
+      onReady={() => { void importAfterPreparation(); }}
+      onCancel={() => setCustomAssetProject(null)} />;
+  }
 
   return (
     <div className="cad-app">
