@@ -11,7 +11,11 @@
     "test:watch": "vitest",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
-    "tauri:icon": "tauri icon src-tauri/icon.svg"
+    "tauri:icon": "tauri icon src-tauri/icon.svg",
+    "doctor": "node scripts/check-prerequisites.mjs",
+    "pretauri:dev": "npm run doctor",
+    "pretauri:build": "npm run doctor",
+    "test:doctor": "node --test scripts/check-prerequisites.test.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",
