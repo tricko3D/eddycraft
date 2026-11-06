@@ -1,7 +1,7 @@
 import {describe,expect,it} from 'vitest';
 import {DEFAULT_BOARD,type ComponentPlacement,type KiCadComponent,type PhysicalFootprint} from './document';
 import {componentFrame} from './physical-placement';
-import {buildBacksideFootprintLegend} from './backside-footprint';
+import {buildBacksideFootprintLegend,footprintLegendLocalY} from './backside-footprint';
 
 const component:KiCadComponent={
   id:'driver',reference:'U2',value:'TMC2209_L',
@@ -90,18 +90,27 @@ describe('opposite-face footprint silkscreen',()=>{
     expect(legend.labels.filter(p=>p.role==='number')).toHaveLength(5);
     expect(JSON.stringify(footprint)).toBe(original);
   });
-  it('follows each component anchor/rotation and always lies on the opposite board face',()=>{
+  it('projects footprint component and solder sides correctly for top/bottom mounts',()=>{
+    const thickness=DEFAULT_BOARD.thicknessMm;
     for(const side of ['top','bottom'] as const) for(const quarter of [0,1,2,3] as const) {
       const placement:ComponentPlacement={
         componentId:'driver',anchorHole:{column:10,row:6},
         rotationQuarterTurns:quarter,side,
       };
       const frame=componentFrame(DEFAULT_BOARD,placement,footprint);
-      const guideY=frame.position[1]+frame.normal*(-DEFAULT_BOARD.thicknessMm-0.075);
-      expect(guideY).toBeCloseTo(side==='top'
-        ?-DEFAULT_BOARD.thicknessMm-0.075:0.075);
+      const componentY=frame.position[1]+frame.normal*
+        footprintLegendLocalY(thickness,'component');
+      const solderY=frame.position[1]+frame.normal*
+        footprintLegendLocalY(thickness,'solder');
+      if(side==='top') {
+        expect(componentY).toBeCloseTo(0.075);
+        expect(solderY).toBeCloseTo(-thickness-0.075);
+      } else {
+        expect(componentY).toBeCloseTo(-thickness-0.075);
+        expect(solderY).toBeCloseTo(0.075);
+      }
+      expect(componentY).not.toBeCloseTo(solderY);
       expect(frame.rotationY).toBeCloseTo(quarter*Math.PI/2);
-      // The silk is derived from, but does not mutate, native pad coordinates.
       expect(footprint.pads[0].atMm).toEqual([-3,-3]);
     }
   });
