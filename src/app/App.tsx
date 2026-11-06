@@ -779,7 +779,7 @@ function Shortcuts({ onCommand }: { onCommand: (command: CommandId) => void }) {
     <div className="shortcut-bar" role="menu" aria-label="Contextual S shortcut bar">
       <div className="shortcut-key">S</div>
       <button onClick={() => onCommand('select')}><MousePointer2 size={17} /> Select</button>
-      <button onClick={() => onCommand('wire')}><Cable size={17} /> Wire</button>
+      <button onClick={() => onCommand('wire')}><Cable size={17} /> Wiring</button>
       {active && <button onClick={() => onCommand('finish-wire')}><Check size={17} /> Finish · Space</button>}
       {selected && <button onClick={() => onCommand('delete-wire')}><Trash2 size={17} /> Delete</button>}
     </div>
@@ -1542,7 +1542,7 @@ export function App() {
             
             <span>Drag continuously</span><span>Reverse a bend, continue through a drilled hole</span>
             <span>Soldered holes</span><span>Starting and through-hole terminals show filled solder on both faces</span>
-            <span>Middle drag</span><span>Orbit camera</span>
+            <span>{navigationInput==='mouse'?'Middle drag':'Primary drag'}</span><span>Orbit camera</span>
             <span>Right drag</span><span>Pan camera</span>
             <span>Wheel</span><span>Inverted zoom</span>
             <span>Ctrl + Z / Y</span><span>Undo / redo</span>
