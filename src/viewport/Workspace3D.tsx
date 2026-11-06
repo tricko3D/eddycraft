@@ -7,6 +7,7 @@ import { Wires } from './Wires';
 import { PlacedComponents } from './PlacedComponents';
 import { useEditor } from '../app/store';
 import { boardFaceFromCameraY, type BoardProjection } from '../domain/placement-validation';
+import type { NavigationInput } from '../app/navigation-input';
 
 export type ViewPreset = 'isometric' | 'top' | 'bottom' | 'front' | 'back' | 'left' | 'right';
 
@@ -23,6 +24,7 @@ interface Workspace3DProps {
   showGrid: boolean;
   showBoard: boolean;
   cameraCommand: CameraCommand;
+  navigationInput: NavigationInput;
   onComponentMenu?: (id: string, x: number, y: number) => void;
   onProjector?: (fn:BoardProjector|null)=>void;
 }
@@ -106,7 +108,7 @@ function BoardProjectionBridge({ onProjector }: {
   return null;
 }
 
-function Scene({ showGrid, showBoard, cameraCommand, onComponentMenu, onProjector }: Workspace3DProps) {
+function Scene({ showGrid, showBoard, cameraCommand, navigationInput, onComponentMenu, onProjector }: Workspace3DProps) {
   const manipulating = useEditor(state => Boolean(state.placementGesture));
   return (
     <>
@@ -123,13 +125,19 @@ function Scene({ showGrid, showBoard, cameraCommand, onComponentMenu, onProjecto
         enabled={!manipulating}
         makeDefault
         target={[0, 0, 0]}
-        mouseButtons={{
-          // A Mac trackpad generates primary-button drags, not middle-clicks.
-          // Keep gestures compatible with both a trackpad and a mouse.
-          LEFT: THREE.MOUSE.ROTATE,
-          MIDDLE: THREE.MOUSE.DOLLY,
-          RIGHT: THREE.MOUSE.PAN,
-        }}
+        mouseButtons={navigationInput === 'mouse'
+          ? {
+              // Original desktop mouse mapping.
+              LEFT: -1 as THREE.MOUSE,
+              MIDDLE: THREE.MOUSE.ROTATE,
+              RIGHT: THREE.MOUSE.PAN,
+            }
+          : {
+              // Works on MacBook and Windows precision trackpads.
+              LEFT: THREE.MOUSE.ROTATE,
+              MIDDLE: THREE.MOUSE.DOLLY,
+              RIGHT: THREE.MOUSE.PAN,
+            }}
         zoomSpeed={-1}
         minDistance={12}
         maxDistance={260}
@@ -145,7 +153,7 @@ function Scene({ showGrid, showBoard, cameraCommand, onComponentMenu, onProjecto
   );
 }
 
-export function Workspace3D({ showGrid, showBoard, cameraCommand, onComponentMenu, onProjector }: Workspace3DProps) {
+export function Workspace3D({ showGrid, showBoard, cameraCommand, navigationInput, onComponentMenu, onProjector }: Workspace3DProps) {
   const handleProjector = useCallback((fn:BoardProjector|null) => {
     onProjector?.(fn);
   },[onProjector]);
@@ -159,7 +167,7 @@ export function Workspace3D({ showGrid, showBoard, cameraCommand, onComponentMen
         onCreated={({ gl }) => { gl.outputColorSpace = THREE.SRGBColorSpace; }}
       >
         <Scene showGrid={showGrid} showBoard={showBoard}
-          cameraCommand={cameraCommand} onComponentMenu={onComponentMenu}
+          cameraCommand={cameraCommand} navigationInput={navigationInput} onComponentMenu={onComponentMenu}
           onProjector={handleProjector} />
       </Canvas>
     </div>
