@@ -31,3 +31,11 @@ Projects are versioned JSON objects, with future migrations and validation. V0 i
 ## Forward-compatible wire editing
 
 A wire is an ordered vertex polyline, not a set of mesh objects. Each consecutive pair forms a route segment indexed by the path, exposed through `routeSegments` in `src/domain/wire-route.ts`. Pure `adjustWireRoute` produces an immutable path change per completed drag and keeps collinear segments merged. Later dragging a segment can translate its two vertices and recalculate neighbouring segments without changing the serialization shape. Collinear retraction removes the last bend when the final segment collapses. Gauge diameter is stored on each wire (optional for older V1 projects), controls vertical snapping and rendered cylinder thickness. This initial implementation does not provide arbitrary segment dragging or collision rerouting.
+
+## Continuous dragging, outlines and through-hole junctions
+
+The viewport exposes four arrow gizmos (left/right/up/down) plus a draggable tip for straight extension/retraction. Per-pointer preview uses the immutable original route and signed axis displacement; the completed route is committed once on pointer release. The `dragWireRoute` function retracts material first and can continue past a bend and through a valid drilled hole in the same gesture.
+
+Drilled-hole clearance and board-substrate occupancy are validated geometrically, so no arbitrary wire may pass through solid substrate. A wire fully emerging at the underside stores an explicit `solderedThroughHole` joint referencing the hole. A bottom-side solder fillet is rendered for that joint. This is not a plated PCB via or an assertion of a KiCad electrical net.
+
+Insulation uses solid 3D cylinder meshes with a slightly larger backface-only dark outline shell for CAD-style silhouette definition. Meshes remain a pure rendering of ordered wire vertices.

@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_BOARD, type WirePath } from './document';
+import { dragWireRoute, routeThroughHoles } from './route-drag';
+
+function starter(): WirePath {
+  return {
+    id: 'wire-1', netId: null, diameterMm: 0.54,
+    start: { kind: 'boardHole', hole: { column: 11, row: 7 } },
+    end: { kind: 'open' }, heading: [1, 0],
+    points: [[0, 0.06, 0], [0, 1.08, 0]],
+  };
+}
+function edit(wire: WirePath, axis: readonly [number, number, number], steps: number) {
+  const next = dragWireRoute(wire, axis, steps, DEFAULT_BOARD);
+  expect(next).not.toBeNull();
+  return next!;
+}
+
+describe('continuous wire dragging', () => {
+  it('extends straight and de-extrudes backward without creating a reverse leg', () => {
+    const route = edit(starter(), [1, 0, 0], 4);
+    expect(route.points[2]).toEqual([10.16, 1.08, 0]);
+    expect(edit(route, [1, 0, 0], -2).points[2]).toEqual([5.08, 1.08, 0]);
+    expect(dragWireRoute(starter(), [1, 0, 0], -1, DEFAULT_BOARD)).toBeNull();
+  });
+
+  it('reverses a downward bend into an upward segment in one drag', () => {
+    const forward = edit(starter(), [1, 0, 0], 4);
+    const bent = edit(forward, [0, -1, 0], 2);
+    expect(bent.points[3]).toEqual([10.16, 0, 0]);
+    const newRoute = edit(bent, [0, 1, 0], 5);
+    expect(newRoute.points[3]).toEqual([10.16, 2.7, 0]);
+    expect(newRoute.points).toHaveLength(4);
+    expect(bent.points[3]).toEqual([10.16, 0, 0]);
+  });
+
+  it('crosses the drilled hole in the SAME down drag, soldering at the bottom', () => {
+    const atPad = edit(starter(), [0, -1, 0], 2);
+    expect(atPad.throughHoles).toEqual([]);
+    const insideHole = edit(starter(), [0, -1, 0], 4);
+    expect(insideHole.throughHoles).toEqual([]);
+    const through = edit(starter(), [0, -1, 0], 6);
+    expect(through.points).toEqual([[0, 0.06, 0], [0, -2.16, 0]]);
+    expect(through.throughHoles).toEqual([{
+      id: 'wire-1:through:11:7:bottom', kind: 'solderedThroughHole',
+      hole: { column: 11, row: 7 }, side: 'bottom',
+    }]);
+    expect(routeThroughHoles(through, DEFAULT_BOARD)).toHaveLength(1);
+  });
+
+  it('permits a different aligned hole after a horizontal bend', () => {
+    const forward = edit(starter(), [1, 0, 0], 2);
+    const through = edit(forward, [0, -1, 0], 6);
+    expect(through.points.at(-1)).toEqual([5.08, -2.16, 0]);
+    expect(through.throughHoles?.[0].hole).toEqual({ column: 13, row: 7 });
+  });
+
+  it('removes solder when pulling the wire back out of the hole', () => {
+    const through = edit(starter(), [0, -1, 0], 7);
+    expect(through.throughHoles).toHaveLength(1);
+    const pulledBack = edit(through, [0, 1, 0], 6);
+    expect(pulledBack.points.at(-1)?.[1]).toBeCloseTo(0.54);
+    expect(pulledBack.throughHoles).toEqual([]);
+  });
+
+  it('rejects solid substrate penetrations away from holes and horizontal routing inside the board', () => {
+    const invalid = { ...starter(), points: [[0, 0.06, 0], [1.27, 1.08, 0]] as [number,number,number][] };
+    expect(dragWireRoute(invalid, [0, -1, 0], 3, DEFAULT_BOARD)).toBeNull();
+    const inside = edit(starter(), [0, -1, 0], 4);
+    expect(dragWireRoute(inside, [1, 0, 0], 1, DEFAULT_BOARD)).toBeNull();
+  });
+});
