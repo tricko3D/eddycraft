@@ -838,7 +838,6 @@ export function App() {
   const [activeTab, setActiveTab] = useState<'assembly' | 'schematic'>('assembly');
   const [schematicFocus, setSchematicFocus] = useState<SchematicFocusRequest | null>(null);
   const [modelSettingsOpen, setModelSettingsOpen] = useState(false);
-  const [modelCacheRevision, setModelCacheRevision] = useState(0);
   const [importBusy, setImportBusy] = useState(false);
   const importInProgress = useRef(false);
   const notice = useEditor((state) => state.notice);
@@ -848,6 +847,7 @@ export function App() {
   const kicad = project.kicad;
   const selectedComponentId = useEditor((state) => state.selectedComponentId);
   const requestedModels = useRef(new Set<string>());
+  const modelCacheEpoch = useRef(0);
   const modelQueue = useRef<Promise<void>>(Promise.resolve());
   // Serialize model requests so a restored assembly with several placed parts
   // does not discard all but the first conversion as "busy".
@@ -860,7 +860,9 @@ export function App() {
       const key = `${project.id}:${kicad.sourcePath}:${component.id}:${component.footprint}`;
       if (requestedModels.current.has(key)) continue;
       requestedModels.current.add(key);
+      const epoch = modelCacheEpoch.current;
       modelQueue.current = modelQueue.current.then(async () => {
+        if (modelCacheEpoch.current !== epoch) return;
         const current = useEditor.getState().document;
         if (current.id !== project.id || !current.placements?.some(p => p.componentId === component.id)) {
           requestedModels.current.delete(key);
@@ -876,7 +878,7 @@ export function App() {
         }
       });
     }
-  }, [kicad, project.id, project.placements, modelCacheRevision, setNotice]);
+  }, [kicad, project.id, project.placements, setNotice]);
   useEffect(() => {
     if (!kicad) {
       setActiveTab('assembly');
@@ -1168,8 +1170,8 @@ export function App() {
       {modelSettingsOpen && <KiCadAssetSetup
         onClose={() => setModelSettingsOpen(false)}
         onCacheCleared={() => {
+          modelCacheEpoch.current += 1;
           requestedModels.current.clear();
-          setModelCacheRevision(revision => revision + 1);
         }} />}
       {paletteOpen && <CommandPalette query={paletteQuery} onQuery={setPaletteQuery}
         onClose={() => setPaletteOpen(false)} onCommand={runCommand} />}
