@@ -2,6 +2,7 @@
 //! Exported KiCad XML is parsed into stable component/net identities;
 //! KiCad-generated SVG sheets are snapshots for the read-only 2D viewer.
 use serde::{Deserialize, Serialize};
+use super::mapping::{self, SymbolLocation};
 use std::{
     collections::BTreeMap,
     env, fs,
@@ -28,6 +29,7 @@ pub struct ImportedSheet {
     pub id: String,
     pub name: String,
     pub svg: String,
+    pub locations: Vec<SymbolLocation>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -39,6 +41,8 @@ pub struct ImportedKiCad {
     pub components: Vec<ImportedComponent>,
     pub sheets: Vec<ImportedSheet>,
     pub net_count: usize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mapping_warnings: Vec<String>,
 }
 
 fn resolve_schematic(input: &Path) -> Result<PathBuf, String> {
@@ -177,6 +181,7 @@ pub fn parse_kicad_xml(source: &str, origin: &str, cli_version: &str) -> Result<
     Ok(ImportedKiCad {
         source_path: origin.into(), schematic_path: origin.into(),
         cli_version: cli_version.into(), components, sheets: vec![], net_count,
+        mapping_warnings: vec![],
     })
 }
 
@@ -215,6 +220,7 @@ fn import_kicad_project_blocking(path: String) -> Result<ImportedKiCad, String> 
     // omit the opaque SVG page fill so ProtoCad's canvas remains continuous.
     cli_export(&cli, &["svg", "--no-background-color"], &svg_folder, &schematic)?;
     let mut sheets = Vec::new();
+    let source_files = mapping::source_files(&schematic);
     for entry in fs::read_dir(&svg_folder).map_err(|error| error.to_string())? {
         let entry = entry.map_err(|error| error.to_string())?;
         let file_path = entry.path();
@@ -228,7 +234,20 @@ fn import_kicad_project_blocking(path: String) -> Result<ImportedKiCad, String> 
         let svg = fs::read_to_string(&file_path).map_err(|error| error.to_string())?;
         let name = file_path.file_stem().and_then(|stem| stem.to_str())
             .unwrap_or("Sheet").to_string();
-        sheets.push(ImportedSheet { id: name.clone(), name, svg });
+        let locations = if let Some(source) = mapping::match_svg_source(&name, &source_files) {
+            match mapping::map_symbols(source, &svg, &imported.components) {
+                Ok(locations) => locations,
+                Err(error) => {
+                    imported.mapping_warnings.push(format!("{}: {}", name, error));
+                    Vec::new()
+                }
+            }
+        } else {
+            imported.mapping_warnings.push(format!(
+                "{}: no unambiguous KiCad schematic source found for this sheet", name));
+            Vec::new()
+        };
+        sheets.push(ImportedSheet { id: name.clone(), name, svg, locations });
     }
     sheets.sort_by(|a, b| a.name.cmp(&b.name));
     if sheets.is_empty() {
