@@ -299,10 +299,12 @@ function Header({ onCommand, showGrid, browserOpen, inspectorOpen }: {
   const selectedComponentId=useEditor(state=>state.selectedComponentId);
   const placedComponent=useEditor(state=>(state.document.placements??[])
     .some(p=>p.componentId===state.selectedComponentId));
+  const lockedPlacement=useEditor(state=>(state.document.placements??[])
+    .some(p=>p.componentId===state.selectedComponentId && Boolean(p.locked)));
   const hasMissingFootprints=useEditor(state=>Boolean(state.document.kicad?.missingFootprints?.length));
   const availability:CommandContext={
     history,future,selectedWireId,activeWireId,selectedComponentId,
-    placedComponent,hasMissingFootprints,
+    placedComponent,lockedPlacement,hasMissingFootprints,
   };
   const [opened, setOpened] = useState<MenuName | null>(null);
   const ref = useRef<HTMLElement>(null);
@@ -362,12 +364,14 @@ function CommandStrip({ onCommand }: { onCommand: (id: CommandId) => void }) {
   const activeWireId = useEditor(state => state.activeWireId);
   const selectedComponentId = useEditor(state => state.selectedComponentId);
   const placedComponent = useEditor(state => !!state.document.placements?.some(p => p.componentId === state.selectedComponentId));
+  const lockedPlacement=useEditor(state=>Boolean(state.document.placements?.some(p=>
+    p.componentId===state.selectedComponentId && p.locked)));
   const history=useEditor(state=>state.history.length);
   const future=useEditor(state=>state.future.length);
   const hasMissingFootprints=useEditor(state=>Boolean(state.document.kicad?.missingFootprints?.length));
   const availability:CommandContext={
     history,future,selectedWireId,activeWireId,selectedComponentId,
-    placedComponent,hasMissingFootprints,
+    placedComponent,lockedPlacement,hasMissingFootprints,
   };
   const visibleGroups=toolsGroups.map(group=>({
     ...group,actions:group.actions.filter(action=>
@@ -625,8 +629,10 @@ function Inspector() {
               {placement.freePositionMm
                 ? <PropertyRow label="Free position" value={`X ${formatMm(placement.freePositionMm[0])} · Z ${formatMm(placement.freePositionMm[1])} mm`} mono />
                 : <PropertyRow label="Anchor hole" value={`C${placement.anchorHole.column + 1} · R${placement.anchorHole.row + 1}`} mono />}
-              <PropertyRow label="Rotation" value={`${placement.rotationQuarterTurns * 90}°`} mono />
+              <PropertyRow label="Rotation" value={`${(placement.rotationDeg ??
+                  placement.rotationQuarterTurns*90).toFixed(1)}°`} mono />
               <PropertyRow label="Side" value={placement.side} />
+              <PropertyRow label="Placement" value={placement.locked?'Locked':'Unlocked'} />
             </PropertySection>}
             <PropertySection title="Pin connections">
               {Object.entries(component.pins).length
@@ -770,10 +776,12 @@ function CommandPalette({ query, onQuery, onClose, onCommand }: {
   const future=useEditor(state=>state.future.length);
   const placedComponent=useEditor(state=>(state.document.placements??[])
     .some(p=>p.componentId===state.selectedComponentId));
+  const lockedPlacement=useEditor(state=>(state.document.placements??[])
+    .some(p=>p.componentId===state.selectedComponentId && Boolean(p.locked)));
   const hasMissingFootprints=useEditor(state=>Boolean(state.document.kicad?.missingFootprints?.length));
   const availability:CommandContext={
     history,future,selectedWireId,activeWireId,selectedComponentId,
-    placedComponent,hasMissingFootprints,
+    placedComponent,lockedPlacement,hasMissingFootprints,
   };
   useEffect(() => { input.current?.focus(); }, []);
   const items = allActions.filter((action) =>
@@ -1366,8 +1374,9 @@ export function App() {
               <strong>{placementGesture.source === 'rotate' ? 'Rotate component' :
                 placementGesture.source === 'move' ? 'Move component' :
                 'Place component'}</strong>
-              <span>{placementGesture.overBoard ? 'Release to confirm · Esc to cancel' :
-                'Move onto the board · Esc to cancel'}</span>
+              <span>{placementGesture.candidate
+                ? 'Release to confirm · Esc to cancel'
+                : 'Drag into workspace · Esc to cancel'}</span>
               {placementGesture.validation?.errors.map(error=>
                 <div className="placement-issue" key={error}>{error}</div>)}
               {placementGesture.validation?.warnings.slice(0,3).map(warning=>
