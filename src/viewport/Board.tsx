@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useEditor } from '../app/store';
 import { holePosition, type BoardDefinition, type BoardHole } from '../domain/document';
@@ -105,6 +105,7 @@ function BoardPads({ board, displayStyle }: {
       side:THREE.DoubleSide,
     });
   },[displayStyle]);
+  useEffect(()=>()=>material.dispose(),[material]);
 
   return (
     <>
