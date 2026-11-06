@@ -288,7 +288,7 @@ fn convert_inventory(
     // Build unique work list, hashing every geometry source once. Alternate
     // WRL/STEP siblings are indexed as aliases to a single preferred STEP GLB.
     let mut tasks: BTreeMap<String, Vec<ModelFamily>> = BTreeMap::new();
-    for family in &scan.models {
+    for (index, family) in scan.models.iter().enumerate() {
         match hashed_source(&family.source, &install.version) {
             Ok(key) => { tasks.entry(key).or_default().push(family.clone()); }
             Err(error) => {
@@ -297,7 +297,14 @@ fn convert_inventory(
                 done += 1;
             }
         }
+        if last_event.elapsed() >= Duration::from_millis(225) || index + 1 == total {
+            save_progress(app, "hashing", index + 1, total, 0, 0, failed,
+                &family.source.to_string_lossy(), start, &errors);
+            last_event = Instant::now();
+        }
     }
+    // Hash discovery is a separate stage from tessellation.
+    last_event = Instant::now() - Duration::from_secs(1);
     save_progress(app, "converting", done, total, cached, converted, failed, "", start, &errors);
     let work: Vec<_> = tasks.into_iter().collect();
 
@@ -313,10 +320,21 @@ fn convert_inventory(
                 let source = families[0].source.clone();
                 let cli = install.cli.clone();
                 scope.spawn(move || {
-                    let result = if path.exists() {
-                        convert::validate_glb(&path).map(|n| (n, true))
-                    } else {
-                        convert::convert_model(&cli, &source, &path, &workspace).map(|n| (n, false))
+                    // A stale/corrupted cache must be repaired automatically.
+                    // Only a validated file is allowed to count as cached.
+                    let result = match path.exists() {
+                        true => match convert::validate_glb(&path) {
+                            Ok(bytes) => Ok((bytes, true)),
+                            Err(_) => {
+                                fs::remove_file(&path).map_err(|e| format!(
+                                    "Cannot replace corrupted GLB {}: {e}", path.display()))
+                                    .and_then(|()| convert::convert_model(
+                                        &cli, &source, &path, &workspace))
+                                    .map(|bytes| (bytes, false))
+                            }
+                        },
+                        false => convert::convert_model(&cli, &source, &path, &workspace)
+                            .map(|bytes| (bytes, false)),
                     };
                     let _ = fs::remove_dir_all(&workspace);
                     (result, source)

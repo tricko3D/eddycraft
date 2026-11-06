@@ -80,8 +80,10 @@ pub(super) fn validate_glb(path: &Path) -> Result<u64, String> {
         return Err("Unsupported glTF version".into());
     }
     if root.get("meshes").and_then(serde_json::Value::as_array)
-        .is_none_or(Vec::is_empty) {
-        return Err("KiCad exported an empty model, not a usable component mesh".into());
+        .is_none_or(|meshes| !meshes.iter().any(|mesh| mesh.get("primitives")
+            .and_then(serde_json::Value::as_array)
+            .is_some_and(|primitives| !primitives.is_empty()))) {
+        return Err("KiCad exported no actual mesh primitives".into());
     }
     Ok(bytes.len() as u64)
 }
@@ -93,7 +95,10 @@ pub(super) fn convert_model(
 ) -> Result<u64, String> {
     fs::create_dir_all(workspace).map_err(|e| e.to_string())?;
     let ext = model.extension().and_then(|v| v.to_str()).unwrap_or_default().to_ascii_lowercase();
-    let temporary = target.with_extension("glb.partial");
+    // Keep the .glb suffix: some KiCad CLI versions validate output names.
+    // A separate temporary filename is atomically renamed after validation.
+    let temporary = target.with_file_name(format!(
+        "{}.partial.glb", target.file_stem().and_then(|s| s.to_str()).unwrap_or("model")));
     let outcome = (|| {
         if ext == "glb" {
             fs::copy(model, &temporary).map_err(|e| e.to_string())?;
@@ -134,6 +139,23 @@ mod tests {
     #[test]
     fn rejects_missing_model_without_invoking_kicad() {
         assert!(model_board_text(Path::new("does-not-exist.step")).is_err());
+    }
+    #[test]
+    fn refuses_glb_with_an_empty_mesh_list() {
+        let path = std::env::temp_dir().join(format!(
+            "protocad-empty-primitives-{}.glb", std::process::id()));
+        let mut json = br#"{"asset":{"version":"2.0"},"meshes":[{}]}"#.to_vec();
+        while json.len() % 4 != 0 { json.push(b' '); }
+        let total = (20 + json.len()) as u32;
+        let mut bytes = Vec::from(&b"glTF"[..]);
+        bytes.extend_from_slice(&2_u32.to_le_bytes());
+        bytes.extend_from_slice(&total.to_le_bytes());
+        bytes.extend_from_slice(&(json.len() as u32).to_le_bytes());
+        bytes.extend_from_slice(b"JSON");
+        bytes.extend_from_slice(&json);
+        fs::write(&path, bytes).unwrap();
+        assert!(validate_glb(&path).is_err());
+        fs::remove_file(path).unwrap();
     }
     #[test]
     fn writes_single_footprint_scene_without_pads_or_wires() {
