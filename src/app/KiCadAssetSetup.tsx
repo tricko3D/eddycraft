@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { open } from '@tauri-apps/plugin-dialog';
+import { ask, open } from '@tauri-apps/plugin-dialog';
 import { AlertCircle, Check, Clock3, FolderOpen, LoaderCircle, RefreshCcw, X } from 'lucide-react';
 
 export interface AssetInspection {
@@ -43,14 +43,18 @@ function timeHuman(s: number | null): string {
 
 /** Optional bulk model preparation, opened only from Settings.
  * The editor and KiCad schematic import never wait for this screen. */
-export function KiCadAssetSetup({ onClose }: { onClose: () => void }) {
-  const [phase, setPhase] = useState<'checking' | 'missing' | 'ready' | 'running' | 'complete' | 'error'>('checking');
+export function KiCadAssetSetup({ onClose, onCacheCleared }: {
+  onClose: () => void; onCacheCleared?: () => void;
+}) {
+  const [phase, setPhase] = useState<'checking' | 'missing' | 'ready' | 'running' | 'cancelling' | 'cancelled' | 'complete' | 'error'>('checking');
   const [details, setDetails] = useState<AssetInspection | null>(null);
   const [progress, setProgress] = useState<AssetProgress | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [cliOverride, setCliOverride] = useState<string | undefined>();
   const [errorLog, setErrorLog] = useState<ErrorLog | null>(null);
   const [readingLog, setReadingLog] = useState(false);
+  const [clearingCache, setClearingCache] = useState(false);
+  const [info, setInfo] = useState<string | null>(null);
 
   const inspect = useCallback(async (override?: string) => {
     setPhase('checking');
@@ -62,9 +66,14 @@ export function KiCadAssetSetup({ onClose }: { onClose: () => void }) {
         return;
       }
       const running = await invoke<AssetProgress | null>('get_kicad_asset_progress');
-      if (running && ['indexing', 'hashing', 'converting'].includes(running.phase)) {
+      if (running && ['indexing', 'hashing', 'converting', 'cancelling'].includes(running.phase)) {
         setProgress(running);
-        setPhase('running');
+        setPhase(running.phase === 'cancelling' ? 'cancelling' : 'running');
+        return;
+      }
+      if (running?.phase === 'cancelled') {
+        setProgress(running);
+        setPhase('cancelled');
         return;
       }
       const status = await invoke<AssetInspection>('inspect_kicad_assets', { cliOverride: override });
@@ -92,6 +101,9 @@ export function KiCadAssetSetup({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     if (progress?.phase === 'complete') {
       void inspect();
+    } else if (progress?.phase === 'cancelled') {
+      setPhase('cancelled');
+      setFailure(null);
     } else if (progress?.phase === 'incomplete') {
       setFailure('Some models could not be prepared. View the error log for details.');
       setPhase('error');
@@ -110,6 +122,7 @@ export function KiCadAssetSetup({ onClose }: { onClose: () => void }) {
   };
   const prepareAll = async () => {
     setPhase('running');
+    setInfo(null);
     setProgress(null);
     setFailure(null);
     setErrorLog(null);
@@ -119,8 +132,46 @@ export function KiCadAssetSetup({ onClose }: { onClose: () => void }) {
       if (!status.ready) throw new Error('Some models could not be prepared. See the error log.');
       setPhase('complete');
     } catch (error) {
+      const reason = String(error);
+      if (reason.toLowerCase().includes('cancelled')) {
+        setFailure(null);
+        setPhase('cancelled');
+      } else {
+        setFailure(reason);
+        setPhase('error');
+      }
+    }
+  };
+  const cancelPreparation = async () => {
+    setPhase('cancelling');
+    try {
+      const accepted = await invoke<boolean>('cancel_kicad_asset_preparation');
+      if (!accepted) void inspect(cliOverride);
+    } catch (error) {
       setFailure(String(error));
       setPhase('error');
+    }
+  };
+  const clearCache = async () => {
+    try {
+      const confirmed = await ask(
+        'Delete all prepared 3D models? They will be prepared again when needed.',
+        { title: 'Clear 3D models', kind: 'warning' },
+      );
+      if (!confirmed) return;
+      setClearingCache(true);
+      setFailure(null);
+      await invoke<void>('clear_kicad_asset_cache');
+      setProgress(null);
+      setDetails(null);
+      setErrorLog(null);
+      setInfo('Prepared models cleared.');
+      onCacheCleared?.();
+      await inspect(cliOverride);
+    } catch (error) {
+      setFailure(String(error));
+    } finally {
+      setClearingCache(false);
     }
   };
   const readLog = async () => {
@@ -154,11 +205,14 @@ export function KiCadAssetSetup({ onClose }: { onClose: () => void }) {
         ) : (
           <>
             <div className="asset-setup-heading">
-              {phase === 'running' ? <LoaderCircle className="asset-setup-spin" size={25} />
+              {phase === 'running' || phase === 'cancelling'
+                ? <LoaderCircle className="asset-setup-spin" size={25} />
                 : phase === 'missing' || phase === 'error' ? <AlertCircle size={25} />
                 : <Check size={25} />}
               <div>
-                <h2>{phase === 'running' ? 'Preparing all 3D models'
+                <h2>{phase === 'cancelling' ? 'Stopping model preparation…'
+                  : phase === 'cancelled' ? 'Preparation stopped'
+                  : phase === 'running' ? 'Preparing all 3D models'
                   : phase === 'complete' ? 'Models are ready'
                   : phase === 'missing' ? 'KiCad was not found'
                   : phase === 'error' ? 'Some models could not be prepared'
@@ -176,7 +230,7 @@ export function KiCadAssetSetup({ onClose }: { onClose: () => void }) {
               <span>Models found</span><strong>{details.conversionJobs.toLocaleString()}</strong>
               <span>Already prepared</span><strong>{details.completedModels.toLocaleString()}</strong>
             </div>}
-            {phase === 'running' && <>
+            {(phase === 'running' || phase === 'cancelling') && <>
               <div className="asset-setup-progress-header">
                 <span>Preparing models</span><strong>{progress ? pct + '%' : 'Starting…'}</strong>
               </div>
@@ -195,6 +249,9 @@ export function KiCadAssetSetup({ onClose }: { onClose: () => void }) {
                 <span>{timeHuman(progress?.elapsedSeconds ?? 0)} elapsed</span>
               </div>
             </>}
+            {phase === 'cancelled' && <p className="asset-setup-note">
+              Completed models have been kept. You can resume preparing the rest whenever you want.
+            </p>}
             {phase === 'missing' && <p className="asset-setup-warning">
               {details?.message ?? 'Choose the KiCad installation to prepare its models.'}
             </p>}
@@ -202,6 +259,7 @@ export function KiCadAssetSetup({ onClose }: { onClose: () => void }) {
               {failure ?? 'Model preparation did not finish.'} The error log is saved on your computer.
             </p>}
             {failure && phase !== 'error' && <p className="asset-setup-error">{failure}</p>}
+            {info && <p className="asset-setup-note" role="status">{info}</p>}}
             {errorLog && <div className="asset-log">
               <strong>Error log</strong>
               <small>{errorLog.path}</small>
@@ -215,13 +273,23 @@ export function KiCadAssetSetup({ onClose }: { onClose: () => void }) {
               {phase === 'missing' && <button className="asset-setup-outline" onClick={() => void chooseKiCad()}>
                 <FolderOpen size={15} /> Find KiCad
               </button>}
+              {phase === 'running' && <button className="asset-setup-outline"
+                onClick={() => void cancelPreparation()}>Cancel preparation</button>}
+              {phase === 'cancelling' && <button className="asset-setup-outline" disabled>Stopping…</button>}
               {phase === 'error' && <button className="asset-setup-outline" onClick={() => void inspect()}>
                 <RefreshCcw size={15} /> Check again
               </button>}
-              {(phase === 'ready' || phase === 'complete' || phase === 'error') &&
+              {(phase === 'ready' || phase === 'complete' || phase === 'error' || phase === 'cancelled') &&
                 <button className="asset-setup-primary" onClick={() => void prepareAll()}>
-                  {phase === 'complete' ? 'Check for new models' : phase === 'error' ? 'Retry failed models' : 'Prepare all'}
+                  {phase === 'complete' ? 'Check for new models'
+                    : phase === 'error' ? 'Retry failed models'
+                    : phase === 'cancelled' ? 'Resume preparation' : 'Prepare all'}
                 </button>}
+              <button className="asset-setup-outline" disabled={clearingCache ||
+                phase === 'running' || phase === 'cancelling'}
+                onClick={() => void clearCache()}>
+                {clearingCache ? 'Clearing…' : 'Clear cache'}
+              </button>
             </div>
           </>
         )}
