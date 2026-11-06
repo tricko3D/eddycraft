@@ -46,28 +46,29 @@ export function nearestBoardHole(board: BoardDefinition, x: number, z: number): 
   return { column, row };
 }
 
-/** Always permits an exact free position, including outside the board.
- * A magnetic snap occurs only within 0.55 mm of a drilled hole. The saved
- * legacy anchorHole remains valid when a freePositionMm is present. */
+/** On the substrate, the anchor ALWAYS snaps to the nearest drilled hole.
+ * Outside its physical outline the anchor is free, with no magnetic pull back
+ * toward the last column or row. This applies to browser drag and gizmo move. */
 export function snapComponent(
   board: BoardDefinition, componentId: string, x: number, z: number,
   side: ComponentPlacement['side'], rotationQuarterTurns: 0 | 1 | 2 | 3,
 ): ComponentPlacement | null {
   if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
   const nearest = nearestBoardHole(board,x,z);
-  if (nearest) {
-    const [hx,,hz] = holePosition(board,nearest);
-    if (Math.hypot(x-hx,z-hz) <= MAGNET_RADIUS_MM)
-      return {componentId, anchorHole:nearest, side, rotationQuarterTurns};
+  const halfW=(board.columns+1)*board.pitchMm/2;
+  const halfD=(board.rows+1)*board.pitchMm/2;
+  if (Math.abs(x)<=halfW && Math.abs(z)<=halfD && nearest) {
+    return {componentId,anchorHole:nearest,side,rotationQuarterTurns};
   }
-  // AnchorHole is only a schema-compatible reference for free poses.
-  const nearestColumn = Math.round(x/board.pitchMm+(board.columns-1)/2);
-  const nearestRow = Math.round(z/board.pitchMm+(board.rows-1)/2);
+  // A legacy hole address is kept for compatibility but the exact position
+  // is authoritative for off-board staged components.
+  const column = Math.round(x/board.pitchMm+(board.columns-1)/2);
+  const row = Math.round(z/board.pitchMm+(board.rows-1)/2);
   return {
     componentId,side,rotationQuarterTurns,
     anchorHole:{
-      column:Math.max(0,Math.min(board.columns-1,nearestColumn)),
-      row:Math.max(0,Math.min(board.rows-1,nearestRow)),
+      column:Math.max(0,Math.min(board.columns-1,column)),
+      row:Math.max(0,Math.min(board.rows-1,row)),
     },
     freePositionMm:[x,z],
   };
