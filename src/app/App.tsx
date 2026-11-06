@@ -25,7 +25,8 @@ import { MissingFootprintDialog, type FootprintRepairResult } from './MissingFoo
 import { prepareProjectModels, prioritizeFootprint, clearModelResources } from '../viewport/model-assets';
 import { Workspace3D } from '../viewport/Workspace3D';
 import { WindowChrome } from './WindowChrome';
-import type { CameraCommand, ViewPreset } from '../viewport/Workspace3D';
+import type { BoardProjector, CameraCommand, ViewPreset } from '../viewport/Workspace3D';
+import { snapComponent } from '../domain/placement-validation';
 
 type RibbonTab = 'Assembly' | 'Wiring' | 'Inspect' | 'View' | 'Tools';
 type CommandId =
@@ -370,11 +371,13 @@ function TreeToggle({ open, onClick }: { open: boolean; onClick: () => void }) {
   );
 }
 
-function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu, focusComponent, onClose }: {
+function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
+  onStartComponentDrag, focusComponent, onClose }: {
   showBoard: boolean;
   onToggleBoard: () => void;
   onWireMenu: (id: string, x: number, y: number) => void;
   onComponentMenu: (id: string, x: number, y: number) => void;
+  onStartComponentDrag: (id:string, x:number, y:number, pointerId:number)=>void;
   focusComponent: { id: string; revision: number } | null;
   onClose: () => void;
 }) {
@@ -454,6 +457,10 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu, fo
             return <div className={selectedComponentId === component.id
                 ? 'tree-line depth-2 selected' : 'tree-line depth-2'}
               key={component.id} data-component-id={component.id}
+              onPointerDown={event => {
+                if (event.button === 0) onStartComponentDrag(component.id,
+                  event.clientX,event.clientY,event.pointerId);
+              }}
               onClick={() => selectComponent(component.id)}
               onContextMenu={event => {
                 event.preventDefault();
@@ -820,6 +827,67 @@ export function App() {
   const [contextMenu, setContextMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [componentMenu, setComponentMenu] = useState<ComponentMenuTarget | null>(null);
   const [browserFocus, setBrowserFocus] = useState<{ id: string; revision: number } | null>(null);
+  const boardProjectorRef = useRef<BoardProjector | null>(null);
+  const browserDragRef = useRef<{
+    id:string; pointerId:number; startX:number; startY:number; started:boolean;
+  }|null>(null);
+  const updateProjector = useCallback((projector:BoardProjector|null)=>{
+    boardProjectorRef.current=projector;
+  },[]);
+  const beginBrowserDrag = useCallback((
+    id:string, startX:number, startY:number, pointerId:number,
+  )=>{
+    browserDragRef.current={id,startX,startY,pointerId,started:false};
+  },[]);
+  useEffect(()=>{
+    const pointerMove=(event:PointerEvent)=>{
+      const drag=browserDragRef.current;
+      if (!drag || drag.pointerId!==event.pointerId) return;
+      if (!drag.started) {
+        if (Math.hypot(event.clientX-drag.startX,event.clientY-drag.startY)<6) return;
+        if (!useEditor.getState().beginPlacementGesture(drag.id,'browser')) {
+          browserDragRef.current=null;return;
+        }
+        drag.started=true;
+        setComponentMenu(null);
+        setContextMenu(null);
+        setActiveTab('assembly');
+      }
+      const state=useEditor.getState();
+      const projected=boardProjectorRef.current?.(event.clientX,event.clientY);
+      const original=state.document.placements?.find(p=>p.componentId===drag.id);
+      const previous=state.placementGesture?.candidate;
+      const candidate=projected?snapComponent(state.document.board,drag.id,
+        projected.x,projected.z,projected.side,
+        previous?.rotationQuarterTurns??original?.rotationQuarterTurns??0):null;
+      state.updatePlacementGesture(candidate);
+    };
+    const pointerUp=(event:PointerEvent)=>{
+      const drag=browserDragRef.current;
+      if (!drag || event.pointerId!==drag.pointerId) return;
+      browserDragRef.current=null;
+      if (!drag.started) return;
+      const state=useEditor.getState();
+      const projected=boardProjectorRef.current?.(event.clientX,event.clientY);
+      if (projected) {
+        const original=state.document.placements?.find(p=>p.componentId===drag.id);
+        const current=state.placementGesture?.candidate;
+        state.updatePlacementGesture(snapComponent(state.document.board,
+          drag.id,projected.x,projected.z,projected.side,
+          current?.rotationQuarterTurns??original?.rotationQuarterTurns??0));
+      } else state.updatePlacementGesture(null);
+      if (event.type==='pointercancel') state.cancelPlacementGesture();
+      else state.commitPlacementGesture();
+    };
+    window.addEventListener('pointermove',pointerMove);
+    window.addEventListener('pointerup',pointerUp);
+    window.addEventListener('pointercancel',pointerUp);
+    return ()=>{
+      window.removeEventListener('pointermove',pointerMove);
+      window.removeEventListener('pointerup',pointerUp);
+      window.removeEventListener('pointercancel',pointerUp);
+    };
+  },[]);
   const [helpOpen, setHelpOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'assembly' | 'schematic'>('assembly');
   const [schematicFocus, setSchematicFocus] = useState<SchematicFocusRequest | null>(null);
@@ -1118,6 +1186,12 @@ export function App() {
         return;
       }
       if (event.key === 'Escape') {
+        if (useEditor.getState().placementGesture) {
+          browserDragRef.current=null;
+          useEditor.getState().cancelPlacementGesture();
+          event.preventDefault();
+          return;
+        }
         if (componentMenu || contextMenu) {
           setComponentMenu(null);
           setContextMenu(null);
@@ -1173,6 +1247,7 @@ export function App() {
               <ProjectTree showBoard={showBoard} onToggleBoard={() => setShowBoard((value) => !value)}
                 onClose={() => setBrowserOpen(false)}
                 focusComponent={browserFocus}
+                onStartComponentDrag={beginBrowserDrag}
                 onWireMenu={(id, x, y) => {
                   setComponentMenu(null);
                   setContextMenu({ id, x, y });
@@ -1209,6 +1284,7 @@ export function App() {
                   }} />
               : <>
                 <Workspace3D showGrid={showGrid} showBoard={showBoard} cameraCommand={cameraCommand}
+                  onProjector={updateProjector}
                   onComponentMenu={(id, x, y) => {
                     setContextMenu(null);
                     setComponentMenu({ kind: 'component', id, x, y, source: 'viewport' });
