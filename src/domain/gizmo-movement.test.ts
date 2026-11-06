@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizedQuarterTurn, projectedAxisSteps } from './gizmo-movement';
+import { normalizedQuarterTurn, projectedAxisOffsetMm, projectedAxisSteps } from './gizmo-movement';
 
 describe('3D component gizmo movement', () => {
   it('snaps both signed axis directions to whole board pitches', () => {
@@ -27,5 +27,11 @@ describe('3D component gizmo movement', () => {
     expect(normalizedQuarterTurn(5)).toBe(1);
     expect(normalizedQuarterTurn(-1)).toBe(3);
     expect(normalizedQuarterTurn(-6)).toBe(2);
+  });
+  it('projects continuous movement without forcing whole-hole steps',()=>{
+    expect(projectedAxisOffsetMm([6,0],[12,0],2.54)).toBeCloseTo(1.27);
+    expect(projectedAxisOffsetMm([-12,0],[12,0],2.54)).toBeCloseTo(-2.54);
+    expect(projectedAxisOffsetMm([0,12],[12,0],2.54)).toBeCloseTo(0);
+    expect(projectedAxisOffsetMm([10,0],[0,0],2.54)).toBeNull();
   });
 });
