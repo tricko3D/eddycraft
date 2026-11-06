@@ -73,7 +73,7 @@ test('healthy macOS toolchain passes native prerequisite checks', () => {
       run:(command) => {
         if (command === 'cargo') return {ok:true,output:'cargo 1.91.0',error:''};
         if (command === 'rustc') return {
-          ok:true,output:'rustc 1.91.0\\nhost: aarch64-apple-darwin',error:'',
+          ok:true,output:'rustc 1.91.0\nhost: aarch64-apple-darwin',error:'',
         };
         if (command === 'xcode-select') return {ok:true,output:'/Library/Developer/CommandLineTools',error:''};
         if (command === 'clang') return {ok:true,output:'Apple clang 17.0',error:''};
