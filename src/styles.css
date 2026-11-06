@@ -632,3 +632,34 @@ button svg { flex: 0 0 auto; }
   .footprint-repair-list { max-height:160px; border-right:0; border-bottom:1px solid #e0e6ef; }
   .footprint-repair-registered>div { grid-template-columns:1fr; gap:4px; }
 }
+
+
+/* Application-wide diagnostics, independent of KiCad/model-specific dialogs. */
+.application-log-overlay { position:fixed; inset:0; z-index:560;
+  background:#1a273a99; display:flex; align-items:center; justify-content:center; padding:18px; }
+.application-log-dialog { display:flex; flex-direction:column; width:min(920px,96vw);
+  height:min(700px,88vh); min-height:320px; background:#fff; border:1px solid #c6d1df;
+  border-radius:8px; color:#2b4058; box-shadow:0 25px 80px #16263e63; overflow:hidden; }
+.application-log-dialog header { display:flex; align-items:center; justify-content:space-between;
+  padding:16px 19px; border-bottom:1px solid #dfe6ef; }
+.application-log-dialog header strong { display:block; font-size:14px; }
+.application-log-dialog header small { display:block; margin-top:5px; font-size:11px;
+  color:#79899d; }
+.application-log-dialog header button { border:0; background:transparent; border-radius:5px;
+  color:#68778c; padding:8px; cursor:pointer; }
+.application-log-content { flex:1; min-height:0; padding:15px 19px; display:flex; flex-direction:column; gap:9px; }
+.application-log-content small { color:#657991; font:11px var(--mono);
+  overflow-wrap:anywhere; user-select:text; }
+.application-log-content textarea { flex:1; min-height:100px; width:100%; resize:none;
+  border:1px solid #d9e1eb; border-radius:5px; background:#f8fafc;
+  font:11px/1.55 var(--mono); padding:12px; color:#344962; user-select:text; }
+.application-log-dialog footer { padding:12px 19px; border-top:1px solid #dfe6ef;
+  display:flex; gap:9px; justify-content:flex-end; flex-wrap:wrap; }
+.application-log-dialog footer button { display:flex; align-items:center; gap:8px;
+  border:1px solid #c8d5e4; background:#fff; color:#315780; border-radius:4px;
+  padding:9px 12px; font-size:12px; cursor:pointer; }
+.application-log-dialog footer button:last-child { background:#2867cc; border-color:#2867cc; color:white; }
+.application-log-dialog footer button:disabled { opacity:.5; cursor:default; }
+.application-log-feedback,.application-log-error { padding:4px 19px; margin:0; font-size:12px; }
+.application-log-feedback { color:#3b805a; }
+.application-log-error { color:#a24035; }
