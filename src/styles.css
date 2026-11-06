@@ -732,3 +732,25 @@ button svg { flex: 0 0 auto; }
 .tree-line[data-component-id].placement-locked:active {cursor:default;}
 .component-lock-icon {display:flex;align-items:center;justify-content:center;
   color:#687a91;flex:0 0 13px;}
+
+
+/* Desktop CAD behaviour: selectable text belongs in input controls only,
+ * including read-only fields. WebKit requires its prefixed property as well. */
+.cad-app, .cad-app * {
+  -webkit-user-select:none !important;
+  user-select:none !important;
+}
+.cad-app :is(input,textarea,select,[contenteditable="true"],[contenteditable=""],[role="textbox"]),
+.cad-app [contenteditable="true"] *,
+.cad-app [contenteditable=""] * {
+  -webkit-user-select:text !important;
+  user-select:text !important;
+}
+/* Schematic uses the same custom popup styling as the rest of ProtoCad. */
+.schematic-context-menu {
+  min-width:185px;
+  font-size:12px;
+}
+.schematic-context-menu button:focus-visible {
+  background:var(--blue-soft);
+}
