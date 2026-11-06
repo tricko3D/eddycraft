@@ -4,7 +4,7 @@ use std::{env, fs, path::{Path, PathBuf}, time::Instant};
 use serde::Serialize;
 use tauri::AppHandle;
 
-use super::{cache_base, catalog, convert, hashed_source, log_model_issue, JOB_MUTEX, };
+use super::{cache_base, catalog, convert, hashed_source, log_model_issue, JOB_MUTEX};
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -145,7 +145,6 @@ fn prepare(
     Ok(ComponentModels { status: "ready".into(), paths: converted })
 }
 
-#[tauri::command]
 pub async fn prepare_component_model(
     app: AppHandle, footprint: String, project_path: String,
 ) -> Result<ComponentModels, String> {
