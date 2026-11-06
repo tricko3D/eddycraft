@@ -57,30 +57,14 @@ export function angleFromScreenPointer(
   return Math.atan2(y,x);
 }
 
-/** Magnetic yaw stops at 0/90/180/270 degrees. Between stops the Spore-style
- * rotation ball stays continuous, rather than forcing a 90-degree grid.
- * The wider release window provides hysteresis so small trackpad movements
- * don't cause jitter when hovering near a cardinal angle. */
-export function snapYawDegrees(
-  rawDegrees:number,
-  currentStop:number|null=null,
-  enterTolerance=15,
-  releaseTolerance=22,
-): {angle:number; stop:number|null} {
-  const angle=normalizeYawDegrees(rawDegrees);
-  if (!Number.isFinite(angle)) return {angle:0,stop:null};
-  const distance=(a:number,b:number)=>{
-    const diff=Math.abs(normalizeYawDegrees(a-b));
-    return Math.min(diff,360-diff);
-  };
-  if (currentStop!==null && distance(angle,currentStop)<=releaseTolerance) {
-    return {angle:normalizeYawDegrees(currentStop),stop:normalizeYawDegrees(currentStop)};
-  }
-  const nearest=normalizeYawDegrees(Math.round(angle/90)*90);
-  if (distance(angle,nearest)<=enterTolerance) {
-    return {angle:nearest,stop:nearest};
-  }
-  return {angle,stop:null};
+/** Discrete 90-degree rotation, never a free angle. The pointer can move
+ * continuously, but the component, ball and persisted placement must remain
+ * at 0/90/180/270 degrees throughout the gesture. The next quarter-turn is
+ * selected at the halfway point (45 degrees), including across 0/360.
+ * Existing free-yaw document records remain readable for compatibility. */
+export function snapYawQuarterTurn(degrees:number):0|1|2|3 {
+  if (!Number.isFinite(degrees)) return 0;
+  return normalizedQuarterTurn(Math.round(degrees/90));
 }
 
 /** Invert the projected X/Z axes of the 3D rotation ring. In an oblique
