@@ -12,7 +12,7 @@ export function componentFrame(
   const anchor: [number, number] = pad ? [...pad.atMm] : [0, 0];
   return {
     position: [x, placement.side === 'bottom' ? -board.thicknessMm : 0, z] as [number,number,number],
-    rotationY: placement.rotationQuarterTurns * Math.PI / 2,
+    rotationY: (placement.rotationDeg ?? placement.rotationQuarterTurns * 90) * Math.PI / 180,
     normal: placement.side === 'bottom' ? -1 : 1,
     anchor,
   };
