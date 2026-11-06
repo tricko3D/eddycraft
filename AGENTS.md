@@ -8,7 +8,7 @@ Read this file before modifying any code. The repository owner delegates technic
 - The sole physical editing viewport is 3D. A read-only KiCad schematic viewer is planned.
 - SolidWorks-inspired left project tree, middle-mouse orbit, configurable inverted wheel zoom, rectangular S shortcut bar, W wiring tool.
 - Wires are defined by structured geometry, never by Three.js mesh objects.
-- Wire extension is constrained to five endpoint-local directions: forward, left, right, up, down. A screen-space drag changes length, not arbitrary XYZ.
+- Wire extrusion exposes four arrows (left/right/up/down) and a draggable endpoint to extend/retract straight. Dragging is constrained to axes, never freehand.
 - Incomplete wires are allowed and saved. Diagnostics must never silently discard user geometry.
 - Crossing conductors do not electrically connect automatically. Soldered taps and through-hole transitions must be explicit.
 - Wire colour belongs to the electrical net when known.
@@ -41,5 +41,7 @@ Read this file before modifying any code. The repository owner delegates technic
 
 - Horizontal step is the board hole pitch. Vertical step is the wire's insulated outside diameter in millimetres, default 0.54 mm.
 - A currently active wire cannot be replaced by clicking another hole or selecting another wire. Space finishes the current route and stays in Wire mode, Escape exits Wire mode.
-- Dragging an arrow opposite its latest collinear segment retracts/de-extrudes it. Dragging an arrow backward can only retract an aligned segment, never generate an opposite wire.
+- Dragging against the last segment retracts it and continues into a new segment after its bend without releasing the mouse. Reverse dragging cannot spawn a new backwards segment.
 - Preserve ordered bend vertices. Rendering must derive meshes from path segments; later segment dragging should recalculate neighbouring segments and preserve connected bends.
+
+- A wire may pass through the board only at a drilled hole wide enough for the wire. Continuing a downward drag through to the bottom creates a physical soldered-through-hole joint on the underside pad. It does not imply KiCad net connectivity.
