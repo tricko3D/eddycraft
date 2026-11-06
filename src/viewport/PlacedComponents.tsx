@@ -96,7 +96,7 @@ export function PlacedComponents({ onComponentMenu }: {
     {showGizmo && selectedPlacement && selectedComponent && layout &&
       <PlacementGizmos key={selectedComponent.id} componentId={selectedComponent.id}
         placement={selectedPlacement} board={board}
-        footprint={selectedFootprint} layout={layout}/>
+        footprint={selectedFootprint} layout={layout}/>}
     {ghost && ghostComponent &&
       <PlacedModel key={`preview-${ghost.componentId}`}
         component={ghostComponent}
