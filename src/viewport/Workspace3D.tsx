@@ -122,10 +122,12 @@ function Scene({ visibility, displayStyle, cameraCommand, navigationInput, onCom
       {visibility.grid && <gridHelper args={[250, 100, '#d5d9e1', '#e0e4ea']} position={[0, -2.6, 0]} />}
       {visibility.board && <Board displayStyle={displayStyle}/>}
       {visibility.wires && <Wires displayStyle={displayStyle}/>}
-      {visibility.components && <PlacedComponents displayStyle={displayStyle}
-        showFootprintComponentSide={visibility.footprintComponentSide}
-        showFootprintSolderSide={visibility.footprintSolderSide}
-        onComponentMenu={onComponentMenu} />}
+      {(visibility.components || visibility.footprintComponentSide ||
+        visibility.footprintSolderSide) && <PlacedComponents
+          displayStyle={displayStyle} showComponents={visibility.components}
+          showFootprintComponentSide={visibility.footprintComponentSide}
+          showFootprintSolderSide={visibility.footprintSolderSide}
+          onComponentMenu={onComponentMenu}/>}
       <OrbitControls
         enabled={!manipulating && !wireHandleDragging}
         makeDefault
