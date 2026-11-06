@@ -16,15 +16,16 @@ function PlacedModel({ component, footprint, placement, board }: {
   const select = useEditor(state => state.selectComponent);
   const model = useModelAssets(state => state.records[component.footprint]);
   // Shared transform used by snapping and 3D assembly rendering.
-  const frame = componentFrame(board, placement, footprint);
+  const resolvedFootprint = footprint ?? model?.footprint;
+  const frame = componentFrame(board, placement, resolvedFootprint);
   return (
     <group position={frame.position}
       rotation={[0, frame.rotationY, 0]}
       onClick={event => { event.stopPropagation(); select(component.id); }}>
       <group scale={[1, frame.normal, 1]}>
         <group position={[-frame.anchor[0], 0, -frame.anchor[1]]}>
-          <ComponentGeometry footprint={footprint} record={model} />
-          {selected && <SelectionOutline footprint={footprint} />}
+          <ComponentGeometry footprint={resolvedFootprint} record={model} />
+          {selected && <SelectionOutline footprint={resolvedFootprint} />}
         </group>
       </group>
     </group>
