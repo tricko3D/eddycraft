@@ -6,8 +6,8 @@ import {
   Command, Eye, EyeOff, FilePlus2, FolderOpen, GitBranch, Grid2X2,
   GripVertical, Info, Layers3, Maximize,
   MousePointer2, Move3D, PanelLeftClose, PanelLeftOpen,
-  PanelRightClose, PanelRightOpen, Redo2, Rotate3D, Ruler, Save as SaveIcon,
-  Search, Settings2, Trash2, Undo2, Waypoints, X,
+  PanelRightClose, PanelRightOpen, Rotate3D, Ruler, Save as SaveIcon,
+  Search, Settings2, Trash2, Waypoints, X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useEditor } from './store';
