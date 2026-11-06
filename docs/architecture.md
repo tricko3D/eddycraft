@@ -72,8 +72,12 @@ The frontend's schematic tab displays inert SVG images rather than injecting SVG
 
 ## Read-only schematic camera
 
-The KiCad CLI exports SVGs without a paper drawing sheet or opaque background. The SVG stays an inert image, while a React 2D camera uses CSS translation and scaling on a white, overflow-hidden, unbounded viewport. Dragging pans freely in both axes, wheel zooms about the cursor, and Fit recomputes the view from the SVG's intrinsic dimensions. Zoom is bounded relative to fit. No scrollbar controls the view. Changes to the active document and New Assembly clear prior tab, selection and transient interaction state; the imported source remains read-only.
+The KiCad CLI exports SVGs with the original drawing-sheet border and title block, but without an opaque page background. The SVG stays an inert image, while a React 2D camera uses CSS translation and scaling on a white, overflow-hidden, unbounded viewport. Dragging pans freely in both axes, wheel zooms about the cursor, and Fit recomputes the view from the SVG's intrinsic dimensions. Zoom is bounded relative to fit. No scrollbar controls the view. Changes to the active document and New Assembly clear prior tab, selection and transient interaction state; the imported source remains read-only.
 
 ## Schematic readability and panning limits
 
 The read-only KiCad SVG is resized at its actual displayed CSS pixel dimensions rather than using a compositor-only scale transform, to retain sharp vector text during zoom on Windows WebView2. Pointer and toolbar zoom remain centered around the intended anchor. Panning is clamped against the page dimensions so a schematic edge cannot travel farther than halfway across the viewport in either axis, even after resize and zoom. The Tauri main-window capability grants `dialog:allow-message` for the existing Save / Don't Save / Cancel unsaved-changes confirmation.
+
+## KiCad sheet presentation
+
+The schematic export preserves the native KiCad page frame, title block and labels by not passing `--exclude-drawing-sheet`. Only the background fill is disabled (`--no-background-color`) so the page outline remains visually distinct on the continuous white pan/zoom canvas. Previously imported documents embed older SVG snapshots and require reimport to acquire this change.
