@@ -313,6 +313,10 @@ describe('editor document commands', () => {
       useEditor.getState().updatePlacementGesture({
         ...base.placements![0],rotationDeg:angle,
       });
+      // The GLB ghost and rotation ball read this provisional value on every
+      // pointer move. Checking only the final commit would miss a frozen UI.
+      expect(useEditor.getState().placementGesture?.candidate?.rotationDeg).toBe(angle);
+      expect(useEditor.getState().placementGesture?.overBoard).toBe(true);
     }
     expect(useEditor.getState().document).toBe(base);
     expect(useEditor.getState().history).toHaveLength(count);
