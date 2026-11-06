@@ -136,6 +136,13 @@ export interface ComponentPlacement {
    * outside the substrate. When absent, anchorHole is authoritative. */
   freePositionMm?: [number, number];
   rotationQuarterTurns: 0 | 1 | 2 | 3;
+  /** Optional free yaw in degrees, overriding quarter-turn orientation.
+   * The Spore-style rotation ring can move continuously instead of
+   * jumping through four right-angle orientations. */
+  rotationDeg?: number;
+  /** A locked placement can be selected and inspected but not moved,
+   * rotated, flipped or unplaced until unlocked. */
+  locked?: boolean;
   side: 'top' | 'bottom';
 }
 
@@ -241,6 +248,9 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
         && (placement.freePositionMm === undefined || finiteTuple(placement.freePositionMm, 2))
         && Number.isInteger(placement.rotationQuarterTurns)
         && placement.rotationQuarterTurns >= 0 && placement.rotationQuarterTurns <= 3
+        && (placement.rotationDeg === undefined ||
+          (typeof placement.rotationDeg === 'number' && Number.isFinite(placement.rotationDeg)))
+        && (placement.locked === undefined || typeof placement.locked === 'boolean')
         && (placement.side === 'top' || placement.side === 'bottom'))
       || new Set(candidate.placements.map(p => p.componentId)).size !== candidate.placements.length) {
       return false;
