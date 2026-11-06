@@ -451,7 +451,7 @@ function Inspector({ onClose }: { onClose: () => void }) {
         {wire ? (
           <>
             <PropertySection title="General">
-              <PropertyRow label="Net" value="Unassigned (no KiCad source)" />
+              <PropertyRow label="Net" value="Unassigned" />
               <PropertyRow label="Wire type" value="Insulated · prototype" />
               <PropertyRow label="Diameter" value="0.54 mm (visual)" mono />
               <PropertyRow label="Status" value="Open endpoint" />
