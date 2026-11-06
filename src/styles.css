@@ -778,7 +778,3 @@ button svg { flex: 0 0 auto; }
   border-radius:4px;text-align:left;cursor:pointer;font-size:11.5px;white-space:nowrap;}
 .assembly-view-dropdown button:hover {background:#edf3ff;color:#225dc2;}
 .assembly-view-check {width:17px;display:flex;align-items:center;justify-content:center;color:#2e6fd6;}
-.assembly-view-styles {min-width:235px;}
-.assembly-view-style-label {display:flex;flex-direction:column;gap:2px;}
-.assembly-view-style-label strong {font-size:11.5px;font-weight:600;}
-.assembly-view-style-label small {font-size:9.7px;color:#8090a4;}
