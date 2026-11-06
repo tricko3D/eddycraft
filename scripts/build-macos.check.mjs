@@ -4,8 +4,9 @@ import { macBuildPlan, runMacBuild } from './build-macos.mjs';
 
 test('builds on macOS with checks, desktop icons and native installer bundles',()=>{
   assert.deepEqual(macBuildPlan('darwin'),[
-    ['npm',['run','test:local']],
+    ['npm',['run','doctor']],
     ['npm',['run','tauri:icon']],
+    ['npm',['run','test:local']],
     ['npm',['run','tauri:build']],
   ]);
   assert.equal(macBuildPlan('win32'),null);
@@ -16,7 +17,7 @@ test('fails safely before any command on non-macOS hosts',()=>{
     print:()=>{}}),1);
   assert.equal(called,false);
 });
-test('stops on failing local tests without generating icons or packaging',()=>{
+test('stops on failing prerequisites before generating icons or packaging',()=>{
   const calls=[];
   const code=runMacBuild({
     platform:'darwin',
@@ -37,5 +38,5 @@ test('runs through when all prerequisites and checks pass',()=>{
     print:()=>{},
   });
   assert.equal(code,0);
-  assert.equal(count,3);
+  assert.equal(count,4);
 });
