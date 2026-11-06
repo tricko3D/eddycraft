@@ -6,7 +6,8 @@ import {
 } from '../domain/document';
 import { componentFrame } from '../domain/physical-placement';
 import { isStagedOffBoard } from '../domain/placement-validation';
-import { buildBacksideFootprintLegend, type BacksideFootprintLegend } from '../domain/backside-footprint';
+import { buildBacksideFootprintLegend, footprintLegendLocalY,
+  type BacksideFootprintLegend } from '../domain/backside-footprint';
 
 const COLOR={
   outline:'#dae9cf',
@@ -111,7 +112,8 @@ export function BacksideFootprint({
   // Frame's local +Y is the physical component side. Local -Y is the
   // opposite (solder) face. The negative frame scale mirrors both surfaces
   // automatically for a component mounted on the bottom of the board.
-  const surfaceOffset=0.075;
+  const componentY=footprintLegendLocalY(board.thicknessMm,'component');
+  const solderY=footprintLegendLocalY(board.thicknessMm,'solder');
   const sharedMaterial=<meshBasicMaterial map={texture} transparent
     opacity={preview?0.48:0.92} depthWrite={false}
     side={THREE.DoubleSide} toneMapped={false}/>;
@@ -119,13 +121,13 @@ export function BacksideFootprint({
     scale={[1,frame.normal,1]}>
     <group position={[-frame.anchor[0],0,-frame.anchor[1]]}>
       {showSolderSide && <mesh
-        position={[centerX,-board.thicknessMm-surfaceOffset,centerZ]}
+        position={[centerX,solderY,centerZ]}
         rotation={[Math.PI/2,0,0]} renderOrder={2} raycast={()=>null}>
         <planeGeometry args={[width,height]}/>
         {sharedMaterial}
       </mesh>}
       {showComponentSide && <mesh
-        position={[centerX,surfaceOffset,centerZ]}
+        position={[centerX,componentY,centerZ]}
         rotation={[-Math.PI/2,0,0]} renderOrder={2} raycast={()=>null}>
         <planeGeometry args={[width,height]}/>
         <meshBasicMaterial map={texture} transparent
