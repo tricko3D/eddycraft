@@ -49,10 +49,10 @@ const ribbon: Record<RibbonTab, RibbonGroup[]> = {
       { id: 'select', label: 'Select', icon: MousePointer2, help: 'Select a hole or a wire · Escape' },
       { id: 'wire', label: 'Create Wire', icon: Cable, help: 'Start manual extrusion · W' },
     ] },
-    { title: 'Components · planned', actions: [
-      { id: 'place-component', label: 'Place', icon: CircuitBoard, disabled: true, help: 'Available after KiCad import' },
-      { id: 'move-component', label: 'Move', icon: Move3D, disabled: true, help: 'Component placement is not yet implemented' },
-      { id: 'rotate-component', label: 'Rotate', icon: Rotate3D, disabled: true, help: 'Component placement is not yet implemented' },
+    { title: 'Components', actions: [
+      { id: 'place-component', label: 'Place', icon: CircuitBoard, help: 'Choose an imported component and click a board hole' },
+      { id: 'move-component', label: 'Move', icon: Move3D, help: 'Choose a placed component and click its new anchor hole' },
+      { id: 'rotate-component', label: 'Rotate', icon: Rotate3D, help: 'Rotate selected placed component 90°' },
     ] },
     { title: 'Workspace', actions: [
       { id: 'view-isometric', label: 'Isometric', icon: Box },
@@ -326,13 +326,18 @@ function CommandStrip({ onCommand }: { onCommand: (id: CommandId) => void }) {
   const tool = useEditor(state => state.tool);
   const selectedWireId = useEditor(state => state.selectedWireId);
   const activeWireId = useEditor(state => state.activeWireId);
+  const selectedComponentId = useEditor(state => state.selectedComponentId);
+  const placedComponent = useEditor(state => !!state.document.placements?.some(p => p.componentId === state.selectedComponentId));
   return (
     <div className="command-strip" role="toolbar" aria-label="CAD tools">
       {toolsGroups.map(group => <div className="command-group" key={group.title} aria-label={group.title}>
         {group.actions.map(({ id, label, icon: Icon, disabled, help }) => {
           const unavailable = disabled || (id === 'finish-wire' && !activeWireId) ||
-            (id === 'delete-wire' && !selectedWireId);
-          const active = (id === 'select' && tool === 'select') || (id === 'wire' && tool === 'wire');
+            (id === 'delete-wire' && !selectedWireId) ||
+            (['place-component', 'move-component'].includes(id) && !selectedComponentId) ||
+            (id === 'rotate-component' && !placedComponent);
+          const active = (id === 'select' && tool === 'select') || (id === 'wire' && tool === 'wire') ||
+            (['place-component', 'move-component'].includes(id) && tool === 'place');
           return <button key={id} className={active ? 'command-tool active' : 'command-tool'}
             disabled={unavailable} aria-pressed={active}
             title={disabled ? label + ' · Not implemented yet' : help || label}
@@ -365,6 +370,8 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onClose, onLocateCo
   const selectWire = useEditor((state) => state.selectWire);
   const selectBoard = useEditor((state) => state.selectBoard);
   const selectedComponentId = useEditor((state) => state.selectedComponentId);
+  const selectComponent = useEditor((state) => state.selectComponent);
+  const setTool = useEditor((state) => state.setTool);
   const browserScroll = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!selectedComponentId || !browserScroll.current) return;
@@ -374,14 +381,20 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onClose, onLocateCo
     selected?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [selectedComponentId]);
   const [expanded, setExpanded] = useState({
-    boards: true, components: true, wires: true,
+    boards: true, components: true, placed: true, wires: true,
   });
   const [filter, setFilter] = useState('');
 
   const toggle = (key: keyof typeof expanded) =>
     setExpanded((current) => ({ ...current, [key]: !current[key] }));
   const matches = (value: string) => value.toLowerCase().includes(filter.trim().toLowerCase());
+  const placements = document.placements ?? [];
+  const placedIds = new Set(placements.map(placement => placement.componentId));
   const filteredComponents = (document.kicad?.components ?? [])
+    .filter(component => !placedIds.has(component.id))
+    .filter(component => matches(`${component.reference} ${component.value} ${component.footprint}`));
+  const placedComponents = (document.kicad?.components ?? [])
+    .filter(component => placedIds.has(component.id))
     .filter(component => matches(`${component.reference} ${component.value} ${component.footprint}`));
   const filteredWires = document.wires
     .map((wire, index) => ({ wire, index }))
@@ -421,7 +434,7 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onClose, onLocateCo
             <TreeToggle open={expanded.components} onClick={() => toggle('components')} />
             <CircuitBoard size={15} />
             <button className="tree-line-label" onClick={() => toggle('components')}>Unplaced components</button>
-            <span className="tree-count">{document.kicad.components.length}</span>
+            <span className="tree-count">{document.kicad.components.length - placedIds.size}</span>
           </div>
           {expanded.components && filteredComponents.map(component => (
             <div className={selectedComponentId === component.id
@@ -432,10 +445,37 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onClose, onLocateCo
                 title={component.footprint || component.value}>
                 <strong>{component.reference}</strong> · {component.value || 'No value'}
               </button>
+              <button className="tree-eye" title="Place on board" aria-label={`Place ${component.reference}`}
+                onClick={() => { selectComponent(component.id); setTool('place'); }}>
+                <Move3D size={14} />
+              </button>
             </div>
           ))}
           {expanded.components && filteredComponents.length === 0 &&
             <div className="tree-message">No matching components</div>}
+        </div>}
+        {document.kicad && <div className="tree-section">
+          <div className="tree-line depth-1">
+            <TreeToggle open={expanded.placed} onClick={() => toggle('placed')} />
+            <Box size={15} />
+            <button className="tree-line-label" onClick={() => toggle('placed')}>Placed components</button>
+            <span className="tree-count">{placedIds.size}</span>
+          </div>
+          {expanded.placed && placedComponents.map(component => (
+            <div className={selectedComponentId === component.id
+              ? 'tree-line depth-2 selected' : 'tree-line depth-2'} key={component.id}
+              data-component-id={component.id}>
+              <span className="tree-indent" /><Box size={13} />
+              <button className="tree-line-label" onClick={() => { selectComponent(component.id); }}
+                title={component.footprint || component.value}>
+                <strong>{component.reference}</strong> · {component.value || 'No value'}
+              </button>
+              <button className="tree-eye" title="Move on board" aria-label={`Move ${component.reference}`}
+                onClick={() => { selectComponent(component.id); setTool('place'); }}>
+                <Move3D size={14} />
+              </button>
+            </div>
+          ))}
         </div>}
         <div className="tree-section">
           <div className="tree-line depth-1">
@@ -514,6 +554,10 @@ function Inspector({ onClose }: { onClose: () => void }) {
   const deleteWire = useEditor((state) => state.deleteWire);
   const wire = document.wires.find((item) => item.id === selectedWireId);
   const component = document.kicad?.components.find(item => item.id === selectedComponentId);
+  const placement = document.placements?.find(item => item.componentId === selectedComponentId);
+  const setTool = useEditor(state => state.setTool);
+  const rotateComponent = useEditor(state => state.rotateSelectedComponent);
+  const unplaceComponent = useEditor(state => state.unplaceSelectedComponent);
   const board = document.board;
   const holeCoordinates = selectedHole ? holePosition(board, selectedHole) : null;
   const end = wire?.points[wire.points.length - 1];
@@ -531,7 +575,7 @@ function Inspector({ onClose }: { onClose: () => void }) {
             <strong>{component ? `${component.reference} · ${component.value}` :
               wire ? `Wire ${String(document.wires.indexOf(wire) + 1).padStart(3, '0')}` :
               selectedHole ? `Hole ${selectedHole.column + 1}, ${selectedHole.row + 1}` : board.label}</strong>
-            <small>{component ? 'Unplaced KiCad component' : wire ? 'Open conductor' :
+            <small>{component ? (placement ? 'Placed KiCad component' : 'Unplaced KiCad component') : wire ? 'Open conductor' :
               selectedHole ? 'Board hole' : 'Perfboard substrate'}</small>
           </div>
         </div>
@@ -544,6 +588,20 @@ function Inspector({ onClose }: { onClose: () => void }) {
               <PropertyRow label="Symbol" value={component.libraryId || 'Unspecified'} />
               <PropertyRow label="Sheet instance" value={component.sheetPath} mono />
             </PropertySection>
+            {placement && <PropertySection title="Physical placement">
+              <PropertyRow label="Anchor hole" value={`C${placement.anchorHole.column + 1} · R${placement.anchorHole.row + 1}`} mono />
+              <PropertyRow label="Rotation" value={`${placement.rotationQuarterTurns * 90}°`} mono />
+              <PropertyRow label="Side" value={placement.side} />
+            </PropertySection>}
+            <div className="inspector-actions">
+              <button className="primary-action" onClick={() => setTool('place')}>
+                <Move3D size={14} /> {placement ? 'Move on board' : 'Place on board'}
+              </button>
+              {placement && <>
+                <button className="secondary-action" onClick={rotateComponent}><Rotate3D size={14} /> Rotate 90°</button>
+                <button className="secondary-action" onClick={unplaceComponent}><Trash2 size={14} /> Unplace</button>
+              </>}
+            </div>
             <PropertySection title="Pin connections">
               {Object.entries(component.pins).length
                 ? Object.entries(component.pins).map(([pin, net]) =>
@@ -745,7 +803,7 @@ function StatusBar() {
 
   return (
     <footer className="cad-statusbar">
-      <div className="ready"><span className="ready-indicator" /> {tool === 'wire' ? 'Wire' : 'Ready'}</div>
+      <div className="ready"><span className="ready-indicator" /> {tool === 'wire' ? 'Wire' : tool === 'place' ? 'Place component: click a board hole' : 'Ready'}</div>
       {(activeWireId || selectedWireId || selectedHole) && <>
         <span className="status-divider" />
         <span>{activeWireId ? 'Editing wire' : selectedWireId ? 'Wire selected' : 'Hole selected'}</span>
@@ -934,6 +992,9 @@ export function App() {
     switch (command) {
       case 'select': state.finishWire(); break;
       case 'wire': state.setTool('wire'); break;
+      case 'place-component': case 'move-component':
+        state.setTool('place'); setActiveTab('assembly'); break;
+      case 'rotate-component': state.rotateSelectedComponent(); break;
       case 'finish-wire': state.finishCurrentWire(); break;
       case 'delete-wire':
         if (state.selectedWireId) state.deleteWire(state.selectedWireId);
