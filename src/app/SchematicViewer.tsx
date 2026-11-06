@@ -2,14 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Maximize2, Minus, Plus } from 'lucide-react';
 import type { KiCadImport } from '../domain/document';
 import {
-  fitSchematic, panSchematic, zoomSchematicAt,
+  fitSchematic, panSchematic, zoomSchematicAt, constrainSchematicPan,
   MAX_ZOOM, MIN_ZOOM, type SchematicCamera,
 } from './schematic-camera';
 
 /**
  * The SVG is an inert, non-interactive image on a borderless pan/zoom plane.
- * No scrollbars and no panning limits. The KiCad-exported sheet is the artwork,
- * not the extent of the workspace.
+ * No scrollbars. Pan extends up to 50% of the viewport beyond the page,
+ * and zoom is bounded relative to the fitted sheet.
  */
 export function SchematicViewer({ source }: { source: KiCadImport }) {
   const [page, setPage] = useState(0);
@@ -41,12 +41,20 @@ export function SchematicViewer({ source }: { source: KiCadImport }) {
     setImageDimensions({ width, height });
   }, []);
 
+  const constrain = useCallback((candidate: SchematicCamera): SchematicCamera => {
+    const node = viewport.current;
+    const img = image.current;
+    if (!node || !img?.naturalWidth || !img?.naturalHeight) return candidate;
+    const { width, height } = node.getBoundingClientRect();
+    return constrainSchematicPan(candidate, width, height, img.naturalWidth, img.naturalHeight);
+  }, []);
+
   const zoomAt = useCallback((factor: number, x: number, y: number) => {
     if (!imageDimensions.width) return;
     hasManualView.current = true;
-    setCamera(current => zoomSchematicAt(current, { x, y }, factor,
-      fittedScale.current * MIN_ZOOM, fittedScale.current * MAX_ZOOM));
-  }, [imageDimensions.width]);
+    setCamera(current => constrain(zoomSchematicAt(current, { x, y }, factor,
+      fittedScale.current * MIN_ZOOM, fittedScale.current * MAX_ZOOM)));
+  }, [constrain, imageDimensions.width]);
 
   const zoomAtCenter = (factor: number) => {
     const rect = viewport.current?.getBoundingClientRect();
@@ -69,13 +77,13 @@ export function SchematicViewer({ source }: { source: KiCadImport }) {
       if (!hasManualView.current) {
         setCamera(nextFit);
       } else if (prev.width && prev.height) {
-        setCamera(current => panSchematic(current,
-          (rect.width - prev.width) / 2, (rect.height - prev.height) / 2));
+        setCamera(current => constrain(panSchematic(current,
+          (rect.width - prev.width) / 2, (rect.height - prev.height) / 2)));
       }
     });
     observer.observe(canvas);
     return () => observer.disconnect();
-  }, []);
+  }, [constrain]);
 
   const changePage = (next: number) => {
     pointer.current = null;
@@ -126,7 +134,7 @@ export function SchematicViewer({ source }: { source: KiCadImport }) {
           pointer.current = { ...active, clientX: event.clientX, clientY: event.clientY };
           if (dx || dy) {
             hasManualView.current = true;
-            setCamera(current => panSchematic(current, dx, dy));
+            setCamera(current => constrain(panSchematic(current, dx, dy)));
           }
         }}
         onPointerUp={event => {
@@ -148,9 +156,13 @@ export function SchematicViewer({ source }: { source: KiCadImport }) {
           src={src} alt={`KiCad sheet: ${sheet.name}`} draggable={false}
           onLoad={fit}
           style={{
-            width: imageDimensions.width || undefined,
-            height: imageDimensions.height || undefined,
-            transform: `translate3d(${camera.x}px, ${camera.y}px, 0) scale(${camera.scale})`,
+            // Resize the SVG image itself so the browser rasterises vector
+            // glyphs at the target resolution instead of stretching a
+            // low-resolution WebView2 compositing texture.
+            left: camera.x,
+            top: camera.y,
+            width: imageDimensions.width ? imageDimensions.width * camera.scale : undefined,
+            height: imageDimensions.height ? imageDimensions.height * camera.scale : undefined,
           }} />
       </div>
     </div>

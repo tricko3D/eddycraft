@@ -403,9 +403,9 @@ button svg { flex: 0 0 auto; }
 .schematic-plane { position:relative; flex:1; width:100%; min-height:0; overflow:hidden;
   background:#fff; cursor:grab; user-select:none; touch-action:none; }
 .schematic-plane:active { cursor:grabbing; }
-.schematic-svg { position:absolute; left:0; top:0; display:block; width:auto; height:auto;
+.schematic-svg { position:absolute; display:block; width:auto; height:auto;
   min-width:0; max-width:none; border:0; outline:0; background:transparent;
-  box-shadow:none; pointer-events:none; user-select:none; transform-origin:0 0; will-change:transform; }
+  box-shadow:none; pointer-events:none; user-select:none; }
 .schematic-empty { display:grid; place-items:center; flex:1; color:#718092; }
 .kicad-import-busy { position:absolute; top:55px; left:50%; transform:translateX(-50%);
   background:#fff; border:1px solid #ced8e7; box-shadow:0 4px 18px #2030402a;

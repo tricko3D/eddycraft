@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { fitSchematic, panSchematic, zoomSchematicAt, MIN_ZOOM, MAX_ZOOM } from './schematic-camera';
+import { fitSchematic, panSchematic, zoomSchematicAt, constrainSchematicPan, MIN_ZOOM, MAX_ZOOM } from './schematic-camera';
 
-describe('infinite KiCad schematic viewport', () => {
+describe('bounded KiCad schematic viewport', () => {
   it('centers an SVG regardless of its aspect ratio', () => {
     const wide = fitSchematic(1000, 700, 1600, 800);
     expect(wide.scale).toBeCloseTo(960 / 1600);
@@ -13,10 +13,35 @@ describe('infinite KiCad schematic viewport', () => {
     expect(tall.y).toBeCloseTo(20);
   });
 
-  it('pans past original SVG boundaries without scrollbars or clipping constraints', () => {
-    const initial = fitSchematic(800, 600, 1200, 800);
-    expect(panSchematic(initial, -20000, 14000))
-      .toEqual({ ...initial, x: initial.x - 20000, y: initial.y + 14000 });
+  it('permits only 50% of the viewport outside a sheet edge at high zoom', () => {
+    const initial = { scale: 2, x: 50, y: 40 };
+    const candidate = panSchematic(initial, -20000, 14000);
+    const constrained = constrainSchematicPan(candidate, 800, 600, 1200, 800);
+    expect(constrained.x).toBe(400 - 2400);
+    expect(constrained.y).toBe(300);
+    const opposite = constrainSchematicPan(
+      panSchematic(initial, 20000, -14000), 800, 600, 1200, 800);
+    expect(opposite.x).toBe(400);
+    expect(opposite.y).toBe(300 - 1600);
+  });
+
+  it('keeps a zoomed-out sheet near the canvas midpoint', () => {
+    const camera = { scale: .2, x: 5000, y: -3000 };
+    const bounded = constrainSchematicPan(camera, 1000, 800, 1200, 900);
+    expect(bounded.x).toBe(500);
+    expect(bounded.y).toBe(400 - 180);
+    const fitted = fitSchematic(1000, 800, 1200, 900);
+    expect(constrainSchematicPan(fitted, 1000, 800, 1200, 900)).toEqual(fitted);
+  });
+
+  it('constrains an off-centre cursor zoom after changing scale', () => {
+    const camera = { scale: .8, x: -400, y: -300 };
+    const zoomed = zoomSchematicAt(camera, { x: 50, y: 60 }, .25, .1, 10);
+    const bounded = constrainSchematicPan(zoomed, 800, 600, 800, 600);
+    expect(bounded.x).toBeGreaterThanOrEqual(400 - 800 * .2);
+    expect(bounded.x).toBeLessThanOrEqual(400);
+    expect(bounded.y).toBeGreaterThanOrEqual(300 - 600 * .2);
+    expect(bounded.y).toBeLessThanOrEqual(300);
   });
 
   it('zooms about the cursor and reverses without changing the world point', () => {
