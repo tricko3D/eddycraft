@@ -13,6 +13,8 @@ pub struct ComponentModels {
     pub status: String,
     pub models: Vec<CachedModel>,
     pub errors: Vec<String>,
+    /// Allows older saved assemblies to obtain footprint geometry on open.
+    pub footprint: Option<footprint::PhysicalFootprint>,
 }
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -85,23 +87,23 @@ fn prepare(
 ) -> Result<ComponentModels, String> {
     let base = cache_base(app)?;
     if footprint.trim().is_empty() {
-        return Ok(ComponentModels { status: "no-model".into(), models: vec![], errors: vec![] });
+        return Ok(ComponentModels { status: "no-model".into(), models: vec![], errors: vec![], footprint: None });
     }
     // Whole-library work already includes this model. Do not block the UI
     // waiting for a lengthy batch to finish.
     let Ok(_guard) = JOB_MUTEX.get_or_init(|| std::sync::Mutex::new(())).try_lock() else {
-        return Ok(ComponentModels { status: "busy".into(), models: vec![], errors: vec![] });
+        return Ok(ComponentModels { status: "busy".into(), models: vec![], errors: vec![], footprint: None });
     };
     let install = catalog::detect_installation(
         super::resolve_cli_override(&base, None).as_deref())?;
     let project = PathBuf::from(project_path);
     let Some(footprint_file) = footprint::find_footprint_path(&install, &project, footprint) else {
-        return Ok(ComponentModels { status: "no-footprint".into(), models: vec![], errors: vec![] });
+        return Ok(ComponentModels { status: "no-footprint".into(), models: vec![], errors: vec![], footprint: None });
     };
     let source = fs::read_to_string(&footprint_file).map_err(|e| e.to_string())?;
     let physical = footprint::parse_footprint(footprint, &source)?;
     if physical.models.is_empty() {
-        return Ok(ComponentModels { status: "no-model".into(), models: vec![], errors: vec![] });
+        return Ok(ComponentModels { status: "no-model".into(), models: vec![], errors: vec![], footprint: Some(physical) });
     }
 
     let mut converted = Vec::new();
@@ -117,7 +119,8 @@ fn prepare(
         }
     }
     let status = if issues.is_empty() { "ready" } else { "partial" };
-    Ok(ComponentModels { status: status.into(), models: converted, errors: issues })
+    Ok(ComponentModels { status: status.into(), models: converted, errors: issues,
+        footprint: Some(physical) })
 }
 
 pub async fn prepare_component_model(
