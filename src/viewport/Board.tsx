@@ -155,7 +155,10 @@ function HoleHalo({ board, hole, color }: {
 export function Board() {
   const board = useEditor((s) => s.document.board);
   return (
-    <group>
+    <group onClick={event => {
+      event.stopPropagation();
+      useEditor.getState().clearSelection();
+    }}>
       <BoardBody board={board} />
       <BoardPads board={board} />
       <HoleHitTargets board={board} />
