@@ -341,6 +341,54 @@ describe('editor document commands', () => {
     expect(useEditor.getState().placementGesture).toBeNull();
   });
 
+  it('separates selection from Move and clears component selection on empty background',()=>{
+    const imported:KiCadImport={
+      sourcePath:'test.kicad_pro',schematicPath:'test.kicad_sch',
+      cliVersion:'10',netCount:0,sheets:[],
+      components:[{id:'U',reference:'U3',value:'Driver',
+        footprint:'Custom:Driver',libraryId:'Device:Driver',sheetPath:'/',pins:{}}],
+    };
+    useEditor.getState().importKiCad(imported);
+    useEditor.getState().selectComponent('U');
+    expect(useEditor.getState().tool).toBe('select');
+    useEditor.getState().setTool('move');
+    expect(useEditor.getState().tool).toBe('select'); // not yet placed
+    useEditor.getState().placeSelectedComponent({column:4,row:7});
+    useEditor.getState().setTool('move');
+    expect(useEditor.getState().tool).toBe('move');
+    useEditor.getState().clearSelection();
+    expect(useEditor.getState().selectedComponentId).toBeNull();
+    expect(useEditor.getState().tool).toBe('select');
+    expect(useEditor.getState().document.placements).toHaveLength(1);
+  });
+
+  it('commits exact off-board free coordinates and preserves them through undo/redo',()=>{
+    const imported:KiCadImport={
+      sourcePath:'test.kicad_pro',schematicPath:'test.kicad_sch',
+      cliVersion:'10',netCount:0,sheets:[],
+      components:[{id:'U',reference:'U4',value:'Driver',
+        footprint:'Custom:Driver',libraryId:'Device:Driver',sheetPath:'/',pins:{}}],
+    };
+    useEditor.getState().importKiCad(imported);
+    useEditor.getState().selectComponent('U');
+    const base=useEditor.getState().history.length;
+    expect(useEditor.getState().beginPlacementGesture('U','browser')).toBe(true);
+    const free={
+      componentId:'U',anchorHole:{column:0,row:0},
+      freePositionMm:[96.75,-63.125] as [number,number],
+      rotationQuarterTurns:2 as const,side:'bottom' as const,
+    };
+    useEditor.getState().updatePlacementGesture(free);
+    expect(useEditor.getState().commitPlacementGesture()).toBe(true);
+    expect(useEditor.getState().history).toHaveLength(base+1);
+    expect(useEditor.getState().document.placements?.[0].freePositionMm).toEqual([96.75,-63.125]);
+    expect(isProjectDocument(JSON.parse(JSON.stringify(useEditor.getState().document)))).toBe(true);
+    useEditor.getState().undo();
+    expect(useEditor.getState().document.placements).toHaveLength(0);
+    useEditor.getState().redo();
+    expect(useEditor.getState().document.placements?.[0].freePositionMm).toEqual([96.75,-63.125]);
+  });
+
   it('rejects duplicated component placements or invalid hole anchors', () => {
     const document = createDocument();
     document.placements = [{
