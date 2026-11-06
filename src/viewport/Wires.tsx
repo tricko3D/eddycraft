@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
 import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -6,6 +6,7 @@ import { useEditor } from '../app/store';
 import { axisFor, type ExtrusionDirection, type Vec3 } from '../domain/geometry';
 import { dragWireRoute } from '../domain/route-drag';
 import { routeSegments, wireDiameter } from '../domain/wire-route';
+import { splitWireNearHandle } from '../domain/wire-render';
 import type { BoardDefinition, WirePath } from '../domain/document';
 
 /**
@@ -30,12 +31,13 @@ interface WireSegmentProps {
   end: Vec3;
   color?: string;
   radius?: number;
+  opacity?: number;
   onClick?: () => void;
 }
 
 /** SolidWorks-style dark silhouettes from a slightly enlarged backface shell. */
 export function WireSegment({
-  start, end, color = '#F66B2F', radius = 0.27, onClick,
+  start, end, color = '#F66B2F', radius = 0.27, opacity = 1, onClick,
 }: WireSegmentProps) {
   const transform = useMemo(() => {
     const startVector = new THREE.Vector3(...start);
@@ -57,31 +59,55 @@ export function WireSegment({
       <mesh scale={[radius * 1.15, transform.length + 0.014, radius * 1.15]}
         onClick={onClick ? (event) => { event.stopPropagation(); onClick(); } : undefined}>
         <cylinderGeometry args={[1, 1, 1, 16]} />
-        <meshBasicMaterial color={OUTLINE_COLOR} side={THREE.BackSide} />
+        <meshBasicMaterial color={OUTLINE_COLOR} side={THREE.BackSide}
+          transparent={opacity < 1} opacity={opacity < 1 ? Math.max(0.28, opacity - 0.15) : 1}
+          depthWrite={opacity >= 1} />
       </mesh>
       <mesh scale={[radius, transform.length, radius]}
         onClick={onClick ? (event) => { event.stopPropagation(); onClick(); } : undefined}>
         <cylinderGeometry args={[1, 1, 1, 16]} />
         <meshStandardMaterial color={color} roughness={0.42} metalness={0.06}
-          emissive={color} emissiveIntensity={0.12} />
+          emissive={color} emissiveIntensity={0.12}
+          transparent={opacity < 1} opacity={opacity} depthWrite={opacity >= 1} />
       </mesh>
     </group>
   );
 }
 
-function SolderedThroughHole({ wire, board }: { wire: WirePath; board: BoardDefinition }) {
-  if (!wire.throughHoles?.length) return null;
-  const radius = Math.min(board.padOuterRadiusMm * 0.67, wireDiameter(wire) * 0.5 + 0.38);
+/**
+ * A perfboard hole is not plated. Every wire has a soldered starting anchor,
+ * and every explicit pass-through is soldered. A small metal barrel fills the
+ * bore, while flattened solder fillets cap BOTH copper pads. Duplicate hole
+ * references are merged, so the start can also be an exit without stacking
+ * artificial solder geometry.
+ */
+function SolderedTerminations({ wire, board }: { wire: WirePath; board: BoardDefinition }) {
+  const occupied = new Map<string, { column: number; row: number }>();
+  for (const hole of [wire.start.hole, ...(wire.throughHoles ?? []).map(joint => joint.hole)]) {
+    occupied.set(`${hole.column}:${hole.row}`, hole);
+  }
+  const solderRadius = Math.min(board.padOuterRadiusMm * 0.83, board.holeRadiusMm + 0.3);
+  const barrelRadius = board.holeRadiusMm * 0.96;
+
   return (
     <group>
-      {wire.throughHoles.map((joint) => {
-        const x = (joint.hole.column - (board.columns - 1) / 2) * board.pitchMm;
-        const z = (joint.hole.row - (board.rows - 1) / 2) * board.pitchMm;
+      {Array.from(occupied.values()).map(hole => {
+        const x = (hole.column - (board.columns - 1) / 2) * board.pitchMm;
+        const z = (hole.row - (board.rows - 1) / 2) * board.pitchMm;
         return (
-          <group key={joint.id} position={[x, -board.thicknessMm - 0.09, z]}>
-            <mesh rotation={[-Math.PI / 2, 0, 0]}>
-              <torusGeometry args={[radius, 0.18, 10, 24]} />
-              <meshStandardMaterial color="#B8BCC5" metalness={0.76} roughness={0.31} />
+          <group key={`${hole.column}:${hole.row}`} position={[x, 0, z]}>
+            <mesh position={[0, -board.thicknessMm / 2, 0]}>
+              <cylinderGeometry args={[barrelRadius, barrelRadius, board.thicknessMm + 0.20, 24]} />
+              <meshStandardMaterial color="#C9CDD4" metalness={0.76} roughness={0.31} />
+            </mesh>
+            <mesh position={[0, 0.09, 0]} scale={[solderRadius, 0.145, solderRadius]}>
+              <sphereGeometry args={[1, 24, 12]} />
+              <meshStandardMaterial color="#CBCFD6" metalness={0.81} roughness={0.28} />
+            </mesh>
+            <mesh position={[0, -board.thicknessMm - 0.09, 0]}
+              scale={[solderRadius, 0.145, solderRadius]}>
+              <sphereGeometry args={[1, 24, 12]} />
+              <meshStandardMaterial color="#CBCFD6" metalness={0.81} roughness={0.28} />
             </mesh>
           </group>
         );
@@ -90,23 +116,31 @@ function SolderedThroughHole({ wire, board }: { wire: WirePath; board: BoardDefi
   );
 }
 
-function WireMesh({ wire, selected, editing, board }: {
+function WireMesh({ wire, selected, editing, board, gizmoFocus, gizmoHovered }: {
   wire: WirePath;
   selected: boolean;
   editing: boolean;
   board: BoardDefinition;
+  gizmoFocus?: Vec3;
+  gizmoHovered: boolean;
 }) {
   const selectWire = useEditor((s) => s.selectWire);
   const diameter = wireDiameter(wire);
   const color = selected ? '#3278FF' : '#FE7439';
   return (
     <group>
-      {routeSegments(wire).map(({ index, from, to }) => (
-        <WireSegment key={index} start={from} end={to}
-          radius={diameter / 2} color={color}
-          onClick={() => { if (!editing) selectWire(wire.id); }} />
-      ))}
-      <SolderedThroughHole wire={wire} board={board} />
+      {routeSegments(wire).flatMap(({ index, from, to }) => {
+        const pieces = editing && gizmoFocus
+          ? splitWireNearHandle(from, to, gizmoFocus, 2.35)
+          : [{ from, to, nearHandle: false }];
+        return pieces.map((piece, pieceIndex) => (
+          <WireSegment key={`${index}:${pieceIndex}`} start={piece.from} end={piece.to}
+            radius={diameter / 2} color={color}
+            opacity={piece.nearHandle ? (gizmoHovered ? 0.42 : 0.76) : 1}
+            onClick={() => { if (!editing) selectWire(wire.id); }} />
+        ));
+      })}
+      <SolderedTerminations wire={wire} board={board} />
       {!editing && (
         <mesh position={wire.points[wire.points.length - 1]}
           onClick={(event) => { event.stopPropagation(); selectWire(wire.id); }}>
@@ -120,11 +154,12 @@ function WireMesh({ wire, selected, editing, board }: {
 
 type HandleDirection = ExtrusionDirection | 'straight';
 
-function GizmoHandle({ wire, direction, board, onPreview }: {
+function GizmoHandle({ wire, direction, board, onPreview, onHover }: {
   wire: WirePath;
   direction: HandleDirection;
   board: BoardDefinition;
   onPreview: (wire: WirePath | null) => void;
+  onHover: (hovered: boolean) => void;
 }) {
   const camera = useThree((state) => state.camera);
   const size = useThree((state) => state.size);
@@ -134,15 +169,9 @@ function GizmoHandle({ wire, direction, board, onPreview }: {
     : axisFor(direction, wire.heading);
   const vertical = Math.abs(axis[1]) > 0.5;
   const stepMm = vertical ? wireDiameter(wire) : board.pitchMm;
-  const forward: Vec3 = [wire.heading[0], 0, wire.heading[1]];
-  const lateral: Vec3 = [-forward[2], 0, forward[0]];
-  // The two vertical handles sit separately above the tip rather than
-  // covering one another when the board is viewed from directly above.
-  const split = direction === 'up' ? 0.7 : -0.7;
-  const visualOffset: Vec3 = vertical
-    ? [forward[0] * 1.6 + lateral[0] * split, 0,
-      forward[2] * 1.6 + lateral[2] * split]
-    : [axis[0] * 0.55, 0, axis[2] * 0.55];
+  // All four handles share the exact 3D wire endpoint. Up and down travel
+  // along its real vertical axis, not off to the side of the conductor.
+  const visualOffset: Vec3 = [0, 0, 0];
   const arrowLength = vertical ? 2.0 : 2.6;
   const arrowQuaternion = useMemo(
     () => new THREE.Quaternion().setFromUnitVectors(
@@ -208,6 +237,7 @@ function GizmoHandle({ wire, direction, board, onPreview }: {
     candidateRef.current = null;
     onPreview(null);
     setHovered(true);
+    onHover(true);
     document.body.style.cursor = 'grabbing';
   }
 
@@ -233,6 +263,7 @@ function GizmoHandle({ wire, direction, board, onPreview }: {
     candidateRef.current = null;
     onPreview(null);
     setHovered(false);
+    onHover(false);
     document.body.style.cursor = '';
     try { (event.target as Element | null)?.releasePointerCapture(event.pointerId); }
     catch { /* Pointer capture may have already ended */ }
@@ -247,6 +278,7 @@ function GizmoHandle({ wire, direction, board, onPreview }: {
       event.stopPropagation();
       if (!dragging.current) {
         setHovered(true);
+        onHover(true);
         document.body.style.cursor = 'grab';
       }
     },
@@ -254,6 +286,7 @@ function GizmoHandle({ wire, direction, board, onPreview }: {
       event.stopPropagation();
       if (!dragging.current) {
         setHovered(false);
+        onHover(false);
         document.body.style.cursor = '';
       }
     },
@@ -279,8 +312,8 @@ function GizmoHandle({ wire, direction, board, onPreview }: {
 
   const offset = new THREE.Vector3(...visualOffset);
   const vector = new THREE.Vector3(...axis);
-  const center = vector.clone().multiplyScalar(arrowLength * 0.5).add(offset);
-  const tip = vector.clone().multiplyScalar(arrowLength).add(offset);
+  const center = vector.clone().multiplyScalar(arrowLength * 0.5 + 0.16).add(offset);
+  const tip = vector.clone().multiplyScalar(arrowLength + 0.16).add(offset);
 
   return (
     <group position={original} {...events}>
@@ -318,6 +351,8 @@ export function Wires() {
   const selectedId = useEditor((state) => state.selectedWireId);
   const active = wires.find(wire => wire.id === activeId);
   const [preview, setPreview] = useState<WirePath | null>(null);
+  const [hoveredHandle, setHoveredHandle] = useState<HandleDirection | null>(null);
+  useEffect(() => { setHoveredHandle(null); setPreview(null); }, [activeId]);
 
   return (
     <>
@@ -325,15 +360,21 @@ export function Wires() {
         const editing = wire.id === activeId;
         const renderWire = editing && preview?.id === wire.id ? preview : wire;
         return <WireMesh key={wire.id} wire={renderWire} board={board}
-          selected={wire.id === selectedId} editing={editing} />;
+          selected={wire.id === selectedId} editing={editing}
+          gizmoFocus={editing ? active?.points[active.points.length - 1] : undefined}
+          gizmoHovered={hoveredHandle !== null} />;
       })}
       {active && (
         <group key={active.id}>
           {ARROWS.map((direction) =>
             <GizmoHandle key={direction} wire={active} direction={direction}
-              board={board} onPreview={setPreview} />)}
+              board={board} onPreview={setPreview}
+              onHover={value => setHoveredHandle(current =>
+                value ? direction : current === direction ? null : current)} />)}
           <GizmoHandle key="straight" wire={active} direction="straight"
-            board={board} onPreview={setPreview} />
+            board={board} onPreview={setPreview}
+            onHover={value => setHoveredHandle(current =>
+              value ? 'straight' : current === 'straight' ? null : current)} />
         </group>
       )}
     </>
