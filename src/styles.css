@@ -400,11 +400,12 @@ button svg { flex: 0 0 auto; }
 .schematic-toolbar button:hover { background:#edf2fa; border-color:#d7e0ef; }
 .schematic-zoom { min-width:43px; text-align:center; font:11px var(--mono); color:#394c61; }
 .schematic-readonly { font-size:10px; color:#88929e; margin-left:5px; }
-.schematic-scroll { flex:1; min-height:0; overflow:auto; cursor:grab; padding:18px 25px;
-  user-select:none; touch-action:none; }
-.schematic-scroll:active { cursor:grabbing; }
-.schematic-svg { display:block; min-width:0; max-width:none; height:auto; background:#fff;
-  box-shadow:0 4px 16px #26374e24; pointer-events:none; }
+.schematic-plane { position:relative; flex:1; width:100%; min-height:0; overflow:hidden;
+  background:#fff; cursor:grab; user-select:none; touch-action:none; }
+.schematic-plane:active { cursor:grabbing; }
+.schematic-svg { position:absolute; left:0; top:0; display:block; width:auto; height:auto;
+  min-width:0; max-width:none; border:0; outline:0; background:transparent;
+  box-shadow:none; pointer-events:none; user-select:none; transform-origin:0 0; will-change:transform; }
 .schematic-empty { display:grid; place-items:center; flex:1; color:#718092; }
 .kicad-import-busy { position:absolute; top:55px; left:50%; transform:translateX(-50%);
   background:#fff; border:1px solid #ced8e7; box-shadow:0 4px 18px #2030402a;
