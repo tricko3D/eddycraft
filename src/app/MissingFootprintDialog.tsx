@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
+import { reportAppEvent } from './app-logging';
 import { AlertTriangle, CheckCircle2, FileText, FolderOpen, RefreshCcw, X } from 'lucide-react';
 import type { KiCadImport, PhysicalFootprint, MissingFootprint } from '../domain/document';
 
@@ -55,6 +56,7 @@ export function MissingFootprintDialog({ source, onRepair, onClose }: {
       onRepair(result);
       if (result.missing.length === 0) onClose();
     } catch (err) {
+      reportAppEvent('ERROR', 'kicad-footprint-repair', err);
       setError(String(err));
     } finally {
       setRunning(false);
@@ -79,7 +81,10 @@ export function MissingFootprintDialog({ source, onRepair, onClose }: {
         filters: [{ name:'KiCad footprint', extensions: ['kicad_mod'] }],
       });
       if (typeof selected === 'string') await resolve(active.id,selected,kind);
-    } catch (err) { setError(String(err)); }
+    } catch (err) {
+      reportAppEvent('ERROR', 'kicad-footprint-browser', err);
+      setError(String(err));
+    }
   };
 
 
