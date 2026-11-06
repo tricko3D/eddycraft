@@ -15,7 +15,7 @@ import { isDocumentDirty, useEditor } from './store';
 import { RECOVERY_DEBOUNCE_MS, writeRecoverySnapshot } from './recovery';
 import { createDocument, holePosition, isProjectDocument, DEFAULT_WIRE_DIAMETER } from '../domain/document';
 import type { KiCadImport, WirePath } from '../domain/document';
-import { SchematicViewer } from './SchematicViewer';
+import { SchematicViewer, type SchematicFocusRequest } from './SchematicViewer';
 import { Workspace3D } from '../viewport/Workspace3D';
 import { WindowChrome } from './WindowChrome';
 import type { CameraCommand, ViewPreset } from '../viewport/Workspace3D';
@@ -351,11 +351,12 @@ function TreeToggle({ open, onClick }: { open: boolean; onClick: () => void }) {
   );
 }
 
-function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onClose }: {
+function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onClose, onLocateComponent }: {
   showBoard: boolean;
   onToggleBoard: () => void;
   onWireMenu: (id: string, x: number, y: number) => void;
   onClose: () => void;
+  onLocateComponent: (id: string) => void;
 }) {
   const document = useEditor((state) => state.document);
   const selectedWireId = useEditor((state) => state.selectedWireId);
@@ -363,7 +364,14 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onClose }: {
   const selectWire = useEditor((state) => state.selectWire);
   const selectBoard = useEditor((state) => state.selectBoard);
   const selectedComponentId = useEditor((state) => state.selectedComponentId);
-  const selectComponent = useEditor((state) => state.selectComponent);
+  const browserScroll = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!selectedComponentId || !browserScroll.current) return;
+    const entries = browserScroll.current.querySelectorAll<HTMLElement>('[data-component-id]');
+    const selected = Array.from(entries).find(el =>
+      el.dataset.componentId === selectedComponentId);
+    selected?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [selectedComponentId]);
   const [expanded, setExpanded] = useState({
     boards: true, components: true, wires: true,
   });
@@ -388,7 +396,7 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onClose }: {
         <input placeholder="Filter browser" value={filter} onChange={(event) => setFilter(event.target.value)} aria-label="Filter assembly browser" />
         {filter && <button title="Clear filter" onClick={() => setFilter('')}><X size={12} /></button>}
       </div>
-      <div className="browser-scroll">
+      <div className="browser-scroll" ref={browserScroll}>
         <div className="tree-root"><Box size={15} /><strong title={document.name}>{document.name}</strong></div>
         <div className="tree-section">
           <div className="tree-line depth-1">
@@ -416,9 +424,10 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onClose }: {
           </div>
           {expanded.components && filteredComponents.map(component => (
             <div className={selectedComponentId === component.id
-              ? 'tree-line depth-2 selected' : 'tree-line depth-2'} key={component.id}>
+              ? 'tree-line depth-2 selected' : 'tree-line depth-2'} key={component.id}
+              data-component-id={component.id}>
               <span className="tree-indent" /><Box size={13} />
-              <button className="tree-line-label" onClick={() => selectComponent(component.id)}
+              <button className="tree-line-label" onClick={() => onLocateComponent(component.id)}
                 title={component.footprint || component.value}>
                 <strong>{component.reference}</strong> · {component.value || 'No value'}
               </button>
@@ -767,6 +776,7 @@ export function App() {
   const [contextMenu, setContextMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'assembly' | 'schematic'>('assembly');
+  const [schematicFocus, setSchematicFocus] = useState<SchematicFocusRequest | null>(null);
   const [importBusy, setImportBusy] = useState(false);
   const importInProgress = useRef(false);
   const notice = useEditor((state) => state.notice);
@@ -774,7 +784,13 @@ export function App() {
 
   const project = useEditor((state) => state.document);
   const kicad = project.kicad;
-  useEffect(() => { if (!kicad) setActiveTab('assembly'); }, [kicad]);
+  const selectedComponentId = useEditor((state) => state.selectedComponentId);
+  useEffect(() => {
+    if (!kicad) {
+      setActiveTab('assembly');
+      setSchematicFocus(null);
+    }
+  }, [kicad]);
   const observedDocument = useRef(project);
   const documentChangeInProgress = useRef(false);
   const closingInProgress = useRef(false);
@@ -857,6 +873,19 @@ export function App() {
     return () => { disposed = true; unlisten?.(); };
   }, [setNotice]);
 
+  const locateComponent = useCallback((id: string) => {
+    useEditor.getState().selectComponent(id);
+    const present = useEditor.getState().document.kicad?.sheets.some(sheet =>
+      sheet.locations?.some(location => location.componentId === id));
+    if (!present) {
+      setNotice('No schematic position for this component. Reimport KiCad to refresh symbol mapping.');
+      return;
+    }
+    setActiveTab('schematic');
+    setSchematicFocus(prev => ({ componentId: id, revision: (prev?.revision ?? 0) + 1 }));
+    setNotice(null);
+  }, [setNotice]);
+
   const importSelectedKiCad = useCallback(async () => {
     if (!isTauri()) {
       setNotice('KiCad import requires the ProtoCad desktop application.');
@@ -874,7 +903,11 @@ export function App() {
       const data = await invoke<KiCadImport>('import_kicad_project', { path: chosen });
       useEditor.getState().importKiCad(data);
       setActiveTab('schematic');
-      setNotice(`Imported ${data.components.length} components and ${data.sheets.length} schematic sheets`);
+      const mapped = new Set(data.sheets.flatMap(sheet =>
+        (sheet.locations ?? []).map(loc => loc.componentId))).size;
+      setSchematicFocus(null);
+      setNotice(`Imported ${data.components.length} components and ${data.sheets.length} sheets; ${mapped} mapped components`
+        + (data.mappingWarnings?.length ? ` (${data.mappingWarnings.join('; ')})` : ''));
     } catch (error) {
       setNotice(error instanceof Error ? error.message : String(error));
     } finally {
@@ -974,7 +1007,8 @@ export function App() {
             <div className="browser-column" style={browserStyle}>
               <ProjectTree showBoard={showBoard} onToggleBoard={() => setShowBoard((value) => !value)}
                 onClose={() => setBrowserOpen(false)}
-                onWireMenu={(id, x, y) => setContextMenu({ id, x, y })} />
+                onWireMenu={(id, x, y) => setContextMenu({ id, x, y })}
+                onLocateComponent={locateComponent} />
             </div>
             <ResizeGrip direction="left" onResize={setBrowserWidth} />
           </>
@@ -994,7 +1028,12 @@ export function App() {
           </div>
           <div className="viewport-wrap">
             {activeTab === 'schematic' && kicad
-              ? <SchematicViewer source={kicad} />
+              ? <SchematicViewer source={kicad} selectedComponentId={selectedComponentId}
+                  focusRequest={schematicFocus}
+                  onSelectComponent={id => {
+                    useEditor.getState().selectComponent(id);
+                    setBrowserOpen(true);
+                  }} />
               : <>
                 <Workspace3D showGrid={showGrid} showBoard={showBoard} cameraCommand={cameraCommand} />
                 <Shortcuts onCommand={runCommand} />
