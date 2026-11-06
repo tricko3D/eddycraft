@@ -58,7 +58,8 @@ function PlacedModel({ component, footprint, placement, board, preview = false,
         <group position={[-frame.anchor[0],0,-frame.anchor[1]]}>
           <ComponentGeometry footprint={resolvedFootprint} record={model}
             preview={preview} warning={warning} highlight={!preview && hovered}/>
-          {!preview && (selected || hovered) && <SelectionOutline footprint={resolvedFootprint}/>}
+          {!preview && (selected || (hovered && !model?.parts.length)) &&
+            <SelectionOutline footprint={resolvedFootprint}/>}
         </group>
       </group>
     </group>
