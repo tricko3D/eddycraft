@@ -113,29 +113,31 @@ fn pad(node: &Expr) -> Option<PhysicalPad> {
             .filter_map(Expr::atom).map(str::to_owned).collect()).unwrap_or_default(),
     })
 }
+fn include_bounds(extent: &mut [f64; 4], x: f64, y: f64) {
+    extent[0] = extent[0].min(x);
+    extent[1] = extent[1].min(y);
+    extent[2] = extent[2].max(x);
+    extent[3] = extent[3].max(y);
+}
 fn bounds(pads: &[PhysicalPad], graphics: &[PhysicalGraphic]) -> [f64; 4] {
-    let mut x1 = f64::INFINITY; let mut y1 = f64::INFINITY;
-    let mut x2 = f64::NEG_INFINITY; let mut y2 = f64::NEG_INFINITY;
-    let mut include = |x: f64, y: f64| {
-        x1=x1.min(x); y1=y1.min(y); x2=x2.max(x); y2=y2.max(y);
-    };
+    let mut extent = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
     // Courtyard, then fabrication, then pads. Bounding from silkscreen would
     // incorrectly include reference text and graphical decorations.
     let chosen = ["F.CrtYd", "B.CrtYd", "F.Fab", "B.Fab"].iter()
         .find(|layer| graphics.iter().any(|g| g.layer == **layer));
     if let Some(layer) = chosen {
         for g in graphics.iter().filter(|g| g.layer == *layer) {
-            for p in &g.points_mm { include(p[0],p[1]); }
+            for p in &g.points_mm { include_bounds(&mut extent,p[0],p[1]); }
         }
     }
-    if !x1.is_finite() {
+    if !extent[0].is_finite() {
         for p in pads {
             let half = p.size_mm[0].max(p.size_mm[1]) / 2.0;
-            include(p.at_mm[0]-half,p.at_mm[1]-half);
-            include(p.at_mm[0]+half,p.at_mm[1]+half);
+            include_bounds(&mut extent,p.at_mm[0]-half,p.at_mm[1]-half);
+            include_bounds(&mut extent,p.at_mm[0]+half,p.at_mm[1]+half);
         }
     }
-    if x1.is_finite() { [x1,y1,x2,y2] } else { [-1.27,-1.27,1.27,1.27] }
+    if extent[0].is_finite() { extent } else { [-1.27,-1.27,1.27,1.27] }
 }
 pub fn parse_footprint(id: &str, source: &str) -> Result<PhysicalFootprint, String> {
     let root = parse_kicad_expression(source, "footprint")?;
