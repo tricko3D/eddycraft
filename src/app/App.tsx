@@ -728,7 +728,7 @@ export function App() {
   const setNotice = useEditor((state) => state.setNotice);
 
   const project = useEditor((state) => state.document);
-  const savedSnapshot = useEditor((state) => state.savedSnapshot);
+  const observedDocument = useRef(project);
   const documentChangeInProgress = useRef(false);
   const closingInProgress = useRef(false);
   const allowWindowClose = useRef(false);
@@ -741,10 +741,12 @@ export function App() {
     }
   }, [setNotice]);
 
-  // Debounced recovery files live in the app data directory, never in the
-  // manually selected project path. Only actual document changes trigger them.
+  // Every document revision, including undo back to a clean state, refreshes
+  // the private recovery file. Manual Save is a separate file operation.
   useEffect(() => {
-    if (!isTauri() || !isDocumentDirty({ document: project, savedSnapshot })) return;
+    if (observedDocument.current === project) return;
+    observedDocument.current = project;
+    if (!isTauri()) return;
     const timer = window.setTimeout(() => {
       void writeRecoverySnapshot(project).catch((error: unknown) => {
         const reason = error instanceof Error ? error.message : String(error);
@@ -753,7 +755,7 @@ export function App() {
       });
     }, RECOVERY_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
-  }, [project, savedSnapshot, setNotice]);
+  }, [project, setNotice]);
 
   const requestDocumentAction = useCallback(async (action: 'new' | 'open') => {
     if (documentChangeInProgress.current || closingInProgress.current) return;
