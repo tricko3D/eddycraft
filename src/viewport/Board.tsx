@@ -38,7 +38,7 @@ function BoardBody({ board }: { board: BoardDefinition }) {
 
   return (
     <mesh geometry={geometry} receiveShadow>
-      <meshStandardMaterial color="#b99a68" roughness={0.78} metalness={0.04} side={THREE.DoubleSide} />
+      <meshStandardMaterial color="#176b53" roughness={0.78} metalness={0.04} side={THREE.DoubleSide} />
     </mesh>
   );
 }
@@ -92,6 +92,7 @@ function HoleHitTargets({ board }: { board: BoardDefinition }) {
   const hovered = useEditor((s) => s.hoveredHole);
   const setHovered = useEditor((s) => s.setHoveredHole);
   const startWire = useEditor((s) => s.startWire);
+  const activeWireId = useEditor((s) => s.activeWireId);
 
   useLayoutEffect(() => {
     const dummy = new THREE.Object3D();
@@ -118,8 +119,8 @@ function HoleHitTargets({ board }: { board: BoardDefinition }) {
         args={[undefined, undefined, count]}
         onPointerOver={(event) => {
           event.stopPropagation();
-          if (event.instanceId !== undefined) setHovered(makeHole(event.instanceId));
-          document.body.style.cursor = 'crosshair';
+          if (event.instanceId !== undefined && !activeWireId) setHovered(makeHole(event.instanceId));
+          document.body.style.cursor = activeWireId ? 'default' : 'crosshair';
         }}
         onPointerOut={() => {
           setHovered(null);
@@ -127,14 +128,14 @@ function HoleHitTargets({ board }: { board: BoardDefinition }) {
         }}
         onClick={(event) => {
           event.stopPropagation();
-          if (event.instanceId !== undefined) startWire(makeHole(event.instanceId));
+          if (event.instanceId !== undefined && !activeWireId) startWire(makeHole(event.instanceId));
         }}
       >
         <cylinderGeometry args={[board.holeRadiusMm + 0.18, board.holeRadiusMm + 0.18, 0.2, 12]} />
         <meshBasicMaterial transparent opacity={0.001} depthWrite={false} />
       </instancedMesh>
       {selected && <HoleHalo board={board} hole={selected} color="#3475e8" />}
-      {hovered && <HoleHalo board={board} hole={hovered} color="#79a7e9" />}
+      {hovered && !activeWireId && <HoleHalo board={board} hole={hovered} color="#79a7e9" />}
     </>
   );
 }

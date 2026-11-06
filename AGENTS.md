@@ -36,3 +36,10 @@ Read this file before modifying any code. The repository owner delegates technic
 - Never present unverified code as integrated, functional, or tested.
 - Avoid introducing new libraries without a clear feature need; consider Windows packaging and licensing.
 - No destructive migrations or KiCad overwrites.
+
+## Wire extrusion behavior (0.1)
+
+- Horizontal step is the board hole pitch. Vertical step is the wire's insulated outside diameter in millimetres, default 0.54 mm.
+- A currently active wire cannot be replaced by clicking another hole or selecting another wire. Space finishes the current route and stays in Wire mode, Escape exits Wire mode.
+- Dragging an arrow opposite its latest collinear segment retracts/de-extrudes it. Dragging an arrow backward can only retract an aligned segment, never generate an opposite wire.
+- Preserve ordered bend vertices. Rendering must derive meshes from path segments; later segment dragging should recalculate neighbouring segments and preserve connected bends.

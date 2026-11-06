@@ -1,12 +1,10 @@
 import { create } from 'zustand';
 import {
-  createDocument, holePosition,
+  createDocument, holePosition, DEFAULT_WIRE_DIAMETER,
   type BoardHole, type ProjectDocument, type WirePath,
 } from '../domain/document';
-import {
-  extendPoint, nextHeading, samePoint,
-  type ExtrusionDirection,
-} from '../domain/geometry';
+import type { ExtrusionDirection } from '../domain/geometry';
+import { adjustWireRoute } from '../domain/wire-route';
 
 export type ActiveTool = 'select' | 'wire';
 
@@ -24,7 +22,8 @@ interface EditorState {
   setTool: (tool: ActiveTool) => void;
   setHoveredHole: (hole: BoardHole | null) => void;
   startWire: (hole: BoardHole) => void;
-  extendActiveWire: (direction: ExtrusionDirection, steps: number) => boolean;
+  extendActiveWire: (direction: ExtrusionDirection, signedSteps: number) => boolean;
+  finishCurrentWire: () => void;
   selectWire: (id: string) => void;
   selectBoard: () => void;
   resumeWire: (id: string) => void;
@@ -64,11 +63,15 @@ export const useEditor = create<EditorState>((set, get) => ({
     if (state.tool !== 'wire') {
       return { selectedHole: hole, selectedWireId: null, activeWireId: null };
     }
+    // Only one conductor may be actively extruded. A second board click must
+    // never silently abandon the current route or create a new wire.
+    if (state.activeWireId) return {};
     const [x, , z] = holePosition(state.document.board, hole);
     const wire: WirePath = {
       id: crypto.randomUUID(),
       netId: null,
-      points: [[x, 0.06, z], [x, 1.3, z]],
+      diameterMm: DEFAULT_WIRE_DIAMETER,
+      points: [[x, 0.06, z], [x, DEFAULT_WIRE_DIAMETER * 2, z]],
       heading: [1, 0],
       start: { kind: 'boardHole', hole },
       end: { kind: 'open' },
@@ -83,23 +86,12 @@ export const useEditor = create<EditorState>((set, get) => ({
       notice: 'Drag a directional arrow to extend the open wire.',
     };
   }),
-  extendActiveWire: (direction, steps) => {
+  extendActiveWire: (direction, signedSteps) => {
     const state = get();
     const wire = state.document.wires.find((w) => w.id === state.activeWireId);
-    if (!wire || !Number.isInteger(steps) || steps < 1) return false;
-    const end = extendPoint(
-      wire.points[wire.points.length - 1], wire.heading,
-      direction, steps, state.document.board.pitchMm,
-    );
-    if (!end || samePoint(end, wire.points[wire.points.length - 1])) {
-      set({ notice: 'This would pass through the board. Through-hole routing is not available yet.' });
-      return false;
-    }
-    const updated: WirePath = {
-      ...wire,
-      points: [...wire.points, end],
-      heading: nextHeading(direction, wire.heading),
-    };
+    if (!wire) return false;
+    const updated = adjustWireRoute(wire, direction, signedSteps, state.document.board.pitchMm);
+    if (!updated) return false;
     set({
       ...pushDocument(state, {
         ...state.document,
@@ -111,15 +103,23 @@ export const useEditor = create<EditorState>((set, get) => ({
   },
   selectWire: (id) => set((state) => {
     if (!state.document.wires.some((wire) => wire.id === id)) return {};
+    if (state.activeWireId && state.activeWireId !== id) {
+      return { notice: 'Press Space to finish the current wire before selecting another.' };
+    }
     return {
       selectedWireId: id,
       selectedHole: null,
       activeWireId: state.tool === 'wire' ? id : null,
     };
   }),
-  selectBoard: () => set({ selectedWireId: null, selectedHole: null, activeWireId: null }),
+  selectBoard: () => set((state) => state.activeWireId
+    ? { notice: 'Press Space to finish the current wire before selecting the board.' }
+    : { selectedWireId: null, selectedHole: null, activeWireId: null }),
   resumeWire: (id) => set((state) => {
     if (!state.document.wires.some((wire) => wire.id === id)) return {};
+    if (state.activeWireId && state.activeWireId !== id) {
+      return { notice: 'Press Space to finish the current wire before resuming another.' };
+    }
     return {
       selectedWireId: id,
       selectedHole: null,
@@ -146,6 +146,9 @@ export const useEditor = create<EditorState>((set, get) => ({
     if (!trimmed || trimmed === state.document.name) return {};
     return pushDocument(state, { ...state.document, name: trimmed });
   }),
+  finishCurrentWire: () => set((state) => state.tool === 'wire'
+    ? { activeWireId: null, selectedWireId: null, shortcutOpen: false, notice: null }
+    : {}),
   finishWire: () => set({ activeWireId: null, tool: 'select', shortcutOpen: false }),
   setDocument: (document) => set({
     document, history: [], future: [], selectedWireId: null,

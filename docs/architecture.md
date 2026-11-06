@@ -27,3 +27,7 @@ React Three Fiber owns a rendering graph, not document truth. Static pads use in
 ## Serialization
 
 Projects are versioned JSON objects, with future migrations and validation. V0 includes boards/wires and editor metadata. Native save/load uses an explicit user-selected file path.
+
+## Forward-compatible wire editing
+
+A wire is an ordered vertex polyline, not a set of mesh objects. Each consecutive pair forms a route segment indexed by the path, exposed through `routeSegments` in `src/domain/wire-route.ts`. Pure `adjustWireRoute` produces an immutable path change per completed drag and keeps collinear segments merged. Later dragging a segment can translate its two vertices and recalculate neighbouring segments without changing the serialization shape. Collinear retraction removes the last bend when the final segment collapses. Gauge diameter is stored on each wire (optional for older V1 projects), controls vertical snapping and rendered cylinder thickness. This initial implementation does not provide arbitrary segment dragging or collision rerouting.
