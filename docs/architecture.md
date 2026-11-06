@@ -39,3 +39,11 @@ The viewport exposes four arrow gizmos (left/right/up/down) plus a draggable tip
 Drilled-hole clearance and board-substrate occupancy are validated geometrically, so no arbitrary wire may pass through solid substrate. A wire fully emerging at the underside stores an explicit `solderedThroughHole` joint referencing the hole. A bottom-side solder fillet is rendered for that joint. This is not a plated PCB via or an assertion of a KiCad electrical net.
 
 Insulation uses solid 3D cylinder meshes with a slightly larger backface-only dark outline shell for CAD-style silhouette definition. Meshes remain a pure rendering of ordered wire vertices.
+
+## November 2026: gizmo alignment, bidirectional interaction, solder appearance
+
+All four displayed arrows are real axes passing through the same active endpoint. They remain visually opposite for discoverability, but each handle can be dragged with either signed displacement, and a pointer reversal recomputes the wire from the unmodified drag-start snapshot. Left/right use board pitch; up/down use wire diameter. The active wire remains an ordered bend polyline and is committed in one undo transaction at pointer release.
+
+The viewport optionally divides the *render-only* conductor within 2.35 mm of an active handle. This small area is partially transparent, more so on hover, to preserve gizmo readability without fading the entire physical wire. Source vertices and physical gauge remain unchanged.
+
+On unplated perfboard, starting terminals and explicit bottom exit holes are represented as physical soldered anchors: a metallic cylindrical fill occupies the drilled bore, with solder fillets on both copper faces. A starting terminal is treated as soldered by the prototype visualizer even without a separate through-route vertex. Electrical net connectivity must not be inferred from this presentation alone.
