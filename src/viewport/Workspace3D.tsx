@@ -123,7 +123,9 @@ function Scene({ visibility, displayStyle, cameraCommand, navigationInput, onCom
       {visibility.board && <Board displayStyle={displayStyle}/>}
       {visibility.wires && <Wires displayStyle={displayStyle}/>}
       {visibility.components && <PlacedComponents displayStyle={displayStyle}
-        showFootprints={visibility.footprints} onComponentMenu={onComponentMenu} />}
+        showFootprintComponentSide={visibility.footprintComponentSide}
+        showFootprintSolderSide={visibility.footprintSolderSide}
+        onComponentMenu={onComponentMenu} />}
       <OrbitControls
         enabled={!manipulating && !wireHandleDragging}
         makeDefault
