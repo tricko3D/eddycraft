@@ -261,6 +261,71 @@ describe('editor document commands', () => {
     expect(useEditor.getState().document.placements?.[0].side).toBe('bottom');
   });
 
+  it('locks a placement against drag, move, rotate, flip and unplace and persists undoably',()=>{
+    const imported: KiCadImport={
+      sourcePath:'demo.kicad_pro',schematicPath:'demo.kicad_sch',
+      cliVersion:'10',netCount:0,sheets:[],
+      components:[{id:'locked',reference:'U5',value:'Driver',
+        footprint:'Custom:Driver',libraryId:'MCU:Driver',sheetPath:'/',pins:{}}],
+    };
+    useEditor.getState().importKiCad(imported);
+    useEditor.getState().selectComponent('locked');
+    useEditor.getState().placeSelectedComponent({column:7,row:8});
+    const before=useEditor.getState().history.length;
+    useEditor.getState().setSelectedPlacementLocked(true);
+    const fixed=useEditor.getState().document;
+    expect(fixed.placements?.[0].locked).toBe(true);
+    expect(useEditor.getState().history).toHaveLength(before+1);
+    expect(isProjectDocument(JSON.parse(JSON.stringify(fixed)))).toBe(true);
+    expect(useEditor.getState().beginPlacementGesture('locked','move')).toBe(false);
+    useEditor.getState().setTool('move');
+    expect(useEditor.getState().tool).toBe('select');
+    useEditor.getState().rotateSelectedComponent();
+    useEditor.getState().flipSelectedComponent();
+    useEditor.getState().unplaceSelectedComponent();
+    expect(useEditor.getState().document.placements?.[0].locked).toBe(true);
+    expect(useEditor.getState().document.placements).toHaveLength(1);
+    expect(useEditor.getState().history).toHaveLength(before+1);
+    useEditor.getState().setSelectedPlacementLocked(false);
+    expect(useEditor.getState().document.placements?.[0].locked).toBe(false);
+    useEditor.getState().undo();
+    expect(useEditor.getState().document.placements?.[0].locked).toBe(true);
+    useEditor.getState().redo();
+    expect(useEditor.getState().document.placements?.[0].locked).toBe(false);
+    useEditor.getState().unplaceSelectedComponent();
+    expect(useEditor.getState().document.placements).toHaveLength(0);
+  });
+
+  it('previews arbitrary smooth Y rotation without saving until a single commit',()=>{
+    const imported:KiCadImport={
+      sourcePath:'demo.kicad_pro',schematicPath:'demo.kicad_sch',
+      cliVersion:'10',netCount:0,sheets:[],
+      components:[{id:'rotate',reference:'C4',value:'100uF',
+        footprint:'Custom:Capacitor',libraryId:'Device:C',sheetPath:'/',pins:{}}],
+    };
+    useEditor.getState().importKiCad(imported);
+    useEditor.getState().selectComponent('rotate');
+    useEditor.getState().placeSelectedComponent({column:4,row:5});
+    const base=useEditor.getState().document;
+    const count=useEditor.getState().history.length;
+    expect(useEditor.getState().beginPlacementGesture('rotate','rotate')).toBe(true);
+    for (const angle of [12.5,38.75,79.25,134.5]) {
+      useEditor.getState().updatePlacementGesture({
+        ...base.placements![0],rotationDeg:angle,
+      });
+    }
+    expect(useEditor.getState().document).toBe(base);
+    expect(useEditor.getState().history).toHaveLength(count);
+    expect(useEditor.getState().commitPlacementGesture()).toBe(true);
+    expect(useEditor.getState().document.placements?.[0].rotationDeg).toBe(134.5);
+    expect(useEditor.getState().history).toHaveLength(count+1);
+    expect(isProjectDocument(JSON.parse(JSON.stringify(useEditor.getState().document)))).toBe(true);
+    useEditor.getState().undo();
+    expect(useEditor.getState().document.placements?.[0].rotationDeg).toBeUndefined();
+    useEditor.getState().redo();
+    expect(useEditor.getState().document.placements?.[0].rotationDeg).toBe(134.5);
+  });
+
   it('keeps browser drag preview transient until drop and cancels without creating history', () => {
     const imported: KiCadImport = {
       sourcePath:'test.kicad_pro',schematicPath:'test.kicad_sch',cliVersion:'10',
