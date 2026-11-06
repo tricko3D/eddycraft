@@ -82,3 +82,25 @@ export function snapYawDegrees(
   }
   return {angle,stop:null};
 }
+
+/** Invert the projected X/Z axes of the 3D rotation ring. In an oblique
+ * camera view the ring appears as an ellipse, so a screen-space polar angle
+ * does NOT correspond to the world Y rotation. This mapping restores true
+ * 90° quarter turns while keeping input usable with a mouse or trackpad.
+ * Input axes are the screen projections of equal-length world X and Z vectors
+ * starting at the visible ring center. */
+export function angleFromProjectedRingPointer(
+  pointerX:number, pointerY:number, centerX:number, centerY:number,
+  axisX:readonly [number,number], axisZ:readonly [number,number],
+):number|null {
+  const px=pointerX-centerX,py=pointerY-centerY;
+  const [xx,xy]=axisX,[zx,zy]=axisZ;
+  const determinant=xx*zy-xy*zx;
+  const norm=Math.hypot(xx,xy)*Math.hypot(zx,zy);
+  if (![px,py,determinant,norm].every(Number.isFinite)
+    || norm < 4 || Math.abs(determinant)/norm < 0.045) return null;
+  const u=(px*zy-py*zx)/determinant;
+  const v=(xx*py-xy*px)/determinant;
+  if(Math.hypot(u,v)<0.06) return null;
+  return Math.atan2(v,u);
+}
