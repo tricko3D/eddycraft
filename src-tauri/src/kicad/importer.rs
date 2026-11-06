@@ -23,7 +23,7 @@ pub struct ImportedComponent {
     pub pins: BTreeMap<String, String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportedSheet {
     pub id: String,
@@ -32,7 +32,7 @@ pub struct ImportedSheet {
     pub locations: Vec<SymbolLocation>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportedKiCad {
     pub source_path: String,
