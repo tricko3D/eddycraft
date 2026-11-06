@@ -1,6 +1,6 @@
 /** Per-device viewport display preferences, deliberately not embedded in the
  * KiCad/ProtoCad project document. Hidden objects remain part of the design. */
-export type AssemblyLayer = 'footprints'|'components'|'wires'|'board'|'grid';
+export type AssemblyLayer = 'footprintComponentSide'|'footprintSolderSide'|'components'|'wires'|'board'|'grid';
 export type AssemblyDisplayStyle = 'shaded'|'unshaded'|'wireframe'|'transparent-edges';
 export type AssemblyVisibility = Record<AssemblyLayer,boolean>;
 export interface AssemblyViewSettings {
@@ -10,7 +10,8 @@ export interface AssemblyViewSettings {
 export const ASSEMBLY_VIEW_KEY='protocad.assembly-view';
 export const DEFAULT_ASSEMBLY_VIEW:AssemblyViewSettings={
   visibility:{
-    footprints:true,
+    footprintComponentSide:false,
+    footprintSolderSide:true,
     components:true,
     wires:true,
     board:true,
@@ -19,7 +20,7 @@ export const DEFAULT_ASSEMBLY_VIEW:AssemblyViewSettings={
   style:'shaded',
 };
 export const ASSEMBLY_LAYERS:readonly AssemblyLayer[]=[
-  'footprints','components','wires','board','grid',
+  'footprintComponentSide','footprintSolderSide','components','wires','board','grid',
 ];
 export const DISPLAY_STYLES:readonly AssemblyDisplayStyle[]=[
   'shaded','unshaded','wireframe','transparent-edges',
@@ -37,6 +38,10 @@ export function parseAssemblyViewSettings(value:unknown):AssemblyViewSettings {
     && !Array.isArray(input.visibility)
     ? input.visibility as Record<string,unknown>:{};
   const visibility={...DEFAULT_ASSEMBLY_VIEW.visibility};
+  // Migrate the earlier single Footprints toggle to the solder-side view,
+  // preserving the user's hidden state without turning on the new overlay.
+  if(typeof rawVisibility.footprints==='boolean')
+    visibility.footprintSolderSide=rawVisibility.footprints;
   for(const layer of ASSEMBLY_LAYERS) {
     if(typeof rawVisibility[layer]==='boolean') visibility[layer]=rawVisibility[layer];
   }
