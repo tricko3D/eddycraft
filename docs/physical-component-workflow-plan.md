@@ -116,7 +116,7 @@ The current feature branch implements:
 - Binary transport of validated local GLB cache entries to the desktop renderer, scene-node cloning, model materials and a separate orbitable 3D model inspection dialog.
 - Recovery of physical footprint definitions from the native model preparation result for legacy documents without `kicad.footprints`.
 
-Not yet validated: complete real-model appearance, scale and arbitrary KiCad 3D rotation on a Windows KiCad installation. GitHub Actions were intentionally disabled; the local command `npm run tauri:dev:checked` is the acceptance path. Individual KiCad footprints with exotic custom pad shapes/unsupported graphical primitives still need additional parser and rendering coverage. All Phase 2–4 interactions remain out of this branch's scope.
+Not yet validated: complete real-model appearance, scale and arbitrary KiCad 3D rotation on a Windows KiCad installation. GitHub Actions were intentionally disabled; the local command `npm run tauri:dev:checked` is the acceptance path. Individual KiCad footprints with exotic custom pad shapes/unsupported graphical primitives still need additional parser and rendering coverage. The Phase 2 browser and navigation workflow is described below. Drag placement, gizmos, automatic layout and collision checking remain later phases.
 
 
 ### Missing KiCad footprint recovery
