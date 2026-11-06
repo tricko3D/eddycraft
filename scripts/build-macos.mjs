@@ -2,6 +2,8 @@
 /** One-command native macOS build. Do not let a Windows host silently produce
  * an NSIS installer when someone requested a Mac .app/.dmg. */
 import { spawnSync } from 'node:child_process';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 export function macBuildPlan(platform = process.platform) {
   if (platform !== 'darwin') return null;
@@ -32,7 +34,6 @@ export function runMacBuild({
   return 0;
 }
 
-if (process.argv[1] && import.meta.url ===
-    new URL(`file://${process.argv[1].startsWith('/') ? '' : '/'}${process.argv[1]}`).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   process.exitCode = runMacBuild();
 }
