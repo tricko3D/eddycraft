@@ -3,15 +3,16 @@ import type { ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useEditor } from '../app/store';
 import {
-  axisFor, extendPoint, projectRayToAxis, stepSize,
+  axisFor, projectRayToAxis, stepSize,
   type ExtrusionDirection, type Vec3,
 } from '../domain/geometry';
+import { adjustWireRoute, routeSegments, wireDiameter } from '../domain/wire-route';
 import type { WirePath } from '../domain/document';
 
 const DIRECTIONS: ExtrusionDirection[] = ['forward', 'left', 'right', 'up', 'down'];
 
-export function WireSegment({ start, end, color = '#cc7540', onClick }: {
-  start: Vec3; end: Vec3; color?: string; onClick?: () => void;
+export function WireSegment({ start, end, color = '#cc7540', radius = 0.27, onClick }: {
+  start: Vec3; end: Vec3; color?: string; radius?: number; onClick?: () => void;
 }) {
   const transform = useMemo(() => {
     const a = new THREE.Vector3(...start);
@@ -31,125 +32,151 @@ export function WireSegment({ start, end, color = '#cc7540', onClick }: {
       scale={[1, transform.length, 1]}
       onClick={onClick ? (event) => { event.stopPropagation(); onClick(); } : undefined}
     >
-      <cylinderGeometry args={[0.27, 0.27, 1, 12]} />
+      <cylinderGeometry args={[radius, radius, 1, 12]} />
       <meshStandardMaterial color={color} roughness={0.5} metalness={0.1} />
     </mesh>
   );
 }
 
-function WireMesh({ wire, selected }: { wire: WirePath; selected: boolean }) {
+function WireMesh({ wire, selected, previewing }: {
+  wire: WirePath; selected: boolean; previewing: boolean;
+}) {
   const selectWire = useEditor((s) => s.selectWire);
+  const diameter = wireDiameter(wire);
   return (
     <group>
-      {wire.points.slice(1).map((point, i) => (
+      {routeSegments(wire).map(({ index, from, to }) => (
         <WireSegment
-          key={i}
-          start={wire.points[i]}
-          end={point}
+          key={index}
+          start={from}
+          end={to}
+          radius={diameter / 2}
           color={selected ? '#2b70e8' : '#cc7540'}
-          onClick={() => selectWire(wire.id)}
+          onClick={() => { if (!previewing) selectWire(wire.id); }}
         />
       ))}
-      <mesh position={wire.points[wire.points.length - 1]}>
-        <sphereGeometry args={[0.35, 12, 10]} />
+      <mesh position={wire.points[wire.points.length - 1]}
+        onClick={(event) => { event.stopPropagation(); if (!previewing) selectWire(wire.id); }}>
+        <sphereGeometry args={[diameter * 0.64, 12, 10]} />
         <meshBasicMaterial color={selected ? '#3977e8' : '#d8884b'} />
       </mesh>
     </group>
   );
 }
 
-function DirectionHandle({ wire, direction }: {
-  wire: WirePath; direction: ExtrusionDirection;
+function DirectionHandle({ wire, direction, onPreview }: {
+  wire: WirePath;
+  direction: ExtrusionDirection;
+  onPreview: (wire: WirePath | null) => void;
 }) {
-  const drag = useRef(false);
+  const dragging = useRef(false);
+  const startProjection = useRef(0);
   const stepsRef = useRef(0);
-  const [preview, setPreview] = useState(0);
+  const [hovered, setHovered] = useState(false);
   const extendActiveWire = useEditor((s) => s.extendActiveWire);
   const pitch = useEditor((s) => s.document.board.pitchMm);
   const origin = wire.points[wire.points.length - 1];
   const axis = axisFor(direction, wire.heading);
-  const step = stepSize(direction, pitch);
-  const arrowLength = direction === 'up' || direction === 'down' ? 2.2 : 3.2;
+  const step = stepSize(direction, pitch, wireDiameter(wire));
+  const arrowLength = direction === 'down'
+    ? Math.max(0.6, Math.min(1.8, origin[1] - wireDiameter(wire) / 2))
+    : direction === 'up' ? 1.9 : 2.6;
+
   const arrowQuaternion = useMemo(
     () => new THREE.Quaternion().setFromUnitVectors(
       new THREE.Vector3(0, 1, 0), new THREE.Vector3(...axis),
     ), [axis[0], axis[1], axis[2]],
   );
+
   const displayColor = direction === 'up' || direction === 'down'
-    ? '#e8b96d' : direction === 'forward' ? '#69dfb6' : '#8cbaf4';
-
-  function updatePreview(event: ThreeEvent<PointerEvent>) {
-    if (!drag.current) return;
-    event.stopPropagation();
-    const ray = event.ray;
-    const amount = projectRayToAxis(
-      [ray.origin.x, ray.origin.y, ray.origin.z],
-      [ray.direction.x, ray.direction.y, ray.direction.z],
-      origin, axis,
-    );
-    const steps = Math.max(1, Math.min(32, Math.round(amount / step)));
-    const candidate = extendPoint(origin, wire.heading, direction, steps, pitch);
-    stepsRef.current = candidate ? steps : 0;
-    setPreview(stepsRef.current);
-  }
-
-  function finish(event: ThreeEvent<PointerEvent>) {
-    event.stopPropagation();
-    if (!drag.current) return;
-    drag.current = false;
-    if (stepsRef.current > 0) extendActiveWire(direction, stepsRef.current);
-    stepsRef.current = 0;
-    setPreview(0);
-    try { (event.target as Element | null)?.releasePointerCapture(event.pointerId); } catch { /* pointer already released */ }
-  }
-
-  const previewPoint = preview > 0
-    ? extendPoint(origin, wire.heading, direction, preview, pitch) : null;
+    ? '#c79536' : direction === 'forward' ? '#358e77' : '#517fc1';
   const axisVector = new THREE.Vector3(...axis);
   const stem = axisVector.clone().multiplyScalar(arrowLength * 0.5);
   const tip = axisVector.clone().multiplyScalar(arrowLength);
+  const thickness = hovered || dragging.current ? 0.17 : 0.095;
+  const coneRadius = hovered || dragging.current ? 0.43 : 0.31;
+  const opacity = hovered || dragging.current ? 0.83 : 0.34;
+
+  function projection(event: ThreeEvent<PointerEvent>) {
+    return projectRayToAxis(
+      [event.ray.origin.x, event.ray.origin.y, event.ray.origin.z],
+      [event.ray.direction.x, event.ray.direction.y, event.ray.direction.z],
+      origin, axis,
+    );
+  }
+
+  function begin(event: ThreeEvent<PointerEvent>) {
+    if (event.button !== 0) return;
+    event.stopPropagation();
+    (event.target as Element | null)?.setPointerCapture(event.pointerId);
+    dragging.current = true;
+    startProjection.current = projection(event);
+    stepsRef.current = 0;
+    setHovered(true);
+    onPreview(null);
+    document.body.style.cursor = 'grabbing';
+  }
+
+  function move(event: ThreeEvent<PointerEvent>) {
+    if (!dragging.current) return;
+    event.stopPropagation();
+    const distance = projection(event) - startProjection.current;
+    // Negative values ONLY retract existing aligned material, never introduce
+    // an unwanted backwards segment. This is a complete-drag preview.
+    const signedSteps = Math.max(-64, Math.min(64, Math.round(distance / step)));
+    const candidate = signedSteps === 0
+      ? null : adjustWireRoute(wire, direction, signedSteps, pitch);
+    stepsRef.current = candidate ? signedSteps : 0;
+    onPreview(candidate);
+  }
+
+  function release(event: ThreeEvent<PointerEvent>, commit: boolean) {
+    event.stopPropagation();
+    if (!dragging.current) return;
+    dragging.current = false;
+    if (commit && stepsRef.current !== 0) {
+      extendActiveWire(direction, stepsRef.current);
+    }
+    stepsRef.current = 0;
+    onPreview(null);
+    setHovered(false);
+    document.body.style.cursor = '';
+    try { (event.target as Element | null)?.releasePointerCapture(event.pointerId); }
+    catch { /* Pointer was already released by the browser */ }
+  }
+
+  const interaction = {
+    onPointerDown: begin,
+    onPointerMove: move,
+    onPointerUp: (event: ThreeEvent<PointerEvent>) => release(event, true),
+    onPointerCancel: (event: ThreeEvent<PointerEvent>) => release(event, false),
+    onPointerOver: (event: ThreeEvent<PointerEvent>) => {
+      event.stopPropagation();
+      setHovered(true);
+      if (!dragging.current) document.body.style.cursor = 'grab';
+    },
+    onPointerOut: (event: ThreeEvent<PointerEvent>) => {
+      event.stopPropagation();
+      if (!dragging.current) {
+        setHovered(false);
+        document.body.style.cursor = '';
+      }
+    },
+    onClick: (event: ThreeEvent<MouseEvent>) => event.stopPropagation(),
+  };
 
   return (
     <group position={origin}>
-      <mesh
-        position={stem}
-        quaternion={arrowQuaternion}
-        onPointerDown={(event) => {
-          event.stopPropagation();
-          (event.target as Element | null)?.setPointerCapture(event.pointerId);
-          drag.current = true;
-          stepsRef.current = 1;
-          setPreview(1);
-        }}
-        onPointerMove={updatePreview}
-        onPointerUp={finish}
-        onPointerCancel={finish}
-      >
-        <cylinderGeometry args={[0.18, 0.18, arrowLength, 10]} />
-        <meshBasicMaterial color={displayColor} depthTest={false} />
+      <mesh position={stem} quaternion={arrowQuaternion} {...interaction}>
+        <cylinderGeometry args={[thickness, thickness, arrowLength, 10]} />
+        <meshBasicMaterial color={displayColor} transparent opacity={opacity}
+          depthTest={false} depthWrite={false} toneMapped={false} />
       </mesh>
-      <mesh
-        position={tip}
-        quaternion={arrowQuaternion}
-        onPointerDown={(event) => {
-          event.stopPropagation();
-          (event.target as Element | null)?.setPointerCapture(event.pointerId);
-          drag.current = true;
-          stepsRef.current = 1;
-          setPreview(1);
-        }}
-        onPointerMove={updatePreview}
-        onPointerUp={finish}
-        onPointerCancel={finish}
-      >
-        <coneGeometry args={[0.5, 0.9, 12]} />
-        <meshBasicMaterial color={displayColor} depthTest={false} />
+      <mesh position={tip} quaternion={arrowQuaternion} {...interaction}>
+        <coneGeometry args={[coneRadius, hovered ? 0.9 : 0.7, 12]} />
+        <meshBasicMaterial color={displayColor} transparent opacity={opacity}
+          depthTest={false} depthWrite={false} toneMapped={false} />
       </mesh>
-      {previewPoint && <WireSegment
-        start={[0, 0, 0]}
-        end={[previewPoint[0] - origin[0], previewPoint[1] - origin[1], previewPoint[2] - origin[2]]}
-        color="#f3d89f"
-      />}
     </group>
   );
 }
@@ -159,17 +186,20 @@ export function Wires() {
   const activeId = useEditor((s) => s.activeWireId);
   const selectedId = useEditor((s) => s.selectedWireId);
   const active = wires.find((wire) => wire.id === activeId);
+  const [preview, setPreview] = useState<WirePath | null>(null);
 
   return (
     <>
-      {wires.map((wire) => <WireMesh
-        key={wire.id}
-        wire={wire}
-        selected={wire.id === selectedId}
-      />)}
+      {wires.map((wire) => {
+        const previewing = wire.id === activeId && preview?.id === wire.id;
+        const renderWire = previewing && preview ? preview : wire;
+        return <WireMesh key={wire.id} wire={renderWire}
+          previewing={previewing} selected={wire.id === selectedId} />;
+      })}
       {active && <group key={active.id}>
         {DIRECTIONS.map((direction) =>
-          <DirectionHandle key={direction} wire={active} direction={direction} />)}
+          <DirectionHandle key={direction} wire={active} direction={direction}
+            onPreview={setPreview} />)}
       </group>}
     </>
   );
