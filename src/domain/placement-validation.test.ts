@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  nearestBoardHole, snapComponent, placementExtent, drilledHoles, validatePlacement,
+  boardFaceFromCameraY, nearestBoardHole, snapComponent, placementExtent, drilledHoles, validatePlacement,
 } from './placement-validation';
 import {
   createDocument, holePosition, type ComponentPlacement,
@@ -60,6 +60,13 @@ describe('footprint-based placement and snapping',()=>{
       const extent=placementExtent(p.board,placement,DIP);
       expect(extent.right).toBeGreaterThan(extent.left);
     }
+  });
+  it('chooses the bottom face when the camera views the substrate from below',()=>{
+    const {board}=setup();
+    expect(boardFaceFromCameraY(board,75)).toBe('top');
+    expect(boardFaceFromCameraY(board,0)).toBe('top');
+    expect(boardFaceFromCameraY(board,-70)).toBe('bottom');
+    expect(boardFaceFromCameraY(board,-board.thicknessMm)).toBe('bottom');
   });
   it('allows placement from underside without treating the face as an invalid pose',()=>{
     const p=setup();
