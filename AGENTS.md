@@ -59,7 +59,9 @@ Read this file before modifying any code. The repository owner delegates technic
 ## KiCad first slice
 - Import through the Rust native KiCad CLI boundary, not frontend file parsing.
 - The Schematic tab is read-only and uses inert SVG images. Imported components remain unplaced in the assembly browser.
-- KiCad library preparation is now mandatory on first desktop launch. Rust inventories installed symbol, footprint and 3D libraries; the native KiCad CLI / Open Cascade exporter converts STEP and VRML into GLB via temporary single-model board files, not browser JavaScript.
-- Each source's SHA-256 and exporter version key immutable validated GLBs under app data. Work is resumable, runs in at most two isolated KiCad conversion processes and emits progress plus ETA. Source KiCad libraries remain read-only.
-- Importing a KiCad project checks additional models beneath its project folder and requires conversion before opening. Full resolution of model paths outside that folder, through arbitrary custom KiCad environment variables, is not yet implemented.
-- Never claim an actual model was converted without checking the produced GLB; a successful Windows build only verifies compilation, not an installed KiCad runtime conversion.
+- Never block first launch, schematic import, or physical editing on 3D model conversion. Models for placed components are prepared on demand from their KiCad footprint references.
+- Whole-library 3D model preparation is an explicitly optional action under Settings, with an up-front approximate 1–2 hour warning. It must not be presented as a prerequisite.
+- User-facing model dialogs use short plain-language explanations of purpose and elapsed/remaining time. Do not expose implementation machinery such as Rust, C++, Open Cascade, hashing, GLB cache schemas, or internal file preservation guarantees in promotional/supporting UI text.
+- A persistent model-import.log in app data records complete failures, sources, and exporter diagnostics. Settings exposes the log; missing models do not prevent schematic import or editing.
+- KiCad CLI native STEP/WRL tessellation uses validated reusable GLBs. At most two isolated conversion processes currently run in the bulk converter. Increasing parallelism requires future measurement on typical model sets and available memory.
+- Never claim model display when the viewport still renders generic placeholders. Windows CI verifies compilation, not a real KiCad runtime tessellation on the user's computer.
