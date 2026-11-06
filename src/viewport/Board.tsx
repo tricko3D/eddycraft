@@ -114,7 +114,7 @@ function HoleHitTargets({ board }: { board: BoardDefinition }) {
 
   return (
     <>
-      <instancedMesh
+      {!activeWireId && <instancedMesh
         ref={ref}
         args={[undefined, undefined, count]}
         onPointerOver={(event) => {
@@ -133,7 +133,7 @@ function HoleHitTargets({ board }: { board: BoardDefinition }) {
       >
         <cylinderGeometry args={[board.holeRadiusMm + 0.18, board.holeRadiusMm + 0.18, 0.2, 12]} />
         <meshBasicMaterial transparent opacity={0.001} depthWrite={false} />
-      </instancedMesh>
+      </instancedMesh>}
       {selected && <HoleHalo board={board} hole={selected} color="#3475e8" />}
       {hovered && !activeWireId && <HoleHalo board={board} hole={hovered} color="#79a7e9" />}
     </>
