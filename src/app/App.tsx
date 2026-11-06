@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
-import { open, save } from '@tauri-apps/plugin-dialog';
+import { message, open, save } from '@tauri-apps/plugin-dialog';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
   Box, Cable, Check, ChevronDown, ChevronRight, CircleHelp, CircuitBoard,
   Command, Eye, EyeOff, FilePlus2, FolderOpen, GitBranch, Grid2X2,
-  GripVertical, Info, Layers3, Maximize,
+  GripVertical, Layers3, Maximize,
   MousePointer2, Move3D, PanelLeftClose, PanelLeftOpen,
   PanelRightClose, PanelRightOpen, Rotate3D, Ruler, Save as SaveIcon,
   Search, Settings2, Trash2, Waypoints, X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { useEditor } from './store';
+import { isDocumentDirty, useEditor } from './store';
+import { RECOVERY_DEBOUNCE_MS, writeRecoverySnapshot } from './recovery';
 import { createDocument, holePosition, isProjectDocument, DEFAULT_WIRE_DIAMETER } from '../domain/document';
 import type { WirePath } from '../domain/document';
 import { Workspace3D } from '../viewport/Workspace3D';
@@ -123,20 +125,31 @@ function wireLength(wire: WirePath) {
   }, 0);
 }
 
-async function saveAssembly(): Promise<string> {
+/** Manual Save writes ONLY to the user-selected project path. */
+async function saveAssembly(): Promise<boolean> {
   if (!isTauri()) throw new Error('Saving requires the ProtoCad desktop application.');
-  const path = await save({
-    title: 'Save ProtoCad assembly',
-    filters: [{ name: 'ProtoCad assembly', extensions: ['protocad'] }],
-    defaultPath: 'Untitled.protocad',
-  });
-  if (!path) return 'Save cancelled';
+  const initial = useEditor.getState();
+  let path = initial.projectPath;
+  if (!path) {
+    path = await save({
+      title: 'Save ProtoCad assembly',
+      filters: [{ name: 'ProtoCad assembly', extensions: ['protocad'] }],
+      defaultPath: `${initial.document.name}.protocad`,
+    });
+  }
+  if (!path) return false;
+
   const document = useEditor.getState().document;
   await invoke('save_project', { path, contents: JSON.stringify(document, null, 2) });
-  return 'Project saved';
+  useEditor.getState().markSaved(document, path);
+  // Preserve a recovery file independently of the manually saved project.
+  void writeRecoverySnapshot(document).catch((error: unknown) => {
+    console.error('ProtoCad recovery snapshot failed:', error);
+  });
+  return true;
 }
 
-async function openAssembly(): Promise<string> {
+async function openAssembly(): Promise<boolean> {
   if (!isTauri()) throw new Error('Opening files requires the ProtoCad desktop application.');
   const path = await open({
     title: 'Open ProtoCad assembly',
@@ -144,12 +157,39 @@ async function openAssembly(): Promise<string> {
     directory: false,
     filters: [{ name: 'ProtoCad assembly', extensions: ['protocad'] }],
   });
-  if (typeof path !== 'string') return 'Open cancelled';
+  if (typeof path !== 'string') return false;
   const contents = await invoke<string>('load_project', { path });
   const value: unknown = JSON.parse(contents);
   if (!isProjectDocument(value)) throw new Error('Not a supported ProtoCad assembly.');
-  useEditor.getState().setDocument(value);
-  return 'Project loaded';
+  useEditor.getState().setDocument(value, path);
+  return true;
+}
+
+/**
+ * A native 3-choice dialog protects all document mutations, not just wires.
+ * Cancelling the Save file picker must also cancel New/Open/Close.
+ * Discard preserves one final recovery snapshot before replacing the document.
+ */
+async function confirmReplacingModifiedDocument(): Promise<boolean> {
+  const state = useEditor.getState();
+  if (!isDocumentDirty(state)) return true;
+  if (!isTauri()) return window.confirm('Discard changes to this assembly? Saving is only available in the desktop application.');
+
+  const choice = await message(`Save changes to "${state.document.name}" before continuing?`, {
+    title: 'Unsaved changes',
+    kind: 'warning',
+    buttons: { yes: 'Save', no: "Don't Save", cancel: 'Cancel' },
+  });
+  if (choice === 'Yes' || choice === 'Save') {
+    const saved = await saveAssembly();
+    return saved && !isDocumentDirty(useEditor.getState());
+  }
+  if (choice === 'No' || choice === "Don't Save") {
+    // The UI calls this Discard, but the recovery file is intentionally retained.
+    await writeRecoverySnapshot(useEditor.getState().document);
+    return true;
+  }
+  return false;
 }
 
 function Brand() {
@@ -320,7 +360,7 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onClose }: {
   const selectWire = useEditor((state) => state.selectWire);
   const selectBoard = useEditor((state) => state.selectBoard);
   const [expanded, setExpanded] = useState({
-    boards: true, components: true, placed: true, unplaced: true, nets: true, wires: true,
+    boards: true, wires: true,
   });
   const [filter, setFilter] = useState('');
 
@@ -362,39 +402,6 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onClose }: {
         </div>
         <div className="tree-section">
           <div className="tree-line depth-1">
-            <TreeToggle open={expanded.components} onClick={() => toggle('components')} />
-            <Box size={15} />
-            <button className="tree-line-label" onClick={() => toggle('components')}>Components</button>
-            <span className="tree-count">0</span>
-          </div>
-          {expanded.components && (
-            <>
-              <div className="tree-line depth-2">
-                <TreeToggle open={expanded.placed} onClick={() => toggle('placed')} />
-                <Layers3 size={14} /><span className="tree-line-label">Placed</span>
-                <span className="tree-count">0</span>
-              </div>
-              {expanded.placed && <div className="tree-message">No components placed</div>}
-              <div className="tree-line depth-2">
-                <TreeToggle open={expanded.unplaced} onClick={() => toggle('unplaced')} />
-                <Layers3 size={14} /><span className="tree-line-label">Unplaced</span>
-                <span className="tree-count">0</span>
-              </div>
-              {expanded.unplaced && <div className="tree-message">Requires KiCad import</div>}
-            </>
-          )}
-        </div>
-        <div className="tree-section">
-          <div className="tree-line depth-1">
-            <TreeToggle open={expanded.nets} onClick={() => toggle('nets')} />
-            <GitBranch size={15} />
-            <button className="tree-line-label" onClick={() => toggle('nets')}>Nets</button>
-            <span className="tree-count">0</span>
-          </div>
-          {expanded.nets && <div className="tree-message">No electrical netlist loaded</div>}
-        </div>
-        <div className="tree-section">
-          <div className="tree-line depth-1">
             <TreeToggle open={expanded.wires} onClick={() => toggle('wires')} />
             <Cable size={15} />
             <button className="tree-line-label" onClick={() => toggle('wires')}>Wires</button>
@@ -422,11 +429,6 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onClose }: {
             </div>
           ))}
         </div>
-      </div>
-      <div className="panel-bottom">
-        <span className="panel-bottom-dot" />
-        <span>Physical workspace</span>
-        <span className="panel-bottom-right">{document.board.columns} × {document.board.rows}</span>
       </div>
     </aside>
   );
@@ -496,7 +498,6 @@ function Inspector({ onClose }: { onClose: () => void }) {
           <>
             <PropertySection title="General">
               <PropertyRow label="Net" value="Unassigned" />
-              <PropertyRow label="Wire type" value="Insulated · prototype" />
               <PropertyRow label="Diameter" value={`${formatMm(wire.diameterMm ?? DEFAULT_WIRE_DIAMETER)} mm`} mono />
               <PropertyRow label="Status" value="Open endpoint" />
             <PropertyRow label="Through-hole joints" value={String(wire.throughHoles?.length ?? 0)} mono />
@@ -515,7 +516,6 @@ function Inspector({ onClose }: { onClose: () => void }) {
             <PropertySection title="Termination">
               <PropertyRow label="Start" value="Board hole" />
               <PropertyRow label="End" value="Open" />
-              <p className="property-note">Connection validation will be available after KiCad integration.</p>
             </PropertySection>
             <div className="inspector-actions">
               <button className="primary-action" onClick={() => resumeWire(wire.id)}><Cable size={14} /> Continue wire</button>
@@ -542,7 +542,6 @@ function Inspector({ onClose }: { onClose: () => void }) {
             <PropertySection title="Assembly">
               <div className="property-control-label">Project name</div>
               <ProjectNameEditor name={document.name} />
-              <PropertyRow label="Document" value="ProtoCad assembly · v1" />
             </PropertySection>
             <PropertySection title="Board geometry">
               <PropertyRow label="Columns" value={String(board.columns)} mono />
@@ -560,10 +559,6 @@ function Inspector({ onClose }: { onClose: () => void }) {
             </PropertySection>
           </>
         )}
-      </div>
-      <div className="inspector-footer">
-        <Info size={14} />
-        <span>Prototype geometry, not manufacturing verified</span>
       </div>
     </aside>
   );
@@ -686,34 +681,33 @@ function ContextMenu({ menu, onClose, onCommand }: {
   );
 }
 
-function StatusBar({ showGrid, showBoard }: { showGrid: boolean; showBoard: boolean }) {
+function StatusBar() {
   const tool = useEditor((state) => state.tool);
   const selectedHole = useEditor((state) => state.selectedHole);
   const board = useEditor((state) => state.document.board);
   const selectedWireId = useEditor((state) => state.selectedWireId);
   const activeWireId = useEditor((state) => state.activeWireId);
   const wireCount = useEditor((state) => state.document.wires.length);
+  const dirty = useEditor(isDocumentDirty);
   const point = selectedHole ? holePosition(board, selectedHole) : null;
 
   return (
     <footer className="cad-statusbar">
-      <div className="ready"><span className="ready-indicator" /> {tool === 'wire' ? 'WIRE TOOL' : 'READY'}</div>
-      <span className="status-divider" />
-      <span>{activeWireId ? 'Extruding wire…' : selectedWireId ? '1 wire selected' : selectedHole ? '1 hole selected' : 'No selection'}</span>
-      <span className="status-divider" />
-      <span className="status-coordinates mono">{point
-        ? `X: ${formatMm(point[0])}   Y: ${formatMm(point[1])}   Z: ${formatMm(point[2])}`
-        : 'X: --   Y: --   Z: --'}</span>
+      <div className="ready"><span className="ready-indicator" /> {tool === 'wire' ? 'Wire' : 'Ready'}</div>
+      {(activeWireId || selectedWireId || selectedHole) && <>
+        <span className="status-divider" />
+        <span>{activeWireId ? 'Editing wire' : selectedWireId ? 'Wire selected' : 'Hole selected'}</span>
+      </>}
+      {point && <>
+        <span className="status-divider" />
+        <span className="status-coordinates mono">
+          X: {formatMm(point[0])}   Y: {formatMm(point[1])}   Z: {formatMm(point[2])}
+        </span>
+      </>}
       <span className="status-grow" />
-      <span>{wireCount} {wireCount === 1 ? 'wire' : 'wires'}</span>
-      <span className="status-divider" />
-      <span>Grid: {showGrid ? 'ON' : 'OFF'}</span>
-      <span className="status-divider" />
-      <span>Board: {showBoard ? 'VISIBLE' : 'HIDDEN'}</span>
-      <span className="status-divider" />
+      {dirty && <span title="Document has unsaved manual changes">Modified</span>}
+      {wireCount > 0 && <span>{wireCount} {wireCount === 1 ? 'wire' : 'wires'}</span>}
       <span>mm</span>
-      <span className="status-divider" />
-      <span className="status-warning">DRC unavailable</span>
     </footer>
   );
 }
@@ -733,9 +727,80 @@ export function App() {
   const notice = useEditor((state) => state.notice);
   const setNotice = useEditor((state) => state.setNotice);
 
-  const runNative = useCallback(async (action: () => Promise<string>) => {
-    try { setNotice(await action()); }
-    catch (error) { setNotice(error instanceof Error ? error.message : String(error)); }
+  const project = useEditor((state) => state.document);
+  const savedSnapshot = useEditor((state) => state.savedSnapshot);
+  const documentChangeInProgress = useRef(false);
+  const closingInProgress = useRef(false);
+  const allowWindowClose = useRef(false);
+
+  const runNative = useCallback(async (action: () => Promise<boolean>) => {
+    try { return await action(); }
+    catch (error) {
+      setNotice(error instanceof Error ? error.message : String(error));
+      return false;
+    }
+  }, [setNotice]);
+
+  // Debounced recovery files live in the app data directory, never in the
+  // manually selected project path. Only actual document changes trigger them.
+  useEffect(() => {
+    if (!isTauri() || !isDocumentDirty({ document: project, savedSnapshot })) return;
+    const timer = window.setTimeout(() => {
+      void writeRecoverySnapshot(project).catch((error: unknown) => {
+        const reason = error instanceof Error ? error.message : String(error);
+        console.error('Recovery snapshot failed:', reason);
+        setNotice(`Recovery autosave failed: ${reason}`);
+      });
+    }, RECOVERY_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [project, savedSnapshot, setNotice]);
+
+  const requestDocumentAction = useCallback(async (action: 'new' | 'open') => {
+    if (documentChangeInProgress.current || closingInProgress.current) return;
+    documentChangeInProgress.current = true;
+    try {
+      if (!await confirmReplacingModifiedDocument()) return;
+      if (action === 'new') useEditor.getState().setDocument(createDocument());
+      else await openAssembly();
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : String(error));
+    } finally {
+      documentChangeInProgress.current = false;
+    }
+  }, [setNotice]);
+
+  // Covers the custom X button, Alt+F4 and native window-close requests.
+  useEffect(() => {
+    if (!isTauri()) return;
+    let disposed = false;
+    let unlisten: (() => void) | null = null;
+    const appWindow = getCurrentWindow();
+    void appWindow.onCloseRequested((event) => {
+      if (allowWindowClose.current) return;
+      if (!isDocumentDirty(useEditor.getState())) return;
+      event.preventDefault();
+      if (closingInProgress.current || documentChangeInProgress.current) return;
+      closingInProgress.current = true;
+      void (async () => {
+        try {
+          if (await confirmReplacingModifiedDocument()) {
+            allowWindowClose.current = true;
+            await appWindow.close();
+          }
+        } catch (error) {
+          allowWindowClose.current = false;
+          setNotice(error instanceof Error ? error.message : String(error));
+        } finally {
+          closingInProgress.current = false;
+        }
+      })();
+    }).then((cleanup) => {
+      if (disposed) cleanup();
+      else unlisten = cleanup;
+    }).catch((error: unknown) => {
+      setNotice(`Unable to protect unsaved work on window close: ${String(error)}`);
+    });
+    return () => { disposed = true; unlisten?.(); };
   }, [setNotice]);
 
   const runCommand = useCallback((command: CommandId) => {
@@ -747,13 +812,9 @@ export function App() {
       case 'delete-wire':
         if (state.selectedWireId) state.deleteWire(state.selectedWireId);
         break;
-      case 'open': void runNative(openAssembly); break;
+      case 'open': void requestDocumentAction('open'); break;
       case 'save': void runNative(saveAssembly); break;
-      case 'new':
-        if (state.document.wires.length && !window.confirm('Create a new assembly? Unsaved changes will be lost.')) break;
-        state.setDocument(createDocument());
-        state.setNotice('New assembly created');
-        break;
+      case 'new': void requestDocumentAction('new'); break;
       case 'undo': state.undo(); break;
       case 'redo': state.redo(); break;
       case 'view-isometric': case 'view-top': case 'view-bottom':
@@ -771,7 +832,7 @@ export function App() {
       default: break; // Planned commands remain disabled in the UI.
     }
     state.setShortcutOpen(false);
-  }, [runNative]);
+  }, [runNative, requestDocumentAction]);
 
   useEffect(() => {
     function onKeyboard(event: KeyboardEvent) {
@@ -841,13 +902,6 @@ export function App() {
           title="Expand assembly browser" aria-label="Expand assembly browser"
           onClick={() => setBrowserOpen(true)}><PanelLeftOpen size={18} /></button>}
         <section className="workspace-panel">
-          <div className="document-tabs">
-            <button className="document-tab active"><Box size={15} /> Assembly <span className="doc-tab-dot" /></button>
-            <button className="document-tab" disabled title="KiCad schematic import is not yet implemented">
-              <GitBranch size={15} /> Schematic <span className="small-coming-soon">PLANNED</span>
-            </button>
-            <span className="document-tab-fill" />
-          </div>
           <div className="viewport-wrap">
             <Workspace3D showGrid={showGrid} showBoard={showBoard} cameraCommand={cameraCommand} />
             <Shortcuts onCommand={runCommand} />
@@ -869,7 +923,7 @@ export function App() {
           title="Expand properties inspector" aria-label="Expand properties inspector"
           onClick={() => setInspectorOpen(true)}><PanelRightOpen size={18} /></button>}
       </div>
-      <StatusBar showGrid={showGrid} showBoard={showBoard} />
+      <StatusBar />
       {paletteOpen && <CommandPalette query={paletteQuery} onQuery={setPaletteQuery}
         onClose={() => setPaletteOpen(false)} onCommand={runCommand} />}
       {contextMenu && <ContextMenu menu={contextMenu} onClose={() => setContextMenu(null)} onCommand={runCommand} />}
