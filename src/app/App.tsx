@@ -928,6 +928,7 @@ export function App() {
         setActiveTab('assembly');
       }
     } catch (error) {
+      reportAppEvent('ERROR', 'project-open-new', error);
       setNotice(error instanceof Error ? error.message : String(error));
     } finally {
       documentChangeInProgress.current = false;
@@ -954,6 +955,7 @@ export function App() {
           }
         } catch (error) {
           allowWindowClose.current = false;
+          reportAppEvent('ERROR', 'window-close', error);
           setNotice(error instanceof Error ? error.message : String(error));
         } finally {
           closingInProgress.current = false;
@@ -963,6 +965,7 @@ export function App() {
       if (disposed) cleanup();
       else unlisten = cleanup;
     }).catch((error: unknown) => {
+      reportAppEvent('ERROR', 'window-close-handler', error);
       setNotice(`Unable to protect unsaved work on window close: ${String(error)}`);
     });
     return () => { disposed = true; unlisten?.(); };
@@ -994,6 +997,7 @@ export function App() {
       });
       if (typeof chosen === 'string') await importChosenKiCad(chosen);
     } catch (error) {
+      reportAppEvent('ERROR', 'kicad-file-selector', error);
       setNotice(String(error));
     }
   }, [setNotice]);
