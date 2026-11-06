@@ -6,7 +6,7 @@
 mod catalog;
 mod convert;
 mod on_demand;
-pub use on_demand::prepare_component_model;
+
 
 use catalog::{Inventory, LibraryInstallation, ModelFamily};
 use serde::{Deserialize, Serialize};
@@ -26,6 +26,15 @@ const CONVERTER_VERSION: &str = "kicad-occt-glb-v1";
 const EVENT: &str = "kicad-assets-progress";
 static JOB_MUTEX: OnceLock<Mutex<()>> = OnceLock::new();
 static LATEST_PROGRESS: OnceLock<Mutex<Option<AssetProgress>>> = OnceLock::new();
+
+// Keep Tauri's command metadata in this module, not behind a re-export.
+#[tauri::command]
+pub async fn prepare_component_model(
+    app: tauri::AppHandle, footprint: String, project_path: String,
+) -> Result<on_demand::ComponentModels, String> {
+    on_demand::prepare_component_model(app, footprint, project_path).await
+}
+
 
 #[tauri::command]
 pub fn get_kicad_asset_progress() -> Option<AssetProgress> {
@@ -271,7 +280,7 @@ fn save_progress(
     }
     let _ = app.emit(EVENT, status);
 }
-fn record(family: &ModelFamily, base: &Path, key: &str, bytes: u64) -> AssetRecord {
+fn record(family: &ModelFamily, key: &str, bytes: u64) -> AssetRecord {
     AssetRecord {
         source: family.source.to_string_lossy().to_string(),
         aliases: family.aliases.iter().map(|x| x.to_string_lossy().to_string()).collect(),
@@ -399,7 +408,7 @@ fn convert_inventory(
                     if was_cached { cached += batch_count; }
                     else { converted += batch_count; }
                     for family in families {
-                        manifest.models.push(record(family, base, key, size));
+                        manifest.models.push(record(family, key, size));
                     }
                 }
                 Err(error) => {
