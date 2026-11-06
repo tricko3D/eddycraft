@@ -443,7 +443,7 @@ mod tests {
     }
     #[test]
     fn handles_escaped_schematic_properties() {
-        let raw = r#"(kicad_sch (property "Description" "A \\"quoted\\" value") (uuid root))"#;
+        let raw = r#"(kicad_sch (property "Description" "A \"quoted\" value") (uuid root))"#;
         assert!(parse_sexp(raw).is_ok());
     }
 }
