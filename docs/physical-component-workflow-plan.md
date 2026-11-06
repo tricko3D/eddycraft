@@ -75,6 +75,30 @@ Add browser context actions: `Find in schematic`, `Find in board`, `Place on boa
 
 `Find in schematic` selects the appropriate sheet and symbol; `Find in board` focuses/frames the placed component without moving it; `Find in assembly browser` scrolls to and selects its row. These commands should not alter physical placements or the source schematic.
 
+### Phase 3 usability fixes: context menus and wire gizmo drag
+
+- The standard WebView **Reload / Inspect Element** context menu is
+  prevented throughout the application, without stopping right-click
+  propagation to ProtoCad's own menus. Native selection and text-field
+  context menus remain available in inputs, including readonly controls,
+  and text-editable regions. Ordinary app labels and schematic artwork
+  cannot be selected, including under macOS WebKit.
+- Right-clicking a **mapped KiCad schematic symbol** opens the existing
+  custom ProtoCad component context menu. Right-clicking blank sheet
+  space opens a compact ProtoCad Fit schematic / Zoom in / Zoom out menu.
+  Previously the native WebView menu appeared on the sheet.
+- Dragging any **active wire's six direction arrows** temporarily disables
+  OrbitControls, even in Trackpad mode where left-drag otherwise rotates
+  the camera. Disable controls immediately on pointerdown; the transient
+  store flag preserves the lock until pointerup/pointercancel. Wire finish,
+  tool change, and assembly load clear the flag safely.
+- All visible **Create Wire** labels are now simply **Wiring** (W), including
+  the toolbar and shortcut menu.
+
+Added regression tests for the global context-menu policy and wire
+drag camera-lock lifecycle. Changes are committed but still require
+local Windows/macOS interaction tests. GitHub Actions remain disabled.
+
 ### Phase 3 interaction revision, pending local verification
 
 Follow-up screenshots and CAD-style controls led to these revisions:
