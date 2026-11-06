@@ -120,9 +120,9 @@ export function PlacementGizmos({ componentId, placement, board, footprint }: {
   const strokeY = placement.side==='top' ? 0.3 : -board.thicknessMm-0.3;
   return <>
     <Line points={[[x-radius*0.6,strokeY,z],[x+radius*0.6,strokeY,z]]}
-      color="#dd6e64" lineWidth={2} depthTest={false}/>
+      color="#dd6e64" lineWidth={2}/>
     <Line points={[[x,strokeY,z-radius*0.6],[x,strokeY,z+radius*0.6]]}
-      color="#588ce0" lineWidth={2} depthTest={false}/>
+      color="#588ce0" lineWidth={2}/>
     <mesh position={[x,strokeY,z]} rotation={[-Math.PI/2,0,0]} renderOrder={12}>
       <ringGeometry args={[radius-0.13,radius+0.13,96]}/>
       <meshBasicMaterial color="#e1a242" transparent opacity={0.95}
