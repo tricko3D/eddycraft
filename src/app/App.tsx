@@ -18,6 +18,8 @@ import type { KiCadImport, WirePath } from '../domain/document';
 import { SchematicViewer, type SchematicFocusRequest } from './SchematicViewer';
 import { KiCadAssetSetup } from './KiCadAssetSetup';
 import { ModelPreviewModal } from './ModelPreviewModal';
+import { ApplicationLogDialog } from './ApplicationLogDialog';
+import { reportAppEvent } from './app-logging';
 import { MissingFootprintDialog, type FootprintRepairResult } from './MissingFootprintDialog';
 import { prepareProjectModels, prioritizeFootprint, clearModelResources } from '../viewport/model-assets';
 import { Workspace3D } from '../viewport/Workspace3D';
@@ -30,7 +32,7 @@ type CommandId =
   | 'open' | 'save' | 'new' | 'undo' | 'redo' | 'open-palette'
   | 'view-isometric' | 'view-top' | 'view-bottom' | 'view-front' | 'view-left' | 'view-right'
   | 'toggle-grid' | 'toggle-browser' | 'toggle-inspector'
-  | 'help' | 'manage-models' | 'export-import-diagnostics' | 'resolve-footprints' | 'view-3d-model' | 'import-kicad' | 'place-component' | 'move-component' | 'rotate-component'
+  | 'help' | 'manage-models' | 'application-log' | 'resolve-footprints' | 'view-3d-model' | 'import-kicad' | 'place-component' | 'move-component' | 'rotate-component'
   | 'edit-wire' | 'bend-wire' | 'junction' | 'measure' | 'highlight-net' | 'export-glb';
 
 interface RibbonAction {
@@ -221,7 +223,6 @@ const menus: Record<MenuName, MenuItem[]> = {
     { separator: true },
     { title: 'Import KiCad…', id: 'import-kicad' },
     { title: 'Resolve missing footprints…', id: 'resolve-footprints' },
-    { title: 'Export KiCad import diagnostics…', id: 'export-import-diagnostics' },
     { title: 'Export GLB…', id: 'export-glb', planned: true },
   ],
   Edit: [
@@ -251,7 +252,11 @@ const menus: Record<MenuName, MenuItem[]> = {
     { title: 'Command palette', id: 'open-palette', shortcut: 'Ctrl+K' },
   ],
   Settings: [{ title: '3D models…', id: 'manage-models' }],
-  Help: [{ title: 'Controls and shortcuts', id: 'help' }],
+  Help: [
+    { title: 'Controls and shortcuts', id: 'help' },
+    { separator: true },
+    { title: 'Application log…', id: 'application-log' },
+  ],
 };
 const toolsGroups: { title: string; actions: RibbonAction[] }[] = [
   { title: 'Select', actions: allActions.filter(action => ['select'].includes(action.id)) },
@@ -844,6 +849,7 @@ export function App() {
   const [activeTab, setActiveTab] = useState<'assembly' | 'schematic'>('assembly');
   const [schematicFocus, setSchematicFocus] = useState<SchematicFocusRequest | null>(null);
   const [modelSettingsOpen, setModelSettingsOpen] = useState(false);
+  const [appLogOpen, setAppLogOpen] = useState(false);
   const [modelPreviewId, setModelPreviewId] = useState<string | null>(null);
   const [repairDialogOpen, setRepairDialogOpen] = useState(false);
   const [importBusy, setImportBusy] = useState(false);
@@ -887,6 +893,7 @@ export function App() {
   const runNative = useCallback(async (action: () => Promise<boolean>) => {
     try { return await action(); }
     catch (error) {
+      reportAppEvent('ERROR', 'native-action', error);
       setNotice(error instanceof Error ? error.message : String(error));
       return false;
     }
@@ -1005,6 +1012,7 @@ export function App() {
       setNotice(`Imported ${data.components.length} components and ${data.sheets.length} sheets; ${mapped} mapped components`);
       setRepairDialogOpen(Boolean(data.missingFootprints?.length));
     } catch (error) {
+      reportAppEvent('ERROR', 'kicad-import', error);
       setNotice(error instanceof Error ? error.message : String(error));
     } finally {
       setImportBusy(false);
@@ -1032,22 +1040,7 @@ export function App() {
         if (state.document.kicad?.missingFootprints?.length) setRepairDialogOpen(true);
         else setNotice('There are no unresolved footprints in this assembly.');
         break;
-      case 'export-import-diagnostics':
-        void (async () => {
-          try {
-            const target = await save({
-              title: 'Export KiCad import diagnostics',
-              defaultPath: 'protocad-footprint-diagnostics.log',
-              filters: [{name: 'Diagnostic log', extensions: ['log', 'txt']}],
-            });
-            if (typeof target !== 'string') return;
-            await invoke('export_kicad_import_diagnostics', {destination: target});
-            setNotice('KiCad import diagnostics saved.');
-          } catch (error) {
-            setNotice(String(error));
-          }
-        })();
-        break;
+      case 'application-log': setAppLogOpen(true); break;
       case 'manage-models': setModelSettingsOpen(true); break;
       case 'view-3d-model':
         if (state.selectedComponentId) setModelPreviewId(state.selectedComponentId);
@@ -1073,7 +1066,7 @@ export function App() {
 
   useEffect(() => {
     function onKeyboard(event: KeyboardEvent) {
-      if (modelSettingsOpen || modelPreviewId || repairDialogOpen) {
+      if (modelSettingsOpen || modelPreviewId || repairDialogOpen || appLogOpen) {
         if (event.key === 'Escape') setModelPreviewId(null);
         return;
       }
@@ -1119,7 +1112,7 @@ export function App() {
     }
     window.addEventListener('keydown', onKeyboard);
     return () => window.removeEventListener('keydown', onKeyboard);
-  }, [paletteOpen, runCommand, modelSettingsOpen, modelPreviewId, repairDialogOpen]);
+  }, [paletteOpen, runCommand, modelSettingsOpen, modelPreviewId, repairDialogOpen, appLogOpen]);
 
   const browserStyle = useMemo(() => ({ width: browserWidth }), [browserWidth]);
   const inspectorStyle = useMemo(() => ({ width: inspectorWidth }), [inspectorWidth]);
@@ -1187,6 +1180,7 @@ export function App() {
           onClick={() => setInspectorOpen(true)}><PanelRightOpen size={18} /></button>}
       </div>
       <StatusBar />
+      {appLogOpen && <ApplicationLogDialog onClose={() => setAppLogOpen(false)} />}
       {modelSettingsOpen && <KiCadAssetSetup
         onClose={() => setModelSettingsOpen(false)}
         onCacheCleared={() => clearModelResources()} />}
