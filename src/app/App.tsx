@@ -12,7 +12,7 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import { useEditor } from './store';
 import { createDocument, holePosition, isProjectDocument } from '../domain/document';
-import type { BoardDefinition, WirePath } from '../domain/document';
+import type { WirePath } from '../domain/document';
 import { Workspace3D } from '../viewport/Workspace3D';
 import type { CameraCommand, ViewPreset } from '../viewport/Workspace3D';
 
@@ -711,7 +711,6 @@ export function App() {
   const activeWireId = useEditor((state) => state.activeWireId);
   const notice = useEditor((state) => state.notice);
   const setNotice = useEditor((state) => state.setNotice);
-  const setShortcutOpen = useEditor((state) => state.setShortcutOpen);
   const document = useEditor((state) => state.document);
 
   const runNative = useCallback(async (action: () => Promise<string>) => {
