@@ -10,8 +10,7 @@ import { componentFrame } from '../domain/physical-placement';
 import { snapComponent } from '../domain/placement-validation';
 import {
   angleFromProjectedRingPointer, angleFromScreenPointer,
-  normalizeYawDegrees, projectedAxisOffsetMm,
-  shortestAngleDelta, snapYawDegrees,
+  projectedAxisOffsetMm, shortestAngleDelta, snapYawQuarterTurn,
 } from '../domain/gizmo-movement';
 import type { GizmoLayout } from './component-gizmo-layout';
 
@@ -119,7 +118,7 @@ export function PlacementGizmos({componentId,placement,board,footprint,layout}:{
   // World Y rotation and X/Z polar angles have opposite signs.
   const markerAngle=-currentYaw*RAD;
   const ringActive=hovered==='rotate' || gesture?.source==='rotate';
-  const atCardinalStop=Math.abs(currentYaw/90-Math.round(currentYaw/90))<0.00001;
+  const atCardinalStop=gesture?.source==='rotate';
 
   useEffect(()=>()=> {
     dragRef.current?.detach();
@@ -167,7 +166,6 @@ export function PlacementGizmos({componentId,placement,board,footprint,layout}:{
       ?? angleFromScreenPointer(px,py,ringScreenX,ringScreenY);
     let previousAngle=pointerRingAngle(event.clientX,event.clientY);
     let accumulated=0;
-    let snappedStop: number|null=null;
     // Screen-space axis projection, taken once at gesture start, so a move
     // remains stable as the gizmo follows the temporary model pose.
     camera.updateMatrixWorld();
@@ -196,12 +194,13 @@ export function PlacementGizmos({componentId,placement,board,footprint,layout}:{
         if(next===null) return;
         if(previousAngle!==null) accumulated+=shortestAngleDelta(next,previousAngle);
         previousAngle=next;
-        const rawYaw=normalizeYawDegrees(yawAtStart-accumulated*DEG);
-        const snapped=snapYawDegrees(rawYaw,snappedStop);
-        snappedStop=snapped.stop;
+        const quarterTurn=snapYawQuarterTurn(yawAtStart-accumulated*DEG);
         state.updatePlacementGesture({
           ...placement,
-          rotationDeg:snapped.angle,
+          // Only quarter turns are ever displayed or persisted. In
+          // particular, clear a pre-existing free-yaw override.
+          rotationQuarterTurns:quarterTurn,
+          rotationDeg:undefined,
         });
       } else {
         const motion=[native.clientX-startX,native.clientY-startY] as const;
