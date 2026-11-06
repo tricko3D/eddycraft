@@ -203,7 +203,14 @@ impl Drop for TemporaryExport {
 /// Imports without modifying the KiCad project. All exported files are temporary.
 #[tauri::command]
 pub async fn import_kicad_project(app: AppHandle, path: String) -> Result<ImportedKiCad, String> {
-    tauri::async_runtime::spawn_blocking(move || import_kicad_project_blocking(path, Some(&app)))
+    tauri::async_runtime::spawn_blocking(move || {
+        let result = import_kicad_project_blocking(path.clone(), Some(&app));
+        if let Err(error) = &result {
+            let _ = library_resolver::append_diagnostics(&app,
+                "KiCad import failure", &format!("Project: {path}\nError: {error}"));
+        }
+        result
+    })
         .await
         .map_err(|error| format!("KiCad worker failed: {error}"))?
 }
@@ -280,6 +287,14 @@ fn import_kicad_project_blocking(path: String, app: Option<&AppHandle>) -> Resul
         return Err("KiCad exported no schematic SVG pages".into());
     }
     imported.sheets = sheets;
+    if let Some(app) = app {
+        if !imported.mapping_warnings.is_empty() {
+            let _ = library_resolver::append_diagnostics(app,
+                "KiCad schematic mapping warnings",
+                &format!("Project: {}\n{}",input.display(),
+                    imported.mapping_warnings.join("\n")));
+        }
+    }
     Ok(imported)
 }
 
