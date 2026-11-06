@@ -193,6 +193,60 @@ describe('editor document commands', () => {
     expect(isDocumentDirty(state)).toBe(false);
   });
 
+  it('places an imported component on a hole, rotates and moves it with undo', () => {
+    const imported: KiCadImport = {
+      sourcePath: 'demo.kicad_pro', schematicPath: 'demo.kicad_sch',
+      cliVersion: '10', netCount: 0,
+      components: [{ id: 'uuid-a', reference: 'U1', value: 'Driver',
+        footprint: 'Module:Driver', libraryId: 'Device:Driver',
+        sheetPath: '/', pins: {} }],
+      sheets: [],
+    };
+    useEditor.getState().importKiCad(imported);
+    useEditor.getState().selectComponent('uuid-a');
+    useEditor.getState().setTool('place');
+    useEditor.getState().startWire({ column: 2, row: 3 });
+    let state = useEditor.getState();
+    expect(state.document.placements).toEqual([{
+      componentId: 'uuid-a', anchorHole: { column: 2, row: 3 },
+      rotationQuarterTurns: 0, side: 'top',
+    }]);
+    expect(state.document.wires).toHaveLength(0);
+    expect(state.tool).toBe('select');
+    state.rotateSelectedComponent();
+    expect(useEditor.getState().document.placements?.[0].rotationQuarterTurns).toBe(1);
+    useEditor.getState().setTool('place');
+    useEditor.getState().startWire({ column: 4, row: 5 });
+    state = useEditor.getState();
+    expect(state.document.placements).toHaveLength(1);
+    expect(state.document.placements?.[0].anchorHole).toEqual({ column: 4, row: 5 });
+    state.undo();
+    expect(useEditor.getState().document.placements?.[0].anchorHole).toEqual({ column: 2, row: 3 });
+    state.undo();
+    expect(useEditor.getState().document.placements?.[0].rotationQuarterTurns).toBe(0);
+    state.redo();
+    expect(useEditor.getState().document.placements?.[0].rotationQuarterTurns).toBe(1);
+    expect(isProjectDocument(useEditor.getState().document)).toBe(true);
+    useEditor.getState().unplaceSelectedComponent();
+    expect(useEditor.getState().document.placements).toEqual([]);
+    useEditor.getState().undo();
+    expect(useEditor.getState().document.placements).toHaveLength(1);
+  });
+
+  it('rejects duplicated component placements or invalid hole anchors', () => {
+    const document = createDocument();
+    document.placements = [{
+      componentId: 'a', anchorHole: { column: 1, row: 1 },
+      rotationQuarterTurns: 0, side: 'top',
+    }];
+    expect(isProjectDocument(document)).toBe(true);
+    document.placements.push({ ...document.placements[0] });
+    expect(isProjectDocument(document)).toBe(false);
+    document.placements.pop();
+    document.placements[0].anchorHole.row = -1;
+    expect(isProjectDocument(document)).toBe(false);
+  });
+
   it('renames the project without mutating the previous document history', () => {
     const initial = useEditor.getState().document.name;
     useEditor.getState().renameProject('Test board');
