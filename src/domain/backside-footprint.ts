@@ -1,3 +1,7 @@
+import type {
+  KiCadComponent, PhysicalFootprint, PhysicalGraphic, PhysicalPad,
+} from './document';
+
 export type FootprintLegendFace = 'component'|'solder';
 export const FOOTPRINT_SURFACE_OFFSET_MM=0.075;
 
@@ -10,10 +14,6 @@ export function footprintLegendLocalY(
     ?FOOTPRINT_SURFACE_OFFSET_MM
     :-thicknessMm-FOOTPRINT_SURFACE_OFFSET_MM;
 }
-
-import type {
-  KiCadComponent, PhysicalFootprint, PhysicalGraphic, PhysicalPad,
-} from './document';
 
 export type LegendTextRole = 'reference'|'value'|'number'|'net';
 export type LegendTextAlign = 'left'|'center'|'right';
