@@ -86,14 +86,15 @@ Follow-up screenshots and CAD-style controls led to these revisions:
   exact recorded position after save/reopen.
 - A **compact rotation ring, centered on the visible GLB body in all three
   dimensions**, not on pin 1. The ring sits at the model's midheight.
-  It has a **single draggable ball**, not two tangent arrowheads. Rotating
-  the ball updates the actual GLB continuously during the gesture, including
-  smooth transitions across 0/360 degrees. It magnetically snaps at 0°, 90°,
-  180° and 270° (15° entry, 22° release); between those points, rotation
-  remains free. The ring and ball turn green while a quarter-turn is held.
-  The drag angle is recovered from the perspective-projected ring ellipse
-  instead of a naive screen-space circle, so oblique views reach the correct
-  physical quarter-turn stops. The resulting yaw is saved.
+  It has a **single draggable ball**, not two tangent arrowheads.
+  **Rotation is strictly quantized to 0°, 90°, 180° and 270° at every
+  pointer update**, never magnetically attracted while allowing free yaw.
+  The ball and actual GLB jump together in 90° increments, selecting the
+  next quarter-turn at the 45° midpoint. No intermediate free rotation
+  is shown or saved. The drag angle is recovered from the perspective-projected
+  ring ellipse rather than a naive screen-space circle. Older saved
+  free-rotation documents can still load; the next rotation replaces the
+  old angle with a quarter-turn.
 - Four red/blue X/Z arrows sit at the component's physical **base**. The flip
   indicator sits **above the top**, with a faded arrow showing the current
   mounting normal and a green arrow pointing to the opposite board face.
