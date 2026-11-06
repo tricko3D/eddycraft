@@ -75,6 +75,46 @@ Add browser context actions: `Find in schematic`, `Find in board`, `Place on boa
 
 `Find in schematic` selects the appropriate sheet and symbol; `Find in board` focuses/frames the placed component without moving it; `Find in assembly browser` scrolls to and selects its row. These commands should not alter physical placements or the source schematic.
 
+### Phase 3 usability revision, pending local verification
+
+Following interactive screenshots of a resistor, capacitor and ESP module,
+the selection and manipulation workflow was refined:
+
+- Compute the gizmo pivot from the **actual transformed GLB mesh bounds**, not
+  from the first pin/board-hole anchor. The rotation ring is centered on the
+  visible component, sits above its body and has a deliberately compact,
+  capped radius. Rotation dragging uses the ring plane itself.
+- Replace the former circular flip puck with a smaller **two-board-face
+  stacked-plate and vertical double-arrow** handle. The X/Z arrows remain
+  constrained 3D handles.
+- Select and Move are separate modes. Selecting a component does **not**
+  activate its manipulation gizmos. The Move tool appears only for a selected
+  physically placed component. Remove the redundant Place and Rotate toolbar
+  commands; rotation is available through the 3D ring only.
+- All commands and context-menu actions that do not apply in the current
+  selection are **hidden rather than shown disabled**. The browser remains the
+  drag source for new components.
+- Delete and Backspace on a selected component show a custom ProtoCad
+  confirmation dialog (not an operating-system dialog), then **Unplace** the
+  physical component without deleting its KiCad source. The context-menu
+  Unplace action uses the same confirmation. Undo can restore the placement.
+- Clicking the vacant workspace or board background deselects components
+  without mutating the project.
+- Components can be **staged freely beside the perfboard**. The 3D projection
+  plane extends beyond its outline, and the geometry schema preserves a
+  precise free X/Z in millimetres. Magnetic hole snapping activates only when
+  the anchor approaches a hole within 0.55 mm; everywhere else placement
+  remains free. Older hole-anchored project documents remain valid. Staged
+  parts have a distinct browser status from mounted and unplaced parts.
+- Free and staged poses are preserved by save, reopen and undo/redo. Body
+  collisions and electrical checks remain advisory and are not represented
+  as manufacturing-grade validation.
+
+Additional tests cover visible-model gizmo pivot, rotation after body
+translation, capped radius for large modules, magnetic vs free placement,
+off-board serialization, continuous axis movement, deselection, Move mode
+and off-board undo/redo.
+
 ### Phase 3 implementation notes, pending local verification
 
 The new feature branch implements items 9–11:
