@@ -454,6 +454,7 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu, fo
             return <div className={selectedComponentId === component.id
                 ? 'tree-line depth-2 selected' : 'tree-line depth-2'}
               key={component.id} data-component-id={component.id}
+              onClick={() => selectComponent(component.id)}
               onContextMenu={event => {
                 event.preventDefault();
                 selectComponent(component.id);
@@ -466,7 +467,6 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu, fo
                 {placed ? <CircleCheck size={14}/> : <CircleDashed size={14}/>}
               </span>
               <button className="tree-line-label"
-                onClick={() => selectComponent(component.id)}
                 title={component.footprint || component.value}>
                 <strong>{component.reference}</strong> · {component.value || 'No value'}
               </button>
@@ -1118,6 +1118,11 @@ export function App() {
         return;
       }
       if (event.key === 'Escape') {
+        if (componentMenu || contextMenu) {
+          setComponentMenu(null);
+          setContextMenu(null);
+          return;
+        }
         setPaletteOpen(false);
         setContextMenu(null);
         setComponentMenu(null);
@@ -1151,7 +1156,8 @@ export function App() {
     }
     window.addEventListener('keydown', onKeyboard);
     return () => window.removeEventListener('keydown', onKeyboard);
-  }, [paletteOpen, runCommand, modelSettingsOpen, modelPreviewId, repairDialogOpen, appLogOpen]);
+  }, [paletteOpen, runCommand, modelSettingsOpen, modelPreviewId,
+    repairDialogOpen, appLogOpen, componentMenu, contextMenu]);
 
   const browserStyle = useMemo(() => ({ width: browserWidth }), [browserWidth]);
   const inspectorStyle = useMemo(() => ({ width: inspectorWidth }), [inspectorWidth]);
