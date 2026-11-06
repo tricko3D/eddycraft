@@ -12,10 +12,10 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
     fs,
-    io::Read,
+    io::{Read, Write},
     path::{Path, PathBuf},
     sync::{Mutex, OnceLock},
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tauri::{Emitter, Manager};
 
@@ -106,6 +106,39 @@ fn cache_base(app: &tauri::AppHandle) -> Result<PathBuf, String> {
         .map_err(|error| format!("Cannot access asset cache: {error}"))
 }
 fn catalog_path(base: &Path) -> PathBuf { base.join("catalog.json") }
+fn log_path(base: &Path) -> PathBuf { base.join("model-import.log") }
+
+/// Human-readable persistent diagnostics, including every failed model.
+/// Logging must never turn a successful conversion into a failed conversion.
+pub(super) fn log_model_issue(base: &Path, source: &str, detail: &str) {
+    let _ = fs::create_dir_all(base);
+    let timestamp = SystemTime::now().duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_secs()).unwrap_or(0);
+    if let Ok(mut file) = fs::OpenOptions::new()
+        .create(true).append(true).open(log_path(base)) {
+        let _ = writeln!(file, "[unix {timestamp}] {source}\n{detail}\n");
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AssetErrorLog { path: String, contents: String }
+
+#[tauri::command]
+pub fn read_kicad_asset_log(app: tauri::AppHandle) -> Result<AssetErrorLog, String> {
+    let base = cache_base(&app)?;
+    let path = log_path(&base);
+    // Keep the Settings log viewer responsive even after many failed models.
+    let contents = match fs::read(&path) {
+        Ok(bytes) => {
+            let start = bytes.len().saturating_sub(256 * 1024);
+            String::from_utf8_lossy(&bytes[start..]).to_string()
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(error) => return Err(format!("Cannot read model error log: {error}")),
+    };
+    Ok(AssetErrorLog { path: path.to_string_lossy().into_owned(), contents })
+}
 fn override_path(base: &Path) -> PathBuf { base.join("kicad-cli-override.txt") }
 fn resolve_cli_override(base: &Path, cli_override: Option<String>) -> Option<String> {
     cli_override.or_else(|| fs::read_to_string(override_path(base)).ok()
@@ -292,6 +325,7 @@ fn convert_inventory(
         match hashed_source(&family.source, &install.version) {
             Ok(key) => { tasks.entry(key).or_default().push(family.clone()); }
             Err(error) => {
+                log_model_issue(base, &family.source.to_string_lossy(), &error);
                 errors.push(error);
                 failed += 1;
                 done += 1;
@@ -357,6 +391,7 @@ fn convert_inventory(
                 }
                 Err(error) => {
                     failed += batch_count;
+                    log_model_issue(base, &source.to_string_lossy(), &error);
                     errors.push(format!("{}: {error}", source.display()));
                 }
             }
@@ -375,6 +410,9 @@ fn convert_inventory(
     }
     manifest.models.sort_by(|a, b| a.source.cmp(&b.source));
     manifest.failures = errors.clone();
+    for warning in &scan.warnings {
+        log_model_issue(base, "Library scan", warning);
+    }
     manifest.completed = failed == 0 && errors.is_empty()
         && manifest.models.len() == total;
     atomic_json(manifest_path, &manifest)?;
@@ -402,7 +440,11 @@ pub async fn prepare_kicad_assets(
         let scan = catalog::inspect(
             &install.symbol_roots, &install.footprint_roots, &install.model_roots,
             &install.version);
-        convert_inventory(&app, &install, scan, &base, &catalog_path(&base))
+        let result = convert_inventory(&app, &install, scan, &base, &catalog_path(&base));
+        if let Err(error) = &result {
+            log_model_issue(&base, "Bulk model preparation", error);
+        }
+        result
     }).await.map_err(|e| e.to_string())?
 }
 
@@ -461,7 +503,10 @@ pub async fn prepare_kicad_project_assets(
         let start = Instant::now();
         if !load_manifest(&index).is_some_and(|manifest|
             manifest_complete(&manifest, &signature, &base, total)) {
-            let _ = convert_inventory(&app, &install, scan, &base, &index)?;
+            if let Err(error) = convert_inventory(&app, &install, scan, &base, &index) {
+                log_model_issue(&base, "Project model preparation", &error);
+                return Err(error);
+            }
         }
         let progress = AssetProgress {
             phase: "complete".into(), done: total, total, cached: total,
