@@ -268,7 +268,20 @@ export const useEditor = create<EditorState>((set, get) => ({
   setNotice: (notice) => set({ notice }),
   setShortcutOpen: (shortcutOpen) => set({ shortcutOpen }),
   startWire: (hole) => {
-    if (get().tool === 'place') { get().placeSelectedComponent(hole); return; }
+    if (get().tool === 'place') {
+      const gesture = get().placementGesture;
+      if (gesture) {
+        const previous = gesture.candidate;
+        get().updatePlacementGesture({
+          componentId:gesture.componentId,anchorHole:{...hole},
+          side:previous?.side??'top',rotationQuarterTurns:previous?.rotationQuarterTurns??0,
+        });
+        get().commitPlacementGesture();
+      } else {
+        get().placeSelectedComponent(hole);
+      }
+      return;
+    }
     set((state) => {
     if (state.tool !== 'wire') {
       return { selectedHole: hole, selectedWireId: null, activeWireId: null };
