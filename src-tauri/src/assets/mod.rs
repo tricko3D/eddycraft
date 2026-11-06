@@ -388,6 +388,39 @@ pub async fn prepare_kicad_assets(
     }).await.map_err(|e| e.to_string())?
 }
 
+/// Preview all custom files adjacent to a KiCad project before touching
+/// the cache. If everything is already cached, no consent prompt is needed.
+#[tauri::command]
+pub async fn inspect_kicad_project_assets(
+    app: tauri::AppHandle, project_path: String,
+) -> Result<AssetInspection, String> {
+    let base = cache_base(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let install = catalog::detect_installation(
+            resolve_cli_override(&base, None).as_deref())?;
+        let project = PathBuf::from(project_path);
+        if !project.exists() { return Err("KiCad project path does not exist".into()); }
+        let scan = catalog::inspect_project_models(&project);
+        let mut hasher = Sha256::new();
+        hasher.update(project.to_string_lossy().as_bytes());
+        let id = format!("{:x}", hasher.finalize());
+        let manifest = load_manifest(&base.join("projects").join(format!("{id}.json")));
+        let ready = scan.models.is_empty() || manifest.as_ref().is_some_and(|manifest|
+            manifest_complete(manifest, &scan.signature, &base, scan.models.len()));
+        Ok(AssetInspection {
+            installed: true, message: None, version: install.version,
+            cli_path: install.cli.to_string_lossy().to_string(),
+            roots: vec![project.to_string_lossy().to_string()],
+            symbol_libraries: 0, footprint_files: 0,
+            model_files: scan.model_sources, conversion_jobs: scan.models.len(),
+            model_bytes: scan.model_bytes,
+            cache_directory: base.to_string_lossy().to_string(),
+            completed_models: manifest.map(|m| m.models.len()).unwrap_or(0),
+            ready, warnings: scan.warnings,
+        })
+    }).await.map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 pub async fn prepare_kicad_project_assets(
     app: tauri::AppHandle, project_path: String,
