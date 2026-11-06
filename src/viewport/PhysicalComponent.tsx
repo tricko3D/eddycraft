@@ -134,6 +134,7 @@ function FootprintLayer({ footprint, preview = false }: { footprint: PhysicalFoo
  * and scales. When models are unavailable, show only actual footprint pads. */
 export function ComponentGeometry({
   footprint, record, showFootprint = false, preview = false, warning = false, highlight = false,
+  displayStyle = 'shaded',
 }: {
   footprint?: PhysicalFootprint;
   record?: ModelRecord;
@@ -141,6 +142,7 @@ export function ComponentGeometry({
   preview?: boolean;
   warning?: boolean;
   highlight?: boolean;
+  displayStyle?:AssemblyDisplayStyle;
 }) {
   if (!footprint) return (
     <mesh rotation={[-Math.PI / 2,0,0]}>
@@ -155,7 +157,8 @@ export function ComponentGeometry({
       {available.map(part => {
         const model = footprint.models[part.index];
         return model && <PartMesh key={`${part.index}:${part.cacheKey}`} part={part} model={model}
-          preview={preview} warning={warning} highlight={highlight} />;
+          preview={preview} warning={warning} highlight={highlight}
+          displayStyle={displayStyle} />;
       })}
       {(showFootprint || available.length === 0) &&
         <FootprintLayer footprint={footprint} preview={preview} />}
