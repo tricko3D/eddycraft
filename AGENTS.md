@@ -55,3 +55,8 @@ Read this file before modifying any code. The repository owner delegates technic
 - New, Open and Close must ask Save / Don't Save / Cancel if dirty, and failing or canceling manual Save must leave the document intact.
 - Automatically write a separate recovery snapshot in app data after every document mutation with a short debounce, using the stable project ID in its filename. Manual Save always remains a distinct operation to the selected .protocad file.
 - All native recovery filenames are validated server-side. No restore screen is implemented yet. Never silently overwrite a manually saved project with recovery data.
+
+## KiCad first slice
+- Import through the Rust native KiCad CLI boundary, not frontend file parsing.
+- The Schematic tab is read-only and uses inert SVG images. Imported components remain unplaced in the assembly browser.
+- STEP/GLB conversion, full library import and a first-launch preparation wizard are deferred until a separate user decision.

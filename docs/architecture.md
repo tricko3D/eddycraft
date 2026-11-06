@@ -63,3 +63,9 @@ New Assembly, Open and native Close require Save / Don't Save / Cancel when the 
 ## Construction preview shading
 
 Committed wire geometry always remains fully opaque, including the segment under an active gizmo. During a pointer drag, `previewWirePieces` partitions the current candidate polyline against the immutable committed route. Existing or retracted portions retain their normal material and CAD outline; only genuinely new lengths have a black helical/diagonal hatch wrapped around the cylindrical insulation. The hatch is procedural GPU shading, not stored geometry, and disappears on pointer release when the route is committed. Mouse reversal recomputes the partition from the original route rather than cumulatively recoloring old segments.
+
+## Read-only KiCad integration, initial implementation
+
+Native Rust exports KiCad XML netlists and one SVG per schematic sheet with the installed `kicad-cli`, resolves the component references and pin-to-net assignments, and stores an independent source snapshot in the existing ProtoCad document. The CLI process is launched on a blocking worker so the desktop UI can continue drawing. Native conversion, library preprocessing, 3D component placement, schematic modification and file watching are deliberately excluded from this milestone.
+
+The frontend's schematic tab displays inert SVG images rather than injecting SVG markup into the DOM. Unplaced components appear under the assembly browser and in the inspector. Existing V1 .protocad files without KiCad data remain readable, and imported data survives subsequent manual saves without modifying KiCad source files.

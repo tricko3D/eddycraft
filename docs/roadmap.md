@@ -3,7 +3,7 @@
 - [x] Repo scaffold, architecture contract, native/renderer boundaries
 - [ ] 0.1: Verified Windows Tauri workspace with 3D board, selection, view navigation and manual extrusion prototype
 - [ ] 0.2: Robust wire editing, bend handles, hole transitions, solder taps, undo/redo
-- [ ] 0.3: Rust KiCad schematic/netlist/footprint import and reusable 3D model mapping
+- [ ] 0.3: KiCad integration, read-only schematic SVG/tab and XML component/netlist importer implemented; native acceptance test with a real KiCad installation remains, placement and model mapping pending
 - [ ] 0.4: Component placement, airwires, net-bound colours, electrical engine, nonblocking DRC
 - [ ] 0.5: Rust KiCad file watching, snapshots, change review and preservation of physical geometry
 - [ ] 0.6: GLB scene export, model caching, Windows installer, regression suite
