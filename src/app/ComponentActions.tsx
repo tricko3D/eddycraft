@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import {
   Box, CircuitBoard, FlipHorizontal2, Focus, MapPin, MousePointer2,
-  RotateCcw, Trash2,
+  RotateCcw,
 } from 'lucide-react';
 import type { KiCadComponent } from '../domain/document';
 
