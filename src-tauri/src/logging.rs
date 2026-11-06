@@ -23,7 +23,7 @@ pub struct ApplicationLog {
     pub contents: String,
 }
 
-fn location(app: &AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn location(app: &AppHandle) -> Result<PathBuf, String> {
     app.path().app_data_dir().map(|dir| dir.join("app.log"))
         .map_err(|error| format!("Cannot locate ProtoCad application log: {error}"))
 }
