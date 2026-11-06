@@ -3,7 +3,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { message, open, save } from '@tauri-apps/plugin-dialog';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
-  Box, Cable, Check, ChevronDown, ChevronRight, CircleHelp, CircuitBoard,
+  Box, Cable, Check, ChevronDown, ChevronRight, CircleCheck, CircleDashed, CircleHelp, CircuitBoard,
   Command, Eye, EyeOff, FilePlus2, FolderOpen, GitBranch, Grid2X2,
   GripVertical, Layers3, Maximize,
   MousePointer2, Move3D, PanelLeftClose, PanelLeftOpen,
@@ -19,6 +19,7 @@ import { SchematicViewer, type SchematicFocusRequest } from './SchematicViewer';
 import { KiCadAssetSetup } from './KiCadAssetSetup';
 import { ModelPreviewModal } from './ModelPreviewModal';
 import { ApplicationLogDialog } from './ApplicationLogDialog';
+import { ComponentContextMenu, type ComponentMenuAction, type ComponentMenuTarget } from './ComponentActions';
 import { reportAppEvent } from './app-logging';
 import { MissingFootprintDialog, type FootprintRepairResult } from './MissingFootprintDialog';
 import { prepareProjectModels, prioritizeFootprint, clearModelResources } from '../viewport/model-assets';
@@ -369,12 +370,13 @@ function TreeToggle({ open, onClick }: { open: boolean; onClick: () => void }) {
   );
 }
 
-function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onClose, onLocateComponent }: {
+function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu, focusComponent, onClose }: {
   showBoard: boolean;
   onToggleBoard: () => void;
   onWireMenu: (id: string, x: number, y: number) => void;
+  onComponentMenu: (id: string, x: number, y: number) => void;
+  focusComponent: { id: string; revision: number } | null;
   onClose: () => void;
-  onLocateComponent: (id: string) => void;
 }) {
   const document = useEditor((state) => state.document);
   const selectedWireId = useEditor((state) => state.selectedWireId);
@@ -383,19 +385,22 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onClose, onLocateCo
   const selectBoard = useEditor((state) => state.selectBoard);
   const selectedComponentId = useEditor((state) => state.selectedComponentId);
   const selectComponent = useEditor((state) => state.selectComponent);
-  const setTool = useEditor((state) => state.setTool);
   const browserScroll = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!selectedComponentId || !browserScroll.current) return;
-    const entries = browserScroll.current.querySelectorAll<HTMLElement>('[data-component-id]');
-    const selected = Array.from(entries).find(el =>
-      el.dataset.componentId === selectedComponentId);
-    selected?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [selectedComponentId]);
   const [expanded, setExpanded] = useState({
-    boards: true, components: true, placed: true, wires: true,
+    boards: true, components: true, wires: true,
   });
   const [filter, setFilter] = useState('');
+  useEffect(() => {
+    if (!focusComponent) return;
+    setFilter('');
+    setExpanded(previous => previous.components ? previous : { ...previous, components: true });
+  }, [focusComponent]);
+  useEffect(() => {
+    if (!selectedComponentId || !expanded.components || !browserScroll.current) return;
+    const elements = browserScroll.current.querySelectorAll<HTMLElement>('[data-component-id]');
+    const selected = Array.from(elements).find(el => el.dataset.componentId === selectedComponentId);
+    selected?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [selectedComponentId, expanded.components, filter, focusComponent]);
 
   const toggle = (key: keyof typeof expanded) =>
     setExpanded((current) => ({ ...current, [key]: !current[key] }));
@@ -403,10 +408,6 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onClose, onLocateCo
   const placements = document.placements ?? [];
   const placedIds = new Set(placements.map(placement => placement.componentId));
   const filteredComponents = (document.kicad?.components ?? [])
-    .filter(component => !placedIds.has(component.id))
-    .filter(component => matches(`${component.reference} ${component.value} ${component.footprint}`));
-  const placedComponents = (document.kicad?.components ?? [])
-    .filter(component => placedIds.has(component.id))
     .filter(component => matches(`${component.reference} ${component.value} ${component.footprint}`));
   const filteredWires = document.wires
     .map((wire, index) => ({ wire, index }))
@@ -445,49 +446,34 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onClose, onLocateCo
           <div className="tree-line depth-1">
             <TreeToggle open={expanded.components} onClick={() => toggle('components')} />
             <CircuitBoard size={15} />
-            <button className="tree-line-label" onClick={() => toggle('components')}>Unplaced components</button>
-            <span className="tree-count">{document.kicad.components.length - placedIds.size}</span>
+            <button className="tree-line-label" onClick={() => toggle('components')}>Components</button>
+            <span className="tree-count">{document.kicad.components.length}</span>
           </div>
-          {expanded.components && filteredComponents.map(component => (
-            <div className={selectedComponentId === component.id
-              ? 'tree-line depth-2 selected' : 'tree-line depth-2'} key={component.id}
-              data-component-id={component.id}>
-              <span className="tree-indent" /><Box size={13} />
-              <button className="tree-line-label" onClick={() => onLocateComponent(component.id)}
+          {expanded.components && filteredComponents.map(component => {
+            const placed = placedIds.has(component.id);
+            return <div className={selectedComponentId === component.id
+                ? 'tree-line depth-2 selected' : 'tree-line depth-2'}
+              key={component.id} data-component-id={component.id}
+              onContextMenu={event => {
+                event.preventDefault();
+                selectComponent(component.id);
+                onComponentMenu(component.id, event.clientX, event.clientY);
+              }}>
+              <span className="tree-indent"/>
+              <span className={placed ? 'component-placement-status placed' : 'component-placement-status'}
+                title={placed ? 'On board' : 'Not on board'}
+                aria-label={placed ? 'On board' : 'Not on board'}>
+                {placed ? <CircleCheck size={14}/> : <CircleDashed size={14}/>}
+              </span>
+              <button className="tree-line-label"
+                onClick={() => selectComponent(component.id)}
                 title={component.footprint || component.value}>
                 <strong>{component.reference}</strong> · {component.value || 'No value'}
               </button>
-              <button className="tree-eye" title="Place on board" aria-label={`Place ${component.reference}`}
-                onClick={() => { selectComponent(component.id); setTool('place'); }}>
-                <Move3D size={14} />
-              </button>
-            </div>
-          ))}
+            </div>;
+          })}
           {expanded.components && filteredComponents.length === 0 &&
             <div className="tree-message">No matching components</div>}
-        </div>}
-        {document.kicad && <div className="tree-section">
-          <div className="tree-line depth-1">
-            <TreeToggle open={expanded.placed} onClick={() => toggle('placed')} />
-            <Box size={15} />
-            <button className="tree-line-label" onClick={() => toggle('placed')}>Placed components</button>
-            <span className="tree-count">{placedIds.size}</span>
-          </div>
-          {expanded.placed && placedComponents.map(component => (
-            <div className={selectedComponentId === component.id
-              ? 'tree-line depth-2 selected' : 'tree-line depth-2'} key={component.id}
-              data-component-id={component.id}>
-              <span className="tree-indent" /><Box size={13} />
-              <button className="tree-line-label" onClick={() => { selectComponent(component.id); }}
-                title={component.footprint || component.value}>
-                <strong>{component.reference}</strong> · {component.value || 'No value'}
-              </button>
-              <button className="tree-eye" title="Move on board" aria-label={`Move ${component.reference}`}
-                onClick={() => { selectComponent(component.id); setTool('place'); }}>
-                <Move3D size={14} />
-              </button>
-            </div>
-          ))}
         </div>}
         <div className="tree-section">
           <div className="tree-line depth-1">
@@ -557,7 +543,7 @@ function ProjectNameEditor({ name }: { name: string }) {
   );
 }
 
-function Inspector({ onClose }: { onClose: () => void }) {
+function Inspector() {
   const document = useEditor((state) => state.document);
   const selectedWireId = useEditor((state) => state.selectedWireId);
   const selectedHole = useEditor((state) => state.selectedHole);
@@ -567,9 +553,6 @@ function Inspector({ onClose }: { onClose: () => void }) {
   const wire = document.wires.find((item) => item.id === selectedWireId);
   const component = document.kicad?.components.find(item => item.id === selectedComponentId);
   const placement = document.placements?.find(item => item.componentId === selectedComponentId);
-  const setTool = useEditor(state => state.setTool);
-  const rotateComponent = useEditor(state => state.rotateSelectedComponent);
-  const unplaceComponent = useEditor(state => state.unplaceSelectedComponent);
   const board = document.board;
   const holeCoordinates = selectedHole ? holePosition(board, selectedHole) : null;
   const end = wire?.points[wire.points.length - 1];
@@ -578,7 +561,6 @@ function Inspector({ onClose }: { onClose: () => void }) {
     <aside className="inspector-panel" aria-label="Properties inspector">
       <div className="panel-heading">
         <span>PROPERTIES</span>
-        <button className="tiny-icon" title="Collapse properties inspector" aria-label="Collapse properties inspector" onClick={onClose}><PanelRightClose size={16} /></button>
       </div>
       <div className="inspector-scroll">
         <div className="inspector-selection">
@@ -587,7 +569,7 @@ function Inspector({ onClose }: { onClose: () => void }) {
             <strong>{component ? `${component.reference} · ${component.value}` :
               wire ? `Wire ${String(document.wires.indexOf(wire) + 1).padStart(3, '0')}` :
               selectedHole ? `Hole ${selectedHole.column + 1}, ${selectedHole.row + 1}` : board.label}</strong>
-            <small>{component ? (placement ? 'Placed KiCad component' : 'Unplaced KiCad component') : wire ? 'Open conductor' :
+            <small>{component ? 'KiCad component' : wire ? 'Open conductor' :
               selectedHole ? 'Board hole' : 'Perfboard substrate'}</small>
           </div>
         </div>
@@ -605,15 +587,6 @@ function Inspector({ onClose }: { onClose: () => void }) {
               <PropertyRow label="Rotation" value={`${placement.rotationQuarterTurns * 90}°`} mono />
               <PropertyRow label="Side" value={placement.side} />
             </PropertySection>}
-            <div className="inspector-actions">
-              <button className="primary-action" onClick={() => setTool('place')}>
-                <Move3D size={14} /> {placement ? 'Move on board' : 'Place on board'}
-              </button>
-              {placement && <>
-                <button className="secondary-action" onClick={rotateComponent}><Rotate3D size={14} /> Rotate 90°</button>
-                <button className="secondary-action" onClick={unplaceComponent}><Trash2 size={14} /> Unplace</button>
-              </>}
-            </div>
             <PropertySection title="Pin connections">
               {Object.entries(component.pins).length
                 ? Object.entries(component.pins).map(([pin, net]) =>
@@ -1180,7 +1153,7 @@ export function App() {
           <>
             <ResizeGrip direction="right" onResize={setInspectorWidth} />
             <div className="inspector-column" style={inspectorStyle}>
-              <Inspector onClose={() => setInspectorOpen(false)} />
+              <Inspector />
             </div>
           </>
         )}
