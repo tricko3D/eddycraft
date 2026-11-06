@@ -9,6 +9,8 @@ export interface BoardDefinition {
   thicknessMm: number;
   holeRadiusMm: number;
   padOuterRadiusMm: number;
+  /** Optional solid extensions at the board edges, never additional drilled holes. */
+  edgeTabs?: boolean;
 }
 
 export interface BoardHole {
@@ -235,7 +237,8 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
     || !Number.isFinite(b.holeRadiusMm) || b.holeRadiusMm <= 0
     || !Number.isFinite(b.padOuterRadiusMm)
     || b.padOuterRadiusMm <= b.holeRadiusMm
-    || b.holeRadiusMm >= b.pitchMm / 2) return false;
+    || b.holeRadiusMm >= b.pitchMm / 2
+    || (b.edgeTabs !== undefined && typeof b.edgeTabs !== 'boolean')) return false;
   if (candidate.placements !== undefined) {
     if (!Array.isArray(candidate.placements)
       || !candidate.placements.every(placement =>
