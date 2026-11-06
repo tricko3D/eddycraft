@@ -46,6 +46,7 @@ interface EditorState {
   placeSelectedComponent: (hole: BoardHole) => void;
   rotateSelectedComponent: () => void;
   flipSelectedComponent: () => void;
+  setSelectedPlacementLocked: (locked:boolean) => void;
   unplaceSelectedComponent: () => void;
   beginPlacementGesture: (componentId: string, source: PlacementGesture['source']) => boolean;
   updatePlacementGesture: (candidate: ComponentPlacement | null) => void;
@@ -133,6 +134,10 @@ export const useEditor = create<EditorState>((set, get) => ({
     const state = get();
     if (!state.document.kicad?.components.some(c => c.id===componentId)) return false;
     const original = state.document.placements?.find(p=>p.componentId===componentId);
+    if (original?.locked) {
+      set({notice:'Unlock this component before changing its placement.'});
+      return false;
+    }
     const candidate = original ? { ...original, anchorHole:{...original.anchorHole} } : null;
     set({
       selectedComponentId: componentId, selectedWireId: null, selectedHole: null,
@@ -168,6 +173,11 @@ export const useEditor = create<EditorState>((set, get) => ({
     const gesture = state.placementGesture;
     if (!gesture) return false;
     const placement = gesture.candidate;
+    if (state.document.placements?.some(p =>
+      p.componentId===gesture.componentId && p.locked)) {
+      set({placementGesture:null,tool:'select',notice:'Placement is locked.'});
+      return false;
+    }
     const issues = placement && validatePlacement(state.document,placement);
     if (!placement || !gesture.overBoard || !issues?.canPlace) {
       set({ placementGesture:null,tool:gesture.source==='move'||gesture.source==='rotate'
@@ -179,6 +189,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     if (previous && previous.anchorHole.column===placement.anchorHole.column
       && previous.anchorHole.row===placement.anchorHole.row
       && previous.rotationQuarterTurns===placement.rotationQuarterTurns
+      && previous.rotationDeg===placement.rotationDeg
       && previous.side===placement.side
       && previous.freePositionMm?.[0]===placement.freePositionMm?.[0]
       && previous.freePositionMm?.[1]===placement.freePositionMm?.[1]) {
@@ -215,6 +226,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     }
     const existing = state.document.placements ?? [];
     const previous = existing.find(p => p.componentId === componentId);
+    if (previous?.locked) return {notice:'Unlock this component before moving it.'};
     if (previous?.anchorHole.column === hole.column && previous.anchorHole.row === hole.row
       && !previous.freePositionMm) {
       return { tool: 'select', notice: 'Component already at this hole.' };
@@ -238,9 +250,11 @@ export const useEditor = create<EditorState>((set, get) => ({
     const id=state.selectedComponentId;
     const previous=state.document.placements?.find(p=>p.componentId===id);
     if (!previous) return { notice:'Place this component before rotating it.' };
+    if (previous.locked) return {notice:'Unlock this component before rotating it.'};
     const updated: ComponentPlacement={
       ...previous,
       rotationQuarterTurns:((previous.rotationQuarterTurns+1)%4) as 0|1|2|3,
+      rotationDeg:undefined,
     };
     const validation=validatePlacement(state.document,updated);
     if (!validation.canPlace) return {notice:validation.errors.join('; ')};
@@ -257,6 +271,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     const id=state.selectedComponentId;
     const previous=state.document.placements?.find(p=>p.componentId===id);
     if (!previous) return {};
+    if (previous.locked) return {notice:'Unlock this component before flipping it.'};
     const updated: ComponentPlacement={
       ...previous,side:previous.side==='top'?'bottom':'top',
     };
@@ -271,9 +286,26 @@ export const useEditor = create<EditorState>((set, get) => ({
       notice:placementWarningText(validation.warnings),
     };
   }),
+  setSelectedPlacementLocked: (locked) => set(state => {
+    const id=state.selectedComponentId;
+    const placement=state.document.placements?.find(p=>p.componentId===id);
+    if (!id || !placement || Boolean(placement.locked)===locked) return {};
+    return {
+      ...pushDocument(state,{
+        ...state.document,
+        placements:state.document.placements!.map(p =>
+          p.componentId===id ? {...p,locked} : p),
+      }),
+      placementGesture:null,
+      tool:'select',
+      notice:locked?'Placement locked.':'Placement unlocked.',
+    };
+  }),
   unplaceSelectedComponent: () => set((state) => {
     const id = state.selectedComponentId;
     if (!id || !(state.document.placements ?? []).some(p => p.componentId === id)) return {};
+    if (state.document.placements?.some(p=>p.componentId===id && p.locked))
+      return {notice:'Unlock this component before unplacing it.'};
     return {
       ...pushDocument(state, {
         ...state.document,
