@@ -68,7 +68,7 @@ fn persist_overrides(app: &AppHandle, value: &LibraryOverrides) -> Result<(), St
     if path.exists() { fs::remove_file(&path).map_err(|e| e.to_string())?; }
     fs::rename(temp, path).map_err(|e| e.to_string())
 }
-fn append_diagnostics(app: &AppHandle, source: &str, details: &str) -> Result<String, String> {
+pub(crate) fn append_diagnostics(app: &AppHandle, source: &str, details: &str) -> Result<String, String> {
     let base = base(app)?;
     fs::create_dir_all(&base).map_err(|e| e.to_string())?;
     let path = log_path(&base);
