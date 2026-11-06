@@ -16,7 +16,7 @@ use std::{
     fs,
     io::{Read, Write},
     path::{Path, PathBuf},
-    sync::{Mutex, OnceLock},
+    sync::{atomic::{AtomicBool, Ordering}, Mutex, OnceLock},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tauri::{Emitter, Manager};
@@ -26,6 +26,74 @@ const CONVERTER_VERSION: &str = "kicad-occt-glb-v1";
 const EVENT: &str = "kicad-assets-progress";
 static JOB_MUTEX: OnceLock<Mutex<()>> = OnceLock::new();
 static LATEST_PROGRESS: OnceLock<Mutex<Option<AssetProgress>>> = OnceLock::new();
+static BULK_CONTROL: OnceLock<Mutex<BulkControl>> = OnceLock::new();
+static CANCEL_REQUESTED: AtomicBool = AtomicBool::new(false);
+
+#[derive(Default)]
+struct BulkControl { active: bool }
+
+struct BulkRunGuard;
+impl Drop for BulkRunGuard {
+    fn drop(&mut self) {
+        if let Ok(mut state) = BULK_CONTROL.get_or_init(|| Mutex::new(BulkControl::default())).lock() {
+            state.active = false;
+            CANCEL_REQUESTED.store(false, Ordering::Release);
+        }
+    }
+}
+
+fn begin_bulk() -> Result<BulkRunGuard, String> {
+    let mut state = BULK_CONTROL.get_or_init(|| Mutex::new(BulkControl::default()))
+        .lock().map_err(|_| "Model preparation state unavailable")?;
+    if state.active { return Err("Bulk model preparation is already running".into()); }
+    CANCEL_REQUESTED.store(false, Ordering::Release);
+    state.active = true;
+    Ok(BulkRunGuard)
+}
+
+#[tauri::command]
+pub fn cancel_kicad_asset_preparation() -> Result<bool, String> {
+    let state = BULK_CONTROL.get_or_init(|| Mutex::new(BulkControl::default()))
+        .lock().map_err(|_| "Model preparation state unavailable")?;
+    if !state.active { return Ok(false); }
+    CANCEL_REQUESTED.store(true, Ordering::Release);
+    Ok(true)
+}
+
+#[tauri::command]
+pub async fn clear_kicad_asset_cache(app: tauri::AppHandle) -> Result<(), String> {
+    let base = cache_base(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        // The user must explicitly cancel and allow conversion to stop first.
+        // Do not delete GLBs, temp directories or manifests beneath a worker.
+        let state = BULK_CONTROL.get_or_init(|| Mutex::new(BulkControl::default()))
+            .lock().map_err(|_| "Model preparation state unavailable")?;
+        if state.active { return Err("Cancel model preparation before clearing the cache.".into()); }
+        let _job = JOB_MUTEX.get_or_init(|| Mutex::new(())).try_lock()
+            .map_err(|_| "A model is being prepared. Try again once it finishes.".to_string())?;
+        for name in ["models", "workers", "projects"] {
+            let path = base.join(name);
+            match fs::remove_dir_all(&path) {
+                Ok(()) => {},
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {},
+                Err(error) => return Err(format!("Could not clear {}: {error}", path.display())),
+            }
+        }
+        for name in ["catalog.json", "catalog.json.partial"] {
+            let path = base.join(name);
+            match fs::remove_file(&path) {
+                Ok(()) => {},
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {},
+                Err(error) => return Err(format!("Could not clear {}: {error}", path.display())),
+            }
+        }
+        if let Ok(mut latest) = LATEST_PROGRESS.get_or_init(|| Mutex::new(None)).lock() {
+            *latest = None;
+        }
+        // Keep the user-selected KiCad executable and error log.
+        Ok(())
+    }).await.map_err(|error| error.to_string())?
+}
 
 // Keep Tauri's command metadata in this module, not behind a re-export.
 #[tauri::command]
@@ -321,6 +389,19 @@ fn index_symbols_and_footprints(
     (symbols, footprints)
 }
 
+fn stop_cancelled(
+    app: &tauri::AppHandle, manifest: &CacheManifest, path: &Path,
+    done: usize, total: usize, cached: usize, converted: usize, failed: usize,
+    start: Instant, errors: &[String],
+) -> Result<AssetInspection, String> {
+    // Only completed and validated model files survive. The next run reuses
+    // them by content hash and rebuilds the catalog from available files.
+    atomic_json(path, manifest)?;
+    save_progress(app, "cancelled", done, total, cached, converted, failed,
+        "", start, errors);
+    Err("Model preparation cancelled".into())
+}
+
 fn convert_inventory(
     app: &tauri::AppHandle, install: &LibraryInstallation,
     scan: Inventory, base: &Path, manifest_path: &Path,
@@ -339,11 +420,19 @@ fn convert_inventory(
     let mut failed = 0_usize;
     let mut last_event = Instant::now() - Duration::from_secs(1);
     save_progress(app, "indexing", 0, total, 0, 0, 0, "", start, &errors);
+    if CANCEL_REQUESTED.load(Ordering::Acquire) {
+        return stop_cancelled(app, &manifest, manifest_path, done, total, cached, converted,
+            failed, start, &errors);
+    }
 
     // Build unique work list, hashing every geometry source once. Alternate
     // WRL/STEP siblings are indexed as aliases to a single preferred STEP GLB.
     let mut tasks: BTreeMap<String, Vec<ModelFamily>> = BTreeMap::new();
     for (index, family) in scan.models.iter().enumerate() {
+        if CANCEL_REQUESTED.load(Ordering::Acquire) {
+            return stop_cancelled(app, &manifest, manifest_path, done, total, cached, converted,
+                failed, start, &errors);
+        }
         match hashed_source(&family.source, &install.version) {
             Ok(key) => { tasks.entry(key).or_default().push(family.clone()); }
             Err(error) => {
@@ -362,6 +451,10 @@ fn convert_inventory(
     // Hash discovery is a separate stage from tessellation.
     last_event = Instant::now() - Duration::from_secs(1);
     save_progress(app, "converting", done, total, cached, converted, failed, "", start, &errors);
+    if CANCEL_REQUESTED.load(Ordering::Acquire) {
+        return stop_cancelled(app, &manifest, manifest_path, done, total, cached, converted,
+            failed, start, &errors);
+    }
     let work: Vec<_> = tasks.into_iter().collect();
 
     // Two isolated CLI/OCCT worker processes are the upper bound, even for
@@ -369,6 +462,10 @@ fn convert_inventory(
     let threads = std::thread::available_parallelism()
         .map(|n| n.get().min(2)).unwrap_or(1);
     for batch in work.chunks(threads) {
+        if CANCEL_REQUESTED.load(Ordering::Acquire) {
+            return stop_cancelled(app, &manifest, manifest_path, done, total, cached, converted,
+                failed, start, &errors);
+        }
         let results: Vec<_> = std::thread::scope(|scope| {
             let handles: Vec<_> = batch.iter().map(|(key, families)| {
                 let path = base.join("models").join(format!("{key}.glb"));
@@ -376,6 +473,9 @@ fn convert_inventory(
                 let source = families[0].source.clone();
                 let cli = install.cli.clone();
                 scope.spawn(move || {
+                    if CANCEL_REQUESTED.load(Ordering::Acquire) {
+                        return (Err("Model preparation cancelled".into()), source);
+                    }
                     // A stale/corrupted cache must be repaired automatically.
                     // Only a validated file is allowed to count as cached.
                     let result = match path.exists() {
@@ -384,12 +484,13 @@ fn convert_inventory(
                             Err(_) => {
                                 fs::remove_file(&path).map_err(|e| format!(
                                     "Cannot replace corrupted GLB {}: {e}", path.display()))
-                                    .and_then(|()| convert::convert_model(
-                                        &cli, &source, &path, &workspace))
+                                    .and_then(|()| convert::convert_model_cancellable(
+                                        &cli, &source, &path, &workspace, &CANCEL_REQUESTED))
                                     .map(|bytes| (bytes, false))
                             }
                         },
-                        false => convert::convert_model(&cli, &source, &path, &workspace)
+                        false => convert::convert_model_cancellable(
+                            &cli, &source, &path, &workspace, &CANCEL_REQUESTED)
                             .map(|bytes| (bytes, false)),
                     };
                     let _ = fs::remove_dir_all(&workspace);
@@ -400,6 +501,10 @@ fn convert_inventory(
                 .unwrap_or_else(|_| (Err("KiCad native model worker panicked".into()), PathBuf::new())))
                 .collect()
         });
+        if CANCEL_REQUESTED.load(Ordering::Acquire) {
+            return stop_cancelled(app, &manifest, manifest_path, done, total, cached, converted,
+                failed, start, &errors);
+        }
         for ((key, families), (result, source)) in batch.iter().zip(results) {
             let batch_count = families.len();
             done += batch_count;
@@ -455,7 +560,9 @@ pub async fn prepare_kicad_assets(
     app: tauri::AppHandle, cli_override: Option<String>,
 ) -> Result<AssetInspection, String> {
     let base = cache_base(&app)?;
+    let bulk_run = begin_bulk()?;
     tauri::async_runtime::spawn_blocking(move || {
+        let _bulk_run = bulk_run;
         let _guard = JOB_MUTEX.get_or_init(|| Mutex::new(())).try_lock()
             .map_err(|_| "Asset preparation is already running".to_string())?;
         let override_path = resolve_cli_override(&base, cli_override.clone());
@@ -510,7 +617,9 @@ pub async fn prepare_kicad_project_assets(
     app: tauri::AppHandle, project_path: String,
 ) -> Result<AssetProgress, String> {
     let base = cache_base(&app)?;
+    let bulk_run = begin_bulk()?;
     tauri::async_runtime::spawn_blocking(move || {
+        let _bulk_run = bulk_run;
         let _guard = JOB_MUTEX.get_or_init(|| Mutex::new(())).try_lock()
             .map_err(|_| "Asset preparation is already running".to_string())?;
         let install = catalog::detect_installation(
