@@ -77,9 +77,12 @@ Add browser context actions: `Find in schematic`, `Find in board`, `Place on boa
 
 ### Phase 3 view visibility and SolidWorks-style display modes
 
-- **3D Assembly tab-bar Eye menu:** independently toggle virtual footprints,
-  3D components and their solder/lead visuals, wires, board and reference
-  grid. Existing board-eye and grid shortcut share the same state. Hiding
+- **3D Assembly tab-bar Eye menu:** independently toggle **Footprint component
+  side** and **Footprint solder side**, 3D components and their solder/lead
+  visuals, wires, board and reference grid. Solder side is enabled by default;
+  both may be shown together, and footprints remain visible independently
+  of component-mesh visibility. Earlier single Footprints preferences migrate
+  to the solder-side setting. Existing board-eye and grid shortcut share the same state. Hiding
   an actively manipulated component or wire safely cancels the gesture.
 - **Cube menu:** Shaded (original GLB material lighting), Unshaded (flat
   unlit colors), Wireframe (triangle lines), and Transparent with edges
@@ -91,7 +94,14 @@ Add browser context actions: `Find in schematic`, `Find in board`, `Place on boa
   Gizmos, clicking/hole picking and camera manipulation remain functional.
   Visibility and shading are **per-device UI preferences**, persisted locally,
   and never mutate the authoritative project document or KiCad source.
-- Added regression tests for independent layer toggles, corrupt preferences,
+- Fixed shaded-material loss on return from other display modes. The board
+  pads previously reconstructed shared-geometry instanced meshes on every
+  style change and disposed resources still in use. Their instances and
+  individual ring geometries now stay mounted, while declarative materials
+  change. Cached feature-edge lines also prevent auto-disposal on toggles.
+  Removed the unnecessary tessellation explanation from the Cube menu.
+- Added regression tests for independent layer toggles, both physical face
+  positions, legacy settings migration, corrupt preferences,
   all display material variants and reusable feature-edge geometry.
   This is committed but awaits real Windows/macOS visual and build testing.
   GitHub Actions remain intentionally disabled.
