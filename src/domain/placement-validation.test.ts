@@ -1,9 +1,10 @@
+import { componentFrame } from './physical-placement';
 import { describe, expect, it } from 'vitest';
 import {
   boardFaceFromCameraY, nearestBoardHole, snapComponent, placementExtent, drilledHoles, validatePlacement,
 } from './placement-validation';
 import {
-  createDocument, holePosition, type ComponentPlacement,
+  createDocument, holePosition, isProjectDocument, type ComponentPlacement,
   type PhysicalFootprint, type ProjectDocument,
 } from './document';
 
@@ -50,6 +51,35 @@ describe('footprint-based placement and snapping',()=>{
       componentId:'a',anchorHole:{column:7,row:6},
       side:'bottom',rotationQuarterTurns:3,
     });
+  });
+  it('uses weak magnetic snapping rather than forcing all coordinates to holes',()=>{
+    const p=setup();
+    const [hx,,hz]=holePosition(p.board,{column:7,row:6});
+    const near=snapComponent(p.board,'a',hx+0.2,hz,'top',0);
+    expect(near?.freePositionMm).toBeUndefined();
+    expect(near?.anchorHole).toEqual({column:7,row:6});
+    const free=snapComponent(p.board,'a',hx+0.9,hz+0.2,'top',0);
+    expect(free?.freePositionMm).toEqual([hx+0.9,hz+0.2]);
+    expect(free?.componentId).toBe('a');
+    expect(validatePlacement(p,free!).canPlace).toBe(true);
+  });
+  it('can stage real components beyond board edges without snapping or losing location',()=>{
+    const p=setup();
+    const loose=snapComponent(p.board,'a',87.5,-62.25,'top',2);
+    expect(loose?.freePositionMm).toEqual([87.5,-62.25]);
+    expect(loose?.rotationQuarterTurns).toBe(2);
+    expect(validatePlacement(p,loose!)).toEqual({
+      canPlace:true,errors:[],warnings:[],
+    });
+    p.placements=[loose!];
+    expect(isProjectDocument(p)).toBe(true);
+    expect(JSON.parse(JSON.stringify(p)).placements[0].freePositionMm).toEqual([87.5,-62.25]);
+    const frame=componentFrame(p.board,loose!,DIP);
+    expect(frame.position[0]).toBe(87.5);
+    expect(frame.position[2]).toBe(-62.25);
+    const back=snapComponent(p.board,'a',87.5,-62.25,'bottom',2);
+    expect(back?.side).toBe('bottom');
+    expect(back?.freePositionMm).toEqual([87.5,-62.25]);
   });
   it('aligns all drilled pads at 2.54 mm in four rotations',()=>{
     const p=setup();
