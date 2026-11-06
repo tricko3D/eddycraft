@@ -379,3 +379,33 @@ button svg { flex: 0 0 auto; }
 @media (max-width: 740px) {
   .window-drag-region .document-name { display: block; }
 }
+
+/* Read-only KiCad schematic companion view. */
+.document-tabs { display:flex; flex:0 0 37px; min-height:37px; align-items:stretch;
+  border-bottom:1px solid var(--edge); background:#f8f9fb; }
+.document-tab { display:flex; align-items:center; gap:7px; font-size:11px; padding:0 15px;
+  background:transparent; color:#647183; border:0; border-right:1px solid var(--edge); }
+.document-tab:hover { background:#edf1f8; color:#244f91; }
+.document-tab.active { background:#fff; color:#174fbb; font-weight:650; border-bottom:2px solid #2b67cb; }
+.document-tab-fill { flex:1; }
+.schematic-viewer { width:100%; height:100%; display:flex; flex-direction:column; min-height:0; background:#e8ebf0; }
+.schematic-toolbar { min-height:39px; height:39px; flex:0 0 auto; display:flex; align-items:center;
+  gap:8px; padding:0 11px; background:#fff; border-bottom:1px solid var(--edge); }
+.schematic-toolbar-label,.schematic-toolbar-count { font-size:11px; color:#697789; }
+.schematic-toolbar select { max-width:35%; min-width:100px; height:27px; border:1px solid #d2dae5;
+  border-radius:3px; background:#fff; color:#344356; font-size:11px; }
+.schematic-toolbar-spacer { flex:1; }
+.schematic-toolbar button { border:1px solid transparent; color:#596777; display:grid; place-items:center;
+  background:none; width:29px; height:27px; border-radius:3px; }
+.schematic-toolbar button:hover { background:#edf2fa; border-color:#d7e0ef; }
+.schematic-zoom { min-width:43px; text-align:center; font:11px var(--mono); color:#394c61; }
+.schematic-readonly { font-size:10px; color:#88929e; margin-left:5px; }
+.schematic-scroll { flex:1; min-height:0; overflow:auto; cursor:grab; padding:18px 25px;
+  user-select:none; touch-action:none; }
+.schematic-scroll:active { cursor:grabbing; }
+.schematic-svg { display:block; min-width:0; max-width:none; height:auto; background:#fff;
+  box-shadow:0 4px 16px #26374e24; pointer-events:none; }
+.schematic-empty { display:grid; place-items:center; flex:1; color:#718092; }
+.kicad-import-busy { position:absolute; top:55px; left:50%; transform:translateX(-50%);
+  background:#fff; border:1px solid #ced8e7; box-shadow:0 4px 18px #2030402a;
+  border-radius:4px; padding:14px 18px; z-index:12; font-size:12px; color:#26436d; }
