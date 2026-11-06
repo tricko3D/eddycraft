@@ -499,6 +499,7 @@ function Inspector({ onClose }: { onClose: () => void }) {
               <PropertyRow label="Wire type" value="Insulated · prototype" />
               <PropertyRow label="Diameter" value={`${formatMm(wire.diameterMm ?? DEFAULT_WIRE_DIAMETER)} mm`} mono />
               <PropertyRow label="Status" value="Open endpoint" />
+            <PropertyRow label="Through-hole joints" value={String(wire.throughHoles?.length ?? 0)} mono />
               <PropertyRow label="Object ID" value={wire.id.slice(0, 8)} mono />
             </PropertySection>
             <PropertySection title="Geometry">
