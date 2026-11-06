@@ -128,7 +128,6 @@ export function buildBacksideFootprintLegend(
   const labels:LegendText[]=[];
   const [left,top,right,bottom]=footprint.boundsMm;
   const midpointX=(left+right)/2,midpointZ=(top+bottom)/2;
-  const numbers=new Set<string>();
   for(const pad of footprint.pads) {
     const number=pad.number.trim();
     if(!number) continue;
@@ -160,7 +159,6 @@ export function buildBacksideFootprintLegend(
         fontMm:TEXT_SIZE.net,align:'center',role:'net',
       });
     }
-    numbers.add(number);
   }
 
   // Footprint reference and value remain outside the body outline, keeping
