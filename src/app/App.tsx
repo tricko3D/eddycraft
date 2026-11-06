@@ -3,7 +3,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { message, open, save } from '@tauri-apps/plugin-dialog';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
-  Box, Cable, Check, ChevronDown, ChevronRight, CircleCheck, CircleDashed, CircleHelp, CircuitBoard,
+  Box, Cable, Check, ChevronDown, ChevronRight, CircleCheck, CircleDashed, CircleDot, CircleHelp, CircuitBoard,
   Command, Eye, EyeOff, FilePlus2, FolderOpen, GitBranch, Grid2X2,
   GripVertical, Layers3, Maximize,
   MousePointer2, Move3D, PanelLeftClose, PanelLeftOpen,
@@ -27,7 +27,7 @@ import { prepareProjectModels, prioritizeFootprint, clearModelResources } from '
 import { Workspace3D } from '../viewport/Workspace3D';
 import { WindowChrome } from './WindowChrome';
 import type { BoardProjector, CameraCommand, ViewPreset } from '../viewport/Workspace3D';
-import { snapComponent } from '../domain/placement-validation';
+import { snapComponent, isStagedOffBoard } from '../domain/placement-validation';
 
 type RibbonTab = 'Assembly' | 'Wiring' | 'Inspect' | 'View' | 'Tools';
 type CommandId =
@@ -503,7 +503,9 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
             <span className="tree-count">{document.kicad.components.length}</span>
           </div>
           {expanded.components && filteredComponents.map(component => {
-            const placed = placedIds.has(component.id);
+            const placed=placedIds.has(component.id);
+            const placement=document.placements?.find(p=>p.componentId===component.id);
+            const staged=Boolean(placement && isStagedOffBoard(document.board,placement));
             return <div className={selectedComponentId === component.id
                 ? 'tree-line depth-2 selected' : 'tree-line depth-2'}
               key={component.id} data-component-id={component.id}
@@ -518,10 +520,13 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
                 onComponentMenu(component.id, event.clientX, event.clientY);
               }}>
               <span className="tree-indent"/>
-              <span className={placed ? 'component-placement-status placed' : 'component-placement-status'}
-                title={placed ? 'On board' : 'Not on board'}
-                aria-label={placed ? 'On board' : 'Not on board'}>
-                {placed ? <CircleCheck size={14}/> : <CircleDashed size={14}/>}
+              <span className={placed ? staged
+                  ? 'component-placement-status staged' : 'component-placement-status placed'
+                  : 'component-placement-status'}
+                title={staged?'Staged off board':placed?'On board':'Not placed'}
+                aria-label={staged?'Staged off board':placed?'On board':'Not placed'}>
+                {staged ? <CircleDot size={14}/> :
+                  placed ? <CircleCheck size={14}/> : <CircleDashed size={14}/>}
               </span>
               <button className="tree-line-label"
                 title={component.footprint || component.value}>
