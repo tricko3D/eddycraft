@@ -25,6 +25,13 @@ const CACHE_SCHEMA: u32 = 1;
 const CONVERTER_VERSION: &str = "kicad-occt-glb-v1";
 const EVENT: &str = "kicad-assets-progress";
 static JOB_MUTEX: OnceLock<Mutex<()>> = OnceLock::new();
+static LATEST_PROGRESS: OnceLock<Mutex<Option<AssetProgress>>> = OnceLock::new();
+
+#[tauri::command]
+pub fn get_kicad_asset_progress() -> Option<AssetProgress> {
+    LATEST_PROGRESS.get_or_init(|| Mutex::new(None))
+        .lock().ok().and_then(|value| value.clone())
+}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -254,11 +261,15 @@ fn save_progress(
     let eta = if done < 3 || done >= total { None }
         else { Some(((start.elapsed().as_secs_f64() / done as f64)
             * (total - done) as f64).ceil() as u64) };
-    let _ = app.emit(EVENT, AssetProgress {
+    let status = AssetProgress {
         phase: phase.into(), done, total, cached, converted, failed,
         source: source.into(), elapsed_seconds: elapsed, eta_seconds: eta,
         errors: errors.iter().rev().take(4).cloned().collect(),
-    });
+    };
+    if let Ok(mut latest) = LATEST_PROGRESS.get_or_init(|| Mutex::new(None)).lock() {
+        *latest = Some(status.clone());
+    }
+    let _ = app.emit(EVENT, status);
 }
 fn record(family: &ModelFamily, base: &Path, key: &str, bytes: u64) -> AssetRecord {
     AssetRecord {
@@ -412,8 +423,10 @@ fn convert_inventory(
     }
     manifest.models.sort_by(|a, b| a.source.cmp(&b.source));
     manifest.failures = errors.clone();
-    for warning in &scan.warnings {
-        log_model_issue(base, "Library scan", warning);
+    for warning in &errors {
+        // The log must also capture indexing failures, not only native
+        // conversion errors, so no failure disappears behind a summary.
+        log_model_issue(base, "Library preparation", warning);
     }
     manifest.completed = failed == 0 && errors.is_empty()
         && manifest.models.len() == total;
@@ -531,6 +544,17 @@ mod tests {
         manifest.completed = true;
         assert!(manifest_complete(&manifest, "hello", &base, 0));
         assert!(!manifest_complete(&manifest, "changed", &base, 0));
+    }
+    #[test]
+    fn writes_persistent_readable_failure_log() {
+        let base = std::env::temp_dir().join(format!(
+            "protocad-logs-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        log_model_issue(&base, "R_0805.step", "KiCad exporter returned an error");
+        let saved = fs::read_to_string(log_path(&base)).unwrap();
+        assert!(saved.contains("R_0805.step"));
+        assert!(saved.contains("KiCad exporter returned an error"));
+        fs::remove_dir_all(base).unwrap();
     }
     #[test]
     fn hash_changes_for_modified_source_content() {
