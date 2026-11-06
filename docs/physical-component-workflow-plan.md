@@ -120,13 +120,12 @@ ProtoCad's application data; source KiCad tables and files are not rewritten.
 Repairs update the imported component geometry without reimporting the
 schematic, and can be reopened through File > Resolve missing footprints.
 
-All resolution attempts and the effective nickname-to-path map are logged in
-`footprint-resolution.log` under ProtoCad's app-data `kicad` folder.
-The log includes the footprint table files checked, component references,
-searched paths and failures. Export is available from File > Export KiCad
-import diagnostics or from the repair dialog. Unlike a transient toast, this
-information remains available to attach to future bug reports. Diagnostics
-may contain local filesystem paths and should be reviewed before sharing.
+Footprint resolution attempts and the effective nickname-to-path map are
+recorded in the single, persistent application-wide `app.log`. It contains
+table files checked, component references, searched paths and failures,
+alongside model-conversion warnings and frontend errors. Help > Application log
+offers a complete export of that one file. No feature-specific exports or
+separate `.log` files are used. Local filesystem paths may be included.
 
 KiCad's non-native footprint library types (Altium, Eagle, etc.) are not
 parsed as `.kicad_mod` files. The resolver logs these as unsupported; users
