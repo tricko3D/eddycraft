@@ -1,4 +1,4 @@
-import type { Heading, Vec3 } from './geometry';
+import { DEFAULT_WIRE_DIAMETER_MM, type Heading, type Vec3 } from './geometry';
 
 export interface BoardDefinition {
   id: string;
@@ -19,6 +19,8 @@ export interface BoardHole {
 export interface WirePath {
   id: string;
   netId: string | null;
+  /** Insulated outside diameter in mm. Optional only for backwards compatibility. */
+  diameterMm?: number;
   points: Vec3[];
   heading: Heading;
   start: { kind: 'boardHole'; hole: BoardHole };
@@ -32,6 +34,8 @@ export interface ProjectDocument {
   board: BoardDefinition;
   wires: WirePath[];
 }
+
+export const DEFAULT_WIRE_DIAMETER = DEFAULT_WIRE_DIAMETER_MM;
 
 export const DEFAULT_BOARD: BoardDefinition = {
   id: 'perfboard-23x15',
@@ -85,6 +89,8 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
     || b.holeRadiusMm >= b.pitchMm / 2) return false;
   return candidate.wires.every((wire) =>
     wire && typeof wire.id === 'string'
+    && (wire.diameterMm === undefined || (typeof wire.diameterMm === 'number'
+      && Number.isFinite(wire.diameterMm) && wire.diameterMm > 0 && wire.diameterMm <= 5))
     && (wire.netId === null || typeof wire.netId === 'string')
     && Array.isArray(wire.points) && wire.points.length >= 2
     && wire.points.every((p) => Array.isArray(p) && p.length === 3

@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useEditor } from './store';
-import { createDocument, holePosition, isProjectDocument } from '../domain/document';
+import { createDocument, holePosition, isProjectDocument, DEFAULT_WIRE_DIAMETER } from '../domain/document';
 import type { WirePath } from '../domain/document';
 import { Workspace3D } from '../viewport/Workspace3D';
 import { WindowChrome } from './WindowChrome';
@@ -497,7 +497,7 @@ function Inspector({ onClose }: { onClose: () => void }) {
             <PropertySection title="General">
               <PropertyRow label="Net" value="Unassigned" />
               <PropertyRow label="Wire type" value="Insulated · prototype" />
-              <PropertyRow label="Diameter" value="0.54 mm (visual)" mono />
+              <PropertyRow label="Diameter" value={`${formatMm(wire.diameterMm ?? DEFAULT_WIRE_DIAMETER)} mm`} mono />
               <PropertyRow label="Status" value="Open endpoint" />
               <PropertyRow label="Object ID" value={wire.id.slice(0, 8)} mono />
             </PropertySection>
@@ -742,7 +742,7 @@ export function App() {
     switch (command) {
       case 'select': state.finishWire(); break;
       case 'wire': state.setTool('wire'); break;
-      case 'finish-wire': state.finishWire(); break;
+      case 'finish-wire': state.finishCurrentWire(); break;
       case 'delete-wire':
         if (state.selectedWireId) state.deleteWire(state.selectedWireId);
         break;
@@ -792,6 +792,11 @@ export function App() {
         return;
       }
       if (input || paletteOpen) return;
+      if (!event.ctrlKey && !event.metaKey && !event.altKey && event.code === 'Space') {
+        event.preventDefault();
+        useEditor.getState().finishCurrentWire();
+        return;
+      }
       if ((event.ctrlKey || event.metaKey) && key === 'z') {
         event.preventDefault();
         runCommand(event.shiftKey ? 'redo' : 'undo');
@@ -877,7 +882,9 @@ export function App() {
           <div className="help-rows">
             <span>W</span><span>Create wire</span>
             <span>S</span><span>Contextual shortcut bar</span>
-            <span>Esc</span><span>Finish routing / close menu</span>
+            <span>Space</span><span>Finish wire, stay in Wire mode</span>
+            <span>Esc</span><span>Exit wire mode / close menu</span>
+            <span>Drag backward</span><span>Retract the latest segment</span>
             <span>Middle drag</span><span>Orbit camera</span>
             <span>Right drag</span><span>Pan camera</span>
             <span>Wheel</span><span>Inverted zoom</span>
