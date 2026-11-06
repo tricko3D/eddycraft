@@ -155,6 +155,7 @@ export function validatePlacement(
     return { errors: ['Anchor is outside the board'], warnings: [], canPlace: false };
   }
   if (![0,1,2,3].includes(candidate.rotationQuarterTurns) ||
+    (candidate.rotationDeg !== undefined && !Number.isFinite(candidate.rotationDeg)) ||
     (candidate.side !== 'top' && candidate.side !== 'bottom')) {
     return { errors: ['Unsupported orientation'], warnings: [], canPlace: false };
   }
