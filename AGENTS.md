@@ -55,9 +55,11 @@ Read this file before modifying any code. The repository owner delegates technic
   it and activates Move with its handles, unless the part is locked. Clicking
   empty workspace deselects. The Select and Move ribbon tools remain distinct.
   Rotation is by a **single draggable ball** on a horizontal ring around the
-  Y axis at the component body's vertical midpoint. Its yaw changes smoothly
-  while dragging, without pitch/roll. Free yaw is persisted as optional
-  `rotationDeg` alongside backwards-compatible quarter-turns.
+  Y axis at the component body's vertical midpoint. Dragging **only**
+  produces 0°, 90°, 180° and 270° rotations, jumping at 45° thresholds,
+  never intermediate free yaw. Persist quarter-turns via
+  `rotationQuarterTurns` and clear any prior free-yaw override. Historical
+  documents with optional `rotationDeg` remain readable.
 - Gizmos use actual transformed model bounds, cached for fluid editing.
   The rotation ring is centered vertically and horizontally around the model.
   X/Z translation arrows are at its base. The flip handle is ABOVE its top,
