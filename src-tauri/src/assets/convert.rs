@@ -5,7 +5,10 @@
 use std::{
     fs,
     path::Path,
-    process::Command,
+    process::{Command, Stdio},
+    sync::atomic::{AtomicBool, Ordering},
+    thread,
+    time::Duration,
 };
 
 const BOARD_VERSION: &str = "20241229";
@@ -93,6 +96,14 @@ pub(super) fn validate_glb(path: &Path) -> Result<u64, String> {
 pub(super) fn convert_model(
     cli: &Path, model: &Path, target: &Path, workspace: &Path,
 ) -> Result<u64, String> {
+    static NEVER_CANCEL: AtomicBool = AtomicBool::new(false);
+    convert_model_cancellable(cli, model, target, workspace, &NEVER_CANCEL)
+}
+
+pub(super) fn convert_model_cancellable(
+    cli: &Path, model: &Path, target: &Path, workspace: &Path, cancel: &AtomicBool,
+) -> Result<u64, String> {
+    if cancel.load(Ordering::Acquire) { return Err("Model preparation cancelled".into()); }
     fs::create_dir_all(workspace).map_err(|e| e.to_string())?;
     let ext = model.extension().and_then(|v| v.to_str()).unwrap_or_default().to_ascii_lowercase();
     // Keep the .glb suffix: some KiCad CLI versions validate output names.
@@ -105,20 +116,47 @@ pub(super) fn convert_model(
         } else {
             let board = workspace.join("single-model.kicad_pcb");
             fs::write(&board, model_board_text(model)?).map_err(|e| e.to_string())?;
-            let result = Command::new(cli)
+            // File-backed output avoids a pipe buffer deadlock with chatty
+            // exporters while retaining full diagnostics for model-import.log.
+            let output_path = workspace.join("kicad-export-output.log");
+            let output_file = fs::File::create(&output_path)
+                .map_err(|e| format!("Cannot create converter diagnostics: {e}"))?;
+            let stderr_file = output_file.try_clone().map_err(|e| e.to_string())?;
+            let mut child = Command::new(cli)
                 .args(["pcb", "export", "glb", "--no-board-body", "--force"])
                 .arg("-o").arg(&temporary)
                 .arg(&board)
-                .output()
+                .stdout(Stdio::from(output_file))
+                .stderr(Stdio::from(stderr_file))
+                .spawn()
                 .map_err(|e| format!("Unable to run KiCad 3D export: {e}"))?;
-            if !result.status.success() {
-                let stderr = String::from_utf8_lossy(&result.stderr);
-                let stdout = String::from_utf8_lossy(&result.stdout);
-                return Err(format!("KiCad exporter failed for {}: {} {}",
-                    model.display(), stderr.trim(), stdout.trim()));
+            let status = loop {
+                if cancel.load(Ordering::Acquire) {
+                    // Stop the *currently running* conversion, not just the
+                    // next queued model. Wait to release its file handles.
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err("Model preparation cancelled".into());
+                }
+                match child.try_wait() {
+                    Ok(Some(status)) => break status,
+                    Ok(None) => thread::sleep(Duration::from_millis(100)),
+                    Err(error) => {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        return Err(format!("Cannot monitor KiCad exporter: {error}"));
+                    }
+                }
+            };
+            if !status.success() {
+                let diagnostics = fs::read_to_string(&output_path).unwrap_or_default();
+                return Err(format!("KiCad exporter failed for {}: {}",
+                    model.display(), diagnostics.trim()));
             }
         }
+        if cancel.load(Ordering::Acquire) { return Err("Model preparation cancelled".into()); }
         let bytes = validate_glb(&temporary)?;
+        if cancel.load(Ordering::Acquire) { return Err("Model preparation cancelled".into()); }
         fs::rename(&temporary, target).map_err(|e| format!("Cannot commit GLB cache file: {e}"))?;
         Ok(bytes)
     })();
@@ -129,6 +167,16 @@ pub(super) fn convert_model(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn cancelled_conversion_does_not_write_a_cache_file() {
+        let dir = std::env::temp_dir().join(format!("protocad-cancel-{}", std::process::id()));
+        let target = dir.join("model.glb");
+        let cancel = AtomicBool::new(true);
+        let result = convert_model_cancellable(
+            Path::new("missing-cli"), Path::new("missing.step"), &target, &dir, &cancel);
+        assert!(result.unwrap_err().contains("cancelled"));
+        assert!(!target.exists());
+    }
     #[test]
     fn ignores_invalid_and_empty_glb_files() {
         let path = std::env::temp_dir().join(format!("protocad-empty-model-{}.glb", std::process::id()));
