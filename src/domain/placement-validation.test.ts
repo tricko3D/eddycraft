@@ -104,6 +104,20 @@ describe('footprint-based placement and snapping',()=>{
     expect(bottom.warnings.join(' ')).toContain('Drilled hole shared with U2 (top face)');
     expect(bottom.warnings.join(' ')).not.toContain('body/courtyard overlap');
   });
+  it('keeps physically separate unnumbered mounting holes distinct',()=>{
+    const p=setup();
+    p.kicad!.footprints!['Custom:DIP4']={
+      ...DIP,
+      pads:[
+        {...DIP.pads[0],number:'',atMm:[-1.27,-1.27]},
+        {...DIP.pads[0],number:'',atMm:[1.27,-1.27]},
+      ],
+    };
+    const holes=drilledHoles(p.board,at(),p.kicad!.footprints!['Custom:DIP4']);
+    expect(holes).toHaveLength(2);
+    expect(holes[0]).not.toEqual(holes[1]);
+    expect(validatePlacement(p,at()).warnings).toEqual([]);
+  });
   it('detects a wire occupying a candidate pad hole',()=>{
     const p=setup();
     const candidate=at();
