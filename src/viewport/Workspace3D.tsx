@@ -124,8 +124,10 @@ function Scene({ showGrid, showBoard, cameraCommand, onComponentMenu, onProjecto
         makeDefault
         target={[0, 0, 0]}
         mouseButtons={{
-          LEFT: -1 as THREE.MOUSE,
-          MIDDLE: THREE.MOUSE.ROTATE,
+          // A Mac trackpad generates primary-button drags, not middle-clicks.
+          // Keep gestures compatible with both a trackpad and a mouse.
+          LEFT: THREE.MOUSE.ROTATE,
+          MIDDLE: THREE.MOUSE.DOLLY,
           RIGHT: THREE.MOUSE.PAN,
         }}
         zoomSpeed={-1}
