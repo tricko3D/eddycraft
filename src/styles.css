@@ -663,3 +663,20 @@ button svg { flex: 0 0 auto; }
 .application-log-feedback,.application-log-error { padding:4px 19px; margin:0; font-size:12px; }
 .application-log-feedback { color:#3b805a; }
 .application-log-error { color:#a24035; }
+
+
+/* Phase 2: one component tree with status markers rather than placement controls. */
+.component-placement-status { flex:0 0 15px; width:15px; height:18px;
+  display:flex; align-items:center; justify-content:center; color:#a1aab7; }
+.component-placement-status.placed { color:#387f65; }
+.tree-line.selected .component-placement-status.placed { color:#28795d; }
+.component-context-menu { width:238px; min-width:238px; padding:6px; }
+.component-context-heading { padding:9px 10px 10px; display:flex;
+  flex-direction:column; gap:3px; border-bottom:1px solid var(--edge-soft);
+  margin-bottom:4px; }
+.component-context-heading strong { font:650 11px var(--mono); color:#263e60; }
+.component-context-heading span { color:#7b8798; font-size:10px;
+  overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.component-context-menu button:disabled { opacity:.42; cursor:default; }
+.component-context-menu button:hover:disabled { background:transparent; }
+.component-context-menu button:focus-visible { background:var(--blue-soft); }
