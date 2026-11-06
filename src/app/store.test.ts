@@ -204,8 +204,7 @@ describe('editor document commands', () => {
     };
     useEditor.getState().importKiCad(imported);
     useEditor.getState().selectComponent('uuid-a');
-    useEditor.getState().setTool('place');
-    useEditor.getState().startWire({ column: 2, row: 3 });
+    useEditor.getState().placeSelectedComponent({ column: 2, row: 3 });
     let state = useEditor.getState();
     expect(state.document.placements).toEqual([{
       componentId: 'uuid-a', anchorHole: { column: 2, row: 3 },
@@ -215,8 +214,7 @@ describe('editor document commands', () => {
     expect(state.tool).toBe('select');
     state.rotateSelectedComponent();
     expect(useEditor.getState().document.placements?.[0].rotationQuarterTurns).toBe(1);
-    useEditor.getState().setTool('place');
-    useEditor.getState().startWire({ column: 4, row: 5 });
+    useEditor.getState().placeSelectedComponent({ column: 4, row: 5 });
     state = useEditor.getState();
     expect(state.document.placements).toHaveLength(1);
     expect(state.document.placements?.[0].anchorHole).toEqual({ column: 4, row: 5 });
@@ -243,8 +241,7 @@ describe('editor document commands', () => {
     };
     useEditor.getState().importKiCad(imported);
     useEditor.getState().selectComponent('uuid-flip');
-    useEditor.getState().setTool('place');
-    useEditor.getState().startWire({ column: 8, row: 6 });
+    useEditor.getState().placeSelectedComponent({ column: 8, row: 6 });
     const original = useEditor.getState().document.placements![0];
     const before = useEditor.getState().history.length;
     useEditor.getState().flipSelectedComponent();
@@ -309,7 +306,6 @@ describe('editor document commands', () => {
     };
     useEditor.getState().importKiCad(imported);
     useEditor.getState().selectComponent('part');
-    useEditor.getState().setTool('place');
     useEditor.getState().placeSelectedComponent({column:2,row:3});
     const before=useEditor.getState().history.length;
     const original=useEditor.getState().document.placements![0];
