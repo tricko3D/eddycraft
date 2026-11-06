@@ -7,6 +7,8 @@ import type { ModelRecord } from './model-assets';
 
 const RAD = Math.PI / 180;
 const METERS_TO_MM = 1000;
+const modelBoundsCache = new WeakMap<ModelRecord,WeakMap<PhysicalFootprint,THREE.Box3>>();
+
 export interface GizmoLayout {
   /** Rotation ring goes through the visible body's vertical center. */
   center: [number,number,number];
@@ -29,27 +31,44 @@ export function componentGizmoLayout(
   const bounds=new THREE.Box3();
   let hasModel=false;
   if (footprint && record?.parts.length) {
-    const root=new THREE.Group();
-    for (const part of record.parts) {
-      const model=footprint.models[part.index];
-      if (!model) continue;
-      const transform=new THREE.Group();
-      transform.position.set(model.offsetMm[0],model.offsetMm[2],model.offsetMm[1]);
-      transform.rotation.set(
-        model.rotationDeg[0]*RAD,-model.rotationDeg[2]*RAD,
-        model.rotationDeg[1]*RAD,
-      );
-      const scene=part.scene.clone(true);
-      scene.scale.set(
-        model.scale[0]*METERS_TO_MM,
-        model.scale[2]*METERS_TO_MM,
-        model.scale[1]*METERS_TO_MM,
-      );
-      transform.add(scene);
-      root.add(transform);
+    // GLB bounding-box traversal is expensive on large KiCad modules. The
+    // model is immutable in the resource cache, so compute it only once per
+    // actual loaded model and resolved footprint, not on every pointer move.
+    const cached=modelBoundsCache.get(record)?.get(footprint);
+    if (cached) {
+      bounds.copy(cached);
+      hasModel=true;
+    } else {
+      const root=new THREE.Group();
+      for (const part of record.parts) {
+        const model=footprint.models[part.index];
+        if (!model) continue;
+        const transform=new THREE.Group();
+        transform.position.set(model.offsetMm[0],model.offsetMm[2],model.offsetMm[1]);
+        transform.rotation.set(
+          model.rotationDeg[0]*RAD,-model.rotationDeg[2]*RAD,
+          model.rotationDeg[1]*RAD,
+        );
+        const scene=part.scene.clone(true);
+        scene.scale.set(
+          model.scale[0]*METERS_TO_MM,
+          model.scale[2]*METERS_TO_MM,
+          model.scale[1]*METERS_TO_MM,
+        );
+        transform.add(scene);
+        root.add(transform);
+      }
+      bounds.setFromObject(root);
+      hasModel=!bounds.isEmpty();
+      if (hasModel) {
+        let keyed=modelBoundsCache.get(record);
+        if (!keyed) {
+          keyed=new WeakMap<PhysicalFootprint,THREE.Box3>();
+          modelBoundsCache.set(record,keyed);
+        }
+        keyed.set(footprint,bounds.clone());
+      }
     }
-    bounds.setFromObject(root);
-    hasModel=!bounds.isEmpty();
   }
   if (!hasModel) {
     const [l,t,r,b]=footprint?.boundsMm??[-3,-3,3,3];
