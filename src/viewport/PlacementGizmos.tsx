@@ -119,6 +119,7 @@ export function PlacementGizmos({componentId,placement,board,footprint,layout}:{
   // World Y rotation and X/Z polar angles have opposite signs.
   const markerAngle=-currentYaw*RAD;
   const ringActive=hovered==='rotate' || gesture?.source==='rotate';
+  const atCardinalStop=Math.abs(currentYaw/90-Math.round(currentYaw/90))<0.00001;
 
   useEffect(()=>()=> {
     dragRef.current?.detach();
@@ -251,7 +252,8 @@ export function PlacementGizmos({componentId,placement,board,footprint,layout}:{
         onPointerOut={event=>{event.stopPropagation();hover('rotate',false);}}
         onClick={event=>event.stopPropagation()}>
         <torusGeometry args={[radius,ringActive?0.35:0.23,12,96]}/>
-        <meshBasicMaterial color={ringActive?'#edc16b':ROTATE_COLOR}
+        <meshBasicMaterial color={ringActive && atCardinalStop ? '#60bfa3'
+            : ringActive ? '#edc16b' : ROTATE_COLOR}
           transparent opacity={0.94} depthTest={false} depthWrite={false}
           toneMapped={false}/>
       </mesh>
@@ -264,7 +266,8 @@ export function PlacementGizmos({componentId,placement,board,footprint,layout}:{
         onClick={event=>event.stopPropagation()}>
         <mesh renderOrder={25}>
           <sphereGeometry args={[0.85,20,16]}/>
-          <meshStandardMaterial color={ringActive?'#ffe29a':ROTATE_COLOR}
+          <meshStandardMaterial color={ringActive && atCardinalStop ? '#60d8aa'
+              : ringActive ? '#ffe29a' : ROTATE_COLOR}
             metalness={0.32} roughness={0.3} depthTest={false} depthWrite={false}/>
         </mesh>
         {/* Raycast target is larger than the decorative ball: useful on a
