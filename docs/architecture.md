@@ -137,3 +137,28 @@ the log directly, including the saved path. UI copy avoids describing the
 internal converter unless technical diagnostics are explicitly requested.
 Runtime conversion on a real Windows KiCad installation still needs
 acceptance testing, independently of compiling on GitHub Actions.
+
+## Bulk model cancellation and cache management
+
+An optional whole-library preparation is tracked as a single exclusive job.
+A cancel command signals a shared atomic cancellation flag, checked while
+hashing, between batches and every 100 ms while waiting on active KiCad child
+exporters. Active exporters are explicitly terminated and awaited. Any partial
+GLB is removed; completed, validated GLBs remain reusable. The manifest is
+checkpointed as incomplete and Settings shows the cancelled state. Cancellation
+is distinct from an exporter failure and never treats the remaining queue as
+converted. A restart can reuse existing validated GLB files.
+
+Settings can clear generated GLBs, temporary conversion folders, per-project
+inventories and the global catalog, after explicit confirmation. Native Rust
+refuses deletion while bulk or on-demand conversion holds the asset job lock.
+The CLI override and error log are retained. Pending frontend on-demand model
+requests predating a cache clear are invalidated, so clearing does not
+immediately repopulate the cache.
+
+GitHub Actions now cache Node's package-download directory and Rust dependency
+build outputs, but do not cache node_modules. Windows builds reuse the
+already-compiled frontend assets using a CI-specific Tauri configuration.
+Both frontend tests and native Rust tests remain enabled. The repository does
+not yet commit npm/Cargo lockfiles, so fully reproducible dependency versions
+and efficient lockfile-keyed cache invalidation remain future improvements.
