@@ -889,6 +889,7 @@ export function App() {
   const [paletteQuery, setPaletteQuery] = useState('');
   const [contextMenu, setContextMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [componentMenu, setComponentMenu] = useState<ComponentMenuTarget | null>(null);
+  const [pendingUnplaceId,setPendingUnplaceId]=useState<string|null>(null);
   const [browserFocus, setBrowserFocus] = useState<{ id: string; revision: number } | null>(null);
   const boardProjectorRef = useRef<BoardProjector | null>(null);
   const browserDragRef = useRef<{
@@ -1124,15 +1125,6 @@ export function App() {
         setBrowserFocus(previous => ({ id, revision: (previous?.revision ?? 0) + 1 }));
         setNotice(null);
         break;
-      case 'place':
-        if (placement) {
-          setActiveTab('assembly');
-          setNotice('Component already on the board. Use Find in board to locate it.');
-          break;
-        }
-        setActiveTab('assembly');
-        state.setTool('place');
-        break;
       case 'model':
         setModelPreviewId(id);
         break;
@@ -1140,7 +1132,7 @@ export function App() {
         if (placement) state.flipSelectedComponent();
         break;
       case 'unplace':
-        if (placement) state.unplaceSelectedComponent();
+        if (placement) setPendingUnplaceId(id);
         break;
     }
   }, [locateComponent, setNotice]);
@@ -1190,9 +1182,17 @@ export function App() {
     switch (command) {
       case 'select': state.finishWire(); break;
       case 'wire': state.setTool('wire'); break;
-      case 'place-component': case 'move-component':
-        state.setTool('place'); setActiveTab('assembly'); break;
-      case 'rotate-component': state.rotateSelectedComponent(); break;
+      case 'move-component':
+        if (state.selectedComponentId && state.document.placements?.some(
+          placement=>placement.componentId===state.selectedComponentId)) {
+          state.setTool('move');setActiveTab('assembly');
+        }
+        break;
+      case 'unplace-component':
+        if (state.selectedComponentId && state.document.placements?.some(
+          placement=>placement.componentId===state.selectedComponentId))
+          setPendingUnplaceId(state.selectedComponentId);
+        break;
       case 'finish-wire': state.finishCurrentWire(); break;
       case 'delete-wire':
         if (state.selectedWireId) state.deleteWire(state.selectedWireId);
@@ -1231,6 +1231,10 @@ export function App() {
 
   useEffect(() => {
     function onKeyboard(event: KeyboardEvent) {
+      if (pendingUnplaceId) {
+        if (event.key==='Escape') setPendingUnplaceId(null);
+        return;
+      }
       if (modelSettingsOpen || modelPreviewId || repairDialogOpen || appLogOpen) {
         if (event.key === 'Escape') {
           if (appLogOpen) setAppLogOpen(false);
@@ -1289,13 +1293,23 @@ export function App() {
       } else if (!event.ctrlKey && !event.metaKey && !event.altKey) {
         if (key === 'w') runCommand('wire');
         if (key === 's') useEditor.getState().setShortcutOpen(!useEditor.getState().shortcutOpen);
-        if (event.key === 'Delete' || event.key === 'Backspace') runCommand('delete-wire');
+        if (event.key === 'Delete' || event.key === 'Backspace') {
+          const state=useEditor.getState();
+          if (state.selectedComponentId && state.document.placements?.some(
+            placement=>placement.componentId===state.selectedComponentId)) {
+            event.preventDefault();
+            setPendingUnplaceId(state.selectedComponentId);
+          } else if (state.selectedWireId) {
+            event.preventDefault();
+            runCommand('delete-wire');
+          }
+        }
       }
     }
     window.addEventListener('keydown', onKeyboard);
     return () => window.removeEventListener('keydown', onKeyboard);
   }, [paletteOpen, runCommand, modelSettingsOpen, modelPreviewId,
-    repairDialogOpen, appLogOpen, componentMenu, contextMenu]);
+    repairDialogOpen, appLogOpen, componentMenu, contextMenu, pendingUnplaceId]);
 
   const browserStyle = useMemo(() => ({ width: browserWidth }), [browserWidth]);
   const inspectorStyle = useMemo(() => ({ width: inspectorWidth }), [inspectorWidth]);
@@ -1394,6 +1408,17 @@ export function App() {
       </div>
       <StatusBar />
       {appLogOpen && <ApplicationLogDialog onClose={() => setAppLogOpen(false)} />}
+      {pendingUnplaceId && (() => {
+        const component=project.kicad?.components.find(c=>c.id===pendingUnplaceId);
+        if (!component || !project.placements?.some(p=>p.componentId===pendingUnplaceId)) return null;
+        return <ConfirmUnplaceDialog reference={component.reference}
+          onCancel={() => setPendingUnplaceId(null)}
+          onConfirm={() => {
+            useEditor.getState().selectComponent(pendingUnplaceId);
+            useEditor.getState().unplaceSelectedComponent();
+            setPendingUnplaceId(null);
+          }}/>;
+      })()}
       {modelSettingsOpen && <KiCadAssetSetup
         onClose={() => setModelSettingsOpen(false)}
         onCacheCleared={() => clearModelResources()} />}
