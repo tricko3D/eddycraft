@@ -18,6 +18,7 @@ import type { KiCadImport, WirePath } from '../domain/document';
 import { SchematicViewer, type SchematicFocusRequest } from './SchematicViewer';
 import { KiCadAssetSetup } from './KiCadAssetSetup';
 import { ModelPreviewModal } from './ModelPreviewModal';
+import { MissingFootprintDialog, type FootprintRepairResult } from './MissingFootprintDialog';
 import { prepareProjectModels, prioritizeFootprint, clearModelResources } from '../viewport/model-assets';
 import { Workspace3D } from '../viewport/Workspace3D';
 import { WindowChrome } from './WindowChrome';
@@ -842,6 +843,7 @@ export function App() {
   const [schematicFocus, setSchematicFocus] = useState<SchematicFocusRequest | null>(null);
   const [modelSettingsOpen, setModelSettingsOpen] = useState(false);
   const [modelPreviewId, setModelPreviewId] = useState<string | null>(null);
+  const [repairDialogOpen, setRepairDialogOpen] = useState(false);
   const [importBusy, setImportBusy] = useState(false);
   const importInProgress = useRef(false);
   const notice = useEditor((state) => state.notice);
@@ -850,6 +852,10 @@ export function App() {
   const project = useEditor((state) => state.document);
   const kicad = project.kicad;
   const selectedComponentId = useEditor((state) => state.selectedComponentId);
+  // Saved projects with unresolved footprints offer the same repair workflow.
+  useEffect(() => {
+    setRepairDialogOpen(Boolean(kicad?.missingFootprints?.length));
+  }, [project.id, kicad?.sourcePath]);
   // Begin preparing every referenced footprint model as soon as an assembly
   // is opened or its KiCad source is imported, not when a part is placed.
   useEffect(() => {
@@ -994,8 +1000,8 @@ export function App() {
       const mapped = new Set(data.sheets.flatMap(sheet =>
         (sheet.locations ?? []).map(loc => loc.componentId))).size;
       setSchematicFocus(null);
-      setNotice(`Imported ${data.components.length} components and ${data.sheets.length} sheets; ${mapped} mapped components`
-        + (data.mappingWarnings?.length ? ` (${data.mappingWarnings.join('; ')})` : ''));
+      setNotice(`Imported ${data.components.length} components and ${data.sheets.length} sheets; ${mapped} mapped components`);
+      setRepairDialogOpen(Boolean(data.missingFootprints?.length));
     } catch (error) {
       setNotice(error instanceof Error ? error.message : String(error));
     } finally {
@@ -1045,7 +1051,7 @@ export function App() {
 
   useEffect(() => {
     function onKeyboard(event: KeyboardEvent) {
-      if (modelSettingsOpen || modelPreviewId) {
+      if (modelSettingsOpen || modelPreviewId || repairDialogOpen) {
         if (event.key === 'Escape') setModelPreviewId(null);
         return;
       }
@@ -1091,7 +1097,7 @@ export function App() {
     }
     window.addEventListener('keydown', onKeyboard);
     return () => window.removeEventListener('keydown', onKeyboard);
-  }, [paletteOpen, runCommand, modelSettingsOpen, modelPreviewId]);
+  }, [paletteOpen, runCommand, modelSettingsOpen, modelPreviewId, repairDialogOpen]);
 
   const browserStyle = useMemo(() => ({ width: browserWidth }), [browserWidth]);
   const inspectorStyle = useMemo(() => ({ width: inspectorWidth }), [inspectorWidth]);
@@ -1162,6 +1168,13 @@ export function App() {
       {modelSettingsOpen && <KiCadAssetSetup
         onClose={() => setModelSettingsOpen(false)}
         onCacheCleared={() => clearModelResources()} />}
+      {repairDialogOpen && kicad && (kicad.missingFootprints?.length ?? 0) > 0 &&
+        <MissingFootprintDialog source={kicad}
+          onRepair={(result: FootprintRepairResult) => {
+            useEditor.getState().resolveKiCadFootprints(result);
+            if (!result.missing.length) setRepairDialogOpen(false);
+          }}
+          onClose={() => setRepairDialogOpen(false)} />}
       {modelPreviewId && kicad && (() => {
         const component = kicad.components.find(c => c.id === modelPreviewId);
         return component ? <ModelPreviewModal key={component.id}
