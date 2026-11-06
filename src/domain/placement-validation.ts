@@ -23,6 +23,17 @@ export function boardFaceFromCameraY(board:BoardDefinition,cameraY:number):'top'
   return cameraY < -board.thicknessMm/2 ? 'bottom' : 'top';
 }
 
+/** A part can be intentionally staged in the workspace without being
+ * inserted into the substrate. This is distinct from an unplaced part. */
+export function isStagedOffBoard(
+  board:BoardDefinition,placement:ComponentPlacement,
+):boolean {
+  const [x,,z]=componentFrame(board,placement).position;
+  const halfW=(board.columns+1)*board.pitchMm/2;
+  const halfD=(board.rows+1)*board.pitchMm/2;
+  return Math.abs(x)>halfW || Math.abs(z)>halfD;
+}
+
 export const MAGNET_RADIUS_MM = 0.55;
 export const PAD_SNAP_TOLERANCE_MM = 0.2;
 const BODY_CLEARANCE_MM = 0.3;
@@ -152,10 +163,9 @@ export function validatePlacement(
       !Number.isFinite(candidate.freePositionMm[1])))
     return {errors:['Invalid placement coordinates'],warnings:[],canPlace:false};
 
-  const extentCenter=componentFrame(board,candidate).position;
+  const staging=isStagedOffBoard(board,candidate);
   const halfW=(board.columns+1)*board.pitchMm/2;
   const halfD=(board.rows+1)*board.pitchMm/2;
-  const staging=Math.abs(extentCenter[0])>halfW || Math.abs(extentCenter[2])>halfD;
   const footprint = placementFootprint(project,candidate.componentId);
   if (!footprint) {
     warnings.push('Footprint geometry unavailable; pad alignment cannot be verified');
