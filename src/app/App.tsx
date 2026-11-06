@@ -7,7 +7,7 @@ import {
   Command, Eye, EyeOff, FilePlus2, FolderOpen, GitBranch, Grid2X2,
   GripVertical, Layers3, Maximize,
   MousePointer2, Move3D, PanelLeftClose, PanelLeftOpen,
-  PanelRightOpen, Rotate3D, Ruler, Save as SaveIcon,
+  PanelRightOpen, Ruler, Save as SaveIcon,
   Search, Settings2, Trash2, Waypoints, X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -20,6 +20,7 @@ import { KiCadAssetSetup } from './KiCadAssetSetup';
 import { ModelPreviewModal } from './ModelPreviewModal';
 import { ApplicationLogDialog } from './ApplicationLogDialog';
 import { ComponentContextMenu, type ComponentMenuAction, type ComponentMenuTarget } from './ComponentActions';
+import { ConfirmUnplaceDialog } from './ConfirmUnplaceDialog';
 import { reportAppEvent } from './app-logging';
 import { MissingFootprintDialog, type FootprintRepairResult } from './MissingFootprintDialog';
 import { prepareProjectModels, prioritizeFootprint, clearModelResources } from '../viewport/model-assets';
@@ -30,11 +31,11 @@ import { snapComponent } from '../domain/placement-validation';
 
 type RibbonTab = 'Assembly' | 'Wiring' | 'Inspect' | 'View' | 'Tools';
 type CommandId =
-  | 'select' | 'wire' | 'finish-wire' | 'delete-wire'
+  | 'select' | 'wire' | 'finish-wire' | 'delete-wire' | 'unplace-component'
   | 'open' | 'save' | 'new' | 'undo' | 'redo' | 'open-palette'
   | 'view-isometric' | 'view-top' | 'view-bottom' | 'view-front' | 'view-left' | 'view-right'
   | 'toggle-grid' | 'toggle-browser' | 'toggle-inspector'
-  | 'help' | 'manage-models' | 'application-log' | 'resolve-footprints' | 'view-3d-model' | 'import-kicad' | 'place-component' | 'move-component' | 'rotate-component'
+  | 'help' | 'manage-models' | 'application-log' | 'resolve-footprints' | 'view-3d-model' | 'import-kicad' | 'move-component'
   | 'edit-wire' | 'bend-wire' | 'junction' | 'measure' | 'highlight-net' | 'export-glb';
 
 interface RibbonAction {
@@ -57,9 +58,8 @@ const ribbon: Record<RibbonTab, RibbonGroup[]> = {
       { id: 'wire', label: 'Create Wire', icon: Cable, help: 'Start manual extrusion · W' },
     ] },
     { title: 'Components', actions: [
-      { id: 'place-component', label: 'Place', icon: CircuitBoard, help: 'Choose an imported component and click a board hole' },
-      { id: 'move-component', label: 'Move', icon: Move3D, help: 'Choose a placed component and click its new anchor hole' },
-      { id: 'rotate-component', label: 'Rotate', icon: Rotate3D, help: 'Rotate selected placed component 90°' },
+      { id: 'move-component', label: 'Move', icon: Move3D,
+        help: 'Manipulate the selected placed component with 3D handles' },
     ] },
     { title: 'Workspace', actions: [
       { id: 'view-isometric', label: 'Isometric', icon: Box },
@@ -232,6 +232,7 @@ const menus: Record<MenuName, MenuItem[]> = {
     { title: 'Redo', id: 'redo', shortcut: 'Ctrl+Y' },
     { separator: true },
     { title: 'Select', id: 'select', shortcut: 'Esc' },
+    { title: 'Unplace component', id: 'unplace-component', shortcut: 'Delete' },
     { title: 'Delete wire', id: 'delete-wire', shortcut: 'Delete' },
   ],
   View: [
@@ -263,7 +264,7 @@ const menus: Record<MenuName, MenuItem[]> = {
 const toolsGroups: { title: string; actions: RibbonAction[] }[] = [
   { title: 'Select', actions: allActions.filter(action => ['select'].includes(action.id)) },
   { title: 'Placement', actions: allActions.filter(action =>
-    ['place-component', 'move-component', 'rotate-component'].includes(action.id)) },
+    action.id === 'move-component') },
   { title: 'Wiring', actions: allActions.filter(action =>
     ['wire', 'finish-wire', 'delete-wire'].includes(action.id)) },
   { title: 'Edit wire', actions: allActions.filter(action =>
