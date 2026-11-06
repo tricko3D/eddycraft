@@ -3,6 +3,7 @@
 //! KiCad-generated SVG sheets are snapshots for the read-only 2D viewer.
 use serde::{Deserialize, Serialize};
 use super::mapping::{self, SymbolLocation};
+use super::footprint::{self, PhysicalFootprint};
 use std::{
     collections::BTreeMap,
     env, fs,
@@ -41,6 +42,8 @@ pub struct ImportedKiCad {
     pub components: Vec<ImportedComponent>,
     pub sheets: Vec<ImportedSheet>,
     pub net_count: usize,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub footprints: BTreeMap<String, PhysicalFootprint>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mapping_warnings: Vec<String>,
 }
@@ -181,7 +184,7 @@ pub fn parse_kicad_xml(source: &str, origin: &str, cli_version: &str) -> Result<
     Ok(ImportedKiCad {
         source_path: origin.into(), schematic_path: origin.into(),
         cli_version: cli_version.into(), components, sheets: vec![], net_count,
-        mapping_warnings: vec![],
+        mapping_warnings: vec![], footprints: BTreeMap::new(),
     })
 }
 
@@ -213,6 +216,18 @@ fn import_kicad_project_blocking(path: String) -> Result<ImportedKiCad, String> 
     let xml = fs::read_to_string(&netlist).map_err(|error| error.to_string())?;
     let mut imported = parse_kicad_xml(&xml, &path, &version)?;
     imported.schematic_path = schematic.to_string_lossy().to_string();
+    // Resolve the actual footprint library once per distinct footprint.
+    // A missing or invalid library must never block a schematic-only import.
+    match crate::assets::catalog::detect_installation(None) {
+        Ok(install) => {
+            let ids = imported.components.iter().map(|c| c.footprint.clone());
+            let (footprints, warnings) = footprint::read_project_footprints(&install, &input, ids);
+            imported.footprints = footprints;
+            imported.mapping_warnings.extend(warnings);
+        }
+        Err(error) => imported.mapping_warnings.push(format!(
+            "Footprint library inspection unavailable: {error}")),
+    }
 
     let svg_folder = folder.join("sheets");
     fs::create_dir_all(&svg_folder).map_err(|error| error.to_string())?;
