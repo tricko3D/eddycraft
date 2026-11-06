@@ -187,7 +187,13 @@ impl Drop for TemporaryExport {
 
 /// Imports without modifying the KiCad project. All exported files are temporary.
 #[tauri::command]
-pub fn import_kicad_project(path: String) -> Result<ImportedKiCad, String> {
+pub async fn import_kicad_project(path: String) -> Result<ImportedKiCad, String> {
+    tauri::async_runtime::spawn_blocking(move || import_kicad_project_blocking(path))
+        .await
+        .map_err(|error| format!("KiCad worker failed: {error}"))?
+}
+
+fn import_kicad_project_blocking(path: String) -> Result<ImportedKiCad, String> {
     let input = PathBuf::from(&path);
     let schematic = resolve_schematic(&input)?;
     let (cli, version) = kicad_cli()?;

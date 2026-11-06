@@ -805,7 +805,7 @@ export function App() {
   }, [project, setNotice]);
 
   const requestDocumentAction = useCallback(async (action: 'new' | 'open') => {
-    if (documentChangeInProgress.current || closingInProgress.current) return;
+    if (documentChangeInProgress.current || closingInProgress.current || importInProgress.current) return;
     documentChangeInProgress.current = true;
     try {
       if (!await confirmReplacingModifiedDocument()) return;
