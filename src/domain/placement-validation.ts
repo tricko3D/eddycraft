@@ -18,6 +18,11 @@ export interface BoardProjection {
   side: ComponentPlacement['side'];
 }
 
+/** Camera under the substrate mounts on B.Cu, never inside or above the board. */
+export function boardFaceFromCameraY(board:BoardDefinition,cameraY:number):'top'|'bottom' {
+  return cameraY < -board.thicknessMm/2 ? 'bottom' : 'top';
+}
+
 export const PAD_SNAP_TOLERANCE_MM = 0.2;
 const BODY_CLEARANCE_MM = 0.3;
 
