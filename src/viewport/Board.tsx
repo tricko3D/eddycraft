@@ -2,10 +2,15 @@ import { useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useEditor } from '../app/store';
 import { holePosition, type BoardDefinition, type BoardHole } from '../domain/document';
+import type { AssemblyDisplayStyle } from '../app/assembly-view-settings';
+import { FEATURE_EDGE_MATERIAL, featureEdgesFor } from './display-material';
 
 const TOP_PAD_Y = 0.045;
 
-function BoardBody({ board }: { board: BoardDefinition }) {
+function BoardBody({ board, displayStyle }: {
+  board: BoardDefinition;
+  displayStyle: AssemblyDisplayStyle;
+}) {
   const geometry = useMemo(() => {
     const width = (board.columns + 1) * board.pitchMm;
     const depth = (board.rows + 1) * board.pitchMm;
@@ -36,14 +41,31 @@ function BoardBody({ board }: { board: BoardDefinition }) {
     return result;
   }, [board]);
 
-  return (
+  const outline=useMemo(()=>
+    displayStyle==='transparent-edges'?featureEdgesFor(geometry):null,
+    [geometry,displayStyle]);
+  return <group>
     <mesh geometry={geometry} receiveShadow>
-      <meshStandardMaterial color="#176b53" roughness={0.78} metalness={0.04} side={THREE.DoubleSide} />
+      {displayStyle==='shaded' &&
+        <meshStandardMaterial color="#176b53" roughness={0.78}
+          metalness={0.04} side={THREE.DoubleSide}/>}
+      {displayStyle==='unshaded' &&
+        <meshBasicMaterial color="#176b53" side={THREE.DoubleSide}/>}
+      {displayStyle==='wireframe' &&
+        <meshBasicMaterial color="#43687a" wireframe side={THREE.DoubleSide}/>}
+      {displayStyle==='transparent-edges' &&
+        <meshBasicMaterial color="#2f9a7d" transparent opacity={0.16}
+          depthWrite={false} side={THREE.DoubleSide}/>}
     </mesh>
-  );
+    {outline && <lineSegments geometry={outline} material={FEATURE_EDGE_MATERIAL}
+      raycast={()=>null}/>}
+  </group>;
 }
 
-function BoardPads({ board }: { board: BoardDefinition }) {
+function BoardPads({ board, displayStyle }: {
+  board: BoardDefinition;
+  displayStyle: AssemblyDisplayStyle;
+}) {
   const count = board.columns * board.rows;
   const top = useRef<THREE.InstancedMesh>(null);
   const bottom = useRef<THREE.InstancedMesh>(null);
@@ -71,11 +93,18 @@ function BoardPads({ board }: { board: BoardDefinition }) {
     () => new THREE.RingGeometry(board.holeRadiusMm, board.padOuterRadiusMm, 24),
     [board.holeRadiusMm, board.padOuterRadiusMm],
   );
-  const material = useMemo(
-    () => new THREE.MeshStandardMaterial({
-      color: '#d1aa73', metalness: 0.75, roughness: 0.29, side: THREE.DoubleSide,
-    }), [],
-  );
+  const material=useMemo(() => {
+    if(displayStyle==='shaded') return new THREE.MeshStandardMaterial({
+      color:'#d1aa73',metalness:0.75,roughness:0.29,side:THREE.DoubleSide,
+    });
+    return new THREE.MeshBasicMaterial({
+      color:displayStyle==='wireframe'?'#ad9874':'#d1aa73',
+      transparent:displayStyle==='transparent-edges',
+      opacity:displayStyle==='transparent-edges'?0.32:1,
+      depthWrite:displayStyle!=='transparent-edges',
+      side:THREE.DoubleSide,
+    });
+  },[displayStyle]);
 
   return (
     <>
@@ -152,15 +181,17 @@ function HoleHalo({ board, hole, color }: {
   );
 }
 
-export function Board() {
+export function Board({displayStyle='shaded'}:{
+  displayStyle?:AssemblyDisplayStyle;
+}) {
   const board = useEditor((s) => s.document.board);
   return (
     <group onClick={event => {
       event.stopPropagation();
       useEditor.getState().clearSelection();
     }}>
-      <BoardBody board={board} />
-      <BoardPads board={board} />
+      <BoardBody board={board} displayStyle={displayStyle}/>
+      <BoardPads board={board} displayStyle={displayStyle}/>
       <HoleHitTargets board={board} />
     </group>
   );
