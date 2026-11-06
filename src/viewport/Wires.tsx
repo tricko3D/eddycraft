@@ -135,8 +135,13 @@ function GizmoHandle({ wire, direction, board, onPreview }: {
   const vertical = Math.abs(axis[1]) > 0.5;
   const stepMm = vertical ? wireDiameter(wire) : board.pitchMm;
   const forward: Vec3 = [wire.heading[0], 0, wire.heading[1]];
+  const lateral: Vec3 = [-forward[2], 0, forward[0]];
+  // The two vertical handles sit separately above the tip rather than
+  // covering one another when the board is viewed from directly above.
+  const split = direction === 'up' ? 0.7 : -0.7;
   const visualOffset: Vec3 = vertical
-    ? [forward[0] * 1.6, 0, forward[2] * 1.6]
+    ? [forward[0] * 1.6 + lateral[0] * split, 0,
+      forward[2] * 1.6 + lateral[2] * split]
     : [axis[0] * 0.55, 0, axis[2] * 0.55];
   const arrowLength = vertical ? 2.0 : 2.6;
   const arrowQuaternion = useMemo(
