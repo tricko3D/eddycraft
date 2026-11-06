@@ -1,0 +1,38 @@
+import type { BoardDefinition } from './document';
+
+/** Pad-per-hole through-hole prototyping boards. Dimension labels are nominal
+ * market names: sellers' edge margins vary, so geometry is hole-grid-driven. */
+const PITCH = 2.54;
+export const PERFBOARD_PRESETS: readonly BoardDefinition[] = [
+  {id:'perfboard-5x7',label:'Perfboard 5 × 7 cm',columns:18,rows:24,pitchMm:PITCH,thicknessMm:1.6,holeRadiusMm:0.5,padOuterRadiusMm:0.95,edgeTabs:false},
+  {id:'perfboard-7x9',label:'Perfboard 7 × 9 cm',columns:26,rows:34,pitchMm:PITCH,thicknessMm:1.6,holeRadiusMm:0.5,padOuterRadiusMm:0.95,edgeTabs:false},
+  {id:'perfboard-9x15',label:'Perfboard 9 × 15 cm',columns:34,rows:57,pitchMm:PITCH,thicknessMm:1.6,holeRadiusMm:0.5,padOuterRadiusMm:0.95,edgeTabs:false},
+  {id:'perfboard-10x15',label:'Perfboard 10 × 15 cm',columns:37,rows:57,pitchMm:PITCH,thicknessMm:1.6,holeRadiusMm:0.5,padOuterRadiusMm:0.95,edgeTabs:false},
+];
+export const PERFBOARD_MAX_HOLES = 100;
+export function makeCustomBoard(input:{
+  columns:number;rows:number; pitchMm:number; thicknessMm:number;
+  holeDiameterMm:number; padDiameterMm:number; edgeTabs:boolean;
+}):BoardDefinition {
+  const {columns,rows,pitchMm,thicknessMm,holeDiameterMm,padDiameterMm,edgeTabs}=input;
+  if(!Number.isInteger(columns)||!Number.isInteger(rows)||columns<2||rows<2||
+    columns>PERFBOARD_MAX_HOLES||rows>PERFBOARD_MAX_HOLES||
+    !Number.isFinite(pitchMm)||pitchMm<1||pitchMm>10||
+    !Number.isFinite(thicknessMm)||thicknessMm<0.5||thicknessMm>5||
+    !Number.isFinite(holeDiameterMm)||holeDiameterMm<=0||
+    !Number.isFinite(padDiameterMm)||padDiameterMm<=holeDiameterMm||
+    padDiameterMm>=pitchMm||holeDiameterMm>=pitchMm)
+    throw new Error('Invalid board dimensions, drill or pad size.');
+  return {
+    id:'custom',label:`Custom ${columns} × ${rows}`,
+    columns,rows,pitchMm,thicknessMm,
+    holeRadiusMm:holeDiameterMm/2,padOuterRadiusMm:padDiameterMm/2,edgeTabs,
+  };
+}
+export function boardSizeMm(board:BoardDefinition):[number,number] {
+  return [(board.columns+1)*board.pitchMm,(board.rows+1)*board.pitchMm];
+}
+export function boardHasHole(board:BoardDefinition,column:number,row:number):boolean {
+  return Number.isInteger(column)&&Number.isInteger(row)
+    &&column>=0&&row>=0&&column<board.columns&&row<board.rows;
+}
