@@ -90,7 +90,7 @@ describe('footprint-based placement and snapping',()=>{
   });
   it('warns when a footprint extends past the edge',()=>{
     const p=setup();
-    const result=validatePlacement(p,at('a',0,0));
+    const result=validatePlacement(p,at('a',p.board.columns-1,p.board.rows-1));
     expect(result.canPlace).toBe(true);
     expect(result.warnings).toContain('Component outline extends beyond board edges');
   });
