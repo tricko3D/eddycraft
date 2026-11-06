@@ -116,10 +116,13 @@ export function dragWireRoute(
   if (signedSteps < 0 && !retracted) return null;
 
   if (remaining > EPS) {
-    if (signedSteps < 0) {
-      // A backward gesture cannot add a new reverse leg after the last bend.
-      remaining = 0;
-    } else {
+    // Negative drags must de-extrude, not accidentally create a U-turn.
+    // Exception: a vertical drag that has already consumed its former leg
+    // can continue past an actual horizontal bend, producing the new vertical
+    // leg in the SAME gesture. At the starting anchor, never reverse.
+    const continueAfterBend = signedSteps >= 0 ||
+      (retracted && Math.abs(direction[1]) > 0.5 && points.length > 1);
+    if (continueAfterBend) {
       const end = points[points.length - 1];
       const target = cleanPoint(add(end, scaled(direction, remaining)));
       if (points.length === 1) points.push(target);
