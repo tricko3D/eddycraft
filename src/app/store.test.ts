@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useEditor } from './store';
 import { createDocument } from '../domain/document';
+import { dragWireRoute } from '../domain/route-drag';
 
 describe('editor document commands', () => {
   beforeEach(() => {
@@ -80,6 +81,21 @@ describe('editor document commands', () => {
     expect(useEditor.getState().document.wires[0].points[2][0]).toBeCloseTo(finalX + 2 * 2.54);
     useEditor.getState().redo();
     expect(useEditor.getState().document.wires[0].points[2][0]).toBeCloseTo(finalX);
+  });
+
+  it('commits an entire continuous through-hole drag as one undoable edit', () => {
+    useEditor.getState().setTool('wire');
+    useEditor.getState().startWire({ column: 11, row: 7 });
+    const baseline = useEditor.getState().document.wires[0];
+    const route = dragWireRoute(baseline, [0, -1, 0], 6, useEditor.getState().document.board);
+    expect(route?.throughHoles).toHaveLength(1);
+    expect(route && useEditor.getState().commitWireDrag(route)).toBe(true);
+    expect(useEditor.getState().history).toHaveLength(2);
+    expect(useEditor.getState().document.wires[0].throughHoles).toHaveLength(1);
+    useEditor.getState().undo();
+    expect(useEditor.getState().document.wires[0].throughHoles).toBeUndefined();
+    useEditor.getState().redo();
+    expect(useEditor.getState().document.wires[0].throughHoles).toHaveLength(1);
   });
 
   it('renames the project without mutating the previous document history', () => {
