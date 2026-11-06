@@ -911,8 +911,14 @@ export function App() {
       (key,value)=>window.localStorage.setItem(key,value));
   },[assemblyView]);
   const toggleLayer=useCallback((layer:AssemblyLayer)=>{
+    // Hiding an actively manipulated object also ends its pointer gesture,
+    // otherwise orbit could remain locked when its handles unmount.
+    if(layer==='components' && assemblyView.visibility.components)
+      useEditor.getState().cancelPlacementGesture();
+    if(layer==='wires' && assemblyView.visibility.wires)
+      useEditor.getState().setWireHandleDragging(false);
     setAssemblyView(view=>toggleAssemblyLayer(view,layer));
-  },[]);
+  },[assemblyView.visibility.components,assemblyView.visibility.wires]);
   const setDisplayStyle=useCallback((style:AssemblyDisplayStyle)=>{
     setAssemblyView(view=>({...view,style}));
   },[]);
