@@ -84,6 +84,14 @@ pub fn detect_installation(override_cli: Option<&str>) -> Result<LibraryInstalla
     let mut symbol_roots = search_installation_directory(prefix, "symbols");
     let mut footprint_roots = search_installation_directory(prefix, "footprints");
     let mut model_roots = search_installation_directory(prefix, "3dmodels");
+    #[cfg(target_os = "macos")]
+    {
+        // For /Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli,
+        // prefix resolves to Contents; KiCad data ships in SharedSupport.
+        symbol_roots.insert(0,prefix.join("SharedSupport/symbols"));
+        footprint_roots.insert(0,prefix.join("SharedSupport/footprints"));
+        model_roots.insert(0,prefix.join("SharedSupport/3dmodels"));
+    }
     for (kind, list) in [
         ("SYMBOL_DIR", &mut symbol_roots),
         ("FOOTPRINT_DIR", &mut footprint_roots),
