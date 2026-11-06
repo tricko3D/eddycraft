@@ -88,7 +88,9 @@ Follow-up screenshots and CAD-style controls led to these revisions:
   dimensions**, not on pin 1. The ring sits at the model's midheight.
   It has a **single draggable ball**, not two tangent arrowheads. Rotating
   the ball updates the actual GLB continuously during the gesture, including
-  smooth transitions across 0/360 degrees; the exact yaw is saved.
+  smooth transitions across 0/360 degrees. It magnetically snaps at 0°, 90°,
+  180° and 270° with a small tolerance and hysteresis; between those points,
+  rotation remains free. The resulting yaw is saved.
 - Four red/blue X/Z arrows sit at the component's physical **base**. The flip
   indicator sits **above the top**, with a faded arrow showing the current
   mounting normal and a green arrow pointing to the opposite board face.
