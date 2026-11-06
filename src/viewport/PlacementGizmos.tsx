@@ -10,7 +10,7 @@ import { componentFrame } from '../domain/physical-placement';
 import { snapComponent } from '../domain/placement-validation';
 import {
   angleFromScreenPointer, normalizeYawDegrees, projectedAxisOffsetMm,
-  shortestAngleDelta,
+  shortestAngleDelta, snapYawDegrees,
 } from '../domain/gizmo-movement';
 import type { GizmoLayout } from './component-gizmo-layout';
 
@@ -153,6 +153,7 @@ export function PlacementGizmos({componentId,placement,board,footprint,layout}:{
     let previousAngle=angleFromScreenPointer(
       event.clientX,event.clientY,ringScreenX,ringScreenY);
     let accumulated=0;
+    let snappedStop: number|null=null;
     // Screen-space axis projection, taken once at gesture start, so a move
     // remains stable as the gizmo follows the temporary model pose.
     camera.updateMatrixWorld();
@@ -181,9 +182,12 @@ export function PlacementGizmos({componentId,placement,board,footprint,layout}:{
         if(next===null) return;
         if(previousAngle!==null) accumulated+=shortestAngleDelta(next,previousAngle);
         previousAngle=next;
+        const rawYaw=normalizeYawDegrees(yawAtStart-accumulated*DEG);
+        const snapped=snapYawDegrees(rawYaw,snappedStop);
+        snappedStop=snapped.stop;
         state.updatePlacementGesture({
           ...placement,
-          rotationDeg:normalizeYawDegrees(yawAtStart-accumulated*DEG),
+          rotationDeg:snapped.angle,
         });
       } else {
         const motion=[native.clientX-startX,native.clientY-startY] as const;
