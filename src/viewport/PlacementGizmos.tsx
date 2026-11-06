@@ -9,7 +9,8 @@ import type {
 import { componentFrame } from '../domain/physical-placement';
 import { snapComponent } from '../domain/placement-validation';
 import {
-  normalizeYawDegrees, projectedAxisOffsetMm, shortestAngleDelta,
+  angleFromScreenPointer, normalizeYawDegrees, projectedAxisOffsetMm,
+  shortestAngleDelta,
 } from '../domain/gizmo-movement';
 import type { GizmoLayout } from './component-gizmo-layout';
 
@@ -30,24 +31,6 @@ const ARROWS: {
   {id:'z+',axis:'z',direction:[0,0,1],color:Z_COLOR},
   {id:'z-',axis:'z',direction:[0,0,-1],color:Z_COLOR},
 ];
-
-function boardPoint(
-  native:PointerEvent, gl:THREE.WebGLRenderer, camera:THREE.Camera, y:number,
-):THREE.Vector3|null {
-  const rect=gl.domElement.getBoundingClientRect();
-  if (rect.width<=0 || rect.height<=0) return null;
-  const pointer=new THREE.Vector2(
-    (native.clientX-rect.left)/rect.width*2-1,
-    1-(native.clientY-rect.top)/rect.height*2,
-  );
-  const ray=new THREE.Raycaster();
-  ray.setFromCamera(pointer,camera);
-  return ray.ray.intersectPlane(
-    new THREE.Plane(new THREE.Vector3(0,1,0),-y),new THREE.Vector3());
-}
-function angleAt(point:THREE.Vector3, x:number, z:number):number {
-  return Math.atan2(point.z-z,point.x-x);
-}
 
 function ArrowHandle({color,direction,distance,active,onHover,onPointerDown}:{
   color:string;
@@ -119,7 +102,7 @@ export function PlacementGizmos({componentId,placement,board,footprint,layout}:{
   footprint?:PhysicalFootprint;
   layout:GizmoLayout;
 }) {
-  const {gl,camera}=useThree();
+  const {gl,camera,controls}=useThree();
   const dragRef=useRef<Drag|null>(null);
   const [hovered,setHovered]=useState<Handle|null>(null);
   const gesture=useEditor(state=>state.placementGesture);
@@ -150,11 +133,25 @@ export function PlacementGizmos({componentId,placement,board,footprint,layout}:{
     if(!useEditor.getState().beginPlacementGesture(componentId,
       mode==='rotate'?'rotate':'move')) return;
 
+    // Take capture on the originating 3D handle, just like the wire gizmos.
+    // This retains the active trackpad/mouse pointer while it crosses other
+    // meshes or leaves the ball's tiny projected hit target.
+    const captureTarget=event.target;
+    try { captureTarget.setPointerCapture(event.pointerId); } catch { /* not supported */ }
+    // OrbitControls also receives canvas-level native events; disable it
+    // immediately, before the reactive "manipulating" prop is rendered.
+    const orbit=controls as {enabled?:boolean}|null;
+    if(orbit) orbit.enabled=false;
+
     const startX=event.clientX,startY=event.clientY;
     const yawAtStart=placement.rotationDeg ?? placement.rotationQuarterTurns*90;
-    const ringPivot=[x,ringY,z] as const;
-    const initial=boardPoint(event.nativeEvent,gl,camera,ringY);
-    let previousAngle=initial?angleAt(initial,ringPivot[0],ringPivot[2]):null;
+    camera.updateMatrixWorld();
+    const viewport=gl.domElement.getBoundingClientRect();
+    const projectedCenter=new THREE.Vector3(x,ringY,z).project(camera);
+    const ringScreenX=viewport.left+(projectedCenter.x+1)*viewport.width/2;
+    const ringScreenY=viewport.top+(1-projectedCenter.y)*viewport.height/2;
+    let previousAngle=angleFromScreenPointer(
+      event.clientX,event.clientY,ringScreenX,ringScreenY);
     let accumulated=0;
     // Screen-space axis projection, taken once at gesture start, so a move
     // remains stable as the gizmo follows the temporary model pose.
@@ -177,9 +174,11 @@ export function PlacementGizmos({componentId,placement,board,footprint,layout}:{
         dragRef.current?.detach();dragRef.current=null;return;
       }
       if(mode==='rotate') {
-        const point=boardPoint(native,gl,camera,ringPivot[1]);
-        if(!point) return;
-        const next=angleAt(point,ringPivot[0],ringPivot[2]);
+        // Screen-space angles remain usable even when the camera is nearly
+        // parallel to the ring plane. A ray/plane hit can fail in that view.
+        const next=angleFromScreenPointer(
+          native.clientX,native.clientY,ringScreenX,ringScreenY);
+        if(next===null) return;
         if(previousAngle!==null) accumulated+=shortestAngleDelta(next,previousAngle);
         previousAngle=next;
         state.updatePlacementGesture({
@@ -211,6 +210,8 @@ export function PlacementGizmos({componentId,placement,board,footprint,layout}:{
       window.removeEventListener('pointermove',onMove);
       window.removeEventListener('pointerup',end);
       window.removeEventListener('pointercancel',end);
+      try { captureTarget.releasePointerCapture(event.pointerId); }
+      catch { /* capture may have ended during pointercancel */ }
     };
     dragRef.current={pointerId:event.pointerId,detach};
     window.addEventListener('pointermove',onMove);
@@ -238,16 +239,25 @@ export function PlacementGizmos({componentId,placement,board,footprint,layout}:{
           toneMapped={false}/>
       </mesh>
       {/* One grabbable ball, whose angle follows actual component yaw live. */}
-      <mesh position={[Math.cos(markerAngle)*radius,0,Math.sin(markerAngle)*radius]}
-        renderOrder={25} userData={{action:'Drag to rotate'}}
+      <group position={[Math.cos(markerAngle)*radius,0,Math.sin(markerAngle)*radius]}
+        userData={{action:'Drag to rotate'}}
         onPointerDown={event=>begin('rotate',event)}
         onPointerOver={event=>{event.stopPropagation();hover('rotate',true);}}
         onPointerOut={event=>{event.stopPropagation();hover('rotate',false);}}
         onClick={event=>event.stopPropagation()}>
-        <sphereGeometry args={[0.85,20,16]}/>
-        <meshStandardMaterial color={ringActive?'#ffe29a':ROTATE_COLOR}
-          metalness={0.32} roughness={0.3} depthTest={false} depthWrite={false}/>
-      </mesh>
+        <mesh renderOrder={25}>
+          <sphereGeometry args={[0.85,20,16]}/>
+          <meshStandardMaterial color={ringActive?'#ffe29a':ROTATE_COLOR}
+            metalness={0.32} roughness={0.3} depthTest={false} depthWrite={false}/>
+        </mesh>
+        {/* Raycast target is larger than the decorative ball: useful on a
+            dense Retina trackpad screen without making the ball look huge. */}
+        <mesh>
+          <sphereGeometry args={[1.7,16,12]}/>
+          <meshBasicMaterial transparent opacity={0}
+            depthTest={false} depthWrite={false}/>
+        </mesh>
+      </group>
     </group>
 
     {/* X/Z axis arrows remain at the base, not the middle or top. */}
