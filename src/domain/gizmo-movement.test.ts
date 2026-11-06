@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { normalizedQuarterTurn, projectedAxisOffsetMm, projectedAxisSteps } from './gizmo-movement';
+import {
+  normalizedQuarterTurn, normalizeYawDegrees, shortestAngleDelta,
+  projectedAxisOffsetMm, projectedAxisSteps,
+} from './gizmo-movement';
 
 describe('3D component gizmo movement', () => {
   it('snaps both signed axis directions to whole board pitches', () => {
@@ -21,6 +24,13 @@ describe('3D component gizmo movement', () => {
     expect(projectedAxisSteps([10, 10], [0, 0])).toBeNull();
     expect(projectedAxisSteps([10, 10], [1, 1])).toBeNull();
     expect(projectedAxisSteps([10, 10], [Number.NaN, 8])).toBeNull();
+  });
+  it('tracks smooth Y rotation and keeps the ball moving over the -π boundary',()=>{
+    expect(normalizeYawDegrees(370)).toBeCloseTo(10);
+    expect(normalizeYawDegrees(-15)).toBeCloseTo(345);
+    expect(shortestAngleDelta(-Math.PI+0.1,Math.PI-0.1)).toBeCloseTo(0.2);
+    expect(shortestAngleDelta(Math.PI-0.1,-Math.PI+0.1)).toBeCloseTo(-0.2);
+    expect(shortestAngleDelta(1.4,0.8)).toBeCloseTo(0.6);
   });
   it('wraps positive and negative Y rotations into quarter turns', () => {
     expect(normalizedQuarterTurn(0)).toBe(0);
