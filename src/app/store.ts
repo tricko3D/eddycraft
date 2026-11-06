@@ -159,6 +159,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     if (old?.anchorHole.column===candidate?.anchorHole.column
       && old?.anchorHole.row===candidate?.anchorHole.row
       && old?.rotationQuarterTurns===candidate?.rotationQuarterTurns
+      && old?.rotationDeg===candidate?.rotationDeg
       && old?.side===candidate?.side
       && old?.freePositionMm?.[0]===candidate?.freePositionMm?.[0]
       && old?.freePositionMm?.[1]===candidate?.freePositionMm?.[1]
