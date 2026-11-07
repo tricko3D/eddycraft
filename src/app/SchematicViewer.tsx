@@ -18,6 +18,7 @@ export interface SchematicFocusRequest {
 interface SchematicViewerProps {
   source: KiCadImport;
   selectedComponentId: string | null;
+  selectedComponentIds?:readonly string[];
   focusRequest: SchematicFocusRequest | null;
   onSelectComponent: (id: string,additive:boolean) => void;
   onComponentContextMenu?: (id: string, x: number, y: number) => void;
@@ -28,7 +29,8 @@ interface SchematicViewerProps {
  * source schematic positions, not text recognition or injected SVG markup.
  */
 export function SchematicViewer({
-  source, selectedComponentId, focusRequest, onSelectComponent, onComponentContextMenu,
+  source, selectedComponentId, selectedComponentIds=[], focusRequest,
+  onSelectComponent, onComponentContextMenu,
 }: SchematicViewerProps) {
   const [page, setPage] = useState(0);
   const [camera, setCamera] = useState<SchematicCamera>({ scale: 1, x: 0, y: 0 });
@@ -167,7 +169,8 @@ export function SchematicViewer({
 
   if (!sheet) return <div className="schematic-empty">No schematic sheets are available.</div>;
 
-  const currentSelections = locations.filter(loc => loc.componentId === selectedComponentId);
+  const currentSelections = locations.filter(loc =>
+    loc.componentId===selectedComponentId||selectedComponentIds.includes(loc.componentId));
   const pointerLocation = (clientX: number, clientY: number) => {
     const rect = viewport.current?.getBoundingClientRect();
     if (!rect) return null;
