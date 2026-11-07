@@ -79,8 +79,9 @@ export function PlaceAllDialog({document,onClose,onPlace}:{
                 <ComponentSnapshot footprint={document.kicad?.footprints?.[component.footprint]??
                   modelRecords[component.footprint]?.footprint}
                   footprintName={component.footprint}/>
-                <FootprintSnapshot footprint={document.kicad?.footprints?.[component.footprint]??
-                  modelRecords[component.footprint]?.footprint}/>
+                <FootprintSnapshot component={component}
+                  footprint={document.kicad?.footprints?.[component.footprint]??
+                    modelRecords[component.footprint]?.footprint}/>
               </div>
               <div className="place-all-component"><strong>{component.reference}</strong>
                 <span>{component.value||component.footprint}</span></div>
