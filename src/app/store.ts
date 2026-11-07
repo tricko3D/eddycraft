@@ -299,6 +299,9 @@ export const useEditor = create<EditorState>((set, get) => ({
         notice:null});
       return true;
     }
+    const transferred=Boolean(previous &&
+      (previous.boardId??assemblyBoards(state.document)[0].id)!==
+      (placement.boardId??assemblyBoards(state.document)[0].id));
     set({
       ...pushDocument(state,{
         ...state.document,
@@ -312,7 +315,9 @@ export const useEditor = create<EditorState>((set, get) => ({
       placementGesture:null,
       tool:gesture.source==='move'||gesture.source==='rotate'?'move':'select',
       activeWireId:null,selectedWireId:null,
-      notice:placementWarningText(issues.warnings),
+      notice:transferred
+        ?'Component moved to another board. Existing wires remain in place and may need reconnecting.'
+        :placementWarningText(issues.warnings),
     });
     return true;
   },
