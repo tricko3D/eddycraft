@@ -26,14 +26,20 @@ assembly now supports more than one independently positioned board instance,
 including the previous single-board documents (which are interpreted as a
 primary board). Each new board is placed at a fixed 12 mm edge spacing. Boards
 can be rotated only in 90 degree steps and connected by clicking edge puzzle
-handles on different boards; self-joins and board overlaps are rejected.
+3D extruded puzzle handles on different boards; self-joins and board
+overlaps are rejected. No join handles appear with only one board, and
+joined edges show 3D separation handles instead. No HTML overlays are used.
 Joining denotes physical proximity, **never automatic electrical connectivity**.
 
-The old tab protrusions were replaced with continuous 7.6 mm edge solder
-rails, copper rings around oblong solder slots and four circular screw holes.
-These are representative geometries, not a manufacturer's mechanical drawing.
-The regular 2.54 mm hole grid remains distinct from the solder rails. Common
-nominal board sizes and editable custom sizes are available through the
+The old rectangular tabs and drilled oblong slots were replaced with solid
+surface copper solder fingers and four circular fixing bores. The 7 × 9 cm
+vendor profile follows the documented 90 × 70 mm outer outline, 806 regular
+holes (31 × 26), four 3 mm mounting holes, and 48 edge solder fingers
+(24 on each edge). Exact XY copper/fixing positions are still approximations
+because a dimensioned manufacturer CAD model has not been confirmed.
+Other common board presets remain representative nominal sizes. The regular
+2.54 mm hole grid is separate from the surface contacts. Editable custom
+boards and presets are available through the
 Boards tree **+** button or by changing a selected board's type in Properties.
 The picker has a left board list and a live 3D preview. No board modal is
 opened automatically when creating a new assembly.
@@ -48,7 +54,11 @@ face and board; it preserves existing manual/locked placements and reports
 unplaceable parts. Board assignments are saved even when a part cannot be
 automatically placed.
 
-The full status bar opens a compact Problems drawer on click or keyboard.
+The full status bar opens a compact Problems drawer on click or keyboard;
+clicking the drawer heading also closes it. All native `select` elements in
+the React application have been replaced by a consistent portal listbox with
+keyboard support. The Place All list includes static component GLB/footprint-
+based thumbnails and original KiCad pad diagrams without per-row 3D canvases.
 Errors and warnings include board-body overlap, missing models/footprints and
 conservative component courtyard/pad issues. Model retry is per footprint.
 Board collisions are based on physical rectangular outlines, **not exact
