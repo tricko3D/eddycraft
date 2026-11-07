@@ -199,9 +199,12 @@ Read this file before modifying any code. The repository owner delegates technic
   current viewport. Use `ComponentPlacement.boardId` for placed parts and
   `componentBoardAssignments` for unplaced destinations. Legacy placements
   and wires belong to the primary board.
-- Common board presets are approximate nominal dimensions. `edgeTabs`
-  means continuous solder-slot rails with mounting holes; the 2.54 mm grid
-  does not expand into the rails. Rendering and collision bounds must agree.
+- `edgeTabs` denotes non-drilled solid copper edge fingers and four true
+  circular mounting bores, never oblong cutouts. The 7 × 9 cm profile uses
+  documented 806-hole, 48-finger and 4 × Ø3 mm fixing-hole counts; precise
+  manufacturer XY positions are NOT known. Other sizes remain nominal.
+  Physical outlines and drilled-hole grids are distinct, and rendering and
+  board collision bounds must agree.
 - Only permit board edits and rotations when source geometry and existing
   assignments remain safe. Existing primary-board wiring is local to its
   original board; it must not be silently rebased or treated as secondary
@@ -210,7 +213,11 @@ Read this file before modifying any code. The repository owner delegates technic
   component side and preserves all previously placed/locked components.
   The KiCad sheet grouping is a batch assignment affordance, not a new
   KiCad electrical association. No net-based routing is implied.
-- The entire bottom bar opens the Problems drawer. Board overlap reports
+- The entire bottom bar opens the Problems drawer; its top heading also
+  collapses it. Use the shared `CadSelect` instead of browser-native
+  `<select>` controls. Per-row Place All previews are STATIC thumbnail images
+  from the shared offscreen renderer, never interactive WebGL canvases.
+  Board overlap reports
   a geometric error; footprint/courtyard overlaps are conservative warnings,
   not claims of precise imported mesh interference. Keep the single app.log.
 - Phase 4 remains a **draft** until TypeScript/Vitest, native Windows/macOS
