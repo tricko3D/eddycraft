@@ -950,7 +950,6 @@ function ContextMenu({ menu, onClose, onCommand }: {
   onClose: () => void;
   onCommand: (command: CommandId) => void;
 }) {
-  const resume = useEditor((state) => state.resumeWire);
   const select = useEditor((state) => state.selectWire);
   return (
     <div className="context-scrim" onClick={onClose} onContextMenu={(event) => { event.preventDefault(); onClose(); }}>
@@ -958,7 +957,6 @@ function ContextMenu({ menu, onClose, onCommand }: {
         style={{ left: Math.max(8, Math.min(menu.x, window.innerWidth - 200)), top: Math.max(8, Math.min(menu.y, window.innerHeight - 150)) }}
         onClick={(event) => event.stopPropagation()}>
         <button onClick={() => { select(menu.id); onClose(); }}><MousePointer2 size={15} /> Select wire</button>
-        <button onClick={() => { resume(menu.id); onClose(); }}><Cable size={15} /> Continue routing</button>
         <div className="context-divider" />
         <button className="danger" onClick={() => { select(menu.id); onCommand('delete-wire'); onClose(); }}><Trash2 size={15} /> Delete wire</button>
       </div>

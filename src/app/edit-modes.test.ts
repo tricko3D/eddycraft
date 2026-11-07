@@ -93,3 +93,28 @@ describe('exclusive CAD edit modes with Accept / Discard',()=>{
     expect(useEditor.getState().selectedComponentIds).toEqual([]);
   });
 });
+
+describe('Wire mode uses the selected target',()=>{
+ it('accepts a selected wire and opens a real editing session immediately',()=>{
+  useEditor.getState().setTool('wire');
+  useEditor.getState().startWire({column:5,row:5});
+  const id=useEditor.getState().activeWireId!;
+  useEditor.getState().acceptEditSession();
+  useEditor.getState().selectWire(id);
+  expect(useEditor.getState().editSession).toBeNull();
+  useEditor.getState().setTool('wire');
+  expect(useEditor.getState().activeWireId).toBe(id);
+  expect(useEditor.getState().editSession?.kind).toBe('wire');
+  useEditor.getState().discardEditSession();
+  expect(useEditor.getState().tool).toBe('select');
+ });
+ it('turns a selected hole into a new wire when W is activated',()=>{
+  useEditor.getState().startWire({column:5,row:5});
+  expect(useEditor.getState().document.wires).toHaveLength(0);
+  useEditor.getState().setTool('wire');
+  expect(useEditor.getState().editSession?.kind).toBe('wire');
+  expect(useEditor.getState().document.wires).toHaveLength(1);
+  useEditor.getState().discardEditSession();
+  expect(useEditor.getState().document.wires).toHaveLength(0);
+ });
+});
