@@ -16,17 +16,17 @@ import type { GizmoLayout } from './component-gizmo-layout';
 
 type Handle = 'x+' | 'x-' | 'z+' | 'z-' | 'rotate' | 'flip';
 type Drag = { pointerId: number; detach: () => void };
-const X_COLOR = '#e06e61';
-const Z_COLOR = '#548ce2';
-const ROTATE_COLOR = '#d6a041';
-const FLIP_COLOR = '#43a597';
+const X_COLOR = '#ff383f';
+const Z_COLOR = '#1677ff';
+const ROTATE_COLOR = '#ffb300';
+const FLIP_COLOR = '#00cb8a';
 const DEG = 180 / Math.PI;
 const RAD = Math.PI / 180;
 const UP = new THREE.Vector3(0,1,0);
 /** Visible gizmo thickness multiplier. Change this one value to compare
  * handle thicknesses (1 = original, 1.5 = 50% thicker, 2 = twice).
  * This does not scale arrow lengths, their hit targets or physical moves. */
-export const GIZMO_THICKNESS = 1.5;
+export const GIZMO_THICKNESS = 1.2;
 const ARROWS: {
   id: Handle; axis:'x'|'z'; direction:[number,number,number]; color:string;
 }[] = [
@@ -79,8 +79,8 @@ function ArrowHandle({color,direction,distance,active,onHover,onPointerDown}:{
 function FlipArrow({up,active}:{
   up:boolean; active:boolean;
 }) {
-  const color=active?FLIP_COLOR:'#a8bfc7';
-  const opacity=active?0.98:0.27;
+  const color=active?FLIP_COLOR:'#38e0c2';
+  const opacity=active?1:0.58;
   return <group position={[up?-0.85:0.85,0,0]}
     rotation={up?[0,0,0]:[Math.PI,0,0]}>
     <mesh position={[0,0.2,0]} renderOrder={28} raycast={()=>null}>
@@ -276,8 +276,8 @@ export function PlacementGizmos({componentId,placement,board,boardInstance,footp
       <mesh rotation={[-Math.PI/2,0,0]} renderOrder={22}
         raycast={()=>null}>
         <torusGeometry args={[radius,(ringActive?0.35:0.23)*GIZMO_THICKNESS,12,96]}/>
-        <meshBasicMaterial color={ringActive && atCardinalStop ? '#60bfa3'
-            : ringActive ? '#edc16b' : ROTATE_COLOR}
+        <meshBasicMaterial color={ringActive && atCardinalStop ? '#1af29b'
+            : ringActive ? '#ffd11a' : ROTATE_COLOR}
           transparent opacity={0.94} depthTest={false} depthWrite={false}
           toneMapped={false}/>
       </mesh>
@@ -290,8 +290,8 @@ export function PlacementGizmos({componentId,placement,board,boardInstance,footp
         onClick={event=>event.stopPropagation()}>
         <mesh renderOrder={25}>
           <sphereGeometry args={[1.25*GIZMO_THICKNESS,20,16]}/>
-          <meshStandardMaterial color={ringActive && atCardinalStop ? '#60d8aa'
-              : ringActive ? '#ffe29a' : ROTATE_COLOR}
+          <meshStandardMaterial color={ringActive && atCardinalStop ? '#17ffa6'
+              : ringActive ? '#fff032' : ROTATE_COLOR}
             metalness={0.32} roughness={0.3} depthTest={false} depthWrite={false}/>
         </mesh>
         {/* Raycast target is larger than the decorative ball: useful on a
