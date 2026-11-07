@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import {holePosition,assemblyBoards,type ComponentPlacement,type ProjectDocument}
   from './document';
 import {placementFootprint,placementExtent,validatePlacement,isStagedOffBoard,
@@ -144,9 +145,8 @@ export function planPlaceAll(
     const fd=Math.abs(footprint.boundsMm[3]-footprint.boundsMm[1]);
     // Respect real model overhangs when allocating staging width, including
     // parts wider than their footprint outlines.
-    const width=Math.max(8,fw,fd,model?.bounds.getSize(
-      {x:0,y:0,z:0} as never).x??0,model?.bounds.getSize(
-      {x:0,y:0,z:0} as never).z??0);
+    const modelSize=model?.bounds.getSize(new THREE.Vector3());
+    const width=Math.max(8,fw,fd,modelSize?.x??0,modelSize?.z??0);
     const worldX=overflowCursor+width/2;
     overflowCursor+=width+10;
     const [x,z]=rotateBoardVector(worldX-instance.positionMm[0],
