@@ -15,6 +15,23 @@ describe('editor document commands', () => {
     expect(useEditor.getState().document.wires).toHaveLength(0);
   });
 
+  it('clears previously hovered pads when moving a component',()=>{
+    const doc=createDocument();
+    doc.kicad={sourcePath:'board.kicad_pro',schematicPath:'board.kicad_sch',
+      cliVersion:'10',netCount:0,sheets:[],
+      components:[{id:'U1',reference:'U1',value:'Part',
+        footprint:'Test:Part',libraryId:'Test:Part',sheetPath:'/',pins:{}}]};
+    doc.placements=[{componentId:'U1',anchorHole:{column:4,row:5},
+      side:'top',rotationQuarterTurns:0}];
+    useEditor.getState().setDocument(doc);
+    useEditor.getState().selectComponent('U1');
+    useEditor.getState().setHoveredHole({column:4,row:5});
+    useEditor.getState().setTool('move');
+    expect(useEditor.getState().tool).toBe('move');
+    expect(useEditor.getState().hoveredHole).toBeNull();
+    expect(useEditor.getState().selectedHole).toBeNull();
+  });
+
   it('locks camera orbit during wire arrow drag and always releases the lock',()=>{
     const editor=useEditor.getState();
     editor.setTool('wire');
