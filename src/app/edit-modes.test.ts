@@ -1,0 +1,91 @@
+import {beforeEach,describe,expect,it} from 'vitest';
+import {createDocument,assemblyBoards} from '../domain/document';
+import {PERFBOARD_PRESETS} from '../domain/perfboard-library';
+import {useEditor} from './store';
+
+beforeEach(()=>useEditor.getState().setDocument(createDocument()));
+
+describe('exclusive CAD edit modes with Accept / Discard',()=>{
+  it('stays in Board Join after the first edge and refuses other modes',()=>{
+    const e=useEditor.getState();
+    e.addBoard(PERFBOARD_PRESETS[0]);
+    const [a,b]=assemblyBoards(useEditor.getState().document);
+    const before=useEditor.getState().document;
+    useEditor.getState().selectBoard(a.id);
+    useEditor.getState().clickBoardEdge(a.id,'east');
+    expect(useEditor.getState().editSession?.kind).toBe('board-join');
+    expect(useEditor.getState().pendingEdgeJoin?.boardId).toBe(a.id);
+    useEditor.getState().setTool('wire');
+    expect(useEditor.getState().editSession?.kind).toBe('board-join');
+    expect(useEditor.getState().tool).toBe('select');
+    useEditor.getState().selectBoard(b.id);
+    expect(useEditor.getState().selectedBoardId).toBe(a.id);
+    useEditor.getState().clickBoardEdge(b.id,'west');
+    expect(assemblyBoards(useEditor.getState().document).some(x=>x.joinedTo)).toBe(true);
+    useEditor.getState().discardEditSession();
+    expect(useEditor.getState().document).toEqual(before);
+    expect(useEditor.getState().editSession).toBeNull();
+    expect(useEditor.getState().pendingEdgeJoin).toBeNull();
+    expect(useEditor.getState().boardSelectionActive).toBe(false);
+  });
+  it('Accept preserves board changes and exits mode without lingering join icons',()=>{
+    useEditor.getState().addBoard(PERFBOARD_PRESETS[0]);
+    const [a,b]=assemblyBoards(useEditor.getState().document);
+    useEditor.getState().selectBoard(a.id);
+    useEditor.getState().clickBoardEdge(a.id,'east');
+    useEditor.getState().clickBoardEdge(b.id,'west');
+    useEditor.getState().acceptEditSession();
+    expect(assemblyBoards(useEditor.getState().document).some(x=>x.joinedTo)).toBe(true);
+    expect(useEditor.getState().editSession).toBeNull();
+    expect(useEditor.getState().pendingEdgeJoin).toBeNull();
+    expect(useEditor.getState().boardSelectionActive).toBe(false);
+  });
+  it('Discard reverts wires and Accept keeps them without remaining in Wire mode',()=>{
+    useEditor.getState().setTool('wire');
+    useEditor.getState().startWire({column:5,row:5});
+    expect(useEditor.getState().document.wires).toHaveLength(1);
+    useEditor.getState().discardEditSession();
+    expect(useEditor.getState().document.wires).toHaveLength(0);
+    expect(useEditor.getState().tool).toBe('select');
+    useEditor.getState().setTool('wire');
+    useEditor.getState().startWire({column:5,row:5});
+    useEditor.getState().acceptEditSession();
+    expect(useEditor.getState().document.wires).toHaveLength(1);
+    expect(useEditor.getState().tool).toBe('select');
+    expect(useEditor.getState().editSession).toBeNull();
+  });
+  it('moves, rotates and flips a selection rigidly, then discards the whole session',()=>{
+    const doc=createDocument();
+    doc.kicad={sourcePath:'t',schematicPath:'t',cliVersion:'10',sheets:[],netCount:0,
+      components:['A','B'].map(id=>({
+        id,reference:id,value:'Part',footprint:'Test:Part',
+        libraryId:'Test:Part',sheetPath:'/',pins:{},
+      }))};
+    doc.placements=[
+      {componentId:'A',anchorHole:{column:8,row:8},
+        rotationQuarterTurns:0,side:'top'},
+      {componentId:'B',anchorHole:{column:10,row:8},
+        rotationQuarterTurns:0,side:'top'},
+    ];
+    useEditor.getState().setDocument(doc);
+    useEditor.getState().selectComponent('A');
+    useEditor.getState().toggleComponentSelection('B');
+    expect(useEditor.getState().editSession?.kind).toBe('move');
+    expect(useEditor.getState().tool).toBe('move');
+    expect(useEditor.getState().beginGroupGesture('move')).toBe(true);
+    useEditor.getState().updateGroupGesture({kind:'translate',
+      dx:doc.board.pitchMm*2,dz:0});
+    expect(useEditor.getState().commitPlacementGesture()).toBe(true);
+    expect(useEditor.getState().document.placements?.map(p=>p.anchorHole.column))
+      .toEqual([10,12]);
+    expect(useEditor.getState().flipSelectedGroup()).toBe(true);
+    expect(useEditor.getState().document.placements?.every(p=>p.side==='bottom'))
+      .toBe(true);
+    expect(useEditor.getState().beginGroupGesture('rotate')).toBe(true);
+    useEditor.getState().updateGroupGesture({kind:'rotate',quarterTurns:1});
+    expect(useEditor.getState().commitPlacementGesture()).toBe(true);
+    useEditor.getState().discardEditSession();
+    expect(useEditor.getState().document).toEqual(doc);
+    expect(useEditor.getState().selectedComponentIds).toEqual([]);
+  });
+});
