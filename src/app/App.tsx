@@ -1129,6 +1129,7 @@ export function App() {
   const selectedComponentId = useEditor((state) => state.selectedComponentId);
   const selectedComponentIds=useEditor(state=>state.selectedComponentIds);
   const placementGesture = useEditor(state=>state.placementGesture);
+  const editSession=useEditor(state=>state.editSession);
   // Saved projects with unresolved footprints offer the same repair workflow.
   useEffect(() => {
     setRepairDialogOpen(Boolean(kicad?.missingFootprints?.length));
@@ -1463,8 +1464,10 @@ export function App() {
         setContextMenu(null);
         setComponentMenu(null);
         setHelpOpen(false);
-        useEditor.getState().finishWire();
-        useEditor.getState().setShortcutOpen(false);
+        const editor=useEditor.getState();
+        if(editor.editSession)editor.discardEditSession();
+        else editor.finishWire();
+        editor.setShortcutOpen(false);
         return;
       }
       if (input || paletteOpen) return;
@@ -1476,8 +1479,7 @@ export function App() {
       if (!event.ctrlKey && !event.metaKey && !event.altKey && event.code === 'Space') {
         event.preventDefault();
         const editor=useEditor.getState();
-        if(editor.tool==='move')editor.finishCurrentMove();
-        else if(editor.tool==='wire')editor.finishCurrentWire();
+        if(editor.editSession)editor.acceptEditSession();
         else editor.clearSelection();
         return;
       }
@@ -1595,6 +1597,24 @@ export function App() {
                   }} />
                 <Shortcuts onCommand={runCommand} />
               </>}
+            {editSession&&activeTab==='assembly'&&<div
+              className="cad-mode-accept-controls"
+              role="group" aria-label="Active editing mode controls">
+              <span className="cad-mode-name">{editSession.kind==='board-join'
+                ?'Join boards':editSession.kind==='wire'?'Wire':'Move components'}</span>
+              <button type="button" className="cad-mode-accept"
+                title="Accept changes (Space)" aria-label="Accept editing changes"
+                disabled={Boolean(placementGesture)}
+                onClick={()=>useEditor.getState().acceptEditSession()}>
+                <Check size={22} strokeWidth={3}/>
+              </button>
+              <button type="button" className="cad-mode-discard"
+                title="Discard changes (Escape)" aria-label="Discard editing changes"
+                onClick={()=>{browserDragRef.current=null;
+                  useEditor.getState().discardEditSession();}}>
+                <X size={22} strokeWidth={3}/>
+              </button>
+            </div>}
             {placementGesture && activeTab === 'assembly' && <div
               className="placement-gesture-hud" role="status">
               <strong>{placementGesture.source === 'rotate' ? 'Rotate component' :
