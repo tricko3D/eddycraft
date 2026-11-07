@@ -1,11 +1,34 @@
 import {describe,expect,it} from 'vitest';
-import {commandAvailable,type CommandContext} from './command-availability';
+import {commandAvailable,commandContextFromState,type CommandContext} from './command-availability';
+import {createDocument} from '../domain/document';
 
 const base:CommandContext={
   history:0,future:0,selectedWireId:null,activeWireId:null,
   selectedComponentId:null,placedComponent:false,hasMissingFootprints:false,
 };
 describe('contextual CAD commands',()=>{
+  it('makes Move atomic across mixed locked and unplaced selections',()=>{
+    const doc=createDocument();
+    doc.placements=[
+      {componentId:'A',anchorHole:{column:3,row:3},side:'top',rotationQuarterTurns:0},
+      {componentId:'B',anchorHole:{column:5,row:3},side:'top',rotationQuarterTurns:0,locked:true},
+    ];
+    const state={document:doc,history:[],future:[],selectedWireId:null,
+      activeWireId:null,selectedComponentId:null,
+      selectedComponentIds:['A','B'],editSession:null,placementGesture:null,
+      wireHandleDragging:false};
+    const mixed=commandContextFromState(state);
+    expect(mixed.placedComponent).toBe(true);
+    expect(mixed.movableSelection).toBe(false);
+    expect(commandAvailable('move-component',mixed)).toBe(false);
+    // Bulk-unplace is a different command and explicitly removes unlocked parts.
+    expect(commandAvailable('unplace-component',mixed)).toBe(true);
+    const allPlaced=commandContextFromState({...state,selectedComponentIds:['A']});
+    expect(commandAvailable('move-component',allPlaced)).toBe(true);
+    const unplaced=commandContextFromState({...state,selectedComponentIds:['A','C']});
+    expect(commandAvailable('move-component',unplaced)).toBe(false);
+  });
+
   it('hides unavailable and redundant actions entirely',()=>{
     for(const command of ['place-component','rotate-component','move-component',
       'unplace-component','view-3d-model','delete-wire','finish-wire',

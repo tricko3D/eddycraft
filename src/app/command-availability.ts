@@ -1,4 +1,6 @@
-import {decideEditorCommand,type EditorModeKind,type EditorCommand} from '../editor/machine';
+import {decideEditorCommand,modeFromSession,type EditorModeKind,type EditorCommand} from '../editor/machine';
+import {canMoveSelection} from '../editor/selection-policy';
+import type {ProjectDocument} from '../domain/document';
 
 /** Single source of truth for contextual CAD commands. Unavailable actions
  * are removed from toolbar, menus and command search, never rendered disabled. */
@@ -10,9 +12,39 @@ export interface CommandContext {
   selectedComponentId:string|null;
   placedComponent:boolean;
   lockedPlacement?:boolean;
+  /** Atomic move eligibility, rejects a group if any member is locked or unplaced. */
+  movableSelection?:boolean;
   hasMissingFootprints:boolean;
   editorMode?:EditorModeKind;
   dragging?:boolean;
+}
+/** One projection for ribbon, menu and command search.
+ * Derive selection eligibility from the actual selected component set rather
+ * than from any unlocked member. The projection is pure and testable. */
+export interface CommandStateSnapshot {
+  history:readonly unknown[];future:readonly unknown[];
+  selectedWireId:string|null;activeWireId:string|null;
+  selectedComponentId:string|null;selectedComponentIds:readonly string[];
+  document:Pick<ProjectDocument,'placements'|'kicad'>;
+  editSession:{kind:'move'|'wire'|'board-join'}|null;
+  placementGesture:unknown|null;wireHandleDragging:boolean;
+}
+export function commandContextFromState(state:CommandStateSnapshot):CommandContext {
+  const placements=state.document.placements??[];
+  const ids=new Set(state.selectedComponentIds);
+  const chosen=placements.filter(p=>ids.has(p.componentId));
+  const movableSelection=canMoveSelection(state.selectedComponentIds,placements);
+  return {
+    history:state.history.length,future:state.future.length,
+    selectedWireId:state.selectedWireId,activeWireId:state.activeWireId,
+    selectedComponentId:state.selectedComponentId,
+    placedComponent:chosen.some(p=>!p.locked),
+    lockedPlacement:chosen.length>0&&chosen.every(p=>Boolean(p.locked)),
+    movableSelection,
+    hasMissingFootprints:Boolean(state.document.kicad?.missingFootprints?.length),
+    editorMode:modeFromSession(state.editSession),
+    dragging:Boolean(state.placementGesture||state.wireHandleDragging),
+  };
 }
 export function commandAvailable(id:string|undefined,c:CommandContext):boolean {
   if (!id) return true;
@@ -36,7 +68,9 @@ export function commandAvailable(id:string|undefined,c:CommandContext):boolean {
     case 'redo':return c.future>0;
     case 'delete-wire':return Boolean(c.selectedWireId);
     case 'finish-wire':return Boolean(c.activeWireId);
-    case 'move-component':case 'unplace-component':
+    case 'move-component':
+      return c.movableSelection??(c.placedComponent && !c.lockedPlacement);
+    case 'unplace-component':
       return c.placedComponent && !c.lockedPlacement;
     case 'view-3d-model':return Boolean(c.selectedComponentId);
     case 'resolve-footprints':return c.hasMissingFootprints;

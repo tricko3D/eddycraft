@@ -21,7 +21,8 @@ import { ModelPreviewModal } from './ModelPreviewModal';
 import { ApplicationLogDialog } from './ApplicationLogDialog';
 import { ComponentContextMenu, MultiComponentContextMenu, type ComponentMenuAction, type ComponentMenuTarget } from './ComponentActions';
 import { ConfirmUnplaceDialog } from './ConfirmUnplaceDialog';
-import { commandAvailable, type CommandContext } from './command-availability';
+import { commandAvailable } from './command-availability';
+import {useCommandContext} from './use-command-context';
 import { reportAppEvent } from './app-logging';
 import { MissingFootprintDialog, type FootprintRepairResult } from './MissingFootprintDialog';
 import { prepareProjectModels, prioritizeFootprint, clearModelResources, retryProjectModel } from '../viewport/model-assets';
@@ -326,24 +327,7 @@ function Header({ onCommand, showGrid, browserOpen, inspectorOpen, navigationPre
   navigationInput: NavigationInput;
 }) {
   const name = useEditor(state => state.document.name);
-  const history = useEditor(state => state.history.length);
-  const future = useEditor(state => state.future.length);
-  const selectedWireId = useEditor(state => state.selectedWireId);
-  const activeWireId = useEditor(state => state.activeWireId);
-  const selectedComponentId=useEditor(state=>state.selectedComponentId);
-  const placedComponent=useEditor(state=>(state.document.placements??[])
-    .some(p=>state.selectedComponentIds.includes(p.componentId)&&!p.locked));
-  const lockedPlacement=useEditor(state=>(state.document.placements??[])
-    .filter(p=>state.selectedComponentIds.includes(p.componentId))
-    .every(p=>Boolean(p.locked)));
-  const hasMissingFootprints=useEditor(state=>Boolean(state.document.kicad?.missingFootprints?.length));
-  const editorMode=useEditor(state=>modeFromSession(state.editSession));
-  const dragging=useEditor(state=>Boolean(state.placementGesture||state.wireHandleDragging));
-  const availability:CommandContext={
-    history,future,selectedWireId,activeWireId,selectedComponentId,
-    placedComponent,lockedPlacement,hasMissingFootprints,
-    editorMode,dragging,
-  };
+  const availability=useCommandContext();
   const [opened, setOpened] = useState<MenuName | null>(null);
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -403,24 +387,7 @@ function Header({ onCommand, showGrid, browserOpen, inspectorOpen, navigationPre
 }
 function CommandStrip({ onCommand }: { onCommand: (id: CommandId) => void }) {
   const tool = useEditor(state => state.tool);
-  const selectedWireId = useEditor(state => state.selectedWireId);
-  const activeWireId = useEditor(state => state.activeWireId);
-  const selectedComponentId = useEditor(state => state.selectedComponentId);
-  const placedComponent = useEditor(state => !!state.document.placements?.some(p =>
-    state.selectedComponentIds.includes(p.componentId)&&!p.locked));
-  const lockedPlacement=useEditor(state=>(state.document.placements??[])
-    .filter(p=>state.selectedComponentIds.includes(p.componentId))
-    .every(p=>Boolean(p.locked)));
-  const history=useEditor(state=>state.history.length);
-  const future=useEditor(state=>state.future.length);
-  const hasMissingFootprints=useEditor(state=>Boolean(state.document.kicad?.missingFootprints?.length));
-  const editorMode=useEditor(state=>modeFromSession(state.editSession));
-  const dragging=useEditor(state=>Boolean(state.placementGesture||state.wireHandleDragging));
-  const availability:CommandContext={
-    history,future,selectedWireId,activeWireId,selectedComponentId,
-    placedComponent,lockedPlacement,hasMissingFootprints,
-    editorMode,dragging,
-  };
+  const availability=useCommandContext();
   const visibleGroups=toolsGroups.map(group=>({
     ...group,actions:group.actions.filter(action=>
       !action.disabled && commandAvailable(action.id,availability)),
@@ -917,24 +884,7 @@ function CommandPalette({ query, onQuery, onClose, onCommand }: {
   onCommand: (command: CommandId) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
-  const selectedComponentId=useEditor(state=>state.selectedComponentId);
-  const selectedWireId=useEditor(state=>state.selectedWireId);
-  const activeWireId=useEditor(state=>state.activeWireId);
-  const history=useEditor(state=>state.history.length);
-  const future=useEditor(state=>state.future.length);
-  const placedComponent=useEditor(state=>(state.document.placements??[])
-    .some(p=>state.selectedComponentIds.includes(p.componentId)&&!p.locked));
-  const lockedPlacement=useEditor(state=>(state.document.placements??[])
-    .filter(p=>state.selectedComponentIds.includes(p.componentId))
-    .every(p=>Boolean(p.locked)));
-  const hasMissingFootprints=useEditor(state=>Boolean(state.document.kicad?.missingFootprints?.length));
-  const editorMode=useEditor(state=>modeFromSession(state.editSession));
-  const dragging=useEditor(state=>Boolean(state.placementGesture||state.wireHandleDragging));
-  const availability:CommandContext={
-    history,future,selectedWireId,activeWireId,selectedComponentId,
-    placedComponent,lockedPlacement,hasMissingFootprints,
-    editorMode,dragging,
-  };
+  const availability=useCommandContext();
   useEffect(() => { input.current?.focus(); }, []);
   const items = allActions.filter((action) =>
     !action.disabled && commandAvailable(action.id,availability)
