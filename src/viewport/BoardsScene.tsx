@@ -95,6 +95,9 @@ function inSameGroup(boards:BoardInstance[],a:string,b:string):boolean {
 export function BoardsScene({displayStyle}:{displayStyle:AssemblyDisplayStyle}) {
   const document=useEditor(s=>s.document);
   const selected=useEditor(s=>s.selectedBoardId);
+  const selectedComponentId=useEditor(s=>s.selectedComponentId);
+  const selectedComponentIds=useEditor(s=>s.selectedComponentIds);
+  const selectedWireId=useEditor(s=>s.selectedWireId);
   const pending=useEditor(s=>s.pendingEdgeJoin);
   const select=useEditor(s=>s.selectBoard);
   const join=useEditor(s=>s.clickBoardEdge);
@@ -133,7 +136,9 @@ export function BoardsScene({displayStyle}:{displayStyle:AssemblyDisplayStyle}) 
           const separationTarget=own??child;
           // Do not expose the detach icon just because the default board is
           // pre-selected on file load. A direct board click reveals it.
-          if(separationTarget && explicitBoardFocus!==instance.id)return null;
+          if(separationTarget && (explicitBoardFocus!==instance.id||
+            selected!==instance.id||selectedComponentId||
+            selectedComponentIds.length||selectedWireId))return null;
           if(!separationTarget&&!hasJoinTarget)return null;
           return <BoardEdgeHandle key={edge} position={edges[edge]}
             joining={!separationTarget}
