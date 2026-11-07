@@ -29,6 +29,13 @@ describe('contextual CAD commands',()=>{
     expect(commandAvailable('unplace-component',locked)).toBe(false);
     expect(commandAvailable('view-3d-model',locked)).toBe(true);
   });
+  it('hides wire mutations when another mode owns the transaction',()=>{
+    const duringMove={...base,editorMode:'component-move' as const,history:2,
+      selectedWireId:'wire',activeWireId:'wire'};
+    expect(commandAvailable('delete-wire',duringMove)).toBe(false);
+    expect(commandAvailable('finish-wire',duringMove)).toBe(false);
+    expect(commandAvailable('undo',duringMove)).toBe(true);
+  });
   it('does not offer history controls while a pointer drag is active',()=>{
     expect(commandAvailable('undo',{...base,history:2,dragging:true})).toBe(false);
     expect(commandAvailable('finish-wire',{...base,activeWireId:'live',dragging:true})).toBe(false);

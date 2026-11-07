@@ -22,6 +22,8 @@ export function commandAvailable(id:string|undefined,c:CommandContext):boolean {
     'unplace-component':'unplace',
     'place-all':'place-all',
     'select-all-components':'select-components',
+    'undo':'undo','redo':'redo',
+    'delete-wire':'delete-wire','finish-wire':'finish-current-wire',
   };
   const command=migrated[id];
   const mode=c.editorMode??'idle';
@@ -30,10 +32,10 @@ export function commandAvailable(id:string|undefined,c:CommandContext):boolean {
     mode,dragging:c.dragging??false,
   },command).kind==='reject')return false;
   switch(id) {
-    case 'undo':return c.history>0 && !c.dragging;
-    case 'redo':return c.future>0 && !c.dragging;
+    case 'undo':return c.history>0;
+    case 'redo':return c.future>0;
     case 'delete-wire':return Boolean(c.selectedWireId);
-    case 'finish-wire':return Boolean(c.activeWireId) && !c.dragging;
+    case 'finish-wire':return Boolean(c.activeWireId);
     case 'move-component':case 'unplace-component':
       return c.placedComponent && !c.lockedPlacement;
     case 'view-3d-model':return Boolean(c.selectedComponentId);

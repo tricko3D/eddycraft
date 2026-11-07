@@ -984,6 +984,8 @@ export const useEditor = create<EditorState>((set, get) => ({
       selectedComponentIds:[], selectedHole:null,
         activeWireId:null,tool:state.tool==='move'?'select':state.tool }),
   deleteWire: (id) => set((state) => {
+    const decision=editorDecision(state,'delete-wire');
+    if(decision.kind==='reject')return {notice:decision.reason};
     if (!state.document.wires.some((wire) => wire.id === id)) return {};
     return {
       ...pushDocument(state, {
@@ -1022,8 +1024,8 @@ export const useEditor = create<EditorState>((set, get) => ({
   },
   finishCurrentWire: () => set((state) => {
     if(state.tool!=='wire')return {};
-    if(state.wireHandleDragging)
-      return {notice:'Release the active wire drag before finishing this wire.'};
+    const decision=editorDecision(state,'finish-current-wire');
+    if(decision.kind==='reject')return {notice:decision.reason};
     return {activeWireId:null, selectedWireId:null,shortcutOpen:false,notice:null};
   }),
   finishWire: () => {
@@ -1056,8 +1058,8 @@ export const useEditor = create<EditorState>((set, get) => ({
     });
   },
   undo: () => set((state) => {
-    if(state.placementGesture||state.wireHandleDragging)
-      return {notice:'Release the active drag before undo.'};
+    const decision=editorDecision(state,'undo');
+    if(decision.kind==='reject')return {notice:decision.reason};
     if (!state.history.length) return {};
     const previous = state.history[state.history.length - 1];
     return {
@@ -1079,8 +1081,8 @@ export const useEditor = create<EditorState>((set, get) => ({
     };
   }),
   redo: () => set((state) => {
-    if(state.placementGesture||state.wireHandleDragging)
-      return {notice:'Release the active drag before redo.'};
+    const decision=editorDecision(state,'redo');
+    if(decision.kind==='reject')return {notice:decision.reason};
     if (!state.future.length) return {};
     const next = state.future[0];
     return {
