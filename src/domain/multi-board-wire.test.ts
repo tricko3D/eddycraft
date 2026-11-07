@@ -6,7 +6,8 @@ import {solderedBoardSites} from './solder';
 
 function scene() {
   const project=createDocument();
-  const def:BoardDefinition={...project.board,columns:5,rows:5,id:'test-small'};
+  const def:BoardDefinition={...project.board,columns:5,rows:5,id:'test-small',
+    outlineWidthMm:undefined,outlineDepthMm:undefined};
   project.board=def;
   project.boardInstances=[
     {id:'board-primary',name:'Main',definition:def,positionMm:[0,0],rotationQuarterTurns:0},
