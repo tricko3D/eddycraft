@@ -18,3 +18,36 @@ Status must be updated from verified results, not from code being written. No re
 ## Next planned component-workflow overhaul
 
 See **[Physical component workflow implementation plan](physical-component-workflow-plan.md)** for the agreed ordered scope, UX decisions, phases, acceptance criteria and open design details. It covers footprint-accurate models, project-scoped automatic preparation, the isolated 3D viewer, unified component browser, context menus, drag placement, constrained 3D gizmos, bottom-side mounting, Place All and verification. **Planning reference only; not marked as implemented.**
+
+## Phase 4: board library, diagnostics and automatic placement (draft PR)
+
+The following features have been implemented in the Phase 4 branch but require
+TypeScript/Vitest compilation, real KiCad projects and native Windows/macOS UI verification:
+
+- A board library with common nominal 5×7, 7×9, 9×15 and 10×15 cm
+  pad-per-hole sizes, plus a custom columns/rows, pitch, thickness, drill and
+  pad size editor. Optional edge tabs add actual board outline geometry but no
+  holes. Supplier-specific exact dimensions remain out of scope.
+- A Board Library dialog on New Assembly and a Change Board command.
+  Changes are undoable; wires prevent topology-changing board resizes to avoid
+  shifting their saved geometry. Clamped component anchors retain their former
+  world-space location as a staged free position when the new board shrinks.
+- A saved/modified and millimetres status bar with an expandable Problems
+  drawer. Diagnostics are re-derived from source and current physical state,
+  including unresolved KiCad footprints, missing models, placement warnings and
+  wire-hole references, plus temporary Place All failures. Model retries are
+  per footprint. The persistent application log remains separate.
+- Place All evaluates currently unplaced through-hole components with real
+  imported footprint geometry and tries both faces and quarter-turn rotations.
+  It preserves all existing placements and creates one undoable history item.
+  Unplaceable parts remain unplaced with explanations; unsafe or uncertain
+  automatic placements are rejected conservatively.
+- Tests cover basic board definitions, board changes, diagnostics, automatic
+  placement and preserving locked/manual placements.
+
+**Limits:** no electrical netlist DRC, routing optimizer, automatic wiring,
+multi-board assembly, stripboard, manufacturer-precise tabs, guaranteed 3D
+collision detection or independent validation of placement on real hardware.
+The packing candidate budget is bounded for interactive use and may leave a
+part unplaced even when a valid layout exists elsewhere on a very large board.
+Native model conversion and end-to-end interaction remain unverified.
