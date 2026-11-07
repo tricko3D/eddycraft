@@ -189,23 +189,30 @@ Read this file before modifying any code. The repository owner delegates technic
 - KiCad CLI native STEP/WRL tessellation uses validated reusable GLBs. At most two isolated conversion processes currently run in the bulk converter. Increasing parallelism requires future measurement on typical model sets and available memory.
 - Never claim model display when the viewport still renders generic placeholders. Windows CI verifies compilation, not a real KiCad runtime tessellation on the user's computer.
 
-## Phase 4 draft rules (pending compilation/native acceptance)
+## Phase 4 multi-board rules (unverified draft)
 
-- Board library presets are representative hole-grid counts, **not exact
-  manufacturer board outlines**. Use `src/domain/perfboard-library.ts` for
-  standard and custom pad-per-hole board definitions. The `edgeTabs` field
-  extends the real extruded board contour but never adds drill holes.
-- All board modifications are serialized and undoable. Never silently rebase
-  wire points when a hole grid, pitch or thickness changes. Refuse such a
-  change when wires already exist. Existing component placements must remain
-  in the document, with staged free coordinates if necessary.
-- Place All respects every existing placement, including locked ones, never
-  asserts electrical contact, rejects uncertain footprint clearance and
-  preserves unplaceable components for manual editing. Keep Rearrange All
-  separate. Large-board search is deliberately bounded.
-- The bottom bar shows Saved/Modified, mm and current error/warning counts.
-  The expandable Problems drawer derives results from the document and model
-  status; entries navigate to the affected item when identifiable. This is
-  separate from the persistent `app.log` and not a claim of complete DRC.
-- Only claim native verification after actual Windows/macOS testing. Tests
-  committed to a branch without a runner are **not** passing tests.
+- Persist stable `boardInstances` in projects, preserve the older `board`
+  field as primary compatibility geometry. Each independent board has an
+  X/Z center, a quarter-turn orientation and optional join metadata. Never
+  infer an electrical net from an edge join.
+- Do not derive component board ownership from reference text or from the
+  current viewport. Use `ComponentPlacement.boardId` for placed parts and
+  `componentBoardAssignments` for unplaced destinations. Legacy placements
+  and wires belong to the primary board.
+- Common board presets are approximate nominal dimensions. `edgeTabs`
+  means continuous solder-slot rails with mounting holes; the 2.54 mm grid
+  does not expand into the rails. Rendering and collision bounds must agree.
+- Only permit board edits and rotations when source geometry and existing
+  assignments remain safe. Existing primary-board wiring is local to its
+  original board; it must not be silently rebased or treated as secondary
+  board wiring. Joined boards cannot be independently resized or rotated.
+- Place All accepts an explicit board and side per component, defaults to
+  component side and preserves all previously placed/locked components.
+  The KiCad sheet grouping is a batch assignment affordance, not a new
+  KiCad electrical association. No net-based routing is implied.
+- The entire bottom bar opens the Problems drawer. Board overlap reports
+  a geometric error; footprint/courtyard overlaps are conservative warnings,
+  not claims of precise imported mesh interference. Keep the single app.log.
+- Phase 4 remains a **draft** until TypeScript/Vitest, native Windows/macOS
+  UI and representative real KiCad multi-sheet acceptance tests succeed.
+  Never claim passing tests when they were only added to GitHub.
