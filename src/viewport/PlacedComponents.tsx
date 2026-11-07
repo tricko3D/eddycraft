@@ -76,7 +76,9 @@ function PlacedModel({ component, footprint, placement, board, wires, tool,
         event.stopPropagation();
         event.nativeEvent.preventDefault();
         const state=useEditor.getState();
-        state.selectComponent(component.id);
+        if(!(state.selectedComponentIds.length>1&&
+          state.selectedComponentIds.includes(component.id)))
+          state.selectComponent(component.id);
         state.setTool('select');
         onComponentMenu?.(component.id,event.nativeEvent.clientX,event.nativeEvent.clientY);
       } : undefined}>
