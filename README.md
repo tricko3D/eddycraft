@@ -47,7 +47,7 @@ The **eye** menu independently shows or hides **Footprint component side**,
 **Footprint solder side**, Components, Wires, Board and Grid. Footprints appear
 on the solder side by default. Enabling the component-side option displays the
 guides on both faces without changing the actual KiCad source. The **cube** menu
-selects **Shaded**, **Unshaded**, **Wireframe**, or **Transparent with edges**.
+selects **Shaded**, **Unshaded**, **Wireframe**, or **See Through**.
 The last mode combines see-through parts with geometric feature outlines,
 filtering most triangle seams introduced when KiCad STEP models are
 tessellated into GLBs. Controls change only the view and are remembered
@@ -104,3 +104,16 @@ not yet reliable for every component, see
 [issue #9](https://github.com/tricko3D/protocad/issues/9).
 Important warnings and errors go into the single local app.log under
 Help > Application log.
+
+### Phase 4 preview (unverified)
+
+The draft Phase 4 branch adds a pad-per-hole perfboard library (common nominal
+sizes and custom hole grids, with optional real edge tabs), a New Assembly /
+Board Library picker, a compact Modified/Saved and mm status bar with a Problems
+drawer, and conservative Place All for remaining KiCad through-hole components.
+It retains manually placed components and reports unplaceable ones. Missing or
+failed 3D models can be retried individually from Problems.
+
+These Phase 4 changes are **not yet verified with a native Tauri build or a
+real KiCad project**. The diagnostics drawer is physical/application guidance,
+not electrical DRC. No auto-wiring or multi-board assembly is implemented.
