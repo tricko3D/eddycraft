@@ -2,7 +2,7 @@ import { useCallback, useEffect } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
 import { GizmoHelper, GizmoViewport, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
-import { Board } from './Board';
+import { BoardsScene } from './BoardsScene';
 import { Wires } from './Wires';
 import { PlacedComponents } from './PlacedComponents';
 import { useEditor } from '../app/store';
@@ -120,7 +120,7 @@ function Scene({ visibility, displayStyle, cameraCommand, navigationInput, onCom
       <directionalLight position={[30, 55, 35]} intensity={2.5} />
       <directionalLight position={[-25, 18, -15]} intensity={0.8} />
       {visibility.grid && <gridHelper args={[250, 100, '#d5d9e1', '#e0e4ea']} position={[0, -2.6, 0]} />}
-      {visibility.board && <Board displayStyle={displayStyle}/>}
+      {visibility.board && <BoardsScene displayStyle={displayStyle}/>}
       {visibility.wires && <Wires displayStyle={displayStyle}/>}
       {(visibility.components || visibility.footprintComponentSide ||
         visibility.footprintSolderSide) && <PlacedComponents
