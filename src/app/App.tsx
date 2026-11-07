@@ -1705,6 +1705,15 @@ export function App() {
         const staged=Boolean(placement && isStagedOffBoard(project.board,placement));
         const mapped = kicad.sheets.some(sheet =>
           sheet.locations?.some(location => location.componentId === component.id));
+        if(selectedComponentIds.length>1&&selectedComponentIds.includes(component.id)){
+          const removable=new Set((project.placements??[])
+            .filter(p=>!p.locked).map(p=>p.componentId));
+          return <MultiComponentContextMenu menu={componentMenu}
+            count={selectedComponentIds.length}
+            unplaceable={selectedComponentIds.filter(id=>removable.has(id)).length}
+            onUnplace={requestBulkUnplace}
+            onClose={()=>setComponentMenu(null)}/>;
+        }
         return <ComponentContextMenu menu={componentMenu} component={component}
           placed={placed} locked={locked} staged={staged} hasSchematicLocation={mapped}
           onAction={componentAction} onClose={() => setComponentMenu(null)} />;
