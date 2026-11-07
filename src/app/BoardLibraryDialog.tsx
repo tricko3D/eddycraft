@@ -68,7 +68,7 @@ export function BoardLibraryDialog({current,onClose,onApply,mode='add'}:{
           <div className="board-picker-info">
             {size&&<span>{size[0].toFixed(2)} × {size[1].toFixed(2)} mm, {preview?.columns} × {preview?.rows} holes</span>}
             <label><input type="checkbox" checked={edgeTabs} onChange={e=>setEdgeTabs(e.target.checked)}/>
-              Perforated solder rails and mounting holes</label>
+              Solid edge solder fingers and M3 mounting holes</label>
           </div>
           {preset==='custom'&&<div className="board-library-fields">
             <label>Columns <input type="number" min="2" max="100" step="1" value={columns} onChange={e=>setColumns(Number(e.target.value))}/></label>
@@ -78,7 +78,7 @@ export function BoardLibraryDialog({current,onClose,onApply,mode='add'}:{
             <label>Drill Ø (mm) <input type="number" min=".1" step=".05" value={holeDiameter} onChange={e=>setHoleDiameter(Number(e.target.value))}/></label>
             <label>Pad Ø (mm) <input type="number" min=".1" step=".05" value={padDiameter} onChange={e=>setPadDiameter(Number(e.target.value))}/></label>
           </div>}
-          <p className="board-library-note">Commercial board dimensions vary by supplier. The preview uses the configured hole grid and approximated mounting rails.</p>
+          <p className="board-library-note">The 7 × 9 cm profile uses a documented 806-hole layout. Other board outlines are nominal, so verify dimensions against your supplier.</p>
           {error&&<p role="alert" className="board-library-error">{error}</p>}
         </div>
       </div>
