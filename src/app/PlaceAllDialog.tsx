@@ -7,20 +7,29 @@ import {assemblyBoards,type ProjectDocument} from '../domain/document';
 import type {PlaceAllOptions} from '../domain/place-all';
 
 export function PlaceAllDialog({document,onClose,onPlace,onInspect}:{
-  document:ProjectDocument;onClose:()=>void;onPlace:(options:PlaceAllOptions)=>void;
+  document:ProjectDocument;onClose:()=>void;
+  onPlace:(options:PlaceAllOptions,replaceExisting:boolean)=>void;
   onInspect:(componentId:string,tab:'model'|'footprint')=>void;
 }) {
   const boards=assemblyBoards(document);
   const primary=boards[0];
   const modelRecords=useModelAssets(state=>state.records);
-  const components=useMemo(()=>{
-    const placed=new Set((document.placements??[]).map(p=>p.componentId));
-    return (document.kicad?.components??[]).filter(c=>!placed.has(c.id));
-  },[document]);
+  const placed=new Set((document.placements??[]).map(p=>p.componentId));
+  const allComponents=document.kicad?.components??[];
+  const allPlaced=allComponents.length>0&&allComponents.every(c=>placed.has(c.id));
+  const [replaceExisting,setReplaceExisting]=useState(false);
+  const components=useMemo(()=>
+    allComponents.filter(c=>replaceExisting||!placed.has(c.id)),
+    [document,replaceExisting]);
   const [assignments,setAssignments]=useState<PlaceAllOptions>(()=>
-    Object.fromEntries(components.map(c=>[c.id,{
-      boardId:boards.some(b=>b.id===document.componentBoardAssignments?.[c.id])
-        ?document.componentBoardAssignments![c.id]:primary.id,side:'top' as const}])));
+    Object.fromEntries(allComponents.map(c=>{
+      const existing=document.placements?.find(p=>p.componentId===c.id);
+      return [c.id,{
+        boardId:existing?.boardId??(boards.some(b=>b.id===document.componentBoardAssignments?.[c.id])
+          ?document.componentBoardAssignments![c.id]:primary.id),
+        side:existing?.side??'top' as const,
+      }];
+    })));
   const sheets=useMemo(()=>{
     const groups=new Map<string,typeof components>();
     for(const component of components){
@@ -58,8 +67,14 @@ export function PlaceAllDialog({document,onClose,onPlace,onInspect}:{
         <button type="button" onClick={onClose} title="Close"><X size={17}/></button>
       </header>
       <div className="place-all-content">
-        {!components.length&&<p>All imported components are already placed.</p>}
-        {sheets.map(([sheetPath,group])=><section key={sheetPath} className="place-all-sheet">
+        {allPlaced&&!replaceExisting&&<div className="place-all-replace-warning" role="alert">
+          <strong>Re-place all components?</strong>
+          <p>All component placements will be cleared and recalculated. Existing
+          wires will remain in their current physical positions, but their
+          component connections may be broken. The operation can be undone.</p>
+        </div>}
+        {!allPlaced&&!components.length&&<p>There are no unplaced components.</p>}
+        {(!allPlaced||replaceExisting)&&sheets.map(([sheetPath,group])=><section key={sheetPath} className="place-all-sheet">
           <div className="place-all-sheet-header">
             <span title={sheetPath}>Sheet: {document.kicad?.sheets.find(s=>
               s.id===sheetPath||sheetPath.endsWith(s.id))?.name??sheetPath}</span>
@@ -112,10 +127,16 @@ export function PlaceAllDialog({document,onClose,onPlace,onInspect}:{
         </section>)}
       </div>
       <footer className="phase4-modal-footer">
-        <span>Existing manually placed components will not move.</span>
+        <span>{replaceExisting?'Wires remain in place, links may break.':
+          'Existing manually placed components will not move.'}</span>
         <button type="button" onClick={onClose}>Cancel</button>
-        <button type="button" className="board-library-primary" disabled={!components.length}
-          onClick={()=>onPlace(assignments)}>Place {components.length} components</button>
+        {allPlaced&&!replaceExisting?
+          <button type="button" className="board-library-primary"
+            onClick={()=>setReplaceExisting(true)}>Continue to re-place</button>:
+          <button type="button" className="board-library-primary" disabled={!components.length}
+            onClick={()=>onPlace(assignments,replaceExisting)}>
+            {replaceExisting?'Re-place':'Place'} {components.length} components
+          </button>}
       </footer>
     </section>
   </div>;
