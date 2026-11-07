@@ -223,3 +223,20 @@ Read this file before modifying any code. The repository owner delegates technic
 - Phase 4 remains a **draft** until TypeScript/Vitest, native Windows/macOS
   UI and representative real KiCad multi-sheet acceptance tests succeed.
   Never claim passing tests when they were only added to GitHub.
+
+
+## Component move-session and footprint preview rules
+
+- The `move` tool is an exclusive per-component session. While selected,
+  other component/browser/schematic selections and new placement gestures
+  must not steal the gizmo. The `Space` shortcut calls
+  `finishCurrentMove`; active drags must be released first, never silently
+  discarded. Switching to other tools intentionally exits Move.
+- The Place All footprint thumbnail and the Footprint-only model viewer tab
+  **must** use the same `buildBacksideFootprintLegend` and canvas rasterizer
+  as `BacksideFootprint` in the assembly. A fabricated bounding rectangle
+  or simplified pad-only diagram is misleading. If the import lacks source
+  geometry, show a clear unavailable state.
+- Both thumbnails open `ModelPreviewModal` with separate initial tabs.
+  Keep the 3D Model tab's footprint/pad overlay checkbox. Escape must close
+  the top model viewer without closing Place All beneath it.
