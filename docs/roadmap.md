@@ -286,3 +286,45 @@ mixed Place/Unplace scenarios before closing Phase 4.
   off-board staging, and the undoable ownership change.
 
 Native Tauri and Vitest/TypeScript checks remain outstanding for this draft.
+
+
+### Phase 4: selection, grouped manipulation and explicit editing modes
+
+- Component gizmo thickness is now `GIZMO_THICKNESS = 1.2`; the
+  actual rotation ball is 20% smaller than its previous 1.5× setting.
+  Translation X is vivid red, Z is saturated blue, rotation is bright gold,
+  and flip is green. Invisible Three.js hit proxies receive precedence in
+  raycasting over surrounding GLB meshes, even when a visible handle extends
+  inside another component.
+- Selected GLB meshes show a bright green feature-edge outline based on
+  the **actual rendered 3D models**. Missing models fall back to a green
+  footprint outline. The selected component is not independently hover-tinted.
+- Browser-to-workspace dragging now captures the original pointer and
+  suppresses native browser dragging. This supports mouse and trackpad drags
+  across the panel/canvas boundary.
+- Ctrl/Cmd grouped selections now share a viewport gizmo centered on their
+  combined world-space body extents. The move arrows translate all members
+  rigidly; the rotation ball rotates the entire group around its centroid
+  in 90° increments; flip changes all selected component mounting faces.
+  The group uses a single shared hole snap correction whenever any member
+  lies over a valid drilled grid, preserving relative positions without
+  independently rounding items and scattering their layout. Other members
+  retain exact free coordinates if their relative offsets do not align
+  precisely to that board's grid. Group mutations are one undoable commit.
+- Move, Wire and Board Join are exclusive editing sessions. A green check
+  and red X in the viewport's upper-right corner respectively **Accept**
+  the session or **Discard** all edits since the mode was entered, restoring
+  document, undo and redo snapshots. Space accepts and leaves Move with
+  selection cleared; Escape discards the mode, or cancels the active pointer
+  drag first. Cross-mode board/wire/component picking and unrelated commands
+  are blocked. Place/Unplace selected remain valid actions within Move.
+  Puzzle icons show only for an explicitly selected board or while a join
+  session is active, and disappear after Accept/Discard.
+- New tests check rigid group spacing, rotation, flips and partial-on-board
+  snapping, plus mode boundaries, joining and wire snapshot restore, and
+  group Move discard.
+
+**Requires native validation:** These tests have not run locally. Test
+actual Mac trackpad pointer capture, gizmo raycasts where they overlap models,
+group transforms across differently rotated boards, undo/discard, and the
+mode control overlay before closing Phase 4.
