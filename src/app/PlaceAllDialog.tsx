@@ -1,5 +1,6 @@
 import {useMemo,useState} from 'react';
 import {X} from 'lucide-react';
+import {CadSelect} from './CadSelect';
 import {assemblyBoards,type ProjectDocument} from '../domain/document';
 import type {PlaceAllOptions} from '../domain/place-all';
 
@@ -59,31 +60,31 @@ export function PlaceAllDialog({document,onClose,onPlace}:{
             <span title={sheetPath}>Sheet: {document.kicad?.sheets.find(s=>
               s.id===sheetPath||sheetPath.endsWith(s.id))?.name??sheetPath}</span>
             <label>All to board
-              <select value={group.every(c=>assignments[c.id]?.boardId===assignments[group[0].id]?.boardId)
-                ? assignments[group[0].id]?.boardId: ''}
-                onChange={event=>assignSheet(sheetPath,event.target.value)}>
-                <option value="" disabled>Mixed boards</option>
-                {boards.map((b,i)=><option key={b.id} value={b.id}>Board {i+1}, {b.definition.label}</option>)}
-              </select>
+              <CadSelect ariaLabel={`Board assignment for sheet ${sheetPath}`}
+                value={group.every(c=>assignments[c.id]?.boardId===assignments[group[0].id]?.boardId)
+                  ?assignments[group[0].id]?.boardId:''}
+                onChange={value=>assignSheet(sheetPath,value)}
+                options={[{value:'',label:'Mixed boards',disabled:true},
+                  ...boards.map((board,index)=>({
+                    value:board.id,label:`Board ${index+1}, ${board.definition.label}`,
+                  }))]}/>
             </label>
           </div>
           <div className="place-all-assignment-list">
             {group.map(component=><div key={component.id} className="place-all-assignment-row">
               <div className="place-all-component"><strong>{component.reference}</strong>
                 <span>{component.value||component.footprint}</span></div>
-              <select aria-label={`Board for ${component.reference}`}
+              <CadSelect ariaLabel={`Board for ${component.reference}`}
                 value={assignments[component.id]?.boardId??primary.id}
-                onChange={event=>update(component.id,'boardId',event.target.value)}>
-                {boards.map((b,i)=><option key={b.id} value={b.id}>
-                  Board {i+1}, {b.definition.label}
-                </option>)}
-              </select>
-              <select aria-label={`Side for ${component.reference}`}
+                onChange={value=>update(component.id,'boardId',value)}
+                options={boards.map((board,index)=>({
+                  value:board.id,label:`Board ${index+1}, ${board.definition.label}`,
+                }))}/>
+              <CadSelect ariaLabel={`Side for ${component.reference}`}
                 value={assignments[component.id]?.side??'top'}
-                onChange={event=>update(component.id,'side',event.target.value)}>
-                <option value="top">Component side</option>
-                <option value="bottom">Solder side</option>
-              </select>
+                onChange={value=>update(component.id,'side',value)}
+                options={[{value:'top',label:'Component side'},
+                  {value:'bottom',label:'Solder side'}]}/>
             </div>)}
           </div>
         </section>)}
