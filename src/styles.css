@@ -1165,3 +1165,9 @@ button svg { flex: 0 0 auto; }
 .startup-active .work-area,.startup-active .command-strip,
 .startup-active .cad-statusbar {visibility:hidden;pointer-events:none;}
 .startup-active .app-header {position:relative;z-index:2001;}
+
+/* In the component browser, lock is the leading clickable status, if set. */
+button.component-lock-icon {flex:none;background:transparent;border:0;padding:0 2px;
+  min-width:20px;min-height:23px;cursor:pointer;color:#6f7988;border-radius:4px;}
+button.component-lock-icon:hover {background:#e1ebf7;color:#215bbb;}
+button.component-lock-icon:focus-visible {outline:2px solid #3478e8;outline-offset:1px;}
