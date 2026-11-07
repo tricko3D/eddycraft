@@ -7,8 +7,16 @@ describe('perfboard library',()=>{
     expect(PERFBOARD_PRESETS).toHaveLength(4);
     for(const board of PERFBOARD_PRESETS){
       expect(isProjectDocument({...createDocument(),board})).toBe(true);
-      expect(boardSizeMm(board)).toEqual([(board.columns+1)*2.54,(board.rows+1)*2.54]);
+      expect(boardSizeMm(board)).toEqual([board.outlineWidthMm,board.outlineDepthMm]);
     }
+  });
+  it('models the documented 7 × 9 cm 806-hole vendor board',()=>{
+    const board=PERFBOARD_PRESETS.find(b=>b.id==='perfboard-7x9')!;
+    expect(board.columns*board.rows).toBe(806);
+    expect(boardSizeMm(board)).toEqual([90,70]);
+    expect(board.thicknessMm).toBe(1.2);
+    expect(board.holeRadiusMm*2).toBe(1);
+    expect(board.padOuterRadiusMm*2).toBe(2);
   });
   it('keeps edge tabs as a geometry-only board option',()=>{
     const board=makeCustomBoard({columns:7,rows:9,pitchMm:2.54,thicknessMm:1.6,
