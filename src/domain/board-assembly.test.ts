@@ -93,9 +93,31 @@ describe('multiple perfboard assembly',()=>{
     const midpoint:[number,number]=[
       (a.center[0]+b.center[0])/2,(a.center[1]+b.center[1])/2,
     ];
-    expect(Math.hypot(a.center[0]-b.center[0],
-      a.center[1]-b.center[1])).toBeLessThan(.3);
+    // The edges still meet normally, but the centers may shift tangentially
+    // by half a pitch to align the nearest drilled lanes.
+    expect(Math.abs(a.center[0]-b.center[0])).toBeCloseTo(0.15);
+    const nearSource=27,nearTarget=11;
+    const sourceHoleZ=(nearSource-(parent.definition.rows-1)/2)*parent.definition.pitchMm;
+    const targetHoleZ=(nearTarget-(child.definition.rows-1)/2)*child.definition.pitchMm+
+      joined![1].positionMm[1];
+    expect(sourceHoleZ).toBeCloseTo(targetHoleZ);
     expect(midpoint[0]).toBeGreaterThan(0);
+  });
+  it('offsets joined board grids when even/odd rows differ, preserving edge clearance',()=>{
+    const doc=createDocument();
+    const first=assemblyBoards(doc)[0];
+    const second=createAdditionalBoard(doc,{...PERFBOARD_PRESETS[1],edgeTabs:true});
+    const joined=alignJoinedBoard([first,second],first.id,'east',second.id,'west')!;
+    expect(joined).not.toBeNull();
+    const firstCenterRow=Math.floor((first.definition.rows-1)/2);
+    const otherCenterRow=Math.floor((second.definition.rows-1)/2);
+    const firstZ=(firstCenterRow-(first.definition.rows-1)/2)*first.definition.pitchMm;
+    const secondZ=joined[1].positionMm[1]+
+      (otherCenterRow-(second.definition.rows-1)/2)*second.definition.pitchMm;
+    expect(secondZ).toBeCloseTo(firstZ);
+    const src=boardWorldEdge(joined[0],'east');
+    const dst=boardWorldEdge(joined[1],'west');
+    expect(dst.center[0]-src.center[0]).toBeCloseTo(0.15);
   });
   it('reports overlapping independently positioned boards',()=>{
     const doc=createDocument();
