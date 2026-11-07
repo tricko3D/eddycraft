@@ -235,7 +235,7 @@ export function ComponentSelectionEdges({footprint,record}:{
   footprint?:PhysicalFootprint;record?:ModelRecord;
 }) {
   const lineMaterial=useMemo(()=>new THREE.LineBasicMaterial({
-    color:'#00ef6f',depthTest:false,depthWrite:false,toneMapped:false,
+    color:'#00ef6f',depthTest:true,depthWrite:false,toneMapped:false,
   }),[]);
   const outlines=useMemo(()=>{
     if(!footprint||!record?.parts.length)return null;

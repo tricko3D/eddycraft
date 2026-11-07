@@ -14,6 +14,11 @@ import {
 } from '../domain/gizmo-movement';
 import type { GizmoLayout } from './component-gizmo-layout';
 import {startPointerDrag,type PointerDragSession} from '../input/pointer-controller';
+import {AxisHandleVisual} from './gizmos/AxisHandleVisual';
+import {GIZMO_PIXELS,GIZMO_THICKNESS} from './gizmos/gizmo-theme';
+import {GIZMO_PICK_DATA} from './gizmos/viewport-picking';
+import {gizmoScreenScale} from './gizmos/screen-size';
+export {GIZMO_THICKNESS} from './gizmos/gizmo-theme';
 
 type Handle = 'x+' | 'x-' | 'z+' | 'z-' | 'rotate' | 'flip';
 type Drag = PointerDragSession;
@@ -24,19 +29,6 @@ const FLIP_COLOR = '#00cb8a';
 const DEG = 180 / Math.PI;
 const RAD = Math.PI / 180;
 const UP = new THREE.Vector3(0,1,0);
-/** Visible gizmo thickness multiplier. Change this one value to compare
- * handle thicknesses (1 = original, 1.5 = 50% thicker, 2 = twice).
- * This does not scale arrow lengths, their hit targets or physical moves. */
-export const GIZMO_THICKNESS = 1.2;
-/** Render order does not affect raycasting in Three.js. Give actual gizmo
- * hit targets priority so an arrow behind another 3D component still receives
- * pointer hover/drag. Decorative lines and meshes are non-pickable. */
-function gizmoHitRaycast(this:THREE.Mesh,raycaster:THREE.Raycaster,
-  intersections:THREE.Intersection[]) {
-  const hits:THREE.Intersection[]=[];
-  THREE.Mesh.prototype.raycast.call(this,raycaster,hits);
-  for(const hit of hits){hit.distance=-1;intersections.push(hit);}
-}
 const ARROWS: {
   id: Handle; axis:'x'|'z'; direction:[number,number,number]; color:string;
 }[] = [
@@ -58,8 +50,6 @@ function ArrowHandle({color,direction,distance,active,onHover,onPointerDown}:{
   const quaternion=useMemo(
     ()=>new THREE.Quaternion().setFromUnitVectors(UP,unit),[unit]);
   const length=5.8;
-  const middle=unit.clone().multiplyScalar(distance+length/2);
-  const head=unit.clone().multiplyScalar(distance+length+0.8);
   return <group
     onPointerDown={onPointerDown}
     onPointerOver={event=>{
@@ -69,20 +59,13 @@ function ArrowHandle({color,direction,distance,active,onHover,onPointerDown}:{
       event.stopPropagation();onHover(false);document.body.style.cursor='';
     }}
     onClick={event=>event.stopPropagation()}>
-    <mesh position={middle} quaternion={quaternion} renderOrder={23} raycast={()=>null}>
-      <cylinderGeometry args={[(active?0.24:0.17)*GIZMO_THICKNESS,(active?0.24:0.17)*GIZMO_THICKNESS,length,14]}/>
-      <meshBasicMaterial color={color} depthTest={false}
-        depthWrite={false} toneMapped={false}/>
-    </mesh>
-    <mesh position={head} quaternion={quaternion} renderOrder={24} raycast={()=>null}>
-      <coneGeometry args={[(active?0.63:0.5)*GIZMO_THICKNESS,1.75,16]}/>
-      <meshBasicMaterial color={color} depthTest={false}
-        depthWrite={false} toneMapped={false}/>
-    </mesh>
-    <mesh position={middle} quaternion={quaternion} raycast={gizmoHitRaycast}>
-      <cylinderGeometry args={[1.35,1.35,length+1.7,12]}/>
-      <meshBasicMaterial transparent opacity={0} depthTest={false} depthWrite={false}/>
-    </mesh>
+    <group position={unit.clone().multiplyScalar(distance)} quaternion={quaternion}>
+      <AxisHandleVisual color={color} shaftLength={length}
+        shaftCenterY={length/2} headCenterY={length+0.8}
+        shaftRadius={(active?0.24:0.17)*GIZMO_THICKNESS}
+        headRadius={(active?0.63:0.5)*GIZMO_THICKNESS}
+        headHeight={1.75} hitRadius={1.35} hitLength={length+1.7}/>
+    </group>
   </group>;
 }
 
@@ -121,6 +104,7 @@ export function PlacementGizmos({componentId,placement,board,boardInstance,footp
   const {gl,camera,controls}=useThree();
   const dragRef=useRef<Drag|null>(null);
   const ringVisual=useRef<THREE.Group>(null);
+  const rotationHandleVisual=useRef<THREE.Group>(null);
   const arrowsVisual=useRef<THREE.Group>(null);
   const flipVisual=useRef<THREE.Group>(null);
   const scaleRef=useRef(1);
@@ -151,12 +135,13 @@ export function PlacementGizmos({componentId,placement,board,boardInstance,footp
       :camera instanceof THREE.OrthographicCamera
         ?(camera.top-camera.bottom)/Math.max(.01,camera.zoom)/height
         :cameraDistance*.001;
-    const scale=THREE.MathUtils.clamp(
-      56*worldPerPixel/Math.max(1,radius),.82,5.2);
-    scaleRef.current=scale;
-    ringVisual.current?.scale.setScalar(scale);
-    arrowsVisual.current?.scale.setScalar(scale);
-    flipVisual.current?.scale.setScalar(scale);
+    const ringScale=gizmoScreenScale(worldPerPixel,radius,GIZMO_PIXELS.component);
+    const handleScale=gizmoScreenScale(worldPerPixel,8,GIZMO_PIXELS.component);
+    scaleRef.current=ringScale;
+    ringVisual.current?.scale.setScalar(ringScale);
+    arrowsVisual.current?.scale.setScalar(handleScale);
+    flipVisual.current?.scale.setScalar(handleScale);
+    rotationHandleVisual.current?.scale.setScalar(handleScale/ringScale);
   });
 
   useEffect(()=>()=> {
@@ -290,7 +275,8 @@ export function PlacementGizmos({componentId,placement,board,boardInstance,footp
           toneMapped={false}/>
       </mesh>
       {/* One grabbable ball, whose angle follows actual component yaw live. */}
-      <group position={[Math.cos(markerAngle)*radius,0,Math.sin(markerAngle)*radius]}
+      <group ref={rotationHandleVisual}
+        position={[Math.cos(markerAngle)*radius,0,Math.sin(markerAngle)*radius]}
         userData={{action:'Drag to rotate'}}
         onPointerDown={event=>begin('rotate',event)}
         onPointerOver={event=>{event.stopPropagation();hover('rotate',true);}}
@@ -304,7 +290,7 @@ export function PlacementGizmos({componentId,placement,board,boardInstance,footp
         </mesh>
         {/* Raycast target is larger than the decorative ball: useful on a
             dense Retina trackpad screen without making the ball look huge. */}
-        <mesh raycast={gizmoHitRaycast}>
+        <mesh userData={GIZMO_PICK_DATA}>
           <sphereGeometry args={[Math.max(2.65,1.25*GIZMO_THICKNESS+0.75),16,12]}/>
           <meshBasicMaterial transparent opacity={0}
             depthTest={false} depthWrite={false}/>
@@ -320,7 +306,7 @@ export function PlacementGizmos({componentId,placement,board,boardInstance,footp
         color={Z_COLOR} lineWidth={1.6*GIZMO_THICKNESS}/>
       {ARROWS.map(arrow=><ArrowHandle key={arrow.id}
         direction={arrow.direction} color={arrow.color}
-        distance={radius*0.68}
+        distance={8*0.68}
         active={hovered===arrow.id}
         onHover={on=>hover(arrow.id,on)}
         onPointerDown={event=>begin(arrow.axis,event)}/>)}
@@ -335,7 +321,7 @@ export function PlacementGizmos({componentId,placement,board,boardInstance,footp
         <FlipArrow up active={placement.side==='bottom'}/>
         <FlipArrow up={false} active={placement.side==='top'}/>
       </group>
-      <mesh raycast={gizmoHitRaycast} userData={{action:'Flip component to other board face'}}
+      <mesh userData={{...GIZMO_PICK_DATA,action:'Flip component to other board face'}}
         onPointerDown={event=>event.stopPropagation()}
         onPointerOver={event=>{
           event.stopPropagation();setHovered('flip');

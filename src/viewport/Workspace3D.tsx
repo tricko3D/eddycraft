@@ -1,9 +1,10 @@
 import { useCallback, useEffect } from 'react';
-import { Canvas, useThree } from '@react-three/fiber';
+import { Canvas, events as fiberEvents, useThree } from '@react-three/fiber';
 import { GizmoHelper, GizmoViewport, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { BoardsScene } from './BoardsScene';
 import { Wires } from './Wires';
+import { prioritizeEditorIntersections } from './gizmos/viewport-picking';
 import { PlacedComponents } from './PlacedComponents';
 import { useEditor } from '../app/store';
 import { boardFaceFromCameraY, type BoardProjection } from '../domain/placement-validation';
@@ -183,6 +184,9 @@ export function Workspace3D({ visibility, displayStyle, cameraCommand, navigatio
   return (
     <div className="cad-canvas">
       <Canvas
+        events={state=>({...fiberEvents(state),
+          filter:hits=>prioritizeEditorIntersections(hits),
+        })}
         camera={{ position: [62, 75, 74], fov: 45, near: 0.1, far: 1000 }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
         dpr={[1, 2]}
