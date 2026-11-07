@@ -6,8 +6,9 @@ import {useModelAssets} from '../viewport/model-assets';
 import {assemblyBoards,type ProjectDocument} from '../domain/document';
 import type {PlaceAllOptions} from '../domain/place-all';
 
-export function PlaceAllDialog({document,onClose,onPlace}:{
+export function PlaceAllDialog({document,onClose,onPlace,onInspect}:{
   document:ProjectDocument;onClose:()=>void;onPlace:(options:PlaceAllOptions)=>void;
+  onInspect:(componentId:string,tab:'model'|'footprint')=>void;
 }) {
   const boards=assemblyBoards(document);
   const primary=boards[0];
@@ -76,12 +77,22 @@ export function PlaceAllDialog({document,onClose,onPlace}:{
           <div className="place-all-assignment-list">
             {group.map(component=><div key={component.id} className="place-all-assignment-row">
               <div className="place-all-visuals">
-                <ComponentSnapshot footprint={document.kicad?.footprints?.[component.footprint]??
-                  modelRecords[component.footprint]?.footprint}
-                  footprintName={component.footprint}/>
-                <FootprintSnapshot component={component}
-                  footprint={document.kicad?.footprints?.[component.footprint]??
-                    modelRecords[component.footprint]?.footprint}/>
+                <button type="button" className="place-all-preview-button"
+                  title={`Inspect 3D model of ${component.reference}`}
+                  aria-label={`Inspect 3D model of ${component.reference}`}
+                  onClick={()=>onInspect(component.id,'model')}>
+                  <ComponentSnapshot footprint={document.kicad?.footprints?.[component.footprint]??
+                    modelRecords[component.footprint]?.footprint}
+                    footprintName={component.footprint}/>
+                </button>
+                <button type="button" className="place-all-preview-button"
+                  title={`Inspect footprint of ${component.reference}`}
+                  aria-label={`Inspect footprint of ${component.reference}`}
+                  onClick={()=>onInspect(component.id,'footprint')}>
+                  <FootprintSnapshot component={component}
+                    footprint={document.kicad?.footprints?.[component.footprint]??
+                      modelRecords[component.footprint]?.footprint}/>
+                </button>
               </div>
               <div className="place-all-component"><strong>{component.reference}</strong>
                 <span>{component.value||component.footprint}</span></div>
