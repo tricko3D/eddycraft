@@ -158,7 +158,8 @@ export function planPlaceAll(
     overflowCursor+=width+10;
     const [x,z]=rotateBoardVector(worldX-instance.positionMm[0],
       -instance.positionMm[1],-instance.rotationQuarterTurns);
-    placements.push({...preliminary,freePositionMm:[x,z],stagedByPlaceAll:true});
+    placements.push({...preliminary,freePositionMm:[x,z],stagedByPlaceAll:true,
+      stagingReason:canPhysicallyFit?'capacity':'unsupported-pads'});
     staged++;
   }
   return {placements,placed:fitted+staged,fitted,staged,unplaced:issues};
