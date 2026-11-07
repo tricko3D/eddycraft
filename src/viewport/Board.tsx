@@ -199,12 +199,14 @@ function MountingHoleRims({board,displayStyle}:{board:BoardDefinition;displaySty
   </group>;
 }
 
-function HoleHitTargets({ board }: { board: BoardDefinition }) {
+function HoleHitTargets({ board, boardId }: { board: BoardDefinition; boardId:string }) {
   const ref = useRef<THREE.InstancedMesh>(null);
   const count = board.columns * board.rows;
   const selected = useEditor((s) => s.selectedHole);
   const hovered = useEditor((s) => s.hoveredHole);
   const setHovered = useEditor((s) => s.setHoveredHole);
+  const primaryId=useEditor(s=>s.document.boardInstances?.[0]?.id??'board-primary');
+  const owns=(hole:BoardHole|null)=>Boolean(hole&&(hole.boardId??primaryId)===boardId);
   const startWire = useEditor((s) => s.startWire);
   const activeWireId = useEditor((s) => s.activeWireId);
   const moving=useEditor(s=>s.tool==='move'&&Boolean(s.selectedComponentId));
@@ -225,6 +227,7 @@ function HoleHitTargets({ board }: { board: BoardDefinition }) {
   const makeHole = (index: number): BoardHole => ({
     column: index % board.columns,
     row: Math.floor(index / board.columns),
+    ...(boardId===primaryId?{}:{boardId}),
   });
 
   return (
@@ -249,8 +252,8 @@ function HoleHitTargets({ board }: { board: BoardDefinition }) {
         <cylinderGeometry args={[board.holeRadiusMm + 0.18, board.holeRadiusMm + 0.18, 0.2, 12]} />
         <meshBasicMaterial transparent opacity={0.001} depthWrite={false} />
       </instancedMesh>}
-      {!moving && selected && <HoleHalo board={board} hole={selected} color="#3475e8" />}
-      {!moving && hovered && !activeWireId && <HoleHalo board={board} hole={hovered} color="#79a7e9" />}
+      {!moving && owns(selected) && <HoleHalo board={board} hole={selected!} color="#3475e8" />}
+      {!moving && owns(hovered) && !activeWireId && <HoleHalo board={board} hole={hovered!} color="#79a7e9" />}
     </>
   );
 }
@@ -267,11 +270,12 @@ function HoleHalo({ board, hole, color }: {
   );
 }
 
-export function Board({displayStyle='shaded',definition,interactive=true,onSelect}:{
+export function Board({displayStyle='shaded',definition,interactive=true,onSelect,boardId='board-primary'}:{
   displayStyle?:AssemblyDisplayStyle;
   definition?:BoardDefinition;
   interactive?:boolean;
   onSelect?:()=>void;
+  boardId?:string;
 }) {
   const defaultBoard = useEditor((s) => s.document.board);
   const board = definition??defaultBoard;
@@ -288,7 +292,7 @@ export function Board({displayStyle='shaded',definition,interactive=true,onSelec
       <BoardPads board={board} displayStyle={displayStyle}/>
       <EdgeRailCopper board={board} displayStyle={displayStyle}/>
       <MountingHoleRims board={board} displayStyle={displayStyle}/>
-      {interactive && !moveActive && <HoleHitTargets board={board} />}
+      {interactive && !moveActive && <HoleHitTargets board={board} boardId={boardId} />}
     </group>
   );
 }

@@ -7,8 +7,9 @@ import { axisFor, type ExtrusionDirection, type Vec3 } from '../domain/geometry'
 import { dragWireRoute } from '../domain/route-drag';
 import { routeSegments, wireDiameter } from '../domain/wire-route';
 import { previewWirePieces } from '../domain/wire-render';
-import { solderedHoleSites } from '../domain/solder';
-import type { BoardDefinition, WirePath } from '../domain/document';
+import { solderedBoardSites } from '../domain/solder';
+import {assemblyBoards,type ProjectDocument,type WirePath} from '../domain/document';
+import {boardHoleWorld,boardAtWorldXZ} from '../domain/geometry/board-frames';
 import type { AssemblyDisplayStyle } from '../app/assembly-view-settings';
 import {startPointerDrag,type PointerDragSession} from '../input/pointer-controller';
 import {AxisHandleVisual} from './gizmos/AxisHandleVisual';
@@ -129,21 +130,21 @@ export function WireSegment({
  * references are merged, so the start can also be an exit without stacking
  * artificial solder geometry.
  */
-function SolderedTerminations({wire,board,displayStyle}:{
-  wire:WirePath;board:BoardDefinition;displayStyle:AssemblyDisplayStyle;
+function SolderedTerminations({wire,project,displayStyle}:{
+  wire:WirePath;project:ProjectDocument;displayStyle:AssemblyDisplayStyle;
 }) {
-  const occupied = solderedHoleSites(wire);
-  const solderRadius = Math.min(board.padOuterRadiusMm * 0.83, board.holeRadiusMm + 0.3);
-  const barrelRadius = board.holeRadiusMm * 0.96;
+  const occupied = solderedBoardSites(project,wire);
 
   return (
     <group>
-      {occupied.map(hole => {
-        const x = (hole.column - (board.columns - 1) / 2) * board.pitchMm;
-        const z = (hole.row - (board.rows - 1) / 2) * board.pitchMm;
+      {occupied.map(({board,hole}) => {
+        const [x,,z]=boardHoleWorld(board,hole);
+        const def=board.definition;
+        const solderRadius=Math.min(def.padOuterRadiusMm*0.83,def.holeRadiusMm+0.3);
+        const barrelRadius=def.holeRadiusMm*0.96;
         return (
-          <group key={`${hole.column}:${hole.row}`} position={[x, 0, z]}>
-            <mesh position={[0, -board.thicknessMm / 2, 0]}>
+          <group key={`${board.id}:${hole.column}:${hole.row}`} position={[x,0,z]}>
+            <mesh position={[0, -def.thicknessMm / 2, 0]}>
               <cylinderGeometry args={[barrelRadius, barrelRadius, board.thicknessMm + 0.20, 24]} />
               <WireSurfaceMaterial displayStyle={displayStyle} color="#C9CDD4" metal/>
             </mesh>
@@ -163,12 +164,12 @@ function SolderedTerminations({wire,board,displayStyle}:{
   );
 }
 
-function WireMesh({ wire, originalWire, selected, editing, board, displayStyle }: {
+function WireMesh({ wire, originalWire, selected, editing, project, displayStyle }: {
   wire: WirePath;
   originalWire?: WirePath;
   selected: boolean;
   editing: boolean;
-  board: BoardDefinition;
+  project: ProjectDocument;
   displayStyle:AssemblyDisplayStyle;
 }) {
   const selectWire = useEditor((s) => s.selectWire);
@@ -185,7 +186,7 @@ function WireMesh({ wire, originalWire, selected, editing, board, displayStyle }
           displayStyle={displayStyle}
           onClick={() => { if (!editing) selectWire(wire.id); }} />
       ))}
-      <SolderedTerminations wire={wire} board={board}
+      <SolderedTerminations wire={wire} project={project}
         displayStyle={displayStyle}/>
       {!editing && (
         <mesh position={wire.points[wire.points.length - 1]}
@@ -200,10 +201,10 @@ function WireMesh({ wire, originalWire, selected, editing, board, displayStyle }
 
 type HandleDirection = ExtrusionDirection;
 
-function GizmoHandle({ wire, direction, board, onPreview, onDragState, muted }: {
+function GizmoHandle({ wire, direction, project, onPreview, onDragState, muted }: {
   wire: WirePath;
   direction: HandleDirection;
-  board: BoardDefinition;
+  project: ProjectDocument;
   onPreview: (wire: WirePath | null) => void;
   onDragState: (dragging: boolean) => void;
   muted: boolean;
@@ -216,7 +217,10 @@ function GizmoHandle({ wire, direction, board, onPreview, onDragState, muted }: 
   const handleGroup=useRef<THREE.Group>(null);
   const axis: Vec3 = axisFor(direction, wire.heading);
   const vertical = Math.abs(axis[1]) > 0.5;
-  const stepMm = vertical ? wireDiameter(wire) : board.pitchMm;
+  const boards=assemblyBoards(project);
+  const owner=boardAtWorldXZ(project,original[0],original[2])??
+    boards.find(board=>board.id===wire.start.boardId)??boards[0];
+  const stepMm=vertical?wireDiameter(wire):owner.definition.pitchMm;
   // All four handles share the exact 3D wire endpoint. Up and down travel
   // along its real vertical axis, not off to the side of the conductor.
   const visualOffset: Vec3 = [0, 0, 0];
@@ -313,7 +317,7 @@ function GizmoHandle({ wire, direction, board, onPreview, onDragState, muted }: 
         const dy=native.clientY-originalMouse.current.y;
         const steps=Math.max(-150,Math.min(150,
           Math.round((dx*sx+dy*sy)/(sx*sx+sy*sy))));
-        const candidate=steps===0?null:dragWireRoute(wire,axis,steps,board);
+        const candidate=steps===0?null:dragWireRoute(wire,axis,steps,project);
         candidateRef.current=candidate;
         onPreview(candidate);
       },
@@ -375,8 +379,8 @@ function GizmoHandle({ wire, direction, board, onPreview, onDragState, muted }: 
 export function Wires({displayStyle='shaded'}:{
   displayStyle?:AssemblyDisplayStyle;
 }) {
-  const wires = useEditor((state) => state.document.wires);
-  const board = useEditor((state) => state.document.board);
+  const project=useEditor(state=>state.document);
+  const wires=project.wires;
   const activeId = useEditor((state) => state.activeWireId);
   const selectedId = useEditor((state) => state.selectedWireId);
   const active = wires.find(wire => wire.id === activeId);
@@ -397,7 +401,7 @@ export function Wires({displayStyle='shaded'}:{
       {wires.map((wire) => {
         const editing = wire.id === activeId;
         const renderWire = editing && preview?.id === wire.id ? preview : wire;
-        return <WireMesh key={wire.id} wire={renderWire} board={board}
+        return <WireMesh key={wire.id} wire={renderWire} project={project}
           originalWire={editing && renderWire !== wire ? wire : undefined}
           selected={wire.id === selectedId} editing={editing}
           displayStyle={displayStyle}/>;
@@ -406,7 +410,7 @@ export function Wires({displayStyle='shaded'}:{
         <group key={active.id}>
           {ARROWS.map((direction) =>
             <GizmoHandle key={direction} wire={active} direction={direction}
-              board={board} onPreview={setPreview}
+              project={project} onPreview={setPreview}
               muted={draggingHandle !== null && draggingHandle !== direction}
               onDragState={value => {
                 setWireHandleDragging(value);

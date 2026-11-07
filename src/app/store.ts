@@ -15,6 +15,7 @@ import {transformComponentGroup,type GroupOperation} from '../domain/component-g
 import {decideEditorCommand,modeFromSession,type EditorCommand} from '../editor/machine';
 import {componentBoardOwner,normalizeBoardOwnership} from '../domain/document/board-ownership';
 import {canMoveSelection} from '../editor/selection-policy';
+import {boardHoleWorld} from '../domain/geometry/board-frames';
 
 export type ActiveTool = 'select' | 'wire' | 'move';
 export type EditMode = 'board-join' | 'wire' | 'move';
@@ -850,14 +851,20 @@ export const useEditor = create<EditorState>((set, get) => ({
     // Only one conductor may be actively extruded. A second board click must
     // never silently abandon the current route or create a new wire.
     if (state.activeWireId) return {};
-    const [x, , z] = holePosition(state.document.board, hole);
+    const boards=assemblyBoards(state.document);
+    const owner=boards.find(item=>item.id===(hole.boardId??boards[0].id));
+    if(!owner||!boardHasHole(owner.definition,hole.column,hole.row))
+      return {notice:'The selected hole is not on an available board.'};
+    const {column,row}=hole;
+    const [x,,z]=boardHoleWorld(owner,{column,row});
     const wire: WirePath = {
       id: crypto.randomUUID(),
       netId: null,
       diameterMm: DEFAULT_WIRE_DIAMETER,
       points: [[x, 0.06, z], [x, DEFAULT_WIRE_DIAMETER * 2, z]],
       heading: [1, 0],
-      start: { kind: 'boardHole', hole },
+      start: { kind: 'boardHole', hole:{column,row},
+        ...(owner.id===boards[0].id?{}:{boardId:owner.id}) },
       end: { kind: 'open' },
     };
     return {
@@ -875,7 +882,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     const state = get();
     const wire = state.document.wires.find((w) => w.id === state.activeWireId);
     if (!wire) return false;
-    const updated = dragWireRoute(wire, axisFor(direction, wire.heading), signedSteps, state.document.board);
+    const updated = dragWireRoute(wire, axisFor(direction, wire.heading), signedSteps, state.document);
     if (!updated) return false;
     set({
       ...pushDocument(state, {
