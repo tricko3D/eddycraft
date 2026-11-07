@@ -435,8 +435,12 @@ export const useEditor = create<EditorState>((set, get) => ({
     const changed=JSON.stringify(assignments)!==
       JSON.stringify(state.document.componentBoardAssignments??{});
     const needsChange=replaceExisting||result.placed>0||changed;
+    const capacity=result.placements.filter(p=>p.stagingReason==='capacity').length;
+    const incompatible=result.placements.filter(p=>p.stagingReason==='unsupported-pads').length;
     const message=result.staged
-      ?`${result.fitted} fitted on the board, ${result.staged} staged beside it. Not all items fit; a larger board is recommended.`
+      ?`${result.fitted} fitted, ${result.staged} staged beside the boards.`+
+        (capacity?' Not all items fit; a larger board is recommended.':'')+
+        (incompatible?` ${incompatible} have no supported through-hole pads.`:'')
       :`${result.fitted} components fitted on the board.`;
     const warning=replaceExisting?' Wires were kept in place; component connections may now be broken.':'';
     if(needsChange){
