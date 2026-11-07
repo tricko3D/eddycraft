@@ -65,7 +65,7 @@ export function PlaceAllDialog({document,onClose,onPlace}:{
             <label>All to board
               <CadSelect ariaLabel={`Board assignment for sheet ${sheetPath}`}
                 value={group.every(c=>assignments[c.id]?.boardId===assignments[group[0].id]?.boardId)
-                  ?assignments[group[0].id]?.boardId:''}
+                  ?(assignments[group[0].id]?.boardId??''):''}
                 onChange={value=>assignSheet(sheetPath,value)}
                 options={[{value:'',label:'Mixed boards',disabled:true},
                   ...boards.map((board,index)=>({
