@@ -65,7 +65,8 @@ export function BoardLibraryDialog({current,onClose,onApply,mode='add'}:{
         <nav className="board-picker-list" aria-label="Perfboard types">
           {PERFBOARD_PRESETS.map(item=><button key={item.id} type="button"
             className={preset===item.id?'active':''}
-            onClick={()=>{setPreset(item.id);setError(null);}}>
+            onClick={()=>{if(preset!==item.id)setSelectedEdges(defaultFingerEdges(item));
+              setPreset(item.id);setError(null);}}>
             {item.label}</button>)}
           <button type="button" className={preset==='custom'?'active':''}
             onClick={()=>{setPreset('custom');setError(null);}}>Custom dimensions</button>
