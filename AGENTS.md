@@ -240,3 +240,18 @@ Read this file before modifying any code. The repository owner delegates technic
 - Both thumbnails open `ModelPreviewModal` with separate initial tabs.
   Keep the 3D Model tab's footprint/pad overlay checkbox. Escape must close
   the top model viewer without closing Place All beneath it.
+
+
+## Active Move input and collision visualization
+
+- The selected component's Move gizmo exclusively owns pointer interactions.
+  Disable board body ray picks, copper pad picking and HoleHitTargets while
+  Move is active. Suppress stale hover/selected hole halos without triggering
+  a rejection toast on the click. Normal hole picking resumes on Space.
+- Compute symmetric collision pairs for component placements **on the same
+  board** using actual imported footprint extents and shared drilled holes.
+  Mark *both* participants, including when a drag candidate is colliding.
+- Red glowing overlays are transient and must not mutate shared GLB models
+  or their materials, intercept input events, or serialize to the project.
+  Stagger each participant's pulse phase deterministically. This is not a
+  complete 3D triangle intersection solver.
