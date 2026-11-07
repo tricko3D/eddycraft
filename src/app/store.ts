@@ -639,14 +639,15 @@ export const useEditor = create<EditorState>((set, get) => ({
     if(decision.kind==='reject'){
       set({notice:decision.reason});return 0;
     }
-    // The confirmation dialog may have been opened in Move mode. Accept
-    // the old checkpoint only when the mutation is actually confirmed.
-    if(decision.kind==='accept-first')get().acceptEditSession();
-    const state=get();
+    const before=get();
     const requested=new Set(componentIds);
-    const removable=(state.document.placements??[]).filter(p=>
+    const removable=(before.document.placements??[]).filter(p=>
       requested.has(p.componentId)&&!p.locked);
     if(!removable.length)return 0;
+    // The confirmation dialog may have been opened in Move mode. Accept the
+    // prior checkpoint *only* for a real mutation, never for a no-op request.
+    if(decision.kind==='accept-first')get().acceptEditSession();
+    const state=get();
     const removeIds=new Set(removable.map(p=>p.componentId));
     set({...pushDocument(state,{...state.document,
       placements:(state.document.placements??[]).filter(p=>!removeIds.has(p.componentId)),
@@ -1011,9 +1012,12 @@ export const useEditor = create<EditorState>((set, get) => ({
     if(state.editSession?.kind==='move')get().acceptEditSession();
     else set(exitEditMode());
   },
-  finishCurrentWire: () => set((state) => state.tool === 'wire'
-    ? { activeWireId: null, selectedWireId: null, wireHandleDragging:false, shortcutOpen: false, notice: null }
-    : {}),
+  finishCurrentWire: () => set((state) => {
+    if(state.tool!=='wire')return {};
+    if(state.wireHandleDragging)
+      return {notice:'Release the active wire drag before finishing this wire.'};
+    return {activeWireId:null, selectedWireId:null,shortcutOpen:false,notice:null};
+  }),
   finishWire: () => {
     const state=get();
     if(state.editSession?.kind==='wire'){

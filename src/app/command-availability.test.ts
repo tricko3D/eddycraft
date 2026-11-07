@@ -31,6 +31,7 @@ describe('contextual CAD commands',()=>{
   });
   it('does not offer history controls while a pointer drag is active',()=>{
     expect(commandAvailable('undo',{...base,history:2,dragging:true})).toBe(false);
+    expect(commandAvailable('finish-wire',{...base,activeWireId:'live',dragging:true})).toBe(false);
     expect(commandAvailable('redo',{...base,future:2,dragging:true})).toBe(false);
     expect(commandAvailable('undo',{...base,history:2,dragging:false})).toBe(true);
   });
