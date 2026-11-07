@@ -9,6 +9,7 @@ describe('recoverable viewport exception boundary',()=>{
   });
   it('captures errors without returning a replacement document or history',()=>{
     const error=new Error('renderer');
-    expect(ViewportErrorBoundary.getDerivedStateFromError(error)).toEqual({error});
+    expect(ViewportErrorBoundary.getDerivedStateFromError(error)).toEqual({error,failed:true});
+    expect(ViewportErrorBoundary.getDerivedStateFromError(null)).toEqual({error:null,failed:true});
   });
 });
