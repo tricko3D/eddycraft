@@ -12,12 +12,12 @@ export function viewportFailureMessage(error:unknown):string {
  * handling and are not caught by React error boundaries. */
 export class ViewportErrorBoundary extends Component<
   {children:ReactNode},
-  {error:unknown|null}
+  {error:unknown;failed:boolean}
 > {
-  state:{error:unknown|null}={error:null};
+  state:{error:unknown;failed:boolean}={error:null,failed:false};
 
   static getDerivedStateFromError(error:unknown){
-    return {error};
+    return {error,failed:true};
   }
 
   componentDidCatch(error:unknown,info:ErrorInfo){
@@ -30,7 +30,7 @@ export class ViewportErrorBoundary extends Component<
   }
 
   render(){
-    if(this.state.error!==null){
+    if(this.state.failed){
       return <section className="viewport-recovery" role="alert">
         <strong>3D viewport stopped rendering</strong>
         <p>Your project remains loaded. The failure has been recorded in the
@@ -38,7 +38,7 @@ export class ViewportErrorBoundary extends Component<
         <details><summary>Technical details</summary>
           <pre>{viewportFailureMessage(this.state.error)}</pre>
         </details>
-        <button type="button" onClick={()=>this.setState({error:null})}>
+        <button type="button" onClick={()=>this.setState({error:null,failed:false})}>
           Retry 3D viewport
         </button>
       </section>;
