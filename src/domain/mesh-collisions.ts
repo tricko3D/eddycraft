@@ -138,7 +138,13 @@ export function modelCollisionPairs(
   const result:[string,string][]=[];
   for(let i=0;i<world.length;i++)for(let j=i+1;j<world.length;j++){
     const a=world[i],b=world[j];
-    if(a&&b&&modelsIntersect(a,b))result.push([a.id,b.id]);
+    if(!a||!b)continue;
+    try {
+      if(modelsIntersect(a,b))result.push([a.id,b.id]);
+    }catch {
+      // One malformed/unsupported imported GLB must not break the editor.
+      // The independently computed footprint and hole checks still run.
+    }
   }
   return result;
 }
