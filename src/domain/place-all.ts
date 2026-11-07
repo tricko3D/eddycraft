@@ -1,7 +1,9 @@
-import {holePosition,type ComponentPlacement,type ProjectDocument} from './document';
+import {holePosition,assemblyBoards,type ComponentPlacement,type ProjectDocument} from './document';
 import {placementFootprint,placementExtent,validatePlacement,isStagedOffBoard,drilledHoles} from './placement-validation';
 
 export interface PlaceAllIssue {componentId:string;reference:string;reason:string}
+/** A component always has an explicit target board and mounting face. */
+export type PlaceAllOptions=Record<string,{boardId:string;side:'top'|'bottom'}>;
 export interface PlaceAllResult {
   placements:ComponentPlacement[];
   placed:number;
@@ -10,20 +12,27 @@ export interface PlaceAllResult {
 
 /** Conservative deterministic packing. Ambiguous geometry is left unplaced,
  * not misrepresented as an electrically or mechanically verified layout. */
-export function planPlaceAll(document:ProjectDocument):PlaceAllResult {
+export function planPlaceAll(document:ProjectDocument,options:PlaceAllOptions={}):PlaceAllResult {
   const components=document.kicad?.components??[];
   const placements=[...(document.placements??[])];
   const already=new Set(placements.map(p=>p.componentId));
   const issues:PlaceAllIssue[]=[];
-  const board=document.board;
-  const holeOrder=Array.from({length:board.columns*board.rows},(_,i)=>({
-    column:i%board.columns,row:Math.floor(i/board.columns),
-  })).sort((a,b)=>{
-    const da=(a.column-(board.columns-1)/2)**2+(a.row-(board.rows-1)/2)**2;
-    const db=(b.column-(board.columns-1)/2)**2+(b.row-(board.rows-1)/2)**2;
-    return da-db || a.row-b.row || a.column-b.column;
-  });
-  const work:ProjectDocument={...document,placements};
+  const boards=assemblyBoards(document);
+  const primary=boards[0];
+  // Keep a separate candidate grid per board, so the component's board
+  // assignment is authoritative and no other board's placements collide.
+  const candidateCache=new Map<string,{column:number;row:number}[]>();
+  for(const instance of boards){
+    const board=instance.definition;
+    const holes=Array.from({length:board.columns*board.rows},(_,i)=>({
+      column:i%board.columns,row:Math.floor(i/board.columns),
+    })).sort((a,b)=>{
+      const da=(a.column-(board.columns-1)/2)**2+(a.row-(board.rows-1)/2)**2;
+      const db=(b.column-(board.columns-1)/2)**2+(b.row-(board.rows-1)/2)**2;
+      return da-db||a.row-b.row||a.column-b.column;
+    });
+    candidateCache.set(instance.id,holes.slice(0,800));
+  }
   // Larger footprints go first to avoid trapping them inside scattered parts.
   const pending=components.filter(c=>!already.has(c.id)).sort((a,b)=>{
     const f=placementFootprint(document,a.id), g=placementFootprint(document,b.id);
@@ -40,15 +49,25 @@ export function planPlaceAll(document:ProjectDocument):PlaceAllResult {
       issues.push({componentId:component.id,reference:component.reference,reason:'No supported through-hole electrical pads'});
       continue;
     }
+    const assignment=options[component.id]??{boardId:primary.id,side:'top' as const};
+    const instance=boards.find(b=>b.id===assignment.boardId);
+    if(!instance){
+      issues.push({componentId:component.id,reference:component.reference,
+        reason:'Assigned board no longer exists'});
+      continue;
+    }
+    const board=instance.definition;
+    const candidates=candidateCache.get(instance.id)??[];
+    const side=assignment.side;
+    // Validate against only this board's physical placements. Coordinates
+    // in a ComponentPlacement are local to its BoardInstance.
+    const work:ProjectDocument={...document,board,
+      placements:placements.filter(p=>(p.boardId??primary.id)===instance.id)};
     let best:{placement:ComponentPlacement;score:number}|null=null;
-    // Hard cap protects the UI from pathological 100×100 boards; traverse
-    // center-first and consider opposite faces/orientations in the same budget.
-    const candidates=holeOrder.slice(0,Math.min(800,holeOrder.length));
-    for(const side of ['top','bottom'] as const) {
-      for(const turns of [0,1,2,3] as const) {
-        for(const anchorHole of candidates) {
+    for(const turns of [0,1,2,3] as const) {
+      for(const anchorHole of candidates) {
           const candidate:ComponentPlacement={
-            componentId:component.id,anchorHole,rotationQuarterTurns:turns,side,
+            componentId:component.id,boardId:instance.id,anchorHole,rotationQuarterTurns:turns,side,
           };
           const result=validatePlacement(work,candidate);
           if(!result.canPlace||isStagedOffBoard(board,candidate))continue;
@@ -77,12 +96,11 @@ export function planPlaceAll(document:ProjectDocument):PlaceAllResult {
           if(!best||score<best.score) best={placement:candidate,score};
         }
       }
-    }
     if(best) {
       placements.push(best.placement);
     } else {
       issues.push({componentId:component.id,reference:component.reference,
-        reason:'No collision-free, pad-aligned position found on either face'});
+        reason:'No collision-free, pad-aligned position found on the assigned board and face'});
     }
   }
   return {placements,placed:placements.length-(document.placements??[]).length,unplaced:issues};
