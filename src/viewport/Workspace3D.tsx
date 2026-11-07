@@ -8,9 +8,8 @@ import { prioritizeEditorIntersections } from './gizmos/viewport-picking';
 import { PlacedComponents } from './PlacedComponents';
 import {ViewportErrorBoundary} from './ViewportErrorBoundary';
 import { useEditor } from '../app/store';
-import { boardFaceFromCameraY, type BoardProjection } from '../domain/placement-validation';
-import {assemblyBoards} from '../domain/document';
-import {boardPhysicalSize,rotateBoardVector} from '../domain/board-assembly';
+import type {BoardProjection} from '../domain/placement-validation';
+import {projectRayToBoard} from '../domain/geometry/board-projector';
 import type { NavigationInput } from '../app/navigation-input';
 import type { AssemblyDisplayStyle, AssemblyVisibility } from '../app/assembly-view-settings';
 
@@ -75,9 +74,8 @@ function CameraController({ command }: { command: CameraCommand }) {
   return null;
 }
 
-/** Exposes R3F's live camera ray for browser drag across DOM regions.
- * The board is always the fixed X/Z plane; front/back determines mounting
- * face, so dragging is never affected by the rendered model's Y offset. */
+/** Bridges R3F's live camera ray to the pure per-board projection solver.
+ * All board faces are tested before falling back to off-board staging. */
 function BoardProjectionBridge({ onProjector }: {
   onProjector?: (fn:BoardProjector|null)=>void;
 }) {
@@ -93,32 +91,12 @@ function BoardProjectionBridge({ onProjector }: {
       (clientX-rect.left)/rect.width*2-1,
       1-(clientY-rect.top)/rect.height*2,
     );
-    const instances=assemblyBoards(doc);
-    const selected=instances.find(b=>b.id===preferredId)??instances[0];
-    const side=boardFaceFromCameraY(selected.definition,camera.position.y);
-    const y=side==='bottom'?-selected.definition.thicknessMm:0;
-    const caster = new THREE.Raycaster();
+    const caster=new THREE.Raycaster();
     caster.setFromCamera(pointer,camera);
-    const intersection = caster.ray.intersectPlane(
-      new THREE.Plane(new THREE.Vector3(0,1,0),-y),
-      new THREE.Vector3(),
-    );
-    if (!intersection) return null;
-    // The placement plane continues beyond the substrate. This permits
-    // staged parts to remain exactly where dropped instead of being magnetized
-    // back to the nearest board hole.
-    // Every board has its own hole-grid origin and quarter-turn orientation.
-    // Prefer the selected board when staging a part outside the substrate.
-    const containing=instances.find(b=>{
-      const [x,z]=rotateBoardVector(intersection.x-b.positionMm[0],
-        intersection.z-b.positionMm[1],-b.rotationQuarterTurns);
-      const [w,d]=boardPhysicalSize(b.definition);
-      return Math.abs(x)<=w/2&&Math.abs(z)<=d/2;
-    });
-    const board=containing??selected;
-    const [x,z]=rotateBoardVector(intersection.x-board.positionMm[0],
-      intersection.z-board.positionMm[1],-board.rotationQuarterTurns);
-    return {x,z,side,boardId:board.id};
+    return projectRayToBoard(doc,
+      [caster.ray.origin.x,caster.ray.origin.y,caster.ray.origin.z],
+      [caster.ray.direction.x,caster.ray.direction.y,caster.ray.direction.z],
+      preferredId);
   },[camera,gl,doc,preferredId]);
   useEffect(()=>{
     onProjector?.(project);
