@@ -52,22 +52,26 @@ export function DiagnosticsStatusBar({onNavigate,onRetryModel}:{
         </div>)}
       </div>
     </section>}
-    <footer className="cad-statusbar">
+    <footer className="cad-statusbar cad-status-clickable" role="button"
+      tabIndex={0} aria-expanded={open} aria-label={open?'Close Problems':'Open Problems'}
+      onClick={()=>{setFilter('all');setOpen(value=>!value);}}
+      onKeyDown={event=>{
+        if(event.key==='Enter'||event.key===' '){event.preventDefault();
+          setFilter('all');setOpen(value=>!value);}
+      }}>
       <span className="cad-save-state" title={dirty?'Document contains unsaved changes':projectPath?'Document matches the last save':'New assembly has not been saved to disk'}>
         {dirty?'Modified':projectPath?'Saved':'New'}</span>
       <span className="status-divider"/>
       <span>mm</span>
       <span className="status-grow"/>
-      <button type="button" className="cad-problems-trigger" onClick={()=>{setFilter('error');setOpen(true);}}
-        title="Show errors"><XCircle size={14} className={errorCount?'cad-error-icon':''}/>{errorCount}</button>
-      <button type="button" className="cad-problems-trigger" onClick={()=>{setFilter('warning');setOpen(true);}}
-        title="Show warnings"><AlertTriangle size={14} className={warningCount?'cad-warning-icon':''}/>{warningCount}</button>
-      <button type="button" className="cad-problems-trigger cad-problems-toggle"
-        onClick={()=>{setFilter('all');setOpen(!open);}}
-        aria-expanded={open} title={open?'Close Problems':'Open Problems'}>
-        {open?<ChevronDown size={16}/>:<ChevronUp size={16}/>}
+      <span className="cad-problems-trigger"><XCircle size={14}
+        className={errorCount?'cad-error-icon':''}/>{errorCount}</span>
+      <span className="cad-problems-trigger"><AlertTriangle size={14}
+        className={warningCount?'cad-warning-icon':''}/>{warningCount}</span>
+      <span className="cad-problems-trigger cad-problems-toggle">
+        {open?<ChevronDown size={15}/>:<ChevronUp size={15}/>}
         Problems
-      </button>
+      </span>
     </footer>
   </div>;
 }
