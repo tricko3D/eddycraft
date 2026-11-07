@@ -6,7 +6,8 @@ import {assemblyBoards} from '../domain/document';
 import type {
   BoardDefinition, ComponentPlacement, KiCadComponent, PhysicalFootprint, WirePath,
 } from '../domain/document';
-import { ComponentGeometry, SelectionOutline } from './PhysicalComponent';
+import { ComponentGeometry, ComponentCollisionGlow, SelectionOutline } from './PhysicalComponent';
+import {collidingComponentIds} from '../domain/component-collisions';
 import { ComponentSolderJoints } from './ComponentSolder';
 import type { AssemblyDisplayStyle } from '../app/assembly-view-settings';
 import { BacksideFootprint } from './BacksideFootprint';
@@ -15,7 +16,8 @@ import { componentGizmoLayout } from './component-gizmo-layout';
 import { useModelAssets } from './model-assets';
 
 function PlacedModel({ component, footprint, placement, board, wires, tool,
-  preview = false, warning = false, showComponentGeometry = true,
+  preview = false, warning = false, collisionPhase,
+  showComponentGeometry = true,
   showFootprintComponentSide = false, showFootprintSolderSide = true,
   displayStyle = 'shaded', onComponentMenu }: {
   component: KiCadComponent;
@@ -30,6 +32,7 @@ function PlacedModel({ component, footprint, placement, board, wires, tool,
   displayStyle?:AssemblyDisplayStyle;
   preview?: boolean;
   warning?: boolean;
+  collisionPhase?:number;
   onComponentMenu?: (id: string, x: number, y: number) => void;
 }) {
   const selected = useEditor(state => state.selectedComponentId === component.id);
@@ -80,6 +83,9 @@ function PlacedModel({ component, footprint, placement, board, wires, tool,
           <ComponentGeometry footprint={resolvedFootprint} record={model}
             preview={preview} warning={warning} highlight={!preview && hovered}
             displayStyle={displayStyle}/>
+          {collisionPhase!==undefined &&
+            <ComponentCollisionGlow footprint={resolvedFootprint}
+              record={model} phase={collisionPhase}/>}
           {interactive && (selected || (hovered && !model?.parts.length)) &&
             <SelectionOutline footprint={resolvedFootprint}/>}
         </group>
@@ -122,6 +128,16 @@ export function PlacedComponents({ onComponentMenu, showComponents = true,
   const byId = new Map((components??[]).map(c=>[c.id,c]));
   const ghost = gesture?.candidate ?? null;
   const ghostComponent = ghost ? byId.get(ghost.componentId) : undefined;
+  const collisionPhases=useMemo(()=>{
+    // Evaluate the current pointer candidate and committed placements in one
+    // document; both members begin pulsing as soon as their outlines collide.
+    const collisionDocument=ghost
+      ? {...project,placements:[...(placements??[]).filter(p=>p.componentId!==ghost.componentId),
+          ghost]}
+      : project;
+    const ids=collidingComponentIds(collisionDocument);
+    return new Map(ids.map((id,index)=>[id,index*2.399963229728653] as const));
+  },[project,placements,ghost]);
   const selectedPlacement = (placements??[]).find(p=>p.componentId===selectedComponentId);
   const selectedComponent = selectedPlacement && byId.get(selectedPlacement.componentId);
   const selectedModel=useModelAssets(state => selectedComponent
@@ -159,6 +175,7 @@ export function PlacedComponents({ onComponentMenu, showComponents = true,
           showFootprintComponentSide={showFootprintComponentSide}
           showFootprintSolderSide={showFootprintSolderSide}
           displayStyle={displayStyle}
+          collisionPhase={collisionPhases.get(component.id)}
           onComponentMenu={onComponentMenu}/>
       </group>;
     })}
@@ -180,6 +197,7 @@ export function PlacedComponents({ onComponentMenu, showComponents = true,
           showFootprintComponentSide={showFootprintComponentSide}
           showFootprintSolderSide={showFootprintSolderSide}
           displayStyle={displayStyle}
+          collisionPhase={collisionPhases.get(ghost.componentId)}
           warning={Boolean(gesture?.validation?.warnings.length
             || gesture?.validation?.errors.length)}/>
       </group>;
