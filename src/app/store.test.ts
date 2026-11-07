@@ -49,6 +49,7 @@ describe('editor document commands', () => {
     useEditor.getState().setWireHandleDragging(true);
     useEditor.getState().finishWire();
     expect(useEditor.getState().wireHandleDragging).toBe(false);
+    useEditor.getState().setTool('wire');
     useEditor.getState().setWireHandleDragging(true);
     useEditor.getState().setTool('select');
     expect(useEditor.getState().tool).toBe('wire');
