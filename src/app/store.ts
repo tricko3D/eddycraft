@@ -210,12 +210,18 @@ export const useEditor = create<EditorState>((set, get) => ({
   }),
   setHoveredHole: (hole) => set({ hoveredHole: hole }),
   selectAllComponents:()=>set(state=>{
+    if(state.editSession?.kind==='board-join'||state.editSession?.kind==='wire')
+      return {notice:'Accept or discard the current mode before selecting components.'};
     if(state.tool==='move'&&state.selectedComponentId)return {};
     const ids=state.document.kicad?.components.map(c=>c.id)??[];
     if(!ids.length)return {};
+    const groupMove=(state.document.placements??[]).filter(p=>
+      ids.includes(p.componentId)&&!p.locked).length>1;
     return {selectedComponentIds:ids,selectedComponentId:null,
       selectedWireId:null,selectedHole:null,boardSelectionActive:false,
-      tool:'select',notice:null};
+      editSession:groupMove&&!state.editSession
+        ?newEditSession(state,'move'):state.editSession,
+      tool:groupMove?'move' as const:'select' as const,notice:null};
   }),
   toggleComponentSelection:(id)=>set(state=>{
     if(!state.document.kicad?.components.some(c=>c.id===id))return {};
