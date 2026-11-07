@@ -121,7 +121,8 @@ export function BoardsScene({displayStyle}:{displayStyle:AssemblyDisplayStyle}) 
         position={[instance.positionMm[0],0,instance.positionMm[1]]}
         rotation={[0,instance.rotationQuarterTurns*Math.PI/2,0]}>
         <Board definition={instance.definition} displayStyle={displayStyle}
-          interactive={isPrimary} onSelect={()=>select(instance.id)}/>
+          interactive={isPrimary&&editSession?.kind!=='board-join'}
+          onSelect={()=>select(instance.id)}/>
         {boardSelectionActive&&selected===instance.id&&<lineSegments
           position={[0,-instance.definition.thicknessMm/2,0]} raycast={()=>null}>
           <edgesGeometry args={[new THREE.BoxGeometry(width,
