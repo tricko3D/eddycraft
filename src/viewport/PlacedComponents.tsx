@@ -58,19 +58,23 @@ function PlacedModel({ component, footprint, placement, board, wires, tool,
     {showComponentGeometry && <group position={frame.position} rotation={[0,frame.rotationY,0]}
       onPointerOver={interactive ? event=>{
         event.stopPropagation();
-        setHovered(true);
-        document.body.style.cursor=placement.locked?'pointer':'grab';
+        // The body is selectable, but it is not a drag handle. The real
+        // gizmo owns the grab/finger cursor and hover emphasis.
+        if(!selected)setHovered(true);
       } : undefined}
       onPointerOut={interactive ? event=>{
         event.stopPropagation();
         setHovered(false);
-        document.body.style.cursor='';
       } : undefined}
       onClick={interactive ? event => {
         event.stopPropagation();
         const state=useEditor.getState();
-        state.selectComponent(component.id);
-        state.setTool(placement.locked?'select':'move');
+        if(event.nativeEvent.ctrlKey||event.nativeEvent.metaKey){
+          state.toggleComponentSelection(component.id);
+        }else{
+          state.selectComponent(component.id);
+          state.setTool(placement.locked?'select':'move');
+        }
       } : undefined}
       onContextMenu={interactive ? event => {
         event.stopPropagation();
@@ -85,12 +89,13 @@ function PlacedModel({ component, footprint, placement, board, wires, tool,
       <group scale={[1,frame.normal,1]}>
         <group position={[-frame.anchor[0],0,-frame.anchor[1]]}>
           <ComponentGeometry footprint={resolvedFootprint} record={model}
-            preview={preview} warning={warning} highlight={!preview && hovered}
+            preview={preview} warning={warning}
+            highlight={!preview && hovered && !selected}
             displayStyle={displayStyle}/>
           {collisionPhase!==undefined &&
             <ComponentCollisionGlow footprint={resolvedFootprint}
               record={model} phase={collisionPhase}/>}
-          {interactive && (selected || (hovered && !model?.parts.length)) &&
+          {interactive && (selected || (hovered && !selected && !model?.parts.length)) &&
             <SelectionOutline footprint={resolvedFootprint}/>}
         </group>
       </group>
