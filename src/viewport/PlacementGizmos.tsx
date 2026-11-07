@@ -23,6 +23,10 @@ const FLIP_COLOR = '#43a597';
 const DEG = 180 / Math.PI;
 const RAD = Math.PI / 180;
 const UP = new THREE.Vector3(0,1,0);
+/** Visible gizmo thickness multiplier. Change this one value to compare
+ * handle thicknesses (1 = original, 1.5 = 50% thicker, 2 = twice).
+ * This does not scale arrow lengths, their hit targets or physical moves. */
+export const GIZMO_THICKNESS = 1.5;
 const ARROWS: {
   id: Handle; axis:'x'|'z'; direction:[number,number,number]; color:string;
 }[] = [
@@ -56,12 +60,12 @@ function ArrowHandle({color,direction,distance,active,onHover,onPointerDown}:{
     }}
     onClick={event=>event.stopPropagation()}>
     <mesh position={middle} quaternion={quaternion} renderOrder={23}>
-      <cylinderGeometry args={[active?0.24:0.17,active?0.24:0.17,length,14]}/>
+      <cylinderGeometry args={[(active?0.24:0.17)*GIZMO_THICKNESS,(active?0.24:0.17)*GIZMO_THICKNESS,length,14]}/>
       <meshBasicMaterial color={color} depthTest={false}
         depthWrite={false} toneMapped={false}/>
     </mesh>
     <mesh position={head} quaternion={quaternion} renderOrder={24}>
-      <coneGeometry args={[active?0.63:0.5,1.75,16]}/>
+      <coneGeometry args={[(active?0.63:0.5)*GIZMO_THICKNESS,1.75,16]}/>
       <meshBasicMaterial color={color} depthTest={false}
         depthWrite={false} toneMapped={false}/>
     </mesh>
@@ -80,12 +84,12 @@ function FlipArrow({up,active}:{
   return <group position={[up?-0.85:0.85,0,0]}
     rotation={up?[0,0,0]:[Math.PI,0,0]}>
     <mesh position={[0,0.2,0]} renderOrder={28} raycast={()=>null}>
-      <cylinderGeometry args={[0.19,0.19,1.5,12]}/>
+      <cylinderGeometry args={[0.19*GIZMO_THICKNESS,0.19*GIZMO_THICKNESS,1.5,12]}/>
       <meshBasicMaterial color={color} transparent opacity={opacity}
         depthTest={false} depthWrite={false} toneMapped={false}/>
     </mesh>
     <mesh position={[0,1.15,0]} renderOrder={28} raycast={()=>null}>
-      <coneGeometry args={[0.55,0.85,16]}/>
+      <coneGeometry args={[0.55*GIZMO_THICKNESS,0.85,16]}/>
       <meshBasicMaterial color={color} transparent opacity={opacity}
         depthTest={false} depthWrite={false} toneMapped={false}/>
     </mesh>
@@ -270,7 +274,7 @@ export function PlacementGizmos({componentId,placement,board,footprint,layout}:{
     <group ref={ringVisual} position={[x,ringY,z]}>
       <mesh rotation={[-Math.PI/2,0,0]} renderOrder={22}
         raycast={()=>null}>
-        <torusGeometry args={[radius,ringActive?0.35:0.23,12,96]}/>
+        <torusGeometry args={[radius,(ringActive?0.35:0.23)*GIZMO_THICKNESS,12,96]}/>
         <meshBasicMaterial color={ringActive && atCardinalStop ? '#60bfa3'
             : ringActive ? '#edc16b' : ROTATE_COLOR}
           transparent opacity={0.94} depthTest={false} depthWrite={false}
@@ -284,7 +288,7 @@ export function PlacementGizmos({componentId,placement,board,footprint,layout}:{
         onPointerOut={event=>{event.stopPropagation();hover('rotate',false);}}
         onClick={event=>event.stopPropagation()}>
         <mesh renderOrder={25}>
-          <sphereGeometry args={[1.25,20,16]}/>
+          <sphereGeometry args={[1.25*GIZMO_THICKNESS,20,16]}/>
           <meshStandardMaterial color={ringActive && atCardinalStop ? '#60d8aa'
               : ringActive ? '#ffe29a' : ROTATE_COLOR}
             metalness={0.32} roughness={0.3} depthTest={false} depthWrite={false}/>
@@ -292,7 +296,7 @@ export function PlacementGizmos({componentId,placement,board,footprint,layout}:{
         {/* Raycast target is larger than the decorative ball: useful on a
             dense Retina trackpad screen without making the ball look huge. */}
         <mesh>
-          <sphereGeometry args={[2.65,16,12]}/>
+          <sphereGeometry args={[Math.max(2.65,1.25*GIZMO_THICKNESS+0.75),16,12]}/>
           <meshBasicMaterial transparent opacity={0}
             depthTest={false} depthWrite={false}/>
         </mesh>
@@ -302,9 +306,9 @@ export function PlacementGizmos({componentId,placement,board,footprint,layout}:{
     {/* X/Z axis arrows remain at the base, not the middle or top. */}
     <group ref={arrowsVisual} position={[baseX,baseY,baseZ]}>
       <Line points={[[-radius*0.65,0,0],[radius*0.65,0,0]]}
-        color={X_COLOR} lineWidth={1.6}/>
+        color={X_COLOR} lineWidth={1.6*GIZMO_THICKNESS}/>
       <Line points={[[0,0,-radius*0.65],[0,0,radius*0.65]]}
-        color={Z_COLOR} lineWidth={1.6}/>
+        color={Z_COLOR} lineWidth={1.6*GIZMO_THICKNESS}/>
       {ARROWS.map(arrow=><ArrowHandle key={arrow.id}
         direction={arrow.direction} color={arrow.color}
         distance={radius*0.68}
