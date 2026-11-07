@@ -40,10 +40,12 @@ function PlacedModel({ component, footprint, placement, board, wires, tool,
     state.selectedComponentId===component.id||
     state.selectedComponentIds.includes(component.id));
   const moveOwner=useEditor(state=>state.tool==='move'?state.selectedComponentId:null);
+  const boardJoining=useEditor(state=>state.editSession?.kind==='board-join');
+  const wireEditing=useEditor(state=>state.editSession?.kind==='wire');
   const [hovered,setHovered]=useState(false);
   // The selected part exclusively owns the movement tool until Space.
   // Non-selected models must not steal the move gizmo through 3D raycasts.
-  const interactive=showComponentGeometry && componentAcceptsPointer(tool,preview);
+  const interactive=showComponentGeometry && !boardJoining && !wireEditing && componentAcceptsPointer(tool,preview);
   const blockedByMove=Boolean(moveOwner&&moveOwner!==component.id);
   useEffect(()=>{
     if (interactive) return;
