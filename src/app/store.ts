@@ -59,6 +59,7 @@ interface EditorState {
   flipSelectedComponent: () => void;
   setSelectedPlacementLocked: (locked:boolean) => void;
   unplaceSelectedComponent: () => void;
+  unplaceComponents: (componentIds:string[]) => number;
   beginPlacementGesture: (componentId: string, source: PlacementGesture['source']) => boolean;
   updatePlacementGesture: (candidate: ComponentPlacement | null) => void;
   commitPlacementGesture: () => boolean;
@@ -391,6 +392,25 @@ export const useEditor = create<EditorState>((set, get) => ({
       notice:locked?'Placement locked.':'Placement unlocked.',
     };
   }),
+  unplaceComponents:(componentIds)=>{
+    const state=get();
+    if(state.placementGesture)return 0;
+    const requested=new Set(componentIds);
+    const removable=(state.document.placements??[]).filter(p=>
+      requested.has(p.componentId)&&!p.locked);
+    if(!removable.length)return 0;
+    const removeIds=new Set(removable.map(p=>p.componentId));
+    set({...pushDocument(state,{...state.document,
+      placements:(state.document.placements??[]).filter(p=>!removeIds.has(p.componentId)),
+    }),selectedComponentId:null,
+      selectedComponentIds:[...requested],autoPlacementIssues:[],
+      tool:'select',placementGesture:null,
+      notice:`Unplaced ${removable.length} components.`+
+        (componentIds.length>removable.length?
+          ' Locked or unplaced components were left unchanged.':'')+
+        ' Undo is available.'});
+    return removable.length;
+  },
   unplaceSelectedComponent: () => set((state) => {
     const id = state.selectedComponentId;
     if (!id || !(state.document.placements ?? []).some(p => p.componentId === id)) return {};
