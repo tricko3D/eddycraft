@@ -4,10 +4,22 @@ import type { BoardDefinition } from './document';
  * market names: sellers' edge margins vary, so geometry is hole-grid-driven. */
 const PITCH = 2.54;
 export const PERFBOARD_PRESETS: readonly BoardDefinition[] = [
-  {id:'perfboard-5x7',label:'Perfboard 5 × 7 cm',columns:18,rows:24,pitchMm:PITCH,thicknessMm:1.6,holeRadiusMm:0.5,padOuterRadiusMm:0.95,edgeTabs:false},
-  {id:'perfboard-7x9',label:'Perfboard 7 × 9 cm',columns:26,rows:34,pitchMm:PITCH,thicknessMm:1.6,holeRadiusMm:0.5,padOuterRadiusMm:0.95,edgeTabs:false},
-  {id:'perfboard-9x15',label:'Perfboard 9 × 15 cm',columns:34,rows:57,pitchMm:PITCH,thicknessMm:1.6,holeRadiusMm:0.5,padOuterRadiusMm:0.95,edgeTabs:false},
-  {id:'perfboard-10x15',label:'Perfboard 10 × 15 cm',columns:37,rows:57,pitchMm:PITCH,thicknessMm:1.6,holeRadiusMm:0.5,padOuterRadiusMm:0.95,edgeTabs:false},
+  // 5×7 and larger 9×15 / 10×15 nominal sizes are approximate grid fits,
+  // not claims about a particular vendor's drilling pattern.
+  {id:'perfboard-5x7',label:'Perfboard 5 × 7 cm',columns:16,rows:24,pitchMm:PITCH,
+    thicknessMm:1.6,holeRadiusMm:0.5,padOuterRadiusMm:0.95,
+    outlineWidthMm:50,outlineDepthMm:70,edgeTabs:false},
+  // Documented BRD-7X9-DS: 31×26 = 806 holes, 4×Ø3 mm fixing bores,
+  // 24 solid solder fingers on each side, 90×70 mm FR4, 1.2 mm thick.
+  {id:'perfboard-7x9',label:'Perfboard 7 × 9 cm',columns:31,rows:26,pitchMm:PITCH,
+    thicknessMm:1.2,holeRadiusMm:0.5,padOuterRadiusMm:1.0,
+    outlineWidthMm:90,outlineDepthMm:70,edgeTabs:false},
+  {id:'perfboard-9x15',label:'Perfboard 9 × 15 cm',columns:31,rows:55,pitchMm:PITCH,
+    thicknessMm:1.6,holeRadiusMm:0.5,padOuterRadiusMm:0.95,
+    outlineWidthMm:90,outlineDepthMm:150,edgeTabs:false},
+  {id:'perfboard-10x15',label:'Perfboard 10 × 15 cm',columns:35,rows:55,pitchMm:PITCH,
+    thicknessMm:1.6,holeRadiusMm:0.5,padOuterRadiusMm:0.95,
+    outlineWidthMm:100,outlineDepthMm:150,edgeTabs:false},
 ];
 export const PERFBOARD_MAX_HOLES = 100;
 export function makeCustomBoard(input:{
@@ -30,7 +42,9 @@ export function makeCustomBoard(input:{
   };
 }
 export function boardSizeMm(board:BoardDefinition):[number,number] {
-  return [(board.columns+1)*board.pitchMm,(board.rows+1)*board.pitchMm];
+  const margin=board.edgeTabs?Math.max(board.pitchMm*2.7,6.8):board.pitchMm;
+  return [board.outlineWidthMm??(board.columns-1)*board.pitchMm+2*margin,
+    board.outlineDepthMm??(board.rows-1)*board.pitchMm+2*margin];
 }
 export function boardHasHole(board:BoardDefinition,column:number,row:number):boolean {
   return Number.isInteger(column)&&Number.isInteger(row)
