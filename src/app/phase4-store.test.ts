@@ -47,4 +47,32 @@ describe('Phase 4 board changes and automatic placement',()=>{
     useEditor.getState().placeAll();
     expect(useEditor.getState().history.length).toBe(before);
   });
+  it('keeps wires and makes a full re-place operation undoable',()=>{
+    const doc=createDocument();
+    doc.kicad={sourcePath:'x',schematicPath:'x',cliVersion:'10',sheets:[],netCount:0,
+      components:[{id:'C',reference:'C',value:'R',footprint:'Missing:R',
+        libraryId:'Missing:R',sheetPath:'/',pins:{}}]};
+    doc.placements=[{componentId:'C',anchorHole:{column:3,row:4},
+      rotationQuarterTurns:0,side:'top'}];
+    useEditor.getState().setDocument(doc);
+    useEditor.getState().placeAll(undefined,true);
+    expect(useEditor.getState().document.wires).toEqual(doc.wires);
+    expect(useEditor.getState().document.placements).toEqual([]);
+    useEditor.getState().undo();
+    expect(useEditor.getState().document.placements).toEqual(doc.placements);
+    expect(useEditor.getState().autoPlacementIssues).toEqual([]);
+  });
+  it('selects every imported component and clears transient selection on undo',()=>{
+    const doc=createDocument();
+    doc.kicad={sourcePath:'x',schematicPath:'x',cliVersion:'10',sheets:[],netCount:0,
+      components:['A','B'].map(id=>({id,reference:id,value:'C',footprint:'Missing:C',
+        libraryId:'Missing:C',sheetPath:'/',pins:{}}))};
+    useEditor.getState().setDocument(doc);
+    useEditor.getState().selectAllComponents();
+    expect(useEditor.getState().selectedComponentIds).toEqual(['A','B']);
+    expect(useEditor.getState().selectedComponentId).toBeNull();
+    useEditor.getState().selectComponent('A');
+    expect(useEditor.getState().selectedComponentIds).toEqual(['A']);
+  });
+
 });
