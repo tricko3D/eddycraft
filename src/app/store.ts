@@ -49,6 +49,7 @@ interface EditorState {
   selectedComponentId: string | null;
   placementGesture: PlacementGesture | null;
   selectComponent: (id: string) => void;
+  assignComponentBoard:(componentId:string,boardId:string)=>boolean;
   clearSelection: () => void;
   placeSelectedComponent: (hole: BoardHole) => void;
   rotateSelectedComponent: () => void;
@@ -105,6 +106,13 @@ function placementWarningText(warnings:string[]):string|null {
   return `Placement warning: ${shown}${extra}`;
 }
 
+function validationDocument(project:ProjectDocument,candidate:ComponentPlacement):ProjectDocument {
+  const primary=assemblyBoards(project)[0].id;
+  const id=candidate.boardId??primary;
+  const board=assemblyBoards(project).find(item=>item.id===id);
+  return {...project,board:board?.definition??project.board,
+    placements:(project.placements??[]).filter(p=>(p.boardId??primary)===id)};
+}
 function pushDocument(state: EditorState, document: ProjectDocument) {
   return { document, history: [...state.history, state.document].slice(-100), future: [] };
 }
@@ -145,12 +153,31 @@ export const useEditor = create<EditorState>((set, get) => ({
   selectComponent: (id) => set((state) => {
     if (!state.document.kicad?.components.some(component => component.id === id)) return {};
     return {
-      selectedComponentId:id,selectedWireId:null,selectedHole:null,
+      selectedComponentId:id,
+      selectedBoardId:state.document.placements?.find(p=>p.componentId===id)?.boardId??
+        state.document.componentBoardAssignments?.[id]??state.selectedBoardId,
+      selectedWireId:null,selectedHole:null,
       tool: state.tool==='move' &&
         !(state.document.placements??[]).some(p=>p.componentId===id && !p.locked)
         ? 'select' : state.tool,
     };
   }),
+  assignComponentBoard:(componentId,boardId)=>{
+    const state=get();
+    if(!assemblyBoards(state.document).some(item=>item.id===boardId)||
+       !state.document.kicad?.components.some(c=>c.id===componentId))return false;
+    const previous=state.document.placements?.find(p=>p.componentId===componentId);
+    if(previous&&(previous.boardId??assemblyBoards(state.document)[0].id)!==boardId){
+      set({notice:'Unplace the component before assigning a different board.'});return false;
+    }
+    if(state.document.componentBoardAssignments?.[componentId]===boardId){
+      set({selectedBoardId:boardId});return true;
+    }
+    set({...pushDocument(state,{...state.document,componentBoardAssignments:{
+      ...state.document.componentBoardAssignments,[componentId]:boardId,
+    }}),selectedBoardId:boardId});
+    return true;
+  },
   clearSelection: () => set(state => state.activeWireId
     ? {} : {
         selectedComponentId:null,selectedWireId:null,selectedHole:null,
@@ -170,7 +197,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       activeWireId: null, shortcutOpen: false,
       placementGesture: {
         componentId, source, candidate,
-        validation: candidate ? validatePlacement(state.document,candidate) : null,
+        validation: candidate ? validatePlacement(validationDocument(state.document,candidate),candidate) : null,
         overBoard: Boolean(candidate && source !== 'browser'),
       },
       notice:null,
@@ -192,7 +219,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       && gesture.overBoard===Boolean(candidate)) return {};
     return {
       placementGesture: { ...gesture, candidate, overBoard:Boolean(candidate),
-        validation:candidate?validatePlacement(state.document,candidate):null },
+        validation:candidate?validatePlacement(validationDocument(state.document,candidate),candidate):null },
     };
   }),
   commitPlacementGesture: () => {
@@ -205,7 +232,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       set({placementGesture:null,tool:'select',notice:'Placement is locked.'});
       return false;
     }
-    const issues = placement && validatePlacement(state.document,placement);
+    const issues = placement && validatePlacement(validationDocument(state.document,placement),placement);
     if (!placement || !gesture.overBoard || !issues?.canPlace) {
       set({ placementGesture:null,tool:gesture.source==='move'||gesture.source==='rotate'
         ? 'move':'select',notice:issues?.errors.join('; ')||null });
@@ -246,7 +273,10 @@ export const useEditor = create<EditorState>((set, get) => ({
     if (!componentId || !state.document.kicad?.components.some(c => c.id === componentId)) {
       return { notice: 'Choose an imported KiCad component first.', tool: 'select' };
     }
-    const board = state.document.board;
+    const boardId=state.document.placements?.find(p=>p.componentId===componentId)?.boardId??
+      state.document.componentBoardAssignments?.[componentId]??state.selectedBoardId;
+    const board=assemblyBoards(state.document).find(item=>item.id===boardId)?.definition??
+      state.document.board;
     if (!Number.isInteger(hole.column) || !Number.isInteger(hole.row)
       || hole.column < 0 || hole.row < 0 || hole.column >= board.columns || hole.row >= board.rows) {
       return { notice: 'Component anchor must be on a drilled board hole.' };
@@ -259,9 +289,9 @@ export const useEditor = create<EditorState>((set, get) => ({
       return { tool: 'select', notice: 'Component already at this hole.' };
     }
     const placement = previous
-      ? { ...previous, anchorHole: { ...hole }, freePositionMm: undefined }
-      : { componentId, anchorHole: { ...hole }, rotationQuarterTurns: 0 as const, side: 'top' as const };
-    const check = validatePlacement(state.document,placement);
+      ? { ...previous, boardId,anchorHole: { ...hole }, freePositionMm: undefined }
+      : { componentId, boardId,anchorHole: { ...hole }, rotationQuarterTurns: 0 as const, side: 'top' as const };
+    const check = validatePlacement(validationDocument(state.document,placement),placement);
     if (!check.canPlace) return { notice:check.errors.join('; ') };
     return {
       ...pushDocument(state, {
@@ -283,7 +313,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       rotationQuarterTurns:((previous.rotationQuarterTurns+1)%4) as 0|1|2|3,
       rotationDeg:undefined,
     };
-    const validation=validatePlacement(state.document,updated);
+    const validation=validatePlacement(validationDocument(state.document,updated),updated);
     if (!validation.canPlace) return {notice:validation.errors.join('; ')};
     return {
       ...pushDocument(state,{
@@ -302,7 +332,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     const updated: ComponentPlacement={
       ...previous,side:previous.side==='top'?'bottom':'top',
     };
-    const validation=validatePlacement(state.document,updated);
+    const validation=validatePlacement(validationDocument(state.document,updated),updated);
     if (!validation.canPlace) return {notice:validation.errors.join('; ')};
     return {
       ...pushDocument(state,{
