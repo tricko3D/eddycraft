@@ -1,54 +1,131 @@
-import {Html} from '@react-three/drei';
+import {useEffect,useMemo} from 'react';
 import * as THREE from 'three';
-import {Puzzle} from 'lucide-react';
 import {Board} from './Board';
 import {useEditor} from '../app/store';
-import {assemblyBoards,PRIMARY_BOARD_ID,type BoardEdge} from '../domain/document';
+import {assemblyBoards,PRIMARY_BOARD_ID,type BoardEdge,type BoardInstance} from '../domain/document';
 import {BOARD_EDGE_SIDES,boardPhysicalSize} from '../domain/board-assembly';
 import type {AssemblyDisplayStyle} from '../app/assembly-view-settings';
 
-/** Physical board instances share one 3D workspace. The legacy editing grid
- * remains on the primary board until cross-board wiring is implemented. */
+/** A real extruded puzzle-piece silhouette. Never use Drei Html or DOM
+ * overlays in the scene: the marker belongs to its 3D board edge and must
+ * remain behind modal dialogs. */
+function puzzleOutline():THREE.Shape {
+  const s=new THREE.Shape();
+  s.moveTo(-1.2,-1.12);
+  s.lineTo(-.44,-1.12);
+  s.bezierCurveTo(-.63,-.63,.63,-.63,.44,-1.12);
+  s.lineTo(1.2,-1.12);
+  s.lineTo(1.2,-.34);
+  s.bezierCurveTo(1.83,-.70,1.83,.70,1.2,.34);
+  s.lineTo(1.2,1.12);
+  s.lineTo(.40,1.12);
+  s.bezierCurveTo(.65,1.73,-.65,1.73,-.40,1.12);
+  s.lineTo(-1.2,1.12);
+  s.closePath();
+  return s;
+}
+const ICON_EXTRUSION={depth:.40,bevelEnabled:true,bevelThickness:.07,
+  bevelSize:.05,bevelSegments:2,curveSegments:12};
+
+function BoardEdgeHandle({position,joining,selected,onClick}:{
+  position:[number,number,number];
+  joining:boolean;selected:boolean;onClick:()=>void;
+}) {
+  const shape=useMemo(puzzleOutline,[]);
+  useEffect(()=>()=>{document.body.style.cursor='';},[]);
+  return <group position={position} scale={[1.5,1.5,1.5]}
+    onPointerOver={event=>{event.stopPropagation();document.body.style.cursor='pointer';}}
+    onPointerOut={event=>{event.stopPropagation();document.body.style.cursor='';}}
+    onClick={event=>{event.stopPropagation();onClick();}}>
+    {joining
+      ? <mesh rotation={[-Math.PI/2,0,0]}>
+          <extrudeGeometry args={[shape,ICON_EXTRUSION]}/>
+          <meshStandardMaterial color={selected?'#64b4ee':'#2782b9'}
+            metalness={.28} roughness={.35}/>
+        </mesh>
+      : <>
+          <mesh position={[-1.00,0,-.20]} rotation={[-Math.PI/2,0,0]}
+            scale={[.62,1,.82]}>
+            <extrudeGeometry args={[shape,ICON_EXTRUSION]}/>
+            <meshStandardMaterial color="#d48a36" metalness={.25} roughness={.42}/>
+          </mesh>
+          <mesh position={[1.00,0,.20]} rotation={[-Math.PI/2,0,0]}
+            scale={[.62,1,.82]}>
+            <extrudeGeometry args={[shape,ICON_EXTRUSION]}/>
+            <meshStandardMaterial color="#d48a36" metalness={.25} roughness={.42}/>
+          </mesh>
+        </>}
+    <mesh position={[0,.28,0]} visible={false}>
+      <boxGeometry args={[4.2,.9,3.6]}/>
+      <meshBasicMaterial transparent opacity={0}/>
+    </mesh>
+  </group>;
+}
+
+/** Board links are undirected for presentation. Each instance still stores
+ * only one parent join, preventing accidental loops and silent board moves. */
+function inSameGroup(boards:BoardInstance[],a:string,b:string):boolean {
+  const seen=new Set([a]);
+  let changed=true;
+  while(changed){
+    changed=false;
+    for(const board of boards){
+      if(!board.joinedTo)continue;
+      const parent=board.joinedTo.boardId;
+      if(seen.has(board.id)&&!seen.has(parent)){seen.add(parent);changed=true;}
+      if(seen.has(parent)&&!seen.has(board.id)){seen.add(board.id);changed=true;}
+    }
+  }
+  return seen.has(b);
+}
+
+/** Multiple true 3D substrates. Only the primary grid supports wire edits
+ * until routing data can address individual board instances. */
 export function BoardsScene({displayStyle}:{displayStyle:AssemblyDisplayStyle}) {
   const document=useEditor(s=>s.document);
   const selected=useEditor(s=>s.selectedBoardId);
   const pending=useEditor(s=>s.pendingEdgeJoin);
   const select=useEditor(s=>s.selectBoard);
   const join=useEditor(s=>s.clickBoardEdge);
-  const boardInstances=assemblyBoards(document);
+  const detach=useEditor(s=>s.detachBoard);
+  const boards=assemblyBoards(document);
   return <group>
-    {boardInstances.map((instance,index)=>{
+    {boards.map((instance,index)=>{
       const [width,depth]=boardPhysicalSize(instance.definition);
       const edges:Record<BoardEdge,[number,number,number]>={
-        north:[0,1.4,-depth/2-2.5],
-        south:[0,1.4,depth/2+2.5],
-        east:[width/2+2.5,1.4,0],
-        west:[-width/2-2.5,1.4,0],
+        north:[0,.65,-depth/2-3.5],
+        south:[0,.65,depth/2+3.5],
+        east:[width/2+3.5,.65,0],
+        west:[-width/2-3.5,.65,0],
       };
       const isPrimary=index===0||instance.id===PRIMARY_BOARD_ID;
+      const hasJoinTarget=boards.some(other=>other.id!==instance.id&&
+        !inSameGroup(boards,instance.id,other.id));
       return <group key={instance.id}
         position={[instance.positionMm[0],0,instance.positionMm[1]]}
         rotation={[0,instance.rotationQuarterTurns*Math.PI/2,0]}>
         <Board definition={instance.definition} displayStyle={displayStyle}
           interactive={isPrimary} onSelect={()=>select(instance.id)}/>
-        {selected===instance.id && <lineSegments position={[0,-instance.definition.thicknessMm/2,0]}
-          raycast={()=>null}>
-          <edgesGeometry args={[new THREE.BoxGeometry(width,instance.definition.thicknessMm+.25,depth)]}/>
+        {selected===instance.id&&<lineSegments
+          position={[0,-instance.definition.thicknessMm/2,0]} raycast={()=>null}>
+          <edgesGeometry args={[new THREE.BoxGeometry(width,
+            instance.definition.thicknessMm+.25,depth)]}/>
           <lineBasicMaterial color="#3f87e8" depthTest={false}/>
         </lineSegments>}
-        {BOARD_EDGE_SIDES.map(edge=><Html key={edge}
-          position={edges[edge]} center distanceFactor={85}
-          style={{pointerEvents:'auto'}}>
-          <button type="button" className={
-            'board-join-handle'+(pending?.boardId===instance.id&&pending.edge===edge?' pending':'')
-          } title={pending
-            ? pending.boardId===instance.id?'Cannot join a board to itself':'Join this edge to selected board'
-            :'Start an edge-to-edge board join'}
-            aria-label={`Join ${edge} edge of ${instance.definition.label}`}
-            onClick={event=>{event.preventDefault();event.stopPropagation();join(instance.id,edge);}}>
-            <Puzzle size={15}/>
-          </button>
-        </Html>)}
+        {boards.length>1&&BOARD_EDGE_SIDES.map(edge=>{
+          const own=instance.joinedTo?.ownEdge===edge?instance.id:null;
+          const child=boards.find(other=>other.joinedTo?.boardId===instance.id&&
+            other.joinedTo.otherEdge===edge)?.id;
+          const separationTarget=own??child;
+          if(!separationTarget&&!hasJoinTarget)return null;
+          return <BoardEdgeHandle key={edge} position={edges[edge]}
+            joining={!separationTarget}
+            selected={pending?.boardId===instance.id&&pending.edge===edge}
+            onClick={()=>{
+              if(separationTarget)detach(separationTarget);
+              else join(instance.id,edge);
+            }}/>;
+        })}
       </group>;
     })}
   </group>;
