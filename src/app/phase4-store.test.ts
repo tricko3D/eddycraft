@@ -1,0 +1,50 @@
+import {beforeEach,describe,expect,it} from 'vitest';
+import {createDocument,holePosition} from '../domain/document';
+import {PERFBOARD_PRESETS,makeCustomBoard} from '../domain/perfboard-library';
+import {isDocumentDirty,useEditor} from './store';
+
+describe('Phase 4 board changes and automatic placement',()=>{
+  beforeEach(()=>useEditor.getState().setDocument(createDocument()));
+  it('changes board in one undoable edit and saves its edge-tab setting',()=>{
+    const target={...PERFBOARD_PRESETS[1],edgeTabs:true};
+    expect(useEditor.getState().changeBoard(target)).toBe(true);
+    expect(useEditor.getState().document.board).toEqual(target);
+    expect(isDocumentDirty(useEditor.getState())).toBe(true);
+    useEditor.getState().undo();
+    expect(useEditor.getState().document.board.id).toBe('perfboard-23x15');
+    expect(isDocumentDirty(useEditor.getState())).toBe(false);
+    useEditor.getState().redo();
+    expect(useEditor.getState().document.board.edgeTabs).toBe(true);
+  });
+  it('rejects topology-changing resize with wires, retaining wire positions',()=>{
+    const editor=useEditor.getState();
+    editor.setTool('wire');
+    editor.startWire({column:5,row:5});
+    const original=useEditor.getState().document;
+    const target=makeCustomBoard({columns:4,rows:4,pitchMm:2.54,thicknessMm:1.6,
+      holeDiameterMm:1,padDiameterMm:1.9,edgeTabs:false});
+    expect(useEditor.getState().changeBoard(target)).toBe(false);
+    expect(useEditor.getState().document).toBe(original);
+    expect(useEditor.getState().document.wires[0].start.hole).toEqual({column:5,row:5});
+  });
+  it('retains physically staged coordinates when shrinking over a placement',()=>{
+    const editor=useEditor.getState();
+    const doc=createDocument();
+    doc.kicad={sourcePath:'a',schematicPath:'b',cliVersion:'1',sheets:[],netCount:0,
+      components:[{id:'a',reference:'J1',value:'Header',footprint:'X:Y',libraryId:'',sheetPath:'',pins:{}}]};
+    doc.placements=[{componentId:'a',anchorHole:{column:20,row:11},rotationQuarterTurns:0,side:'top',locked:true}];
+    editor.setDocument(doc);
+    const original=holePosition(doc.board,doc.placements[0].anchorHole);
+    const target=makeCustomBoard({columns:5,rows:5,pitchMm:2.54,thicknessMm:1.6,
+      holeDiameterMm:1,padDiameterMm:1.9,edgeTabs:true});
+    expect(useEditor.getState().changeBoard(target)).toBe(true);
+    const moved=useEditor.getState().document.placements![0];
+    expect(moved.freePositionMm).toEqual([original[0],original[2]]);
+    expect(moved.locked).toBe(true);
+  });
+  it('records no history entry if Place All makes no change',()=>{
+    const before=useEditor.getState().history.length;
+    useEditor.getState().placeAll();
+    expect(useEditor.getState().history.length).toBe(before);
+  });
+});
