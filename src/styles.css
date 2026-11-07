@@ -1091,3 +1091,22 @@ button svg { flex: 0 0 auto; }
 .schematic-toolbar button.cad-select.schematic-sheet-select:hover {
   background:#f7faff;border-color:#a2bddd;}
 .unplace-confirm-dialog .unplace-session-choice {margin-right:auto;flex:none;}
+
+/* Explicit CAD editing mode checkpoint, above the viewport scene. */
+.cad-mode-accept-controls {position:absolute;top:13px;right:16px;z-index:20;
+  display:flex;align-items:center;gap:7px;padding:6px 8px;border:1px solid #cbd6e2;
+  border-radius:9px;background:rgba(249,252,255,.94);
+  box-shadow:0 4px 14px rgba(35,54,76,.16);pointer-events:auto;}
+.cad-mode-name {font-size:12px;font-weight:600;color:#3e5068;white-space:nowrap;
+  margin:0 7px 0 4px;}
+.cad-mode-accept-controls button {display:flex;justify-content:center;align-items:center;
+  width:35px;height:35px;border-radius:7px;cursor:pointer;background:#fff;
+  border:1px solid #cbd6e2;}
+.cad-mode-accept-controls .cad-mode-accept {color:#118e46;}
+.cad-mode-accept-controls .cad-mode-discard {color:#c52e37;}
+.cad-mode-accept-controls .cad-mode-accept:hover:not(:disabled) {background:#e7f9ed;
+  border-color:#4fc47c;}
+.cad-mode-accept-controls .cad-mode-discard:hover {background:#fff0f0;
+  border-color:#df6a6a;}
+.cad-mode-accept-controls button:disabled {opacity:.42;cursor:default;}
+.cad-mode-accept-controls button:focus-visible {outline:2px solid #3385d5;outline-offset:2px;}
