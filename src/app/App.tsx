@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {requestSafeClose} from './window-close';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { message, open, save } from '@tauri-apps/plugin-dialog';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -1212,22 +1213,18 @@ export function App() {
     let unlisten: (() => void) | null = null;
     const appWindow = getCurrentWindow();
     void appWindow.onCloseRequested((event) => {
-      // A second close() call emits a new request. destroy() is the final
-      // non-reentrant close once the initial Save/Discard dialog has finished.
-      if (!isDocumentDirty(useEditor.getState())) return;
-      event.preventDefault();
-      if (closingInProgress.current || documentChangeInProgress.current) return;
-      closingInProgress.current = true;
-      void (async () => {
-        try {
-          if (await confirmReplacingModifiedDocument()) await appWindow.destroy();
-        } catch (error) {
-          reportAppEvent('ERROR', 'window-close', error);
-          setNotice(error instanceof Error ? error.message : String(error));
-        } finally {
-          closingInProgress.current = false;
-        }
-      })();
+      const action=requestSafeClose(event,{
+        dirty:isDocumentDirty(useEditor.getState()),
+        busy:closingInProgress.current||documentChangeInProgress.current,
+        confirm:confirmReplacingModifiedDocument,
+        destroy:()=>appWindow.destroy(),
+      });
+      if(!action)return;
+      closingInProgress.current=true;
+      void action.catch(error=>{
+        reportAppEvent('ERROR','window-close',error);
+        setNotice(error instanceof Error?error.message:String(error));
+      }).finally(()=>{closingInProgress.current=false;});
     }).then((cleanup) => {
       if (disposed) cleanup();
       else unlisten = cleanup;
