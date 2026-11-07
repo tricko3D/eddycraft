@@ -79,12 +79,12 @@ function FlipArrow({up,active}:{
   const opacity=active?0.98:0.27;
   return <group position={[up?-0.85:0.85,0,0]}
     rotation={up?[0,0,0]:[Math.PI,0,0]}>
-    <mesh position={[0,0.2,0]} renderOrder={28}>
+    <mesh position={[0,0.2,0]} renderOrder={28} raycast={()=>null}>
       <cylinderGeometry args={[0.19,0.19,1.5,12]}/>
       <meshBasicMaterial color={color} transparent opacity={opacity}
         depthTest={false} depthWrite={false} toneMapped={false}/>
     </mesh>
-    <mesh position={[0,1.15,0]} renderOrder={28}>
+    <mesh position={[0,1.15,0]} renderOrder={28} raycast={()=>null}>
       <coneGeometry args={[0.55,0.85,16]}/>
       <meshBasicMaterial color={color} transparent opacity={opacity}
         depthTest={false} depthWrite={false} toneMapped={false}/>
