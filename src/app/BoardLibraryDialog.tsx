@@ -25,7 +25,7 @@ export function BoardLibraryDialog({current,onClose,onApply}:{
             holeDiameterMm:holeDiameter,padDiameterMm:padDiameter,edgeTabs})
         : base ? {...base,edgeTabs} : makeCustomBoard({columns,rows,pitchMm:pitch,
             thicknessMm:thickness,holeDiameterMm:holeDiameter,padDiameterMm:padDiameter,edgeTabs});
-      if(!onApply(chosen)){setError('This board change would remove holes used by existing wires. Finish or move those wires first.');return;}
+      if(!onApply(chosen)){setError('Existing wires require the same board hole grid, pitch and thickness. Remove or relocate the wires before changing those dimensions.');return;}
       onClose();
     } catch(e){setError(String(e instanceof Error?e.message:e));}
   }
