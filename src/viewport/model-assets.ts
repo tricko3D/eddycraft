@@ -143,3 +143,47 @@ export function clearModelResources(): void {
   decoded.clear();
   useModelAssets.getState().reset();
 }
+
+/** Explicit retry for a single failed or missing footprint. Existing records
+ * and decoded models are retained. A retry is never a full-project reload. */
+const retrying=new Set<string>();
+export async function retryProjectModel(source:KiCadImport, footprint:string):Promise<void> {
+  if(!isTauri()||retrying.has(footprint))return;
+  const epoch=generation;
+  retrying.add(footprint);
+  useModelAssets.getState().setRecord(footprint,{status:'preparing',parts:[],errors:[]});
+  try {
+    const result=await invoke<NativeResult>('prepare_component_model',{
+      footprint,projectPath:source.sourcePath,
+    });
+    if(!isCurrent(epoch))return;
+    if(result.status==='busy'){
+      // A running batch will prepare this part when the native lock releases.
+      if(!pending.includes(footprint))pending.push(footprint);
+      useModelAssets.getState().setRecord(footprint,{status:'missing',parts:[],
+        errors:['Conversion is busy, added to the preparation queue']});
+      return;
+    }
+    const parts:LoadedPart[]=[];
+    const errors=[...(result.errors??[])];
+    for(const part of result.models??[]){
+      try {
+        const scene=await sceneFor(part.cacheKey);
+        if(!isCurrent(epoch))return;
+        parts.push({index:part.modelIndex,cacheKey:part.cacheKey,scene});
+      }catch(error){
+        errors.push(String(error));
+        reportAppEvent('ERROR','kicad-model-retry-decode',`${footprint}: ${String(error)}`);
+      }
+    }
+    if(isCurrent(epoch))useModelAssets.getState().setRecord(footprint,{
+      status:errors.length?(parts.length?'partial':'failed'):parts.length?'ready':'missing',
+      parts,errors,footprint:result.footprint??source.footprints?.[footprint],
+    });
+  }catch(error){
+    reportAppEvent('ERROR','kicad-model-retry',`${footprint}: ${String(error)}`);
+    if(isCurrent(epoch))useModelAssets.getState().setRecord(footprint,{
+      status:'failed',parts:[],errors:[String(error)],
+    });
+  }finally{retrying.delete(footprint);}
+}
