@@ -413,9 +413,10 @@ export const useEditor = create<EditorState>((set, get) => ({
       .filter(c=>requested.has(c.id)&&
         !(state.document.placements??[]).some(p=>p.componentId===c.id));
     if(!missing.length)return 0;
-    const subset={...state.document,kicad:state.document.kicad?{
-      ...state.document.kicad,components:missing}:undefined};
-    const result=planPlaceAll(subset,{},useModelAssets.getState().records);
+    // Keep ALL KiCad component records for existing placement/mesh collision
+    // checks. Only the pending set is narrowed to selected IDs.
+    const result=planPlaceAll(state.document,{},useModelAssets.getState().records,
+      missing.map(c=>c.id));
     if(!result.placed){
       set({notice:'No selected components could be placed. Check their imported footprints.'});
       return 0;
