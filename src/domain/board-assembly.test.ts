@@ -2,7 +2,7 @@ import {describe,it,expect} from 'vitest';
 import {createDocument,assemblyBoards} from './document';
 import {
   alignJoinedBoard,boardCollisionPairs,boardPhysicalSize,boardBounds,
-  createAdditionalBoard,FREE_BOARD_GAP_MM,boardsOverlap,
+  createAdditionalBoard,FREE_BOARD_GAP_MM,boardsOverlap,reflowFloatingBoards,
 } from './board-assembly';
 import {PERFBOARD_PRESETS} from './perfboard-library';
 
@@ -23,6 +23,16 @@ describe('multiple perfboard assembly',()=>{
     const [width,depth]=boardPhysicalSize(first.definition);
     expect(boardBounds(rotated).right-boardBounds(rotated).left).toBeCloseTo(depth);
     expect(boardBounds(rotated).bottom-boardBounds(rotated).top).toBeCloseTo(width);
+  });
+  it('maintains the fixed edge gap after a 90 degree rotation',()=>{
+    const project=createDocument();
+    const primary=assemblyBoards(project)[0];
+    const second=createAdditionalBoard(project,PERFBOARD_PRESETS[0]);
+    const rotated={...second,rotationQuarterTurns:1 as const};
+    const [first,next]=reflowFloatingBoards([primary,rotated]);
+    expect(boardBounds(next).left-boardBounds(first).right)
+      .toBeCloseTo(FREE_BOARD_GAP_MM);
+    expect(boardsOverlap(first,next)).toBe(false);
   });
   it('joins two different compatible edges without board overlap',()=>{
     const doc=createDocument();
