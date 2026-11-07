@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useEditor, type ActiveTool } from '../app/store';
 import { componentAcceptsPointer } from './component-interaction';
 import { componentFrame } from '../domain/physical-placement';
+import {assemblyBoards} from '../domain/document';
 import type {
   BoardDefinition, ComponentPlacement, KiCadComponent, PhysicalFootprint, WirePath,
 } from '../domain/document';
@@ -103,7 +104,10 @@ export function PlacedComponents({ onComponentMenu, showComponents = true,
   showFootprintSolderSide?:boolean;
   displayStyle?: AssemblyDisplayStyle;
 }) {
-  const board = useEditor(state=>state.document.board);
+  const project=useEditor(state=>state.document);
+  const board=project.board;
+  const boardInstances=assemblyBoards(project);
+  const primaryId=boardInstances[0].id;
   const wires=useEditor(state=>state.document.wires);
   const components = useEditor(state=>state.document.kicad?.components);
   const footprints = useEditor(state=>state.document.kicad?.footprints);
@@ -128,6 +132,7 @@ export function PlacedComponents({ onComponentMenu, showComponents = true,
   // Keep the gizmo mounted for the entire pointer gesture, even while the
   // committed model is temporarily replaced by its translucent preview.
   const showGizmo = Boolean(showComponents && selectedPlacement && selectedComponent
+    && (selectedPlacement.boardId??primaryId)===primaryId
     && !selectedPlacement.locked
     && tool==='move' && (!gesture ||
        gesture.source==='move' || gesture.source==='rotate'));
@@ -136,29 +141,44 @@ export function PlacedComponents({ onComponentMenu, showComponents = true,
       const component = byId.get(placement.componentId);
       if (!component) return null;
       if (ghost?.componentId===component.id) return null;
-      return <PlacedModel key={component.id} component={component}
-        footprint={footprints?.[component.footprint]}
-        placement={placement} board={board} wires={wires} tool={tool}
-        showComponentGeometry={showComponents}
-        showFootprintComponentSide={showFootprintComponentSide}
-        showFootprintSolderSide={showFootprintSolderSide}
-        displayStyle={displayStyle}
-        onComponentMenu={onComponentMenu}/>;
+
+      const instance=boardInstances.find(item=>item.id===(placement.boardId??primaryId))??
+        boardInstances[0];
+      return <group key={component.id}
+        position={[instance.positionMm[0],0,instance.positionMm[1]]}
+        rotation={[0,instance.rotationQuarterTurns*Math.PI/2,0]}>
+        <PlacedModel component={component}
+          footprint={footprints?.[component.footprint]}
+          placement={placement} board={instance.definition}
+          wires={instance.id===primaryId?wires:[]} tool={tool}
+          showComponentGeometry={showComponents}
+          showFootprintComponentSide={showFootprintComponentSide}
+          showFootprintSolderSide={showFootprintSolderSide}
+          displayStyle={displayStyle}
+          onComponentMenu={onComponentMenu}/>
+      </group>;
     })}
     {showGizmo && selectedPlacement && selectedComponent && layout &&
       <PlacementGizmos key={selectedComponent.id} componentId={selectedComponent.id}
         placement={selectedPlacement} board={board}
         footprint={selectedFootprint} layout={layout}/>}
-    {ghost && ghostComponent &&
-      <PlacedModel key={`preview-${ghost.componentId}`}
-        component={ghostComponent}
-        footprint={footprints?.[ghostComponent.footprint]}
-        placement={ghost} board={board} wires={wires} tool={tool} preview
-        showComponentGeometry={showComponents}
-        showFootprintComponentSide={showFootprintComponentSide}
-        showFootprintSolderSide={showFootprintSolderSide}
-        displayStyle={displayStyle}
-        warning={Boolean(gesture?.validation?.warnings.length
-          || gesture?.validation?.errors.length)}/>}
+    {ghost && ghostComponent && (()=>{
+      const instance=boardInstances.find(b=>b.id===(ghost.boardId??primaryId))??
+        boardInstances[0];
+      return <group key={`preview-${ghost.componentId}`}
+        position={[instance.positionMm[0],0,instance.positionMm[1]]}
+        rotation={[0,instance.rotationQuarterTurns*Math.PI/2,0]}>
+        <PlacedModel component={ghostComponent}
+          footprint={footprints?.[ghostComponent.footprint]}
+          placement={ghost} board={instance.definition}
+          wires={instance.id===primaryId?wires:[]} tool={tool} preview
+          showComponentGeometry={showComponents}
+          showFootprintComponentSide={showFootprintComponentSide}
+          showFootprintSolderSide={showFootprintSolderSide}
+          displayStyle={displayStyle}
+          warning={Boolean(gesture?.validation?.warnings.length
+            || gesture?.validation?.errors.length)}/>
+      </group>;
+    })()}
   </group>;
 }
