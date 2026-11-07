@@ -322,9 +322,11 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
          && typeof placement.componentId === 'string'
         && placement.componentId.length > 0
         && Number.isInteger(placement.anchorHole?.column)
-        && placement.anchorHole.column >= 0 && placement.anchorHole.column < b.columns
+        && placement.anchorHole.column >= 0 && placement.anchorHole.column <
+           (candidate.boardInstances?.find(item=>item.id===placement.boardId)?.definition.columns??b.columns)
         && Number.isInteger(placement.anchorHole?.row)
-        && placement.anchorHole.row >= 0 && placement.anchorHole.row < b.rows
+        && placement.anchorHole.row >= 0 && placement.anchorHole.row <
+           (candidate.boardInstances?.find(item=>item.id===placement.boardId)?.definition.rows??b.rows)
         && (placement.freePositionMm === undefined || finiteTuple(placement.freePositionMm, 2))
         && Number.isInteger(placement.rotationQuarterTurns)
         && placement.rotationQuarterTurns >= 0 && placement.rotationQuarterTurns <= 3
