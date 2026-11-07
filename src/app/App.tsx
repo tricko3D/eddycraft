@@ -1000,9 +1000,11 @@ export function App() {
       const projected=boardProjectorRef.current?.(event.clientX,event.clientY);
       const original=state.document.placements?.find(p=>p.componentId===drag.id);
       const previous=state.placementGesture?.candidate;
-      const candidate=projected?snapComponent(state.document.board,drag.id,
+      const instance=assemblyBoards(state.document).find(board=>board.id===projected?.boardId);
+      const candidate=projected?snapComponent(instance?.definition??state.document.board,drag.id,
         projected.x,projected.z,projected.side,
         previous?.rotationQuarterTurns??original?.rotationQuarterTurns??0):null;
+      if(candidate)candidate.boardId=projected?.boardId;
       if (candidate && original) {
         candidate.rotationDeg=original.rotationDeg;
         candidate.locked=original.locked;
@@ -1019,9 +1021,11 @@ export function App() {
       if (projected) {
         const original=state.document.placements?.find(p=>p.componentId===drag.id);
         const current=state.placementGesture?.candidate;
-        const candidate=snapComponent(state.document.board,
+        const instance=assemblyBoards(state.document).find(board=>board.id===projected.boardId);
+        const candidate=snapComponent(instance?.definition??state.document.board,
           drag.id,projected.x,projected.z,projected.side,
           current?.rotationQuarterTurns??original?.rotationQuarterTurns??0);
+        if(candidate)candidate.boardId=projected.boardId;
         if (candidate && original) {
           candidate.rotationDeg=original.rotationDeg;
           candidate.locked=original.locked;
