@@ -9,7 +9,7 @@ export type EditorModeKind = 'idle' | 'component-move' | 'wire-edit' | 'board-jo
 export type EditorCommand =
   | 'select-components' | 'begin-browser-drag' | 'enter-move'
   | 'enter-wire' | 'enter-board-join' | 'place-all' | 'unplace'
-  | 'accept' | 'discard';
+  | 'accept' | 'discard' | 'undo' | 'redo' | 'delete-wire' | 'finish-current-wire';
 
 export interface ModeContext {
   mode: EditorModeKind;
@@ -44,6 +44,12 @@ export function decideEditorCommand(context: ModeContext, command: EditorCommand
 
   if (dragging)
     return {kind:'reject',reason:activeDrag};
+
+  // History is independent of the editing mode, but never of a live gesture.
+  if (command==='undo'||command==='redo') return {kind:'allow'};
+  if (command==='delete-wire'||command==='finish-current-wire')
+    return mode==='idle'||mode==='wire-edit'
+      ? {kind:'allow'}:{kind:'reject',reason:lockedMode};
 
   if (command === 'select-components')
     return mode === 'idle' || mode === 'component-move'

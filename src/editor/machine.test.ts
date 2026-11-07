@@ -40,6 +40,18 @@ describe('one mode decision point for migrated editor commands',()=>{
     expect(decideEditorCommand({mode:'component-move',dragging:false},'begin-browser-drag')
       .kind).toBe('reject');
   });
+  it('uses one decision for wire operations and history in all modes',()=>{
+    for(const mode of ['idle','component-move','wire-edit','board-join'] as EditorModeKind[]){
+      expect(decideEditorCommand({mode,dragging:false},'undo')).toEqual({kind:'allow'});
+      expect(decideEditorCommand({mode,dragging:false},'redo')).toEqual({kind:'allow'});
+      for(const action of ['delete-wire','finish-current-wire'] as const){
+        const decision=decideEditorCommand({mode,dragging:false},action);
+        expect(decision.kind).toBe(mode==='idle'||mode==='wire-edit'?'allow':'reject');
+      }
+      for(const action of ['undo','redo','delete-wire','finish-current-wire'] as const)
+        expect(decideEditorCommand({mode,dragging:true},action).kind).toBe('reject');
+    }
+  });
   it('blocks implicit mode switches, but accepts explicit matching modes',()=>{
     expect(decideEditorCommand({mode:'component-move',dragging:false},'enter-wire')
       .kind).toBe('reject');
