@@ -1635,9 +1635,6 @@ export function App() {
                   +{placementGesture.validation!.warnings.length-3} other placement warnings
                 </div>}
             </div>}
-            {importBusy && <div className="kicad-import-busy" role="status">
-              Importing KiCad schematic and component netlist…
-            </div>}
             {notice && <div className="cad-toast" role="status">
               <span>{notice}</span>
               <button title="Dismiss message" onClick={() => setNotice(null)}><X size={14} /></button>
