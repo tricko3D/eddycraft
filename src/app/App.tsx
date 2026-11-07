@@ -79,7 +79,6 @@ const ribbon: Record<RibbonTab, RibbonGroup[]> = {
         help: 'Manipulate the selected placed component with 3D handles' },
     ] },
     { title: 'Workspace', actions: [
-      { id: 'board-library', label: 'Board Library', icon: CircuitBoard },
       { id: 'view-isometric', label: 'Isometric', icon: Box },
       { id: 'toggle-grid', label: 'Grid', icon: Grid2X2 },
     ] },
@@ -247,7 +246,6 @@ const menus: Record<MenuName, MenuItem[]> = {
     { separator: true },
     { title: 'Import KiCad…', id: 'import-kicad' },
     { title: 'Resolve missing footprints…', id: 'resolve-footprints' },
-    { title: 'Perfboard library…', id: 'board-library' },
     { title: 'Export GLB…', id: 'export-glb', planned: true },
   ],
   Edit: [
@@ -294,7 +292,7 @@ const menus: Record<MenuName, MenuItem[]> = {
 const toolsGroups: { title: string; actions: RibbonAction[] }[] = [
   { title: 'Select', actions: allActions.filter(action => ['select'].includes(action.id)) },
   { title: 'Placement', actions: allActions.filter(action =>
-    ['move-component','place-all','board-library'].includes(action.id)) },
+    ['move-component','place-all'].includes(action.id)) },
   { title: 'Wiring', actions: allActions.filter(action =>
     ['wire', 'finish-wire', 'delete-wire'].includes(action.id)) },
   { title: 'Edit wire', actions: allActions.filter(action =>
