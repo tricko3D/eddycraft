@@ -9,7 +9,7 @@ import { isDocumentDirty, useEditor } from './store';
  * ProtoCad's single Windows title bar. Only blank space and the project
  * title initiate window dragging; the CAD menus and window buttons do not.
  */
-export function WindowChrome({ projectName }: { projectName: string }) {
+export function WindowChrome({ projectName, showDocument=true }: { projectName: string; showDocument?:boolean }) {
   const [maximized, setMaximized] = useState(false);
   const modified = useEditor(isDocumentDirty);
   const appWindow = useMemo(() => isTauri() ? getCurrentWindow() : null, []);
@@ -53,10 +53,10 @@ export function WindowChrome({ projectName }: { projectName: string }) {
         aria-label="Window title: drag to move, double-click to maximize"
         title="Drag to move window · Double-click to maximize"
       >
-        <span className="document-name" title={modified ? `${projectName} (unsaved changes)` : projectName}>
+        {showDocument && <span className="document-name" title={modified ? `${projectName} (unsaved changes)` : projectName}>
           {projectName}{modified && <span title="Unsaved changes"> *</span>}
           <span className="doc-extension">.protocad</span>
-        </span>
+        </span>}
       </div>
       <div className="window-controls" aria-label="Window controls">
         <button
