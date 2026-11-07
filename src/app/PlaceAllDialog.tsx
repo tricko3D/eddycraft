@@ -25,10 +25,12 @@ export function PlaceAllDialog({document,onClose,onPlace}:{
     return [...groups.entries()];
   },[components]);
   function update(id:string,field:'boardId'|'side',value:string) {
-    setAssignments(current=>({...current,[id]:{
-      ...(current[id]??{boardId:primary.id,side:'top'}),
-      [field]:value,
-    }}));
+    setAssignments(current=>{
+      const previous=current[id]??{boardId:primary.id,side:'top' as const};
+      return {...current,[id]:field==='side'
+        ? {...previous,side:value==='bottom'?'bottom' as const:'top' as const}
+        : {...previous,boardId:value}};
+    });
   }
   function assignSheet(sheetPath:string,boardId:string){
     const group=sheets.find(([path])=>path===sheetPath)?.[1]??[];
