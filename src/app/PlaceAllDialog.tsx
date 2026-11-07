@@ -1,6 +1,8 @@
 import {useMemo,useState} from 'react';
 import {X} from 'lucide-react';
 import {CadSelect} from './CadSelect';
+import {ComponentSnapshot,FootprintSnapshot} from './ComponentSnapshots';
+import {useModelAssets} from '../viewport/model-assets';
 import {assemblyBoards,type ProjectDocument} from '../domain/document';
 import type {PlaceAllOptions} from '../domain/place-all';
 
@@ -9,6 +11,7 @@ export function PlaceAllDialog({document,onClose,onPlace}:{
 }) {
   const boards=assemblyBoards(document);
   const primary=boards[0];
+  const modelRecords=useModelAssets(state=>state.records);
   const components=useMemo(()=>{
     const placed=new Set((document.placements??[]).map(p=>p.componentId));
     return (document.kicad?.components??[]).filter(c=>!placed.has(c.id));
@@ -72,6 +75,13 @@ export function PlaceAllDialog({document,onClose,onPlace}:{
           </div>
           <div className="place-all-assignment-list">
             {group.map(component=><div key={component.id} className="place-all-assignment-row">
+              <div className="place-all-visuals">
+                <ComponentSnapshot footprint={document.kicad?.footprints?.[component.footprint]??
+                  modelRecords[component.footprint]?.footprint}
+                  footprintName={component.footprint}/>
+                <FootprintSnapshot footprint={document.kicad?.footprints?.[component.footprint]??
+                  modelRecords[component.footprint]?.footprint}/>
+              </div>
               <div className="place-all-component"><strong>{component.reference}</strong>
                 <span>{component.value||component.footprint}</span></div>
               <CadSelect ariaLabel={`Board for ${component.reference}`}
