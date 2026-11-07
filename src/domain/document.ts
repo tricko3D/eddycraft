@@ -149,6 +149,8 @@ export interface KiCadImport {
  * reference only. Identity is the stable KiCad instance UUID. */
 export interface ComponentPlacement {
   componentId: string;
+  /** Missing on older projects means the primary physical board. */
+  boardId?:string;
   anchorHole: BoardHole;
   /** Optional exact board-plane coordinate, no forced snapping, supports staging
    * outside the substrate. When absent, anchorHole is authoritative. */
@@ -286,7 +288,10 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
   if (candidate.placements !== undefined) {
     if (!Array.isArray(candidate.placements)
       || !candidate.placements.every(placement =>
-        placement && typeof placement.componentId === 'string'
+        placement && (placement.boardId === undefined ||
+           (typeof placement.boardId === 'string' &&
+             (candidate.boardInstances??[]).some(board=>board.id===placement.boardId)))
+         && typeof placement.componentId === 'string'
         && placement.componentId.length > 0
         && Number.isInteger(placement.anchorHole?.column)
         && placement.anchorHole.column >= 0 && placement.anchorHole.column < b.columns
