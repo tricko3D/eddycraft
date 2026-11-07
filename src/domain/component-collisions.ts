@@ -29,7 +29,7 @@ export function componentCollisionPairs(project:ProjectDocument,
     const aFootprint=placementFootprint(project,a.componentId);
     if(!aFootprint)continue;
     const aExtent=placementExtent(board,a,aFootprint);
-    const aStaged=isStagedOffBoard(board,a);
+    const aStaged=isStagedOffBoard(board,a,aFootprint);
     const aHoles=aStaged?new Set<string>():new Set(
       drilledHoles(board,a,aFootprint).map(holeKey));
     for(let j=i+1;j<placements.length;j++){
@@ -41,7 +41,7 @@ export function componentCollisionPairs(project:ProjectDocument,
       const overlaps=a.side===b.side
         && aExtent.left<bExtent.right && bExtent.left<aExtent.right
         && aExtent.top<bExtent.bottom && bExtent.top<aExtent.bottom;
-      const sharesHole=!aStaged&&!isStagedOffBoard(board,b)
+      const sharesHole=!aStaged&&!isStagedOffBoard(board,b,bFootprint)
         && drilledHoles(board,b,bFootprint)
           .some(h=>aHoles.has(holeKey(h)));
       if(overlaps||sharesHole)result.push({

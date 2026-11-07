@@ -111,7 +111,7 @@ export function BacksideFootprint({
   useEffect(()=>()=>texture.dispose(),[texture]);
 
   const frame=componentFrame(board,placement,footprint);
-  if(isStagedOffBoard(board,placement)) return null;
+  if(isStagedOffBoard(board,placement,footprint)) return null;
   const [left,top,right,bottom]=legend.bounds;
   const centerX=(left+right)/2,centerZ=(top+bottom)/2;
   const width=right-left,height=bottom-top;

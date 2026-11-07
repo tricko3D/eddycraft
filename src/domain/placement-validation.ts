@@ -3,6 +3,7 @@ import {
   type PhysicalFootprint, type ProjectDocument,
 } from './document';
 import { componentFrame, padWorldPositionForPad } from './physical-placement';
+import { hasDrilledPadOnBoard } from './geometry/pad-contacts';
 import { componentLeadAttachments, MAX_LEAD_BEND_MM,
   STRAIGHT_LEAD_TOLERANCE_MM } from './component-leads';
 
@@ -30,7 +31,9 @@ export function boardFaceFromCameraY(board:BoardDefinition,cameraY:number):'top'
  * inserted into the substrate. This is distinct from an unplaced part. */
 export function isStagedOffBoard(
   board:BoardDefinition,placement:ComponentPlacement,
+  footprint?:PhysicalFootprint,
 ):boolean {
+  if (footprint && hasDrilledPadOnBoard(board,placement,footprint)) return false;
   const [x,,z]=componentFrame(board,placement).position;
   const halfW=(board.columns+1)*board.pitchMm/2;
   const halfD=(board.rows+1)*board.pitchMm/2;
@@ -164,7 +167,7 @@ export function validatePlacement(
       !Number.isFinite(candidate.freePositionMm[1])))
     return {errors:['Invalid placement coordinates'],warnings:[],canPlace:false};
 
-  const staging=isStagedOffBoard(board,candidate);
+  const staging=isStagedOffBoard(board,candidate,placementFootprint(project,candidate.componentId));
   const halfW=(board.columns+1)*board.pitchMm/2;
   const halfD=(board.rows+1)*board.pitchMm/2;
   const footprint = placementFootprint(project,candidate.componentId);
