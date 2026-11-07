@@ -10,7 +10,7 @@ import {boardHasHole} from '../domain/perfboard-library';
 import {planPlaceAll,type PlaceAllIssue,type PlaceAllOptions} from '../domain/place-all';
 import {useModelAssets} from '../viewport/model-assets';
 import {createAdditionalBoard,alignJoinedBoard,reflowFloatingBoards} from '../domain/board-assembly';
-import { dragWireRoute } from '../domain/route-drag';
+import { dragWireRoute,isPhysicalWireEdit,routeThroughHoles } from '../domain/route-drag';
 import {transformComponentGroup,type GroupOperation} from '../domain/component-group-transform';
 import {decideEditorCommand,modeFromSession,type EditorCommand} from '../editor/machine';
 import {componentBoardOwner,normalizeBoardOwnership} from '../domain/document/board-ownership';
@@ -928,12 +928,18 @@ export const useEditor = create<EditorState>((set, get) => ({
   },
   commitWireDrag: (next) => {
     const state = get();
-    if (!state.activeWireId || next.id !== state.activeWireId ||
-      !state.document.wires.some(wire => wire.id === next.id)) return false;
+    if(!state.activeWireId || next.id!==state.activeWireId)return false;
+    const original=state.document.wires.find(wire=>wire.id===next.id);
+    if(!original||!isPhysicalWireEdit(original,next,state.document)){
+      set({notice:'Invalid wire drag: route must remain on drilled holes and clear the substrates.'});
+      return false;
+    }
+    const verified:WirePath={...next,
+      throughHoles:routeThroughHoles(next,state.document)};
     set({
       ...pushDocument(state, {
         ...state.document,
-        wires: state.document.wires.map(wire => wire.id === next.id ? next : wire),
+        wires: state.document.wires.map(wire => wire.id === next.id ? verified : wire),
       }),
       notice: null,
     });
