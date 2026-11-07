@@ -43,9 +43,9 @@ function ArrowHandle({color,direction,distance,active,onHover,onPointerDown}:{
   const unit=useMemo(()=>new THREE.Vector3(...direction),[direction]);
   const quaternion=useMemo(
     ()=>new THREE.Quaternion().setFromUnitVectors(UP,unit),[unit]);
-  const length=3.1;
+  const length=5.8;
   const middle=unit.clone().multiplyScalar(distance+length/2);
-  const head=unit.clone().multiplyScalar(distance+length+0.55);
+  const head=unit.clone().multiplyScalar(distance+length+0.8);
   return <group
     onPointerDown={onPointerDown}
     onPointerOver={event=>{
@@ -61,12 +61,12 @@ function ArrowHandle({color,direction,distance,active,onHover,onPointerDown}:{
         depthWrite={false} toneMapped={false}/>
     </mesh>
     <mesh position={head} quaternion={quaternion} renderOrder={24}>
-      <coneGeometry args={[active?0.63:0.5,1.15,16]}/>
+      <coneGeometry args={[active?0.63:0.5,1.75,16]}/>
       <meshBasicMaterial color={color} depthTest={false}
         depthWrite={false} toneMapped={false}/>
     </mesh>
     <mesh position={middle} quaternion={quaternion}>
-      <cylinderGeometry args={[0.85,0.85,length+1,12]}/>
+      <cylinderGeometry args={[1.35,1.35,length+1.7,12]}/>
       <meshBasicMaterial transparent opacity={0} depthTest={false} depthWrite={false}/>
     </mesh>
   </group>;
@@ -115,7 +115,7 @@ export function PlacementGizmos({componentId,placement,board,footprint,layout}:{
   const [x,ringY,z]=layout.center;
   const [baseX,baseY,baseZ]=layout.base;
   const [topX,topY,topZ]=layout.top;
-  const radius=layout.radius;
+  const radius=layout.radius*1.16;
   const currentYaw=active?.rotationDeg ?? (active?.rotationQuarterTurns!==undefined
     ? active.rotationQuarterTurns*90
     : placement.rotationDeg ?? placement.rotationQuarterTurns*90);
@@ -269,11 +269,7 @@ export function PlacementGizmos({componentId,placement,board,footprint,layout}:{
     {/* Ring follows model center in all three dimensions. */}
     <group ref={ringVisual} position={[x,ringY,z]}>
       <mesh rotation={[-Math.PI/2,0,0]} renderOrder={22}
-        userData={{action:'Rotate component around Y'}}
-        onPointerDown={event=>begin('rotate',event)}
-        onPointerOver={event=>{event.stopPropagation();hover('rotate',true);}}
-        onPointerOut={event=>{event.stopPropagation();hover('rotate',false);}}
-        onClick={event=>event.stopPropagation()}>
+        raycast={()=>null}>
         <torusGeometry args={[radius,ringActive?0.35:0.23,12,96]}/>
         <meshBasicMaterial color={ringActive && atCardinalStop ? '#60bfa3'
             : ringActive ? '#edc16b' : ROTATE_COLOR}
@@ -288,7 +284,7 @@ export function PlacementGizmos({componentId,placement,board,footprint,layout}:{
         onPointerOut={event=>{event.stopPropagation();hover('rotate',false);}}
         onClick={event=>event.stopPropagation()}>
         <mesh renderOrder={25}>
-          <sphereGeometry args={[0.85,20,16]}/>
+          <sphereGeometry args={[1.25,20,16]}/>
           <meshStandardMaterial color={ringActive && atCardinalStop ? '#60d8aa'
               : ringActive ? '#ffe29a' : ROTATE_COLOR}
             metalness={0.32} roughness={0.3} depthTest={false} depthWrite={false}/>
@@ -296,7 +292,7 @@ export function PlacementGizmos({componentId,placement,board,footprint,layout}:{
         {/* Raycast target is larger than the decorative ball: useful on a
             dense Retina trackpad screen without making the ball look huge. */}
         <mesh>
-          <sphereGeometry args={[1.7,16,12]}/>
+          <sphereGeometry args={[2.65,16,12]}/>
           <meshBasicMaterial transparent opacity={0}
             depthTest={false} depthWrite={false}/>
         </mesh>
@@ -319,25 +315,26 @@ export function PlacementGizmos({componentId,placement,board,footprint,layout}:{
 
     {/* Current mounting normal is muted, the opposite normal is green.
         Top-mounted: faded up and green down. Bottom-mounted: the reverse. */}
-    <group ref={flipVisual} position={[topX,topY,topZ]}
-      userData={{action:'Flip component to other board face'}}
-      onPointerDown={event=>event.stopPropagation()}
-      onPointerOver={event=>{
-        event.stopPropagation();setHovered('flip');
-        document.body.style.cursor='pointer';
-      }}
-      onPointerOut={event=>{
-        event.stopPropagation();setHovered(null);
-        document.body.style.cursor='';
-      }}
-      onClick={event=>{
-        event.stopPropagation();
-        useEditor.getState().flipSelectedComponent();
-      }}>
-      <FlipArrow up active={placement.side==='bottom'}/>
-      <FlipArrow up={false} active={placement.side==='top'}/>
-      <mesh position={[0,0,0]}>
-        <sphereGeometry args={[2.4,14,12]}/>
+    <group ref={flipVisual} position={[topX,topY,topZ]}>
+      {/* Only the actual manipulation marker has a finger cursor; the
+          containing component and its rotation ring are not pick targets. */}
+      <group raycast={()=>null}>
+        <FlipArrow up active={placement.side==='bottom'}/>
+        <FlipArrow up={false} active={placement.side==='top'}/>
+      </group>
+      <mesh userData={{action:'Flip component to other board face'}}
+        onPointerDown={event=>event.stopPropagation()}
+        onPointerOver={event=>{
+          event.stopPropagation();setHovered('flip');
+          document.body.style.cursor='pointer';
+        }}
+        onPointerOut={event=>{
+          event.stopPropagation();setHovered(null);document.body.style.cursor='';
+        }}
+        onClick={event=>{
+          event.stopPropagation();useEditor.getState().flipSelectedComponent();
+        }}>
+        <sphereGeometry args={[3.3,14,12]}/>
         <meshBasicMaterial transparent opacity={0} depthWrite={false} depthTest={false}/>
       </mesh>
     </group>
