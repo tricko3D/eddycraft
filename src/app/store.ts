@@ -614,7 +614,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   importKiCad: (data) => set((state) => ({
     ...pushDocument(state, { ...state.document, kicad: data }),
     selectedComponentId: null, selectedComponentIds:[], selectedWireId: null, selectedHole: null,
-    activeWireId: null, placementGesture: null, tool: 'select', notice: null,
+    activeWireId: null, placementGesture: null, tool: 'select', editSession:null, notice: null,
     autoPlacementIssues:[],
   })),
   resolveKiCadFootprints: (result) => set(state => {
