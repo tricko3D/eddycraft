@@ -29,6 +29,11 @@ describe('contextual CAD commands',()=>{
     expect(commandAvailable('unplace-component',locked)).toBe(false);
     expect(commandAvailable('view-3d-model',locked)).toBe(true);
   });
+  it('does not offer history controls while a pointer drag is active',()=>{
+    expect(commandAvailable('undo',{...base,history:2,dragging:true})).toBe(false);
+    expect(commandAvailable('redo',{...base,future:2,dragging:true})).toBe(false);
+    expect(commandAvailable('undo',{...base,history:2,dragging:false})).toBe(true);
+  });
   it('shows wire actions only for a wire and footer actions when applicable',()=>{
     expect(commandAvailable('delete-wire',{...base,selectedWireId:'wire'})).toBe(true);
     expect(commandAvailable('finish-wire',{...base,activeWireId:'wire'})).toBe(true);
