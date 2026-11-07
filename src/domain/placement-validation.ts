@@ -18,6 +18,7 @@ export interface BoardProjection {
   x: number;
   z: number;
   side: ComponentPlacement['side'];
+  boardId?:string;
 }
 
 /** Camera under the substrate mounts on B.Cu, never inside or above the board. */
