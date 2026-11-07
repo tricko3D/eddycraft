@@ -54,13 +54,11 @@ describe('rigid group transforms',()=>{
     const [firstX,firstZ]=placementWorldXZ(project,originals[0]);
     const moved=transformComponentGroup(project,originals,
       {kind:'translate',dx:lastX-firstX,dz:lastZ-firstZ});
-    const oldDist=Math.hypot(...[originals[1],originals[0]].map(()=>0));
     const p=moved.map(x=>placementWorldXZ(project,x));
     const q=originals.map(x=>placementWorldXZ(project,x));
     expect(Math.hypot(p[1][0]-p[0][0],p[1][1]-p[0][1]))
       .toBeCloseTo(Math.hypot(q[1][0]-q[0][0],q[1][1]-q[0][1]));
     expect(moved[0].freePositionMm).toBeUndefined();
     expect(moved[1].freePositionMm).toBeDefined();
-    expect(oldDist).toBe(0);
   });
 });
