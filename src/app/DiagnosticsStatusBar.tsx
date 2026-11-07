@@ -12,6 +12,7 @@ export function DiagnosticsStatusBar({onNavigate,onRetryModel}:{
 }) {
   const document=useEditor(s=>s.document);
   const dirty=useEditor(isDocumentDirty);
+  const projectPath=useEditor(s=>s.projectPath);
   const issues=useEditor(s=>s.autoPlacementIssues);
   const modelRecords=useModelAssets(s=>s.records);
   const [open,setOpen]=useState(false);
@@ -52,8 +53,8 @@ export function DiagnosticsStatusBar({onNavigate,onRetryModel}:{
       </div>
     </section>}
     <footer className="cad-statusbar">
-      <span className="cad-save-state" title={dirty?'Document contains unsaved changes':'Document matches the last save'}>
-        {dirty?'Modified':'Saved'}</span>
+      <span className="cad-save-state" title={dirty?'Document contains unsaved changes':projectPath?'Document matches the last save':'New assembly has not been saved to disk'}>
+        {dirty?'Modified':projectPath?'Saved':'New'}</span>
       <span className="status-divider"/>
       <span>mm</span>
       <span className="status-grow"/>
