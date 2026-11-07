@@ -8,9 +8,10 @@ import {boardPhysicalSize,boardMountingHoles,boardSolderFingers,MOUNTING_HOLE_RA
 
 const TOP_PAD_Y = 0.045;
 
-function BoardBody({ board, displayStyle }: {
+function BoardBody({ board, displayStyle,pointerActive=true }: {
   board: BoardDefinition;
   displayStyle: AssemblyDisplayStyle;
+  pointerActive?:boolean;
 }) {
   const geometry = useMemo(() => {
     const [width,depth]=boardPhysicalSize(board);
@@ -51,7 +52,7 @@ function BoardBody({ board, displayStyle }: {
     displayStyle==='transparent-edges'?featureEdgesFor(geometry):null,
     [geometry,displayStyle]);
   return <group>
-    <mesh geometry={geometry} receiveShadow>
+    <mesh geometry={geometry} receiveShadow raycast={pointerActive?undefined:()=>null}>
       {displayStyle==='shaded' &&
         <meshStandardMaterial color="#176b53" roughness={0.78}
           metalness={0.04} side={THREE.DoubleSide}/>}
@@ -265,7 +266,7 @@ export function Board({displayStyle='shaded',definition,interactive=true,onSelec
       if(onSelect)onSelect();
       else if(interactive)useEditor.getState().clearSelection();
     }}>
-      <BoardBody board={board} displayStyle={displayStyle}/>
+      <BoardBody board={board} displayStyle={displayStyle} pointerActive={!moveActive}/>
       <BoardPads board={board} displayStyle={displayStyle}/>
       <EdgeRailCopper board={board} displayStyle={displayStyle}/>
       <MountingHoleRims board={board} displayStyle={displayStyle}/>
