@@ -24,7 +24,7 @@ import { ConfirmUnplaceDialog } from './ConfirmUnplaceDialog';
 import { commandAvailable, type CommandContext } from './command-availability';
 import { reportAppEvent } from './app-logging';
 import { MissingFootprintDialog, type FootprintRepairResult } from './MissingFootprintDialog';
-import { prepareProjectModels, prioritizeFootprint, clearModelResources } from '../viewport/model-assets';
+import { prepareProjectModels, prioritizeFootprint, clearModelResources, retryProjectModel } from '../viewport/model-assets';
 import { Workspace3D } from '../viewport/Workspace3D';
 import { AssemblyViewControls } from './AssemblyViewControls';
 import { BoardLibraryDialog } from './BoardLibraryDialog';
@@ -1495,7 +1495,11 @@ export function App() {
           title="Expand properties inspector" aria-label="Expand properties inspector"
           onClick={() => setInspectorOpen(true)}><PanelRightOpen size={18} /></button>}
       </div>
-      <DiagnosticsStatusBar onNavigate={(issue:Diagnostic)=>{
+      <DiagnosticsStatusBar onRetryModel={id=>{
+        const component=useEditor.getState().document.kicad?.components.find(c=>c.id===id);
+        const source=useEditor.getState().document.kicad;
+        if(source&&component)void retryProjectModel(source,component.footprint);
+      }} onNavigate={(issue:Diagnostic)=>{
         if(issue.componentId){
           const component=useEditor.getState().document.kicad?.components.find(c=>c.id===issue.componentId);
           if(component){
