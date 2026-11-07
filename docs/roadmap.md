@@ -75,3 +75,30 @@ component gizmo remains the only fully supported interactive movement handle.
 No electrical DRC, automatic wiring, arbitrary board meshes, exact mechanical
 fit checking or manufacturer-specific dimensions are claimed. All these
 features remain provisional until tested in a native Tauri build.
+
+
+### Phase 4 refinements: exact placed-footprint preview and modal movement lock
+
+The Place All thumbnail previously fabricated a generic rectangle and simplified
+pad outlines. It now reuses `buildBacksideFootprintLegend` and the very same
+canvas renderer as the virtual footprint displayed on a placed component.
+This preserves the imported KiCad source outline (F.SilkS/B.SilkS or F.Fab
+fallback), real pad sizes/positions, and derived pin/net/reference labels.
+When no source outline exists, the preview says it is unavailable rather than
+inventing a rectangle. The native KiCad importer still does not preserve every
+possible footprint graphic/text property; this guarantee is **parity with the
+current placed-component rendering**, not pixel-identical KiCad PCB Editor
+output.
+
+Clicking either preview in Place All opens the shared Model Viewer at the
+corresponding **3D Model** or **Footprint** tab. The 3D Model tab retains
+Show footprint and pads, reset/fit controls and model materials. The
+Footprint tab contains only that source-backed footprint art, without the model.
+Escape closes the top viewer without unexpectedly closing Place All underneath.
+
+While a placed component has the Move gizmo active, its selection is exclusive.
+Other 3D components, board picking, browser or schematic selections, and
+a second browser-placement gesture cannot replace the move target. Pressing
+Space after releasing a drag explicitly finishes Move and restores selection.
+The store refuses to finish an ongoing pointer gesture until released,
+preserving the existing commit/cancel semantics. Regression tests cover this.
