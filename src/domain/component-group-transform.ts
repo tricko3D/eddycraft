@@ -66,7 +66,7 @@ export function transformComponentGroup(
     if(possibilities.length){
       possibilities.sort((a,b)=>a.length-b.length);
       const [dx,dz]=possibilities[0].offset;
-      positions=positions.map(([x,z])=>[x+dx,z+dz]);
+      positions=positions.map(([x,z])=>[x+dx,z+dz] as [number,number]);
     }
   }
   return originals.map((original,i)=>{
@@ -89,8 +89,8 @@ export function transformComponentGroup(
       freePositionMm:snapped?undefined:[localX,localZ] as [number,number],
       rotationQuarterTurns:(Math.round(localFacing/90)%4) as 0|1|2|3,
       rotationDeg:original.rotationDeg===undefined?undefined:localFacing,
-      side:operation.kind==='flip'
-        ?(original.side==='top'?'bottom':'top'):original.side,
+      side:(operation.kind==='flip'
+        ?(original.side==='top'?'bottom':'top'):original.side) as ComponentPlacement['side'],
       stagedByPlaceAll:undefined,stagingReason:undefined,
     };
   });
