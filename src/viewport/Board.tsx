@@ -4,40 +4,47 @@ import { useEditor } from '../app/store';
 import { holePosition, type BoardDefinition, type BoardHole } from '../domain/document';
 import type { AssemblyDisplayStyle } from '../app/assembly-view-settings';
 import { FEATURE_EDGE_MATERIAL, featureEdgesFor } from './display-material';
+import {EDGE_RAIL_WIDTH_MM,boardPhysicalSize} from '../domain/board-assembly';
 
 const TOP_PAD_Y = 0.045;
+
+/** Holes in the end rails are oblong and do not join the 2.54 mm hole grid. */
+function edgeSlotZPositions(depth:number):number[] {
+  const count=Math.max(0,Math.floor((depth-17)/5.4));
+  return Array.from({length:count},(_,i)=>(i-(count-1)/2)*5.4);
+}
 
 function BoardBody({ board, displayStyle }: {
   board: BoardDefinition;
   displayStyle: AssemblyDisplayStyle;
 }) {
   const geometry = useMemo(() => {
-    const width = (board.columns + 1) * board.pitchMm;
-    const depth = (board.rows + 1) * board.pitchMm;
-    const shape = new THREE.Shape();
-    shape.moveTo(-width / 2, -depth / 2);
-    shape.lineTo(width / 2, -depth / 2);
-    if (board.edgeTabs) {
-      // Solid fixing wings on opposite short sides; no additional pads or holes.
-      const extension = Math.min(5, board.pitchMm * 2);
-      const halfTab = Math.min(depth * .17, 9);
-      shape.lineTo(width / 2, -halfTab);
-      shape.lineTo(width / 2 + extension, -halfTab);
-      shape.lineTo(width / 2 + extension, halfTab);
-      shape.lineTo(width / 2, halfTab);
-    }
-    shape.lineTo(width / 2, depth / 2);
-    shape.lineTo(-width / 2, depth / 2);
-    if (board.edgeTabs) {
-      const extension = Math.min(5, board.pitchMm * 2);
-      const halfTab = Math.min(depth * .17, 9);
-      shape.lineTo(-width / 2, halfTab);
-      shape.lineTo(-width / 2 - extension, halfTab);
-      shape.lineTo(-width / 2 - extension, -halfTab);
-      shape.lineTo(-width / 2, -halfTab);
-    }
+    const innerWidth=(board.columns+1)*board.pitchMm;
+    const [,depth]=boardPhysicalSize(board);
+    const totalWidth=innerWidth+(board.edgeTabs?2*EDGE_RAIL_WIDTH_MM:0);
+    const shape=new THREE.Shape();
+    shape.moveTo(-totalWidth/2,-depth/2);
+    shape.lineTo(totalWidth/2,-depth/2);
+    shape.lineTo(totalWidth/2,depth/2);
+    shape.lineTo(-totalWidth/2,depth/2);
     shape.closePath();
-
+    if(board.edgeTabs) {
+      const railX=innerWidth/2+EDGE_RAIL_WIDTH_MM/2;
+      // Four real mounting holes, two on each solder rail.
+      for(const sign of [-1,1]){
+        for(const end of [-1,1]){
+          const hole=new THREE.Path();
+          hole.absarc(sign*railX,end*(depth/2-3.8),1.6,0,Math.PI*2,true);
+          shape.holes.push(hole);
+        }
+        // Rounded slots in the two copper rails; keep corners clear.
+        for(const z of edgeSlotZPositions(depth)){
+          const slot=new THREE.Path();
+          slot.absellipse(sign*railX,z,1.0,2.0,0,Math.PI*2,true);
+          shape.holes.push(slot);
+        }
+      }
+    }
     for (let row = 0; row < board.rows; row += 1) {
       for (let column = 0; column < board.columns; column += 1) {
         const [x, , z] = holePosition(board, { row, column });
@@ -141,6 +148,30 @@ function BoardPads({ board, displayStyle }: {
   );
 }
 
+/** Copper around the oblong solder slots, visible from both sides. */
+function EdgeRailCopper({board,displayStyle}:{board:BoardDefinition;displayStyle:AssemblyDisplayStyle}) {
+  if(!board.edgeTabs)return null;
+  const innerWidth=(board.columns+1)*board.pitchMm;
+  const [,depth]=boardPhysicalSize(board);
+  const x=innerWidth/2+EDGE_RAIL_WIDTH_MM/2;
+  const slots=edgeSlotZPositions(depth);
+  const positions=([-1,1] as const).flatMap(sign=>
+    slots.map(z=>[sign*x,z] as [number,number]));
+  const color=displayStyle==='transparent-edges'?'#d1e1d6':'#d5bd86';
+  return <group raycast={()=>null}>
+    {positions.flatMap(([px,pz],index)=>[0,1].map(side=>
+      <mesh key={index+'-'+side}
+        position={[px,side===0?TOP_PAD_Y:-board.thicknessMm-TOP_PAD_Y,pz]}
+        rotation={[-Math.PI/2,0,0]} scale={[1,1.85,1]} raycast={()=>null}>
+        <ringGeometry args={[1.03,1.46,30]}/>
+        <meshStandardMaterial color={color} metalness={0.73} roughness={0.32}
+          side={THREE.DoubleSide} wireframe={displayStyle==='wireframe'}
+          transparent={displayStyle==='transparent-edges'}
+          opacity={displayStyle==='transparent-edges'?0.32:1}/>
+      </mesh>))}
+  </group>;
+}
+
 function HoleHitTargets({ board }: { board: BoardDefinition }) {
   const ref = useRef<THREE.InstancedMesh>(null);
   const count = board.columns * board.rows;
@@ -208,18 +239,24 @@ function HoleHalo({ board, hole, color }: {
   );
 }
 
-export function Board({displayStyle='shaded'}:{
+export function Board({displayStyle='shaded',definition,interactive=true,onSelect}:{
   displayStyle?:AssemblyDisplayStyle;
+  definition?:BoardDefinition;
+  interactive?:boolean;
+  onSelect?:()=>void;
 }) {
-  const board = useEditor((s) => s.document.board);
+  const defaultBoard = useEditor((s) => s.document.board);
+  const board = definition??defaultBoard;
   return (
     <group onClick={event => {
       event.stopPropagation();
-      useEditor.getState().clearSelection();
+      if(onSelect)onSelect();
+      else if(interactive)useEditor.getState().clearSelection();
     }}>
       <BoardBody board={board} displayStyle={displayStyle}/>
       <BoardPads board={board} displayStyle={displayStyle}/>
-      <HoleHitTargets board={board} />
+      <EdgeRailCopper board={board} displayStyle={displayStyle}/>
+      {interactive && <HoleHitTargets board={board} />}
     </group>
   );
 }
