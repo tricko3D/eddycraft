@@ -1549,7 +1549,9 @@ export function App() {
                     setBrowserFocus(previous => ({ id, revision: (previous?.revision ?? 0) + 1 }));
                   }}
                   onComponentContextMenu={(id,x,y)=>{
-                    useEditor.getState().selectComponent(id);
+                    const editor=useEditor.getState();
+                    if(!(editor.selectedComponentIds.length>1&&
+                      editor.selectedComponentIds.includes(id)))editor.selectComponent(id);
                     setContextMenu(null);
                     setComponentMenu({kind:'component',id,x,y,source:'schematic'});
                   }} />
