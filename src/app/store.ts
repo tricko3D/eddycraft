@@ -52,6 +52,8 @@ interface EditorState {
   selectAllComponents:()=>void;
   placementGesture: PlacementGesture | null;
   selectComponent: (id: string) => void;
+  toggleComponentSelection:(id:string)=>void;
+  placeComponents:(componentIds:string[])=>number;
   assignComponentBoard:(componentId:string,boardId:string)=>boolean;
   clearSelection: () => void;
   placeSelectedComponent: (hole: BoardHole) => void;
@@ -167,6 +169,17 @@ export const useEditor = create<EditorState>((set, get) => ({
     if(!ids.length)return {};
     return {selectedComponentIds:ids,selectedComponentId:null,
       selectedWireId:null,selectedHole:null,tool:'select',notice:null};
+  }),
+  toggleComponentSelection:(id)=>set(state=>{
+    if(!state.document.kicad?.components.some(c=>c.id===id))return {};
+    if(state.placementGesture)return {notice:'Finish the active drag before modifying selection.'};
+    const current=state.selectedComponentIds;
+    const ids=current.includes(id)?current.filter(item=>item!==id):[...current,id];
+    return {selectedComponentIds:ids,
+      // Group selection never exposes a single-component movement gizmo.
+      selectedComponentId:ids.length===1?ids[0]:null,
+      selectedWireId:null,selectedHole:null,tool:'select' as const,
+      notice:null};
   }),
   selectComponent: (id) => set((state) => {
     if (state.tool==='move'&&state.selectedComponentId&&state.selectedComponentId!==id)
@@ -392,6 +405,29 @@ export const useEditor = create<EditorState>((set, get) => ({
       notice:locked?'Placement locked.':'Placement unlocked.',
     };
   }),
+  placeComponents:(componentIds)=>{
+    const state=get();
+    if(state.placementGesture)return 0;
+    const requested=new Set(componentIds);
+    const missing=(state.document.kicad?.components??[])
+      .filter(c=>requested.has(c.id)&&
+        !(state.document.placements??[]).some(p=>p.componentId===c.id));
+    if(!missing.length)return 0;
+    const subset={...state.document,kicad:state.document.kicad?{
+      ...state.document.kicad,components:missing}:undefined};
+    const result=planPlaceAll(subset,{},useModelAssets.getState().records);
+    if(!result.placed){
+      set({notice:'No selected components could be placed. Check their imported footprints.'});
+      return 0;
+    }
+    set({...pushDocument(state,{...state.document,placements:result.placements}),
+      selectedComponentId:null,
+      selectedComponentIds:[...requested],
+      autoPlacementIssues:result.unplaced,placementGesture:null,tool:'select',
+      notice:`Placed ${result.fitted} selected components on boards.`+
+        (result.staged?` ${result.staged} staged beside the assembly; consider a larger board.`:'')});
+    return result.placed;
+  },
   unplaceComponents:(componentIds)=>{
     const state=get();
     if(state.placementGesture)return 0;
