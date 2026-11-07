@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { Line } from '@react-three/drei';
+import {useFrame} from '@react-three/fiber';
 import * as THREE from 'three';
 import type {
   PhysicalFootprint, PhysicalGraphic, PhysicalModel, PhysicalPad,
@@ -164,6 +165,66 @@ export function ComponentGeometry({
         <FootprintLayer footprint={footprint} preview={preview} />}
     </group>
   );
+}
+
+/** Independent red additive overlay per colliding component, animated at a
+ * staggered phase. The GLB geometry is shared but its glow material is owned
+ * by this instance, so pulsing never mutates imported/shared model materials.
+ * The overlay cannot intercept model, pad or gizmo pointer events. */
+export function ComponentCollisionGlow({footprint,record,phase=0}:{
+  footprint?:PhysicalFootprint;record?:ModelRecord;phase?:number;
+}) {
+  const glowMaterial=useMemo(()=>new THREE.MeshBasicMaterial({
+    color:'#ff202b',transparent:true,opacity:0.24,depthWrite:false,
+    depthTest:true,blending:THREE.AdditiveBlending,toneMapped:false,
+    side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,
+    polygonOffsetUnits:-2,
+  }),[]);
+  const glowObjects=useMemo(()=>{
+    if(!footprint || !record?.parts.length)return null;
+    const root=new THREE.Group();
+    for(const part of record.parts){
+      const model=footprint.models[part.index];
+      if(!model)continue;
+      const copy=part.scene.clone(true);
+      copy.traverse(node=>{
+        if(!(node instanceof THREE.Mesh))return;
+        node.material=glowMaterial;
+        node.raycast=()=>null;
+        node.renderOrder=14;
+      });
+      const parent=new THREE.Group();
+      parent.position.set(model.offsetMm[0],model.offsetMm[2],model.offsetMm[1]);
+      parent.rotation.set(model.rotationDeg[0]*RAD,-model.rotationDeg[2]*RAD,
+        model.rotationDeg[1]*RAD);
+      parent.scale.set(
+        model.scale[0]*GLTF_METRES_TO_MM*1.006,
+        model.scale[2]*GLTF_METRES_TO_MM*1.006,
+        model.scale[1]*GLTF_METRES_TO_MM*1.006,
+      );
+      parent.add(copy);
+      root.add(parent);
+    }
+    return root.children.length?root:null;
+  },[footprint,record,glowMaterial]);
+  useFrame(({clock})=>{
+    const pulse=(Math.sin(clock.elapsedTime*2.9+phase)+1)/2;
+    glowMaterial.opacity=0.10+0.44*pulse;
+  });
+  useEffect(()=>()=>glowMaterial.dispose(),[glowMaterial]);
+  if(!footprint)return null;
+  const [left,top,right,bottom]=footprint.boundsMm;
+  const width=Math.max(0.3,right-left);
+  const depth=Math.max(0.3,bottom-top);
+  return <group>
+    {glowObjects
+      ? <primitive object={glowObjects} dispose={null}/>
+      : <mesh position={[(left+right)/2,1.9,(top+bottom)/2]}
+          raycast={()=>null} renderOrder={14}>
+          <boxGeometry args={[width+0.55,4,depth+0.55]}/>
+          <primitive object={glowMaterial} attach="material"/>
+        </mesh>}
+  </group>;
 }
 
 export function SelectionOutline({ footprint }: { footprint?: PhysicalFootprint }) {
