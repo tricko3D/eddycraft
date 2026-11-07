@@ -649,9 +649,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     const removeIds=new Set(removable.map(p=>p.componentId));
     set({...pushDocument(state,{...state.document,
       placements:(state.document.placements??[]).filter(p=>!removeIds.has(p.componentId)),
-    }),selectedComponentId:null,
-      selectedComponentIds:[],autoPlacementIssues:[],
-      ...exitEditMode(),
+    }),...exitEditMode(),autoPlacementIssues:[],
       notice:`Unplaced ${removable.length} components.`+
         (componentIds.length>removable.length?
           ' Locked or unplaced components were left unchanged.':'')+
