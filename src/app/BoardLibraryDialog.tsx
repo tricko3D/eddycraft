@@ -54,7 +54,7 @@ export function BoardLibraryDialog({current,onClose,onApply,mode='add'}:{
         </nav>
         <div className="board-picker-detail">
           <div className="board-picker-preview" aria-label="Three-dimensional board preview">
-            {preview?<Canvas key={preset+':'+edgeTabs+':'+columns+':'+rows+':'+pitch}
+            {preview?<Canvas
               camera={{position:[distance*.6,distance,distance*.8],fov:45,near:.1,far:4000}}
               gl={{antialias:true}}>
               <color attach="background" args={['#f1f4f8']}/>
