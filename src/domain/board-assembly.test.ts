@@ -3,7 +3,7 @@ import {createDocument,assemblyBoards} from './document';
 import {
   alignJoinedBoard,boardCollisionPairs,boardPhysicalSize,boardBounds,
   createAdditionalBoard,FREE_BOARD_GAP_MM,boardsOverlap,reflowFloatingBoards,
-  boardMountingHoles,boardSolderFingers,
+  boardMountingHoles,boardSolderFingers,defaultFingerEdges,boardFingerEdges,
 } from './board-assembly';
 import {PERFBOARD_PRESETS} from './perfboard-library';
 
@@ -41,10 +41,12 @@ describe('multiple perfboard assembly',()=>{
     const fingers=boardSolderFingers(board);
     expect(mounting).toHaveLength(4);
     expect(fingers).toHaveLength(48);
-    const gridLimitZ=(board.rows-1)*board.pitchMm/2+board.padOuterRadiusMm;
+    const gridLimitX=(board.columns-1)*board.pitchMm/2+board.padOuterRadiusMm;
     for(const finger of fingers) {
-      // Copper never intrudes into the last regular drilled row.
-      expect(Math.abs(finger.z)-finger.rz).toBeGreaterThan(gridLimitZ);
+      // Default 90 × 70 board has contacts ONLY on the short (east/west)
+      // ends, leaving the long north/south edges and all corners clear.
+      expect(Math.abs(finger.x)-finger.rx).toBeGreaterThan(gridLimitX);
+      expect(Math.abs(finger.z)).toBeLessThan(70/2-6.5);
     }
     const [width,height]=boardPhysicalSize(board);
     expect([width,height]).toEqual([90,70]);
@@ -54,6 +56,20 @@ describe('multiple perfboard assembly',()=>{
     }
     expect(boardSolderFingers({...board,edgeTabs:false})).toEqual([]);
     expect(boardMountingHoles({...board,edgeTabs:false})).toEqual([]);
+  });
+  it('defaults to short ends and permits independent side choices with no corners',()=>{
+    const shortHorizontal={...PERFBOARD_PRESETS[0],edgeTabs:true};
+    expect(defaultFingerEdges(shortHorizontal)).toEqual(['north','south']);
+    expect(defaultFingerEdges({...PERFBOARD_PRESETS[1],edgeTabs:true}))
+      .toEqual(['west','east']);
+    const onlyNorth={...shortHorizontal,fingerEdges:['north' as const]};
+    expect(boardFingerEdges(onlyNorth)).toEqual(['north']);
+    const contacts=boardSolderFingers(onlyNorth);
+    expect(contacts.length).toBeGreaterThan(0);
+    expect(contacts.every(contact=>contact.z<0)).toBe(true);
+    const [w]=boardPhysicalSize(onlyNorth);
+    expect(contacts.every(contact=>Math.abs(contact.x)<w/2-6)).toBe(true);
+    expect(boardSolderFingers({...onlyNorth,fingerEdges:[]})).toEqual([]);
   });
   it('joins two different compatible edges without board overlap',()=>{
     const doc=createDocument();
