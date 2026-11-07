@@ -1,0 +1,27 @@
+import {describe,expect,it} from 'vitest';
+import {gizmoScreenScale,orthographicWorldPerPixel,
+  perspectiveWorldPerPixel} from './screen-size';
+import {prioritizeEditorIntersections} from './viewport-picking';
+import {GIZMO_HIT_PRIORITY} from './gizmo-theme';
+describe('shared gizmo screen sizing and hit priority',()=>{
+  it('keeps target screen size for single and grouped pivots across zoom',()=>{
+    for(const radius of [2,8,30,125]){
+      for(const distance of [40,100,300]){
+        const wpp=perspectiveWorldPerPixel(distance,45,1,900);
+        const scale=gizmoScreenScale(wpp,radius,56);
+        expect(radius*scale/wpp).toBeCloseTo(56);
+      }
+    }
+  });
+  it('shares the same sizing rule for wire and component handles',()=>{
+    const wpp=orthographicWorldPerPixel(50,-50,2,1000);
+    for(const [radius,pixels] of [[5,56],[2.6,29]])
+      expect(radius*gizmoScreenScale(wpp,radius,pixels)/wpp).toBeCloseTo(pixels);
+  });
+  it('only a real gizmo hit precedes an occluding mesh',()=>{
+    const mesh={distance:1,object:{userData:{}}};
+    const handle={distance:12,object:{userData:{editorPickPriority:GIZMO_HIT_PRIORITY}}};
+    expect(prioritizeEditorIntersections([mesh,handle])[0]).toBe(handle);
+    expect(prioritizeEditorIntersections([mesh])[0]).toBe(mesh);
+  });
+});

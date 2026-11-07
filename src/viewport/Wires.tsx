@@ -11,6 +11,9 @@ import { solderedHoleSites } from '../domain/solder';
 import type { BoardDefinition, WirePath } from '../domain/document';
 import type { AssemblyDisplayStyle } from '../app/assembly-view-settings';
 import {startPointerDrag,type PointerDragSession} from '../input/pointer-controller';
+import {AxisHandleVisual} from './gizmos/AxisHandleVisual';
+import {GIZMO_PIXELS} from './gizmos/gizmo-theme';
+import {gizmoScreenScale} from './gizmos/screen-size';
 
 /** Six clearly visible endpoint-axis arrows, each handle supports signed drag. */
 const ARROWS: ExtrusionDirection[] = ['forward', 'backward', 'left', 'right', 'up', 'down'];
@@ -230,8 +233,7 @@ function GizmoHandle({ wire, direction, board, onPreview, onDragState, muted }: 
       :camera instanceof THREE.OrthographicCamera
         ?(camera.top-camera.bottom)/Math.max(.01,camera.zoom)/height
         :distance*.001;
-    const scale=THREE.MathUtils.clamp(29*mmPerPixel/
-      Math.max(.8,arrowLength),.82,5.2);
+    const scale=gizmoScreenScale(mmPerPixel,arrowLength,GIZMO_PIXELS.wire);
     handleGroup.current?.scale.setScalar(scale);
   });
   const arrowQuaternion = useMemo(
@@ -348,29 +350,19 @@ function GizmoHandle({ wire, direction, board, onPreview, onDragState, muted }: 
 
   const offset = new THREE.Vector3(...visualOffset);
   const vector = new THREE.Vector3(...axis);
-  const center = vector.clone().multiplyScalar(arrowLength * 0.5 + 0.16).add(offset);
   const tip = vector.clone().multiplyScalar(arrowLength + 0.16).add(offset);
 
   return (
     <group ref={handleGroup} position={original} {...(muted ? {} : events)}>
-      <mesh position={center} quaternion={arrowQuaternion} renderOrder={8}>
-        <cylinderGeometry args={[shaftRadius, shaftRadius, arrowLength, 12]} />
-        <meshBasicMaterial color={color} transparent opacity={opacity}
-          depthTest={false} depthWrite={false} toneMapped={false} />
-      </mesh>
-      <mesh position={tip} quaternion={arrowQuaternion} renderOrder={9}>
-        <coneGeometry args={[coneRadius, active ? 0.84 : 0.72, 16]} />
-        <meshBasicMaterial color={color} transparent opacity={opacity}
-          depthTest={false} depthWrite={false} toneMapped={false} />
-      </mesh>
-      <mesh position={center} quaternion={arrowQuaternion}>
-        <cylinderGeometry args={[0.38, 0.38, arrowLength, 10]} />
-        <meshBasicMaterial transparent opacity={0.001} depthTest={false} depthWrite={false} />
-      </mesh>
-      <mesh position={tip} quaternion={arrowQuaternion}>
-        <sphereGeometry args={[0.54, 12, 10]} />
-        <meshBasicMaterial transparent opacity={0.001} depthTest={false} depthWrite={false} />
-      </mesh>
+      <group position={offset} quaternion={arrowQuaternion}>
+        <AxisHandleVisual color={color} opacity={opacity}
+          shaftLength={arrowLength} shaftCenterY={arrowLength*0.5+0.16}
+          headCenterY={arrowLength+0.16}
+          shaftRadius={shaftRadius} headRadius={coneRadius}
+          headHeight={active?0.84:0.72}
+          hitRadius={0.38} hitLength={arrowLength}
+          hitHeadRadius={0.54} renderOrder={8}/>
+      </group>
       {active && <mesh position={tip} quaternion={arrowQuaternion}>
         <coneGeometry args={[coneRadius * 1.04, 0.8, 12]} />
         <meshBasicMaterial color={highlightColor} transparent opacity={0.06}
