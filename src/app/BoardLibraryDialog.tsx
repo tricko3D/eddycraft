@@ -3,9 +3,9 @@ import {Canvas,useThree} from '@react-three/fiber';
 import {OrbitControls} from '@react-three/drei';
 import {X} from 'lucide-react';
 import {Board} from '../viewport/Board';
-import type {BoardDefinition} from '../domain/document';
+import type {BoardDefinition,BoardEdge} from '../domain/document';
 import {PERFBOARD_PRESETS,makeCustomBoard} from '../domain/perfboard-library';
-import {boardPhysicalSize} from '../domain/board-assembly';
+import {boardPhysicalSize,defaultFingerEdges} from '../domain/board-assembly';
 
 /** Refit without remounting WebGL on each option/size change. */
 function PreviewCamera({distance}:{distance:number}) {
@@ -34,14 +34,17 @@ export function BoardLibraryDialog({current,onClose,onApply,mode='add'}:{
   const [holeDiameter,setHoleDiameter]=useState(current.holeRadiusMm*2);
   const [padDiameter,setPadDiameter]=useState(current.padOuterRadiusMm*2);
   const [edgeTabs,setEdgeTabs]=useState(Boolean(current.edgeTabs));
+  const [selectedEdges,setSelectedEdges]=useState<BoardEdge[]>(
+    current.fingerEdges??defaultFingerEdges(current));
   const [error,setError]=useState<string|null>(null);
   const preview=useMemo(()=>{
     const choice=PERFBOARD_PRESETS.find(b=>b.id===preset);
-    if(choice)return {...choice,edgeTabs};
+    if(choice)return {...choice,edgeTabs,fingerEdges:selectedEdges};
     try{return makeCustomBoard({columns,rows,pitchMm:pitch,thicknessMm:thickness,
-      holeDiameterMm:holeDiameter,padDiameterMm:padDiameter,edgeTabs});}
+      holeDiameterMm:holeDiameter,padDiameterMm:padDiameter,edgeTabs,
+      fingerEdges:selectedEdges});}
     catch{return null;}
-  },[preset,columns,rows,pitch,thickness,holeDiameter,padDiameter,edgeTabs]);
+  },[preset,columns,rows,pitch,thickness,holeDiameter,padDiameter,edgeTabs,selectedEdges]);
   const size=preview?boardPhysicalSize(preview):null;
   const distance=Math.max(...(size??[60,60]))*.95+10;
   function apply(){
@@ -85,6 +88,23 @@ export function BoardLibraryDialog({current,onClose,onApply,mode='add'}:{
             {size&&<span>{size[0].toFixed(2)} × {size[1].toFixed(2)} mm, {preview?.columns} × {preview?.rows} holes</span>}
             <label><input type="checkbox" checked={edgeTabs} onChange={e=>setEdgeTabs(e.target.checked)}/>
               Solid edge solder fingers and M3 mounting holes</label>
+          <div className="finger-edge-picker">
+            <span>Finger contacts on edges</span>
+            <div className="finger-edge-diagram" role="group" aria-label="Choose board finger-contact edges">
+              <span className="finger-edge-board" aria-hidden="true"/>
+              {(['north','east','south','west'] as BoardEdge[]).map(edge=>
+                <button key={edge} type="button"
+                  disabled={!edgeTabs}
+                  className={`finger-edge-toggle finger-edge-${edge} ${selectedEdges.includes(edge)?'active':''}`}
+                  aria-label={`${edge} edge contacts`} aria-pressed={selectedEdges.includes(edge)}
+                  title={`${edge} edge, ${selectedEdges.includes(edge)?'enabled':'disabled'}`}
+                  onClick={()=>setSelectedEdges(current=>current.includes(edge)
+                    ?current.filter(item=>item!==edge):[...current,edge])}>
+                  <span/><span/><span/>
+                </button>)}
+            </div>
+            <small>No contacts at the corners. Select any combination of edges.</small>
+          </div>
           </div>
           {preset==='custom'&&<div className="board-library-fields">
             <label>Columns <input type="number" min="2" max="100" step="1" value={columns} onChange={e=>setColumns(Number(e.target.value))}/></label>
