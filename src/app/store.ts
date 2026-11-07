@@ -153,6 +153,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     // Wire mode owns board picking. Clear an old component selection so its
     // inspection/selection affordances cannot suggest it is still the target.
     selectedComponentId: tool==='wire'?null:get().selectedComponentId,
+    selectedComponentIds:tool==='wire'?[]:get().selectedComponentIds,
     // Move owns hit-testing. Never retain a clickable/hovered copper pad.
     selectedHole: tool==='move'?null:get().selectedHole,
     hoveredHole: tool==='move'?null:get().hoveredHole,
@@ -491,6 +492,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     const boardInstances=[...assemblyBoards(state.document),next];
     set({...pushDocument(state,{...state.document,boardInstances}),
       selectedBoardId:next.id,pendingEdgeJoin:null,selectedComponentId:null,
+      selectedComponentIds:[],
       selectedWireId:null,selectedHole:null,placementGesture:null,tool:'select',notice:null});
   },
   setBoardType:(id,definition)=>{
@@ -568,6 +570,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       return {notice:'Press Space to finish moving the current component first.'};
     if (state.tool !== 'wire') {
       return { selectedHole:hole, selectedWireId:null, selectedComponentId:null,
+        selectedComponentIds:[],
         activeWireId:null, tool:state.tool==='move'?'select':state.tool };
     }
     // Only one conductor may be actively extruded. A second board click must
@@ -631,7 +634,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     }
     return {
       selectedWireId: id,
-      selectedComponentId: null,
+      selectedComponentId: null,selectedComponentIds:[],
       tool: state.tool==='move'?'select':state.tool,
       selectedHole: null,
       activeWireId: state.tool === 'wire' ? id : null,
@@ -642,7 +645,8 @@ export const useEditor = create<EditorState>((set, get) => ({
       ? {notice:'Press Space to finish moving the current component first.'}
     : state.activeWireId
       ? { notice: 'Press Space to finish the current wire before selecting the board.' }
-    : { selectedBoardId:id,pendingEdgeJoin:null,selectedWireId:null, selectedComponentId:null, selectedHole:null,
+    : { selectedBoardId:id,pendingEdgeJoin:null,selectedWireId:null, selectedComponentId:null,
+      selectedComponentIds:[], selectedHole:null,
         activeWireId:null,tool:state.tool==='move'?'select':state.tool }),
   resumeWire: (id) => set((state) => {
     if (!state.document.wires.some((wire) => wire.id === id)) return {};
