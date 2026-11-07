@@ -3,17 +3,62 @@ import {
   type BoardDefinition,type BoardEdge,type BoardInstance,type ProjectDocument,
 } from './document';
 
-/** Electrical holes stay on the inner grid. Edge rails extend the substrate
- * and carry oblong solder slots and mounting holes, not regular grid holes. */
-export const EDGE_RAIL_WIDTH_MM=7.6;
+/** The drilled grid and physical outline are separate. The edge contacts
+ * are solid copper fingers, never extruded holes in the substrate. */
 export const FREE_BOARD_GAP_MM=12;
 export const BOARD_JOIN_GAP_MM=0.15;
 export const BOARD_EDGE_SIDES:readonly BoardEdge[]=['north','east','south','west'];
+export const MOUNTING_HOLE_RADIUS_MM=1.5;
+export interface SolderFinger {x:number;z:number;alongX:boolean;rx:number;rz:number}
 
+/** Nominal commercial dimensions override the legacy grid + one pitch margin.
+ * Custom boards with mounting/finger rails get the perimeter clearance needed
+ * for M3 holes and non-drilled contact areas. */
 export function boardPhysicalSize(board:BoardDefinition):[number,number] {
-  return [(board.columns+1)*board.pitchMm+(board.edgeTabs?2*EDGE_RAIL_WIDTH_MM:0),
-    (board.rows+1)*board.pitchMm];
+  const gridW=(board.columns-1)*board.pitchMm;
+  const gridD=(board.rows-1)*board.pitchMm;
+  const margin=board.edgeTabs?Math.max(board.pitchMm*2.7,6.8):board.pitchMm;
+  return [board.outlineWidthMm??gridW+2*margin,
+    board.outlineDepthMm??gridD+2*margin];
 }
+
+/** Four actual fixing bores, one near each corner. The copper contacts along
+ * the two long sides are not mounting/drill holes. */
+export function boardMountingHoles(board:BoardDefinition):[number,number][] {
+  if(!board.edgeTabs)return [];
+  const [width,depth]=boardPhysicalSize(board);
+  const offset=3.7;
+  return ([-1,1] as const).flatMap(sx=>([-1,1] as const).map(sz=>
+    [sx*(width/2-offset),sz*(depth/2-offset)] as [number,number]));
+}
+
+/** Representative solid oval solder fingers, kept strictly outside the
+ * usable plated-hole grid. The documented 7×9 cm board has 24 per side. */
+export function boardSolderFingers(board:BoardDefinition):SolderFinger[] {
+  if(!board.edgeTabs)return [];
+  const [width,depth]=boardPhysicalSize(board);
+  const alongX=width>=depth;
+  const sideLength=alongX?width:depth;
+  const crossLength=alongX?depth:width;
+  const gridCross=((alongX?board.rows:board.columns)-1)*board.pitchMm/2;
+  const clearMargin=crossLength/2-gridCross-board.padOuterRadiusMm;
+  if(clearMargin<=0.25)return [];
+  const count=board.id==='perfboard-7x9'&&width===90&&depth===70?24:
+    Math.max(0,Math.floor((sideLength-17)/Math.max(2.8,board.pitchMm*1.17)));
+  if(count===0)return [];
+  const pitch=(sideLength-17)/Math.max(1,count-1);
+  const crossCenter=gridCross+board.padOuterRadiusMm+clearMargin/2;
+  const halfAcross=Math.min(1.05,clearMargin*.38);
+  const halfAlong=Math.min(1.3,pitch*.36);
+  return ([-1,1] as const).flatMap(sign=>
+    Array.from({length:count},(_,index)=>{
+      const center=(index-(count-1)/2)*pitch;
+      return alongX
+        ? {x:center,z:sign*crossCenter,alongX:true,rx:halfAlong,rz:halfAcross}
+        : {x:sign*crossCenter,z:center,alongX:false,rx:halfAcross,rz:halfAlong};
+    }));
+}
+
 export function rotateBoardVector(x:number,z:number,turns:number):[number,number] {
   const q=((turns%4)+4)%4;
   if(q===1)return [z,-x];
