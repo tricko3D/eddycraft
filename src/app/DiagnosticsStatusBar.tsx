@@ -1,5 +1,5 @@
-import {useMemo,useState} from 'react';
-import {AlertTriangle,ChevronDown,ChevronUp, XCircle, RotateCcw} from 'lucide-react';
+import {useEffect,useMemo,useState} from 'react';
+import {AlertTriangle,ChevronDown,ChevronUp, XCircle, RotateCcw,X} from 'lucide-react';
 import {useEditor,isDocumentDirty} from './store';
 import {collectDiagnostics,type Diagnostic} from '../domain/diagnostics';
 import {useModelAssets} from '../viewport/model-assets';
@@ -17,11 +17,16 @@ export function DiagnosticsStatusBar({onNavigate,onRetryModel}:{
   const modelRecords=useModelAssets(s=>s.records);
   const [open,setOpen]=useState(false);
   const [filter,setFilter]=useState<Filter>('all');
+  const [dismissed,setDismissed]=useState<Set<string>>(()=>new Set());
+  // Dismissal is local to a diagnostic revision. As soon as a document edit,
+  // undo/redo or model load changes the underlying state, issues can reappear.
+  useEffect(()=>setDismissed(new Set()),[document,modelRecords,issues]);
   const diagnostics=useMemo(()=>collectDiagnostics(document,modelRecords,issues),
     [document,modelRecords,issues]);
-  const errorCount=diagnostics.filter(d=>d.severity==='error').length;
-  const warningCount=diagnostics.length-errorCount;
-  const shown=diagnostics.filter(d=>filter==='all'||d.severity===filter);
+  const active=diagnostics.filter(d=>!dismissed.has(d.id));
+  const errorCount=active.filter(d=>d.severity==='error').length;
+  const warningCount=active.length-errorCount;
+  const shown=active.filter(d=>filter==='all'||d.severity===filter);
   return <div className="cad-status-area">
     {open && <section className="cad-problems" aria-label="Assembly problems">
       <header onClick={()=>setOpen(false)} title="Close Problems" className="cad-problems-heading">
@@ -32,7 +37,14 @@ export function DiagnosticsStatusBar({onNavigate,onRetryModel}:{
             className={filter===kind?'active':''} aria-pressed={filter===kind}
             onClick={()=>setFilter(kind)}>{kind==='all'?'All':kind==='error'?'Errors':'Warnings'}</button>)}
         </div>
-        <button type="button" className="cad-problems-close" onClick={()=>setOpen(false)}
+        <button type="button" className="cad-problems-dismiss-all"
+          onClick={event=>{event.stopPropagation();
+            setDismissed(current=>new Set([...current,...shown.map(d=>d.id)]));}}
+          disabled={!shown.length} title="Dismiss visible problems until the next document change">
+          Dismiss visible
+        </button>
+        <button type="button" className="cad-problems-close" onClick={event=>{
+          event.stopPropagation();setOpen(false);}}
           title="Close Problems"><ChevronDown size={17}/></button>
       </header>
       <div className="cad-problems-list">
@@ -50,6 +62,10 @@ export function DiagnosticsStatusBar({onNavigate,onRetryModel}:{
               title="Retry model import" onClick={()=>onRetryModel(issue.componentId!)}>
               <RotateCcw size={13}/> Retry
             </button>}
+          <button type="button" className="cad-problem-dismiss"
+            onClick={()=>setDismissed(current=>new Set([...current,issue.id]))}
+            aria-label={`Dismiss ${issue.message}`}
+            title="Dismiss until the next document change"><X size={13}/></button>
         </div>)}
       </div>
     </section>}
