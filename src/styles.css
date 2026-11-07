@@ -1171,3 +1171,7 @@ button.component-lock-icon {flex:none;background:transparent;border:0;padding:0 
   min-width:20px;min-height:23px;cursor:pointer;color:#6f7988;border-radius:4px;}
 button.component-lock-icon:hover {background:#e1ebf7;color:#215bbb;}
 button.component-lock-icon:focus-visible {outline:2px solid #3478e8;outline-offset:1px;}
+
+/* Borderless native window edges remain available for resize during startup. */
+.startup-gate {pointer-events:none;}
+.startup-gate .startup-dialog {pointer-events:auto;}

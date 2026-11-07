@@ -51,6 +51,11 @@ export function SchematicViewer({
     startY: number;
     moved: boolean;
   } | null>(null);
+  useEffect(()=>{
+    if(!interactionLocked)return;
+    setSheetMenu(null);
+    setHoveredId(null);
+  },[interactionLocked]);
   const previousSize = useRef({ width: 0, height: 0 });
   const [imageDimensions, setImageDimensions] = useState({ width: 0, height: 0 });
 
