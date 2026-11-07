@@ -7,6 +7,7 @@ describe('developer inspector shortcuts',()=>{
   it('uses Option+I on macOS without requiring Command',()=>{
     expect(matchesInspectorShortcut(key({altKey:true}),'MacIntel')).toBe(true);
     expect(matchesInspectorShortcut(key({metaKey:true,altKey:true}),'MacIntel')).toBe(false);
+    expect(matchesInspectorShortcut(key({key:'Dead',code:'KeyI',altKey:true}),'MacIntel')).toBe(true);
   });
   it('uses Ctrl+Shift+I on Windows',()=>{
     expect(matchesInspectorShortcut(key({ctrlKey:true,shiftKey:true}),'Win32')).toBe(true);

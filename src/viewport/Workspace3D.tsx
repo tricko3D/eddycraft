@@ -1,6 +1,6 @@
 import { useCallback, useEffect } from 'react';
 import { Canvas, events as fiberEvents, useThree } from '@react-three/fiber';
-import { GizmoHelper, GizmoViewport, OrbitControls } from '@react-three/drei';
+import { GizmoHelper, GizmoViewport, TrackballControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { BoardsScene } from './BoardsScene';
 import { Wires } from './Wires';
@@ -124,7 +124,7 @@ function Scene({ visibility, displayStyle, cameraCommand, navigationInput, onCom
           showFootprintComponentSide={visibility.footprintComponentSide}
           showFootprintSolderSide={visibility.footprintSolderSide}
           onComponentMenu={onComponentMenu}/>}
-      <OrbitControls
+      <TrackballControls
         enabled={!manipulating && !wireHandleDragging}
         makeDefault
         target={[0, 0, 0]}
@@ -144,8 +144,9 @@ function Scene({ visibility, displayStyle, cameraCommand, navigationInput, onCom
         zoomSpeed={-1}
         minDistance={12}
         maxDistance={260}
-        enableDamping
-        dampingFactor={0.14}
+        staticMoving={false}
+        dynamicDampingFactor={0.14}
+        rotateSpeed={1.25}
       />
       <CameraController command={cameraCommand} />
       <BoardProjectionBridge onProjector={onProjector}/>

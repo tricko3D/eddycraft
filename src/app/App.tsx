@@ -553,6 +553,15 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
                 onComponentMenu(component.id, event.clientX, event.clientY);
               }}>
               <span className="tree-indent"/>
+              {placement?.locked && <button type="button" className="component-lock-icon"
+                title="Unlock this component" aria-label={`Unlock ${component.reference}`}
+                onPointerDown={event=>event.stopPropagation()}
+                onClick={event=>{
+                  event.stopPropagation();
+                  const state=useEditor.getState();
+                  state.selectComponent(component.id);
+                  useEditor.getState().setSelectedPlacementLocked(false);
+                }}><Lock size={12}/></button>}
               <span className={placed ? staged
                   ? 'component-placement-status staged' : 'component-placement-status placed'
                   : 'component-placement-status'}
@@ -561,8 +570,6 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
                 {staged ? <CircleDot size={14}/> :
                   placed ? <CircleCheck size={14}/> : <CircleDashed size={14}/>}
               </span>
-              {placement?.locked && <span className="component-lock-icon"
-                title="Placement locked" aria-label="Placement locked"><Lock size={12}/></span>}
               <button className="tree-line-label"
                 title={component.footprint || component.value}>
                 <strong>{component.reference}</strong> · {component.value || 'No value'}

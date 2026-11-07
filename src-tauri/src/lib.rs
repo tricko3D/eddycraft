@@ -44,19 +44,12 @@ fn app_health() -> &'static str {
 
 #[tauri::command]
 fn open_proto_devtools(app: tauri::AppHandle) -> Result<(), String> {
-    #[cfg(debug_assertions)]
-    {
-        use tauri::Manager;
-        let window = app.get_webview_window("main")
-            .ok_or_else(|| "Main window is unavailable".to_string())?;
-        window.open_devtools();
-        Ok(())
-    }
-    #[cfg(not(debug_assertions))]
-    {
-        let _ = app;
-        Err("Developer tools are only available in development builds".into())
-    }
+    use tauri::Manager;
+    let window = app.get_webview_window("main")
+        .ok_or_else(|| "Main window is unavailable".to_string())?;
+    // Enabled for local bundled test builds via tauri's devtools feature.
+    window.open_devtools();
+    Ok(())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

@@ -1,17 +1,18 @@
 import {invoke,isTauri} from '@tauri-apps/api/core';
 
-/** OS-specific shortcut, without changing the standard browser shortcuts.
- * macOS: Option+I. Windows: Ctrl+Shift+I. Debug builds only. */
+/** OS-specific shortcut for local ProtoCAD builds.
+ * macOS: Option+I. Windows: Ctrl+Shift+I. */
 export function matchesInspectorShortcut(event:Pick<KeyboardEvent,
-  'key'|'altKey'|'ctrlKey'|'shiftKey'|'metaKey'>,platform:string):boolean {
-  if(event.key.toLowerCase()!=='i')return false;
+  'key'|'altKey'|'ctrlKey'|'shiftKey'|'metaKey'> & {code?:string},platform:string):boolean {
+  // On international Mac layouts Option+I can be a dead-key character.
+  if(event.code!=='KeyI'&&event.key.toLowerCase()!=='i')return false;
   const mac=/mac|iphone|ipad/i.test(platform);
   return mac
     ? event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey
     : event.ctrlKey&&event.shiftKey&&!event.altKey&&!event.metaKey;
 }
 export function installDevtoolsShortcut():()=>void {
-  if(!import.meta.env.DEV||!isTauri())return ()=>{};
+  if(!isTauri())return ()=>{};
   const platform=navigator.platform||navigator.userAgent;
   const handler=(event:KeyboardEvent)=>{
     if(!matchesInspectorShortcut(event,platform))return;
