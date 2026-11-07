@@ -75,6 +75,47 @@ describe('Phase 4 board changes and automatic placement',()=>{
     expect(useEditor.getState().selectedComponentIds).toEqual(['A']);
   });
 
+  it('toggles Ctrl/Cmd component selections and Space can deselect a board',()=>{
+    const doc=createDocument();
+    doc.kicad={sourcePath:'x',schematicPath:'x',cliVersion:'10',sheets:[],netCount:0,
+      components:['A','B','C'].map(id=>({id,reference:id,value:'Part',
+        footprint:'Test:Part',libraryId:'Test:Part',sheetPath:'/',pins:{}}))};
+    useEditor.getState().setDocument(doc);
+    useEditor.getState().selectComponent('A');
+    useEditor.getState().toggleComponentSelection('B');
+    expect(useEditor.getState().selectedComponentIds).toEqual(['A','B']);
+    expect(useEditor.getState().selectedComponentId).toBeNull();
+    useEditor.getState().toggleComponentSelection('A');
+    expect(useEditor.getState().selectedComponentIds).toEqual(['B']);
+    expect(useEditor.getState().selectedComponentId).toBe('B');
+    useEditor.getState().toggleComponentSelection('B');
+    expect(useEditor.getState().selectedComponentIds).toEqual([]);
+    useEditor.getState().selectBoard();
+    const boardId=useEditor.getState().selectedBoardId;
+    expect(useEditor.getState().boardSelectionActive).toBe(true);
+    useEditor.getState().deselectBoard();
+    expect(useEditor.getState().boardSelectionActive).toBe(false);
+    expect(useEditor.getState().selectedBoardId).toBe(boardId);
+  });
+  it('places a selected subset without changing other component records',()=>{
+    const doc=createDocument();
+    doc.kicad={sourcePath:'x',schematicPath:'x',cliVersion:'10',sheets:[],netCount:0,
+      components:['A','B'].map(id=>({id,reference:id,value:'Part',
+        footprint:'Test:Header',libraryId:'Test:Header',sheetPath:'/',pins:{}})),
+      footprints:{'Test:Header':{id:'Test:Header',graphics:[],models:[],
+        boundsMm:[-1,-1,1,1],anchorPad:'1',
+        pads:[{number:'1',kind:'thru_hole',shape:'circle',atMm:[0,0],
+          rotationDeg:0,sizeMm:[1.4,1.4],drillMm:[.8,.8],layers:['*.Cu']}]}},
+    };
+    useEditor.getState().setDocument(doc);
+    useEditor.getState().selectAllComponents();
+    const before=useEditor.getState().history.length;
+    expect(useEditor.getState().placeComponents(['A'])).toBe(1);
+    expect(useEditor.getState().document.placements?.map(p=>p.componentId)).toEqual(['A']);
+    expect(useEditor.getState().history.length).toBe(before+1);
+    useEditor.getState().undo();
+    expect(useEditor.getState().document.placements).toEqual([]);
+  });
   it('bulk-unplaces only unlocked members of Ctrl/Cmd+A, in one undoable change',()=>{
     const doc=createDocument();
     doc.kicad={sourcePath:'x',schematicPath:'x',cliVersion:'10',sheets:[],netCount:0,
