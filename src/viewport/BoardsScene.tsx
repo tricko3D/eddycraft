@@ -1,4 +1,4 @@
-import {useEffect,useMemo,useState} from 'react';
+import {useEffect,useMemo} from 'react';
 import * as THREE from 'three';
 import {Board} from './Board';
 import {useEditor} from '../app/store';
@@ -95,6 +95,7 @@ function inSameGroup(boards:BoardInstance[],a:string,b:string):boolean {
 export function BoardsScene({displayStyle}:{displayStyle:AssemblyDisplayStyle}) {
   const document=useEditor(s=>s.document);
   const selected=useEditor(s=>s.selectedBoardId);
+  const boardSelectionActive=useEditor(s=>s.boardSelectionActive);
   const selectedComponentId=useEditor(s=>s.selectedComponentId);
   const selectedComponentIds=useEditor(s=>s.selectedComponentIds);
   const selectedWireId=useEditor(s=>s.selectedWireId);
@@ -103,7 +104,6 @@ export function BoardsScene({displayStyle}:{displayStyle:AssemblyDisplayStyle}) 
   const join=useEditor(s=>s.clickBoardEdge);
   const detach=useEditor(s=>s.detachBoard);
   const boards=assemblyBoards(document);
-  const [explicitBoardFocus,setExplicitBoardFocus]=useState<string|null>(null);
   return <group>
     {boards.map((instance,index)=>{
       const [width,depth]=boardPhysicalSize(instance.definition);
@@ -120,10 +120,8 @@ export function BoardsScene({displayStyle}:{displayStyle:AssemblyDisplayStyle}) 
         position={[instance.positionMm[0],0,instance.positionMm[1]]}
         rotation={[0,instance.rotationQuarterTurns*Math.PI/2,0]}>
         <Board definition={instance.definition} displayStyle={displayStyle}
-          interactive={isPrimary} onSelect={()=>{
-            setExplicitBoardFocus(instance.id);select(instance.id);
-          }}/>
-        {selected===instance.id&&<lineSegments
+          interactive={isPrimary} onSelect={()=>select(instance.id)}/>
+        {boardSelectionActive&&selected===instance.id&&<lineSegments
           position={[0,-instance.definition.thicknessMm/2,0]} raycast={()=>null}>
           <edgesGeometry args={[new THREE.BoxGeometry(width,
             instance.definition.thicknessMm+.25,depth)]}/>
@@ -141,7 +139,6 @@ export function BoardsScene({displayStyle}:{displayStyle:AssemblyDisplayStyle}) 
             // Other boards stay fully legible as join targets.
             dimmed={Boolean(pending && pending.boardId===instance.id&&pending.edge!==edge)}
             onClick={()=>{
-              setExplicitBoardFocus(instance.id);
               join(instance.id,edge);
             }}/>;
         })}
@@ -152,7 +149,8 @@ export function BoardsScene({displayStyle}:{displayStyle:AssemblyDisplayStyle}) 
     {boards.filter(child=>child.joinedTo).map(child=>{
       const parent=boards.find(b=>b.id===child.joinedTo!.boardId);
       if(!parent||!child.joinedTo)return null;
-      const isFocused=explicitBoardFocus===child.id||explicitBoardFocus===parent.id;
+      const isFocused=boardSelectionActive&&
+        (selected===child.id||selected===parent.id);
       if(!isFocused||(selected!==child.id&&selected!==parent.id)||
         selectedComponentId||selectedComponentIds.length||selectedWireId)return null;
       const a=boardWorldEdge(parent,child.joinedTo.otherEdge);
