@@ -196,3 +196,31 @@ TypeScript/Vitest or native Windows/macOS acceptance run was possible here.
 The placement search bounds, BVH cost and exact CAD fit require testing with
 the user's real KiCad board and models. Wire collision visualization is
 deliberately unchanged.
+
+
+### Phase 4 acceptance follow-up, 7 Nov 2026
+
+- Edge solder fingers default to the **short ends** of the perfboard.
+  `BoardDefinition.fingerEdges` can override this with any combination of
+  north, south, east and west, excluding corner controls. The Board Library
+  picker uses a four-sided square diagram and retains the choice in the
+  assembly document. Contacts are rounded rectangular copper surfaces, not
+  drilled slots.
+- When boards are joined, the detach control is shown only after explicitly
+  clicking the board, and is a connected puzzle motif crossed by a red slash.
+  Selecting the first join puzzle dims the other candidates until the join
+  completes.
+- Component movement/rotation/flip handles and wire endpoint arrows scale
+  with camera zoom so they retain useful screen-space prominence without
+  changing the physical millimetre movement or model size.
+- Ctrl+A/Cmd+A multi-selection now accepts Delete/Backspace as one undoable
+  bulk Unplace action. Right-clicking an already-selected component keeps the
+  selection and displays a bulk context menu with Unplace selected.
+  Locked placements are left intact.
+- The single/bulk Unplace confirmation now actually renders the in-memory
+  'Don't ask this again' checkbox beside the action buttons; it resets when
+  the application restarts. The schematic sheet CadSelect overrides the
+  29px icon-only toolbar button CSS and keeps its full label/chevron inline.
+
+**Verification is pending:** the changes were committed to the draft PR but
+native Tauri/TypeScript/Vitest have not been run in this environment.
