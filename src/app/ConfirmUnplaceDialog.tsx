@@ -33,7 +33,7 @@ export function ConfirmUnplaceDialog({ reference, count=1, onConfirm, onCancel }
       <header>
         <div className="unplace-confirm-heading">
           <AlertTriangle size={19} aria-hidden="true"/>
-          <strong id="unplace-confirm-title">Remove component from board?</strong>
+          <strong id="unplace-confirm-title">{count>1?'Remove selected components from board?':'Remove component from board?'}</strong>
         </div>
         <button type="button" className="unplace-confirm-close"
           aria-label="Cancel" onClick={onCancel}><X size={16}/></button>
@@ -51,7 +51,7 @@ export function ConfirmUnplaceDialog({ reference, count=1, onConfirm, onCancel }
         </label>
         <button ref={cancel} type="button" onClick={onCancel}>Cancel</button>
         <button type="button" className="unplace-confirm-danger" onClick={()=>onConfirm(skipForSession)}>
-          <Trash2 size={15}/> Unplace component
+          <Trash2 size={15}/> {count>1?'Unplace selected':'Unplace component'}
         </button>
       </footer>
     </section>
