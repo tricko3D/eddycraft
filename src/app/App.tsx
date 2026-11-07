@@ -1292,6 +1292,9 @@ export function App() {
       case 'unplace':
         if (placement && !placement.locked) requestUnplace(id);
         break;
+      case 'place':
+        if(!placement)state.placeComponents([id]);
+        break;
     }
   }, [locateComponent, setNotice,requestUnplace]);
 
@@ -1714,11 +1717,14 @@ export function App() {
         const mapped = kicad.sheets.some(sheet =>
           sheet.locations?.some(location => location.componentId === component.id));
         if(selectedComponentIds.length>1&&selectedComponentIds.includes(component.id)){
+          const placed=new Set((project.placements??[]).map(p=>p.componentId));
           const removable=new Set((project.placements??[])
             .filter(p=>!p.locked).map(p=>p.componentId));
           return <MultiComponentContextMenu menu={componentMenu}
             count={selectedComponentIds.length}
             unplaceable={selectedComponentIds.filter(id=>removable.has(id)).length}
+            placeable={selectedComponentIds.filter(id=>!placed.has(id)).length}
+            onPlace={()=>useEditor.getState().placeComponents(selectedComponentIds)}
             onUnplace={requestBulkUnplace}
             onClose={()=>setComponentMenu(null)}/>;
         }
