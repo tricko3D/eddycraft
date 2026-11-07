@@ -1,0 +1,51 @@
+import {describe,expect,it} from 'vitest';
+import {decideEditorCommand,modeFromSession,type EditorModeKind} from './machine';
+
+describe('one mode decision point for migrated editor commands',()=>{
+  it('derives mode from existing edit checkpoints without a second state flag',()=>{
+    expect(modeFromSession(null)).toBe('idle');
+    expect(modeFromSession({kind:'move'})).toBe('component-move');
+    expect(modeFromSession({kind:'wire'})).toBe('wire-edit');
+    expect(modeFromSession({kind:'board-join'})).toBe('board-join');
+  });
+  for(const mode of ['idle','component-move','wire-edit','board-join'] as EditorModeKind[]){
+    it(`blocks all incompatible commands while a gesture is active in ${mode}`,()=>{
+      for(const command of ['place-all','unplace','select-components',
+        'begin-browser-drag','enter-move','enter-wire','enter-board-join'] as const){
+        expect(decideEditorCommand({mode,dragging:true},command).kind).toBe('reject');
+      }
+      expect(decideEditorCommand({mode,dragging:true},'discard')).toEqual(
+        {kind:'cancel-drag-first'});
+    });
+  }
+  it('accepts Move before Place All or Unplace, with no stale rollback checkpoint',()=>{
+    const context={mode:'component-move' as const,dragging:false};
+    expect(decideEditorCommand(context,'place-all')).toEqual({kind:'accept-first'});
+    expect(decideEditorCommand(context,'unplace')).toEqual({kind:'accept-first'});
+  });
+  it('permits ordinary selection without entering any transaction',()=>{
+    for(const mode of ['idle','component-move'] as const)
+      expect(decideEditorCommand({mode,dragging:false},'select-components'))
+        .toEqual({kind:'allow'});
+  });
+  it('never opens dialogs for commands rejected in Wire or Board Join',()=>{
+    for(const mode of ['wire-edit','board-join'] as const) {
+      for(const command of ['place-all','unplace','enter-move'] as const)
+        expect(decideEditorCommand({mode,dragging:false},command).kind).toBe('reject');
+    }
+  });
+  it('permits panel-to-viewport staging only from idle',()=>{
+    expect(decideEditorCommand({mode:'idle',dragging:false},'begin-browser-drag'))
+      .toEqual({kind:'allow'});
+    expect(decideEditorCommand({mode:'component-move',dragging:false},'begin-browser-drag')
+      .kind).toBe('reject');
+  });
+  it('blocks implicit mode switches, but accepts explicit matching modes',()=>{
+    expect(decideEditorCommand({mode:'component-move',dragging:false},'enter-wire')
+      .kind).toBe('reject');
+    expect(decideEditorCommand({mode:'wire-edit',dragging:false},'enter-board-join')
+      .kind).toBe('reject');
+    expect(decideEditorCommand({mode:'wire-edit',dragging:false},'enter-wire')
+      .kind).toBe('allow');
+  });
+});

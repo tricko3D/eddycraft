@@ -40,6 +40,7 @@ import { WindowChrome } from './WindowChrome';
 import type { BoardProjector, CameraCommand, ViewPreset } from '../viewport/Workspace3D';
 import { isStagedOffBoard } from '../domain/placement-validation';
 import {componentPlacementAtBoardXZ} from '../domain/component-board-transfer';
+import {decideEditorCommand,modeFromSession} from '../editor/machine';
 import {rotateBoardVector} from '../domain/board-assembly';
 import {
   loadNavigationPreference, resolveNavigationInput, storeNavigationPreference,
@@ -994,23 +995,24 @@ export function App() {
   // In-memory only: the confirmation returns on the next app session.
   const [skipUnplaceConfirmation,setSkipUnplaceConfirmation]=useState(false);
   const removePlacement=useCallback((id:string)=>{
-    const editor=useEditor.getState();
-    if(editor.placementGesture){
-      editor.setNotice('Finish the active movement before removing a component.');
-      return;
+    useEditor.getState().unplaceComponents([id]);
+  },[]);
+  const unplaceDecision=useCallback(()=>{
+    const state=useEditor.getState();
+    const decision=decideEditorCommand({
+      mode:modeFromSession(state.editSession),
+      dragging:Boolean(state.placementGesture||state.wireHandleDragging),
+    },'unplace');
+    if(decision.kind==='reject'){
+      state.setNotice(decision.reason);return false;
     }
-    if(editor.editSession?.kind==='move'){
-      editor.unplaceComponents([id]);
-      return;
-    }
-    editor.selectComponent(id);
-    if(useEditor.getState().selectedComponentId===id)
-      useEditor.getState().unplaceSelectedComponent();
+    return true;
   },[]);
   const requestUnplace=useCallback((id:string)=>{
+    if(!unplaceDecision())return;
     if(skipUnplaceConfirmation)removePlacement(id);
     else setPendingUnplaceId(id);
-  },[skipUnplaceConfirmation,removePlacement]);
+  },[skipUnplaceConfirmation,removePlacement,unplaceDecision]);
   const requestBulkUnplace=useCallback(()=>{
     const state=useEditor.getState();
     const removable=new Set((state.document.placements??[])
@@ -1020,16 +1022,17 @@ export function App() {
       state.setNotice('No unlocked selected components are placed on a board.');
       return;
     }
-    if(state.placementGesture){
-      state.setNotice('Finish the current movement before removing components.');
-      return;
-    }
+    if(!unplaceDecision())return;
     if(skipUnplaceConfirmation)state.unplaceComponents(ids);
     else setPendingBulkUnplaceIds(ids);
-  },[skipUnplaceConfirmation]);
+  },[skipUnplaceConfirmation,unplaceDecision]);
   const [boardLibraryOpen,setBoardLibraryOpen]=useState(false);
   const [boardLibraryTargetId,setBoardLibraryTargetId]=useState<string|null>(null);
   const [placeAllOpen,setPlaceAllOpen]=useState(false);
+  const openPlaceAll=useCallback(()=>{
+    if(useEditor.getState().prepareEditorCommand('place-all'))
+      setPlaceAllOpen(true);
+  },[]);
   const [browserFocus, setBrowserFocus] = useState<{ id: string; revision: number } | null>(null);
   const boardProjectorRef = useRef<BoardProjector | null>(null);
   const browserDragRef = useRef<{
@@ -1355,11 +1358,14 @@ export function App() {
   const runCommand = useCallback((command: CommandId) => {
     const state = useEditor.getState();
     switch (command) {
-      case 'select': state.finishWire(); break;
+      case 'select':
+        if(state.editSession)state.setNotice('Accept or discard the active editing mode first.');
+        else state.finishWire();
+        break;
       case 'wire': state.setTool('wire'); break;
       case 'move-component':
-        if (state.selectedComponentId && state.document.placements?.some(
-          placement=>placement.componentId===state.selectedComponentId && !placement.locked)) {
+        if (state.document.placements?.some(placement=>
+          state.selectedComponentIds.includes(placement.componentId) && !placement.locked)) {
           state.setTool('move');setActiveTab('assembly');
         }
         break;
@@ -1378,7 +1384,7 @@ export function App() {
       case 'new': void requestDocumentAction('new'); break;
       case 'import-kicad': void importSelectedKiCad(); break;
       case 'board-library': setBoardLibraryTargetId(null);setBoardLibraryOpen(true); break;
-      case 'place-all': setPlaceAllOpen(true); break;
+      case 'place-all': openPlaceAll(); break;
       case 'select-all-components': state.selectAllComponents();setActiveTab('assembly');break;
       case 'resolve-footprints':
         if (state.document.kicad?.missingFootprints?.length) setRepairDialogOpen(true);
@@ -1412,7 +1418,7 @@ export function App() {
       default: break; // Planned commands remain disabled in the UI.
     }
     state.setShortcutOpen(false);
-  }, [runNative, requestDocumentAction, importSelectedKiCad, toggleLayer,requestUnplace,requestBulkUnplace]);
+  }, [runNative, requestDocumentAction, importSelectedKiCad, toggleLayer,requestUnplace,requestBulkUnplace,openPlaceAll]);
 
   useEffect(() => {
     function onKeyboard(event: KeyboardEvent) {
@@ -1529,7 +1535,7 @@ export function App() {
             <div className="browser-column" style={browserStyle}>
               <ProjectTree showBoard={showBoard} onToggleBoard={() => toggleLayer('board')}
                 onAddBoard={()=>{setBoardLibraryTargetId(null);setBoardLibraryOpen(true);}}
-                onPlaceAll={()=>setPlaceAllOpen(true)}
+                onPlaceAll={openPlaceAll}
                 onClose={() => setBrowserOpen(false)}
                 focusComponent={browserFocus}
                 onStartComponentDrag={beginBrowserDrag}

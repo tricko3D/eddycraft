@@ -1,0 +1,66 @@
+/**
+ * Transitional pure editor mode/command policy.
+ *
+ * The legacy Zustand store still owns document/history checkpoints; this
+ * module is the single decision point for commands migrated from App/store.
+ * Do not add another persistent mode flag alongside the legacy editSession.
+ */
+export type EditorModeKind = 'idle' | 'component-move' | 'wire-edit' | 'board-join';
+export type EditorCommand =
+  | 'select-components' | 'begin-browser-drag' | 'enter-move'
+  | 'enter-wire' | 'enter-board-join' | 'place-all' | 'unplace'
+  | 'accept' | 'discard';
+
+export interface ModeContext {
+  mode: EditorModeKind;
+  dragging: boolean;
+}
+
+export type CommandDecision =
+  | { kind: 'allow' }
+  | { kind: 'accept-first' }
+  | { kind: 'cancel-drag-first' }
+  | { kind: 'reject'; reason: string };
+
+export function modeFromSession(session: { kind: 'move'|'wire'|'board-join' } | null):
+  EditorModeKind {
+  if (!session) return 'idle';
+  return session.kind === 'move' ? 'component-move'
+    : session.kind === 'wire' ? 'wire-edit' : 'board-join';
+}
+
+const lockedMode = 'Accept or discard the active editing mode first.';
+const activeDrag = 'Release the current drag before running this command.';
+
+/** Decision is pure. Callers execute the returned effect synchronously,
+ * before opening a modal or committing exactly one document transaction. */
+export function decideEditorCommand(context: ModeContext, command: EditorCommand):
+  CommandDecision {
+  const {mode,dragging} = context;
+  if (command === 'discard')
+    return dragging ? {kind:'cancel-drag-first'} : {kind:'allow'};
+  if (command === 'accept')
+    return dragging ? {kind:'reject',reason:activeDrag} : {kind:'allow'};
+
+  if (dragging)
+    return {kind:'reject',reason:activeDrag};
+
+  if (command === 'select-components')
+    return mode === 'idle' || mode === 'component-move'
+      ? {kind:'allow'} : {kind:'reject',reason:lockedMode};
+
+  if (command === 'begin-browser-drag')
+    return mode === 'idle'
+      ? {kind:'allow'} : {kind:'reject',reason:lockedMode};
+
+  if (command === 'unplace' || command === 'place-all') {
+    if (mode === 'component-move') return {kind:'accept-first'};
+    return mode === 'idle'
+      ? {kind:'allow'} : {kind:'reject',reason:lockedMode};
+  }
+
+  const expected = command === 'enter-move' ? 'component-move'
+    : command === 'enter-wire' ? 'wire-edit' : 'board-join';
+  return mode === 'idle' || mode === expected
+    ? {kind:'allow'} : {kind:'reject',reason:lockedMode};
+}

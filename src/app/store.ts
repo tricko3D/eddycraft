@@ -12,6 +12,7 @@ import {useModelAssets} from '../viewport/model-assets';
 import {createAdditionalBoard,alignJoinedBoard,reflowFloatingBoards} from '../domain/board-assembly';
 import { dragWireRoute } from '../domain/route-drag';
 import {transformComponentGroup,type GroupOperation} from '../domain/component-group-transform';
+import {decideEditorCommand,modeFromSession,type EditorCommand} from '../editor/machine';
 
 export type ActiveTool = 'select' | 'wire' | 'move';
 export type EditMode = 'board-join' | 'wire' | 'move';
@@ -53,6 +54,8 @@ interface EditorState {
   editSession:EditSession|null;
   acceptEditSession:()=>void;
   discardEditSession:()=>void;
+  /** One command decision path for toolbar, browser dialogs and store actions. */
+  prepareEditorCommand:(command:EditorCommand)=>boolean;
   activeWireId: string | null;
   /** Transient wire-handle gesture: the camera cannot orbit during it. */
   wireHandleDragging: boolean;
@@ -137,6 +140,12 @@ function validationDocument(project:ProjectDocument,candidate:ComponentPlacement
   return {...project,board:board?.definition??project.board,
     placements:(project.placements??[]).filter(p=>(p.boardId??primary)===id)};
 }
+function editorDecision(state:EditorState,command:EditorCommand) {
+  return decideEditorCommand({
+    mode:modeFromSession(state.editSession),
+    dragging:Boolean(state.placementGesture||state.wireHandleDragging),
+  },command);
+}
 function newEditSession(state:EditorState,kind:EditMode):EditSession {
   return {kind,document:state.document,history:[...state.history],future:[...state.future]};
 }
@@ -152,11 +161,25 @@ export const useEditor = create<EditorState>((set, get) => ({
   future: [],
   tool: 'select',
   editSession:null,
+  prepareEditorCommand:(command)=>{
+    const decision=editorDecision(get(),command);
+    if(decision.kind==='reject'){
+      set({notice:decision.reason});return false;
+    }
+    if(decision.kind==='cancel-drag-first'){
+      get().cancelPlacementGesture();
+      get().setWireHandleDragging(false);
+      return false;
+    }
+    if(decision.kind==='accept-first')get().acceptEditSession();
+    return true;
+  },
   acceptEditSession:()=>{
     const state=get();
     if(!state.editSession)return;
-    if(state.placementGesture||state.wireHandleDragging){
-      set({notice:'Release the active drag before accepting the mode.'});return;
+    const decision=editorDecision(state,'accept');
+    if(decision.kind==='reject'){
+      set({notice:decision.reason});return;
     }
     set({editSession:null,tool:'select',pendingEdgeJoin:null,
       boardSelectionActive:false,selectedComponentId:null,selectedComponentIds:[],
@@ -166,6 +189,12 @@ export const useEditor = create<EditorState>((set, get) => ({
   discardEditSession:()=>{
     const state=get(),snapshot=state.editSession;
     if(!snapshot)return;
+    const decision=editorDecision(state,'discard');
+    if(decision.kind==='cancel-drag-first'){
+      if(state.placementGesture)get().cancelPlacementGesture();
+      if(state.wireHandleDragging)get().setWireHandleDragging(false);
+      return;
+    }
     set({document:snapshot.document,history:[...snapshot.history],
       future:[...snapshot.future],editSession:null,tool:'select',
       activeWireId:null,selectedWireId:null,wireHandleDragging:false,
@@ -191,6 +220,12 @@ export const useEditor = create<EditorState>((set, get) => ({
   autoPlacementIssues: [],
 
   setTool:(requested)=>set(state=>{
+    const command=requested==='move'?'enter-move' as const:
+      requested==='wire'?'enter-wire' as const:null;
+    if(command){
+      const decision=editorDecision(state,command);
+      if(decision.kind==='reject')return {notice:decision.reason};
+    }
     const eligible=requested!=='move'||(state.document.placements??[])
       .some(p=>state.selectedComponentIds.includes(p.componentId)&&!p.locked);
     const tool=eligible?requested:'select';
@@ -215,13 +250,10 @@ export const useEditor = create<EditorState>((set, get) => ({
     if(state.placementGesture)return {notice:'Release the current drag before selecting all.'};
     const ids=state.document.kicad?.components.map(c=>c.id)??[];
     if(!ids.length)return {};
-    const groupMove=(state.document.placements??[]).filter(p=>
-      ids.includes(p.componentId)&&!p.locked).length>1;
     return {selectedComponentIds:ids,selectedComponentId:null,
       selectedWireId:null,selectedHole:null,boardSelectionActive:false,
-      editSession:groupMove&&!state.editSession
-        ?newEditSession(state,'move'):state.editSession,
-      tool:groupMove?'move' as const:'select' as const,notice:null};
+      tool:state.editSession?.kind==='move'?'move' as const:'select' as const,
+      notice:null};
   }),
   toggleComponentSelection:(id)=>set(state=>{
     if(!state.document.kicad?.components.some(c=>c.id===id))return {};
@@ -230,15 +262,10 @@ export const useEditor = create<EditorState>((set, get) => ({
       return {notice:'Accept or discard the active mode before selecting components.'};
     const current=state.selectedComponentIds;
     const ids=current.includes(id)?current.filter(item=>item!==id):[...current,id];
-    const groupMove=(state.document.placements??[])
-      .filter(p=>ids.includes(p.componentId)&&!p.locked).length>1;
     return {selectedComponentIds:ids,boardSelectionActive:false,
-      editSession:groupMove&&!state.editSession
-        ?newEditSession(state,'move'):state.editSession,
-      // Group selection uses a shared Move gizmo.
       selectedComponentId:ids.length===1?ids[0]:null,
       selectedWireId:null,selectedHole:null,
-      tool:state.editSession?.kind==='move'||groupMove?'move' as const:'select' as const,
+      tool:state.editSession?.kind==='move'?'move' as const:'select' as const,
       notice:null};
   }),
   selectComponent: (id) => set((state) => {
@@ -288,6 +315,12 @@ export const useEditor = create<EditorState>((set, get) => ({
       }),
   beginPlacementGesture: (componentId, source) => {
     const state = get();
+    if(source==='browser'){
+      const decision=editorDecision(state,'begin-browser-drag');
+      if(decision.kind==='reject'){
+        set({notice:decision.reason});return false;
+      }
+    }
     if(state.editSession && state.editSession.kind!=='move'){
       set({notice:'Accept or discard the active mode before placing components.'});
       return false;
@@ -578,10 +611,10 @@ export const useEditor = create<EditorState>((set, get) => ({
   },
   unplaceComponents:(componentIds)=>{
     const state=get();
-    if(state.editSession&&state.editSession.kind!=='move'){
-      set({notice:'Accept or discard the current mode before unplacing components.'});return 0;
+    const decision=editorDecision(state,'unplace');
+    if(decision.kind==='reject'){
+      set({notice:decision.reason});return 0;
     }
-    if(state.placementGesture)return 0;
     const requested=new Set(componentIds);
     const removable=(state.document.placements??[]).filter(p=>
       requested.has(p.componentId)&&!p.locked);
@@ -590,27 +623,18 @@ export const useEditor = create<EditorState>((set, get) => ({
     set({...pushDocument(state,{...state.document,
       placements:(state.document.placements??[]).filter(p=>!removeIds.has(p.componentId)),
     }),selectedComponentId:null,
-      selectedComponentIds:[...requested],autoPlacementIssues:[],
-      tool:state.editSession?.kind==='move'?'move':'select',placementGesture:null,
+      selectedComponentIds:[],autoPlacementIssues:[],
+      editSession:null,tool:'select',placementGesture:null,
       notice:`Unplaced ${removable.length} components.`+
         (componentIds.length>removable.length?
           ' Locked or unplaced components were left unchanged.':'')+
         ' Undo is available.'});
     return removable.length;
   },
-  unplaceSelectedComponent: () => set((state) => {
-    const id = state.selectedComponentId;
-    if (!id || !(state.document.placements ?? []).some(p => p.componentId === id)) return {};
-    if (state.document.placements?.some(p=>p.componentId===id && p.locked))
-      return {notice:'Unlock this component before unplacing it.'};
-    return {
-      ...pushDocument(state, {
-        ...state.document,
-        placements: state.document.placements!.filter(p => p.componentId !== id),
-      }),
-      autoPlacementIssues:[],tool: 'select', notice: 'Placement removed. Undo with Ctrl+Z.',
-    };
-  }),
+  unplaceSelectedComponent:()=>{
+    const id=get().selectedComponentId;
+    if(id)get().unplaceComponents([id]);
+  },
   importKiCad: (data) => set((state) => ({
     ...pushDocument(state, { ...state.document, kicad: data }),
     selectedComponentId: null, selectedComponentIds:[], selectedWireId: null, selectedHole: null,
@@ -634,10 +658,8 @@ export const useEditor = create<EditorState>((set, get) => ({
     };
   }),
   placeAll:(options,replaceExisting=false)=>{
+    if(!get().prepareEditorCommand('place-all'))return;
     const state=get();
-    if(state.editSession){
-      set({notice:'Accept or discard the active mode before Place All.'});return;
-    }
     const source=replaceExisting?{...state.document,placements:[]}:state.document;
     const result=planPlaceAll(source,options,useModelAssets.getState().records);
     const assignments={...state.document.componentBoardAssignments};

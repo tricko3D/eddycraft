@@ -80,7 +80,6 @@ function PlacedModel({ component, footprint, placement, board, wires, tool,
           state.toggleComponentSelection(component.id);
         }else{
           state.selectComponent(component.id);
-          state.setTool(placement.locked?'select':'move');
         }
       } : undefined}
       onContextMenu={interactive ? event => {
