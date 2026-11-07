@@ -389,7 +389,7 @@ export const useEditor = create<EditorState>((set, get) => ({
         ...state.document,
         placements: state.document.placements!.filter(p => p.componentId !== id),
       }),
-      tool: 'select', notice: 'Placement removed. Undo with Ctrl+Z.',
+      autoPlacementIssues:[],tool: 'select', notice: 'Placement removed. Undo with Ctrl+Z.',
     };
   }),
   importKiCad: (data) => set((state) => ({
@@ -685,6 +685,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     return {
       document: previous,
       selectedBoardId:assemblyBoards(previous)[0].id,pendingEdgeJoin:null,
+      autoPlacementIssues:[],notice:null,
       placementGesture: null,
       wireHandleDragging:false,
       selectedComponentId: previous.kicad?.components.some(component =>
@@ -703,6 +704,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     return {
       document: next,
       selectedBoardId:assemblyBoards(next)[0].id,pendingEdgeJoin:null,
+      autoPlacementIssues:[],notice:null,
       placementGesture: null,
       wireHandleDragging:false,
       selectedComponentId: next.kicad?.components.some(component =>
