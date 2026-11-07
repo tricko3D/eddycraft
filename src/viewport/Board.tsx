@@ -131,10 +131,28 @@ function BoardPads({ board, displayStyle }: {
   );
 }
 
+/** Rounded rectangular copper finger geometry, unlike a circular pad. */
+function fingerShape():THREE.Shape {
+  const shape=new THREE.Shape();
+  const r=.36;
+  shape.moveTo(-1+r,-1);
+  shape.lineTo(1-r,-1);
+  shape.quadraticCurveTo(1,-1,1,-1+r);
+  shape.lineTo(1,1-r);
+  shape.quadraticCurveTo(1,1,1-r,1);
+  shape.lineTo(-1+r,1);
+  shape.quadraticCurveTo(-1,1,-1,1-r);
+  shape.lineTo(-1,-1+r);
+  shape.quadraticCurveTo(-1,-1,-1+r,-1);
+  shape.closePath();
+  return shape;
+}
+
 /** Actual solid copper fingers on the board surface, not holes.
  * Geometry is shared across all instances and uses each board's margins. */
 function EdgeRailCopper({board,displayStyle}:{board:BoardDefinition;displayStyle:AssemblyDisplayStyle}) {
   const fingers=useMemo(()=>boardSolderFingers(board),[board]);
+  const contactShape=useMemo(fingerShape,[]);
   const count=fingers.length;
   const top=useRef<THREE.InstancedMesh>(null);
   const bottom=useRef<THREE.InstancedMesh>(null);
@@ -158,7 +176,7 @@ function EdgeRailCopper({board,displayStyle}:{board:BoardDefinition;displayStyle
   return <group>
     {[top,bottom].map((mesh,index)=><instancedMesh key={index} ref={mesh}
       args={[undefined,undefined,count]} raycast={()=>null}>
-      <circleGeometry args={[1,32]}/>
+      <shapeGeometry args={[contactShape]}/>
       <meshStandardMaterial color={color} metalness={0.82} roughness={0.26}
         side={THREE.DoubleSide} wireframe={displayStyle==='wireframe'}
         transparent={displayStyle==='transparent-edges'}
