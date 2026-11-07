@@ -16,7 +16,14 @@ describe('board-specific camera ray projection',()=>{
     const project=assembly();
     const hit=projectRayToBoard(project,[200,-60,0],[0,1,0],
       'board-primary');
-    expect(hit).toEqual({x:0,z:0,side:'bottom',boardId:'secondary'});
+    expect(hit?.x).toBeCloseTo(0);
+    expect(hit?.z).toBeCloseTo(0);
+    expect(hit?.side).toBe('bottom');
+    expect(hit?.boardId).toBe('secondary');
+    const oblique=projectRayToBoard(project,[200,-60,0],[0.1,1,0],
+      'board-primary');
+    // Bottom of the *secondary* board is -1.2 mm, not the primary's -1.6 mm.
+    expect(oblique?.z).toBeCloseTo(5.88);
   });
   it('respects each board surface and rotated local coordinates',()=>{
     const project=assembly();
@@ -28,9 +35,9 @@ describe('board-specific camera ray projection',()=>{
   });
   it('preserves off-board staging on the selected board plane',()=>{
     const project=assembly();
-    const hit=projectRayToBoard(project,[240,70,0],[0,-1,0],'board-primary');
+    const hit=projectRayToBoard(project,[350,70,0],[0,-1,0],'board-primary');
     expect(hit?.boardId).toBe('board-primary');
-    expect(hit?.x).toBeCloseTo(240);
+    expect(hit?.x).toBeCloseTo(350);
   });
   it('rejects parallel, backwards and nonfinite rays without throwing',()=>{
     const project=assembly();
