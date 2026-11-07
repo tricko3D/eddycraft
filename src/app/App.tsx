@@ -19,7 +19,7 @@ import { SchematicViewer, type SchematicFocusRequest } from './SchematicViewer';
 import { KiCadAssetSetup } from './KiCadAssetSetup';
 import { ModelPreviewModal } from './ModelPreviewModal';
 import { ApplicationLogDialog } from './ApplicationLogDialog';
-import { ComponentContextMenu, type ComponentMenuAction, type ComponentMenuTarget } from './ComponentActions';
+import { ComponentContextMenu, MultiComponentContextMenu, type ComponentMenuAction, type ComponentMenuTarget } from './ComponentActions';
 import { ConfirmUnplaceDialog } from './ConfirmUnplaceDialog';
 import { commandAvailable, type CommandContext } from './command-availability';
 import { reportAppEvent } from './app-logging';
@@ -547,7 +547,8 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
               onClick={() => selectComponent(component.id)}
               onContextMenu={event => {
                 event.preventDefault();
-                selectComponent(component.id);
+                if(!(selectedComponentIds.length>1&&selectedComponentIds.includes(component.id)))
+                  selectComponent(component.id);
                 onComponentMenu(component.id, event.clientX, event.clientY);
               }}>
               <span className="tree-indent"/>
@@ -975,6 +976,7 @@ export function App() {
   const [contextMenu, setContextMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [componentMenu, setComponentMenu] = useState<ComponentMenuTarget | null>(null);
   const [pendingUnplaceId,setPendingUnplaceId]=useState<string|null>(null);
+  const [pendingBulkUnplaceIds,setPendingBulkUnplaceIds]=useState<string[]>([]);
   // In-memory only: the confirmation returns on the next app session.
   const [skipUnplaceConfirmation,setSkipUnplaceConfirmation]=useState(false);
   const removePlacement=useCallback((id:string)=>{
@@ -992,6 +994,22 @@ export function App() {
     if(skipUnplaceConfirmation)removePlacement(id);
     else setPendingUnplaceId(id);
   },[skipUnplaceConfirmation,removePlacement]);
+  const requestBulkUnplace=useCallback(()=>{
+    const state=useEditor.getState();
+    const removable=new Set((state.document.placements??[])
+      .filter(p=>!p.locked).map(p=>p.componentId));
+    const ids=state.selectedComponentIds.filter(id=>removable.has(id));
+    if(!ids.length){
+      state.setNotice('No unlocked selected components are placed on a board.');
+      return;
+    }
+    if(state.placementGesture){
+      state.setNotice('Finish the current movement before removing components.');
+      return;
+    }
+    if(skipUnplaceConfirmation)state.unplaceComponents(ids);
+    else setPendingBulkUnplaceIds(ids);
+  },[skipUnplaceConfirmation]);
   const [boardLibraryOpen,setBoardLibraryOpen]=useState(false);
   const [boardLibraryTargetId,setBoardLibraryTargetId]=useState<string|null>(null);
   const [placeAllOpen,setPlaceAllOpen]=useState(false);
@@ -1086,6 +1104,7 @@ export function App() {
   const project = useEditor((state) => state.document);
   const kicad = project.kicad;
   const selectedComponentId = useEditor((state) => state.selectedComponentId);
+  const selectedComponentIds=useEditor(state=>state.selectedComponentIds);
   const placementGesture = useEditor(state=>state.placementGesture);
   // Saved projects with unresolved footprints offer the same repair workflow.
   useEffect(() => {
@@ -1323,7 +1342,8 @@ export function App() {
         }
         break;
       case 'unplace-component':
-        if (state.selectedComponentId && state.document.placements?.some(
+        if(state.selectedComponentIds.length>1)requestBulkUnplace();
+        else if (state.selectedComponentId && state.document.placements?.some(
           placement=>placement.componentId===state.selectedComponentId && !placement.locked))
           requestUnplace(state.selectedComponentId);
         break;
@@ -1370,12 +1390,15 @@ export function App() {
       default: break; // Planned commands remain disabled in the UI.
     }
     state.setShortcutOpen(false);
-  }, [runNative, requestDocumentAction, importSelectedKiCad, toggleLayer,requestUnplace]);
+  }, [runNative, requestDocumentAction, importSelectedKiCad, toggleLayer,requestUnplace,requestBulkUnplace]);
 
   useEffect(() => {
     function onKeyboard(event: KeyboardEvent) {
-      if (pendingUnplaceId) {
-        if (event.key==='Escape') setPendingUnplaceId(null);
+      if (pendingUnplaceId||pendingBulkUnplaceIds.length) {
+        if (event.key==='Escape'){
+          setPendingUnplaceId(null);
+          setPendingBulkUnplaceIds([]);
+        }
         return;
       }
       if (modelSettingsOpen || modelPreviewId || repairDialogOpen || appLogOpen || boardLibraryOpen || placeAllOpen) {
@@ -1447,7 +1470,10 @@ export function App() {
         if (key === 's') useEditor.getState().setShortcutOpen(!useEditor.getState().shortcutOpen);
         if (event.key === 'Delete' || event.key === 'Backspace') {
           const state=useEditor.getState();
-          if (state.selectedComponentId && state.document.placements?.some(
+          if(state.selectedComponentIds.length>1){
+            event.preventDefault();
+            requestBulkUnplace();
+          } else if (state.selectedComponentId && state.document.placements?.some(
             placement=>placement.componentId===state.selectedComponentId && !placement.locked)) {
             event.preventDefault();
             requestUnplace(state.selectedComponentId);
@@ -1461,7 +1487,8 @@ export function App() {
     window.addEventListener('keydown', onKeyboard);
     return () => window.removeEventListener('keydown', onKeyboard);
   }, [paletteOpen, runCommand, modelSettingsOpen, modelPreviewId,
-    repairDialogOpen, appLogOpen, boardLibraryOpen, placeAllOpen, componentMenu, contextMenu, pendingUnplaceId,requestUnplace]);
+    repairDialogOpen, appLogOpen, boardLibraryOpen, placeAllOpen, componentMenu, contextMenu,
+    pendingUnplaceId,pendingBulkUnplaceIds,requestUnplace,requestBulkUnplace]);
 
   const browserStyle = useMemo(() => ({ width: browserWidth }), [browserWidth]);
   const inspectorStyle = useMemo(() => ({ width: inspectorWidth }), [inspectorWidth]);
@@ -1629,6 +1656,15 @@ export function App() {
           setPlaceAllOpen(false);
         }}/>}
       {appLogOpen && <ApplicationLogDialog onClose={() => setAppLogOpen(false)} />}
+      {pendingBulkUnplaceIds.length>0 && <ConfirmUnplaceDialog
+        reference={`${pendingBulkUnplaceIds.length} selected components`}
+        count={pendingBulkUnplaceIds.length}
+        onCancel={()=>setPendingBulkUnplaceIds([])}
+        onConfirm={skip=>{
+          useEditor.getState().unplaceComponents(pendingBulkUnplaceIds);
+          if(skip)setSkipUnplaceConfirmation(true);
+          setPendingBulkUnplaceIds([]);
+        }}/>}
       {pendingUnplaceId && (() => {
         const component=project.kicad?.components.find(c=>c.id===pendingUnplaceId);
         if (!component || !project.placements?.some(p=>p.componentId===pendingUnplaceId)) return null;
