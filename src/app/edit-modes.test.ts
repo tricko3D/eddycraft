@@ -135,6 +135,27 @@ describe('edit-session completion and history safety',()=>{
     expect(useEditor.getState().document.placements).toEqual(doc.placements);
   });
 
+  it('does not exit Move mode for an unplace request with no removable component',()=>{
+    const doc=createDocument();
+    doc.kicad={sourcePath:'test',schematicPath:'test',cliVersion:'10',netCount:0,sheets:[],
+      components:['A','B'].map(id=>({id,reference:id,value:'Part',footprint:'Test:Part',
+        libraryId:'Test:Part',sheetPath:'/',pins:{}}))};
+    doc.placements=[
+      {componentId:'A',anchorHole:{column:6,row:6},side:'top',rotationQuarterTurns:0},
+      {componentId:'B',anchorHole:{column:8,row:6},side:'top',rotationQuarterTurns:0,locked:true},
+    ];
+    useEditor.getState().setDocument(doc);
+    useEditor.getState().selectComponent('A');
+    useEditor.getState().setTool('move');
+    const checkpoint=useEditor.getState().editSession;
+    const history=useEditor.getState().history.length;
+    expect(useEditor.getState().unplaceComponents(['B'])).toBe(0);
+    expect(useEditor.getState().editSession).toBe(checkpoint);
+    expect(useEditor.getState().history).toHaveLength(history);
+    expect(useEditor.getState().tool).toBe('move');
+    useEditor.getState().discardEditSession();
+  });
+
   it('never changes history during a component gesture or wire-handle drag',()=>{
     const doc=createDocument();
     doc.kicad={sourcePath:'test',schematicPath:'test',cliVersion:'10',netCount:0,sheets:[],

@@ -33,7 +33,7 @@ export function commandAvailable(id:string|undefined,c:CommandContext):boolean {
     case 'undo':return c.history>0 && !c.dragging;
     case 'redo':return c.future>0 && !c.dragging;
     case 'delete-wire':return Boolean(c.selectedWireId);
-    case 'finish-wire':return Boolean(c.activeWireId);
+    case 'finish-wire':return Boolean(c.activeWireId) && !c.dragging;
     case 'move-component':case 'unplace-component':
       return c.placedComponent && !c.lockedPlacement;
     case 'view-3d-model':return Boolean(c.selectedComponentId);

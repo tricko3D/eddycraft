@@ -43,8 +43,13 @@ describe('editor document commands', () => {
     useEditor.getState().setWireHandleDragging(false);
     expect(useEditor.getState().wireHandleDragging).toBe(false);
     useEditor.getState().setWireHandleDragging(true);
+    const activeBeforeFinish=useEditor.getState().activeWireId;
     useEditor.getState().finishCurrentWire();
-    expect(useEditor.getState().wireHandleDragging).toBe(false);
+    expect(useEditor.getState().wireHandleDragging).toBe(true);
+    expect(useEditor.getState().activeWireId).toBe(activeBeforeFinish);
+    useEditor.getState().setWireHandleDragging(false);
+    useEditor.getState().finishCurrentWire();
+    expect(useEditor.getState().activeWireId).toBeNull();
     useEditor.getState().startWire({column:4,row:5});
     useEditor.getState().setWireHandleDragging(true);
     useEditor.getState().finishWire();
