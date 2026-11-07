@@ -3,7 +3,7 @@ import {createDocument,assemblyBoards} from './document';
 import {
   alignJoinedBoard,boardCollisionPairs,boardPhysicalSize,boardBounds,
   createAdditionalBoard,FREE_BOARD_GAP_MM,boardsOverlap,reflowFloatingBoards,
-  boardMountingHoles,boardSolderFingers,defaultFingerEdges,boardFingerEdges,
+  boardMountingHoles,boardSolderFingers,defaultFingerEdges,boardFingerEdges,boardWorldEdge,
 } from './board-assembly';
 import {PERFBOARD_PRESETS} from './perfboard-library';
 
@@ -80,6 +80,22 @@ describe('multiple perfboard assembly',()=>{
     expect(joined).not.toBeNull();
     expect(joined?.[1].joinedTo?.boardId).toBe(first.id);
     expect(boardsOverlap(joined![0],joined![1])).toBe(false);
+  });
+  it('finds one shared-edge midpoint from either joined board',()=>{
+    const doc=createDocument();
+    const parent=assemblyBoards(doc)[0];
+    const child=createAdditionalBoard(doc,PERFBOARD_PRESETS[0]);
+    const joined=alignJoinedBoard([parent,child],parent.id,'east',child.id,'west');
+    expect(joined).not.toBeNull();
+    const shared=joined![1].joinedTo!;
+    const a=boardWorldEdge(joined![0],shared.otherEdge);
+    const b=boardWorldEdge(joined![1],shared.ownEdge);
+    const midpoint:[number,number]=[
+      (a.center[0]+b.center[0])/2,(a.center[1]+b.center[1])/2,
+    ];
+    expect(Math.hypot(a.center[0]-b.center[0],
+      a.center[1]-b.center[1])).toBeLessThan(.3);
+    expect(midpoint[0]).toBeGreaterThan(0);
   });
   it('reports overlapping independently positioned boards',()=>{
     const doc=createDocument();
