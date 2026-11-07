@@ -283,7 +283,7 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
           def.holeRadiusMm>=def.pitchMm/2||
           (def.edgeTabs!==undefined&&typeof def.edgeTabs!=='boolean'))return false;
         return item.joinedTo===undefined||
-          (typeof item.joinedTo.boardId==='string'&&item.joinedTo.boardId!==item.id&&
+          (Boolean(item.joinedTo)&&typeof item.joinedTo.boardId==='string'&&item.joinedTo.boardId!==item.id&&
             ['north','south','east','west'].includes(item.joinedTo.ownEdge)&&
             ['north','south','east','west'].includes(item.joinedTo.otherEdge));
       })) return false;
