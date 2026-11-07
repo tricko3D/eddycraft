@@ -27,6 +27,15 @@ const UP = new THREE.Vector3(0,1,0);
  * handle thicknesses (1 = original, 1.5 = 50% thicker, 2 = twice).
  * This does not scale arrow lengths, their hit targets or physical moves. */
 export const GIZMO_THICKNESS = 1.2;
+/** Render order does not affect raycasting in Three.js. Give actual gizmo
+ * hit targets priority so an arrow behind another 3D component still receives
+ * pointer hover/drag. Decorative lines and meshes are non-pickable. */
+function gizmoHitRaycast(this:THREE.Mesh,raycaster:THREE.Raycaster,
+  intersections:THREE.Intersection[]) {
+  const hits:THREE.Intersection[]=[];
+  THREE.Mesh.prototype.raycast.call(this,raycaster,hits);
+  for(const hit of hits){hit.distance=-1;intersections.push(hit);}
+}
 const ARROWS: {
   id: Handle; axis:'x'|'z'; direction:[number,number,number]; color:string;
 }[] = [
@@ -59,17 +68,17 @@ function ArrowHandle({color,direction,distance,active,onHover,onPointerDown}:{
       event.stopPropagation();onHover(false);document.body.style.cursor='';
     }}
     onClick={event=>event.stopPropagation()}>
-    <mesh position={middle} quaternion={quaternion} renderOrder={23}>
+    <mesh position={middle} quaternion={quaternion} renderOrder={23} raycast={()=>null}>
       <cylinderGeometry args={[(active?0.24:0.17)*GIZMO_THICKNESS,(active?0.24:0.17)*GIZMO_THICKNESS,length,14]}/>
       <meshBasicMaterial color={color} depthTest={false}
         depthWrite={false} toneMapped={false}/>
     </mesh>
-    <mesh position={head} quaternion={quaternion} renderOrder={24}>
+    <mesh position={head} quaternion={quaternion} renderOrder={24} raycast={()=>null}>
       <coneGeometry args={[(active?0.63:0.5)*GIZMO_THICKNESS,1.75,16]}/>
       <meshBasicMaterial color={color} depthTest={false}
         depthWrite={false} toneMapped={false}/>
     </mesh>
-    <mesh position={middle} quaternion={quaternion}>
+    <mesh position={middle} quaternion={quaternion} raycast={gizmoHitRaycast}>
       <cylinderGeometry args={[1.35,1.35,length+1.7,12]}/>
       <meshBasicMaterial transparent opacity={0} depthTest={false} depthWrite={false}/>
     </mesh>
@@ -288,7 +297,7 @@ export function PlacementGizmos({componentId,placement,board,boardInstance,footp
         onPointerOver={event=>{event.stopPropagation();hover('rotate',true);}}
         onPointerOut={event=>{event.stopPropagation();hover('rotate',false);}}
         onClick={event=>event.stopPropagation()}>
-        <mesh renderOrder={25}>
+        <mesh renderOrder={25} raycast={()=>null}>
           <sphereGeometry args={[1.25*GIZMO_THICKNESS,20,16]}/>
           <meshStandardMaterial color={ringActive && atCardinalStop ? '#17ffa6'
               : ringActive ? '#fff032' : ROTATE_COLOR}
@@ -296,7 +305,7 @@ export function PlacementGizmos({componentId,placement,board,boardInstance,footp
         </mesh>
         {/* Raycast target is larger than the decorative ball: useful on a
             dense Retina trackpad screen without making the ball look huge. */}
-        <mesh>
+        <mesh raycast={gizmoHitRaycast}>
           <sphereGeometry args={[Math.max(2.65,1.25*GIZMO_THICKNESS+0.75),16,12]}/>
           <meshBasicMaterial transparent opacity={0}
             depthTest={false} depthWrite={false}/>
@@ -327,7 +336,7 @@ export function PlacementGizmos({componentId,placement,board,boardInstance,footp
         <FlipArrow up active={placement.side==='bottom'}/>
         <FlipArrow up={false} active={placement.side==='top'}/>
       </group>
-      <mesh userData={{action:'Flip component to other board face'}}
+      <mesh raycast={gizmoHitRaycast} userData={{action:'Flip component to other board face'}}
         onPointerDown={event=>event.stopPropagation()}
         onPointerOver={event=>{
           event.stopPropagation();setHovered('flip');
