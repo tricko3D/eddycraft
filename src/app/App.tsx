@@ -975,6 +975,18 @@ export function App() {
   const [contextMenu, setContextMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [componentMenu, setComponentMenu] = useState<ComponentMenuTarget | null>(null);
   const [pendingUnplaceId,setPendingUnplaceId]=useState<string|null>(null);
+  // In-memory only: the confirmation returns on the next app session.
+  const [skipUnplaceConfirmation,setSkipUnplaceConfirmation]=useState(false);
+  const removePlacement=useCallback((id:string)=>{
+    const editor=useEditor.getState();
+    if(editor.tool==='move')editor.finishCurrentMove();
+    editor.selectComponent(id);
+    editor.unplaceSelectedComponent();
+  },[]);
+  const requestUnplace=useCallback((id:string)=>{
+    if(skipUnplaceConfirmation)removePlacement(id);
+    else setPendingUnplaceId(id);
+  },[skipUnplaceConfirmation,removePlacement]);
   const [boardLibraryOpen,setBoardLibraryOpen]=useState(false);
   const [boardLibraryTargetId,setBoardLibraryTargetId]=useState<string|null>(null);
   const [placeAllOpen,setPlaceAllOpen]=useState(false);
@@ -1249,10 +1261,10 @@ export function App() {
         if (placement && !placement.locked) state.flipSelectedComponent();
         break;
       case 'unplace':
-        if (placement && !placement.locked) setPendingUnplaceId(id);
+        if (placement && !placement.locked) requestUnplace(id);
         break;
     }
-  }, [locateComponent, setNotice]);
+  }, [locateComponent, setNotice,requestUnplace]);
 
   const importSelectedKiCad = useCallback(async () => {
     if (!isTauri()) {
@@ -1308,7 +1320,7 @@ export function App() {
       case 'unplace-component':
         if (state.selectedComponentId && state.document.placements?.some(
           placement=>placement.componentId===state.selectedComponentId && !placement.locked))
-          setPendingUnplaceId(state.selectedComponentId);
+          requestUnplace(state.selectedComponentId);
         break;
       case 'finish-wire': state.finishCurrentWire(); break;
       case 'delete-wire':
@@ -1353,7 +1365,7 @@ export function App() {
       default: break; // Planned commands remain disabled in the UI.
     }
     state.setShortcutOpen(false);
-  }, [runNative, requestDocumentAction, importSelectedKiCad, toggleLayer]);
+  }, [runNative, requestDocumentAction, importSelectedKiCad, toggleLayer,requestUnplace]);
 
   useEffect(() => {
     function onKeyboard(event: KeyboardEvent) {
@@ -1433,7 +1445,7 @@ export function App() {
           if (state.selectedComponentId && state.document.placements?.some(
             placement=>placement.componentId===state.selectedComponentId && !placement.locked)) {
             event.preventDefault();
-            setPendingUnplaceId(state.selectedComponentId);
+            requestUnplace(state.selectedComponentId);
           } else if (state.selectedWireId) {
             event.preventDefault();
             runCommand('delete-wire');
@@ -1444,7 +1456,7 @@ export function App() {
     window.addEventListener('keydown', onKeyboard);
     return () => window.removeEventListener('keydown', onKeyboard);
   }, [paletteOpen, runCommand, modelSettingsOpen, modelPreviewId,
-    repairDialogOpen, appLogOpen, boardLibraryOpen, placeAllOpen, componentMenu, contextMenu, pendingUnplaceId]);
+    repairDialogOpen, appLogOpen, boardLibraryOpen, placeAllOpen, componentMenu, contextMenu, pendingUnplaceId,requestUnplace]);
 
   const browserStyle = useMemo(() => ({ width: browserWidth }), [browserWidth]);
   const inspectorStyle = useMemo(() => ({ width: inspectorWidth }), [inspectorWidth]);
@@ -1617,9 +1629,9 @@ export function App() {
         if (!component || !project.placements?.some(p=>p.componentId===pendingUnplaceId)) return null;
         return <ConfirmUnplaceDialog reference={component.reference}
           onCancel={() => setPendingUnplaceId(null)}
-          onConfirm={() => {
-            useEditor.getState().selectComponent(pendingUnplaceId);
-            useEditor.getState().unplaceSelectedComponent();
+          onConfirm={(skipForSession)=>{
+            removePlacement(pendingUnplaceId);
+            if(skipForSession)setSkipUnplaceConfirmation(true);
             setPendingUnplaceId(null);
           }}/>;
       })()}
