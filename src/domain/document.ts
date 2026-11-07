@@ -167,6 +167,9 @@ export interface ComponentPlacement {
   /** A locked placement can be selected and inspected but not moved,
    * rotated, flipped or unplaced until unlocked. */
   locked?: boolean;
+  /** True only for a component staged outside by Place All. This is saved,
+   * undoable, and provides a live, non-stale capacity diagnostic. */
+  stagedByPlaceAll?: boolean;
   side: 'top' | 'bottom';
 }
 
@@ -326,6 +329,7 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
         && (placement.rotationDeg === undefined ||
           (typeof placement.rotationDeg === 'number' && Number.isFinite(placement.rotationDeg)))
         && (placement.locked === undefined || typeof placement.locked === 'boolean')
+         && (placement.stagedByPlaceAll === undefined || typeof placement.stagedByPlaceAll === 'boolean')
         && (placement.side === 'top' || placement.side === 'bottom'))
       || new Set(candidate.placements.map(p => p.componentId)).size !== candidate.placements.length) {
       return false;
