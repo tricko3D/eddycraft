@@ -56,7 +56,6 @@ export function snapComponent(
   side: ComponentPlacement['side'], rotationQuarterTurns: 0 | 1 | 2 | 3,
 ): ComponentPlacement | null {
   if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
-  const nearest = nearestBoardHole(board,x,z);
   const halfW=(board.columns+1)*board.pitchMm/2;
   const halfD=(board.rows+1)*board.pitchMm/2;
   if (Math.abs(x)<=halfW && Math.abs(z)<=halfD) {
