@@ -118,11 +118,11 @@ function BoardPads({ board, displayStyle }: {
   // until switching tabs forced a new board mount.
   return (
     <>
-      <instancedMesh ref={top} args={[undefined,undefined,count]}>
+      <instancedMesh ref={top} args={[undefined,undefined,count]} raycast={()=>null}>
         <ringGeometry args={[board.holeRadiusMm,board.padOuterRadiusMm,24]}/>
         <BoardPadMaterial displayStyle={displayStyle}/>
       </instancedMesh>
-      <instancedMesh ref={bottom} args={[undefined,undefined,count]}>
+      <instancedMesh ref={bottom} args={[undefined,undefined,count]} raycast={()=>null}>
         <ringGeometry args={[board.holeRadiusMm,board.padOuterRadiusMm,24]}/>
         <BoardPadMaterial displayStyle={displayStyle}/>
       </instancedMesh>
@@ -188,6 +188,7 @@ function HoleHitTargets({ board }: { board: BoardDefinition }) {
   const setHovered = useEditor((s) => s.setHoveredHole);
   const startWire = useEditor((s) => s.startWire);
   const activeWireId = useEditor((s) => s.activeWireId);
+  const moving=useEditor(s=>s.tool==='move'&&Boolean(s.selectedComponentId));
 
   useLayoutEffect(() => {
     const dummy = new THREE.Object3D();
@@ -209,7 +210,7 @@ function HoleHitTargets({ board }: { board: BoardDefinition }) {
 
   return (
     <>
-      {!activeWireId && <instancedMesh
+      {!activeWireId && !moving && <instancedMesh
         ref={ref}
         args={[undefined, undefined, count]}
         onPointerOver={(event) => {
@@ -229,8 +230,8 @@ function HoleHitTargets({ board }: { board: BoardDefinition }) {
         <cylinderGeometry args={[board.holeRadiusMm + 0.18, board.holeRadiusMm + 0.18, 0.2, 12]} />
         <meshBasicMaterial transparent opacity={0.001} depthWrite={false} />
       </instancedMesh>}
-      {selected && <HoleHalo board={board} hole={selected} color="#3475e8" />}
-      {hovered && !activeWireId && <HoleHalo board={board} hole={hovered} color="#79a7e9" />}
+      {!moving && selected && <HoleHalo board={board} hole={selected} color="#3475e8" />}
+      {!moving && hovered && !activeWireId && <HoleHalo board={board} hole={hovered} color="#79a7e9" />}
     </>
   );
 }
@@ -255,9 +256,12 @@ export function Board({displayStyle='shaded',definition,interactive=true,onSelec
 }) {
   const defaultBoard = useEditor((s) => s.document.board);
   const board = definition??defaultBoard;
+  const moveActive=useEditor(s=>s.tool==='move'&&Boolean(s.selectedComponentId));
   return (
     <group onClick={event => {
       event.stopPropagation();
+      // During Move the board and its visible copper are strictly non-selectable.
+      if(moveActive)return;
       if(onSelect)onSelect();
       else if(interactive)useEditor.getState().clearSelection();
     }}>
@@ -265,7 +269,7 @@ export function Board({displayStyle='shaded',definition,interactive=true,onSelec
       <BoardPads board={board} displayStyle={displayStyle}/>
       <EdgeRailCopper board={board} displayStyle={displayStyle}/>
       <MountingHoleRims board={board} displayStyle={displayStyle}/>
-      {interactive && <HoleHitTargets board={board} />}
+      {interactive && !moveActive && <HoleHitTargets board={board} />}
     </group>
   );
 }
