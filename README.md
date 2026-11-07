@@ -135,3 +135,18 @@ environment. Real 3D clearance is approximated with footprint bounds,
 not full mesh collision testing. Wiring and hole editing on secondary boards
 are not yet supported, and joined/occupied board rotation is restricted to
 protect existing geometry. Electrical DRC and autorouting are not implemented.
+
+
+#### Component inspection and Move sessions (Phase 4 draft)
+
+In Place All, click the 3D snapshot to inspect the component's 3D model or
+click the footprint thumbnail to open its dedicated Footprint tab. The model
+viewer has **3D Model** and **Footprint** tabs; the first retains the
+Show footprint and pads checkbox. The latter uses the same KiCad-derived
+footprint drawing as the placed part, not a generic pad-only approximation.
+If no imported source graphic exists, no replacement footprint is invented.
+
+A selected component's Move gizmo owns selection until **Space** ends that
+move operation. Other components cannot steal the arrows by being clicked
+through the assembly; finish the current movement before selecting another.
+In-progress drags still require releasing the pointer before the tool exits.
