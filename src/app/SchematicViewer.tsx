@@ -1,3 +1,4 @@
+import {CadSelect} from './CadSelect';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Maximize2, Minus, Plus } from 'lucide-react';
 import type { KiCadImport } from '../domain/document';
@@ -182,11 +183,9 @@ export function SchematicViewer({
     <div className="schematic-viewer" aria-label="Read-only KiCad schematic">
       <div className="schematic-toolbar">
         <span className="schematic-toolbar-label">Sheet</span>
-        <select aria-label="Schematic sheet" value={page}
-          onChange={event => changePage(Number(event.target.value))}>
-          {source.sheets.map((item, index) =>
-            <option key={index} value={index}>{item.name}</option>)}
-        </select>
+        <CadSelect ariaLabel="Schematic sheet" className="schematic-sheet-select"
+          value={String(page)} onChange={value=>changePage(Number(value))}
+          options={source.sheets.map((item,index)=>({value:String(index),label:item.name}))}/>
         <span className="schematic-toolbar-count">{page + 1} / {source.sheets.length}</span>
         <span className="schematic-toolbar-spacer" />
         <button title="Zoom out" aria-label="Zoom out"
