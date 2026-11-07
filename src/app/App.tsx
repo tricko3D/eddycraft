@@ -38,6 +38,7 @@ import {
 import { WindowChrome } from './WindowChrome';
 import type { BoardProjector, CameraCommand, ViewPreset } from '../viewport/Workspace3D';
 import { snapComponent, isStagedOffBoard } from '../domain/placement-validation';
+import {rotateBoardVector} from '../domain/board-assembly';
 import {
   loadNavigationPreference, resolveNavigationInput, storeNavigationPreference,
   type NavigationInput, type NavigationPreference, type PointingDevices,
@@ -528,7 +529,8 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
           {expanded.components && filteredComponents.map(component => {
             const placed=placedIds.has(component.id);
             const placement=document.placements?.find(p=>p.componentId===component.id);
-            const staged=Boolean(placement && isStagedOffBoard(document.board,placement));
+            const owner=boards.find(b=>b.id===(placement?.boardId??boards[0].id))??boards[0];
+            const staged=Boolean(placement && isStagedOffBoard(owner.definition,placement));
             return <div className={selectedComponentId === component.id
                 ? placement?.locked ? 'tree-line depth-2 selected placement-locked'
                   : 'tree-line depth-2 selected'
@@ -1209,8 +1211,13 @@ export function App() {
         const [x,z]=placement.freePositionMm
           ?? (([hx,,hz])=>[hx,hz] as [number,number])(
             holePosition(state.document.board,placement.anchorHole));
+        const instances=assemblyBoards(state.document);
+        const owner=instances.find(b=>b.id===(placement.boardId??instances[0].id))??instances[0];
+        const [worldX,worldZ]=rotateBoardVector(x,z,owner.rotationQuarterTurns);
         const focus: [number, number, number] = [
-          x, placement.side === 'bottom' ? -state.document.board.thicknessMm : 0, z,
+          owner.positionMm[0]+worldX,
+          placement.side==='bottom'?-owner.definition.thicknessMm:0,
+          owner.positionMm[1]+worldZ,
         ];
         setCameraCommand(previous => ({
           ...previous,
@@ -1552,11 +1559,15 @@ export function App() {
             setActiveTab('assembly');
             const placement=useEditor.getState().document.placements?.find(p=>p.componentId===component.id);
             if(placement){
-              const board=useEditor.getState().document.board;
+              const doc=useEditor.getState().document;
+              const boards=assemblyBoards(doc);
+              const owner=boards.find(b=>b.id===(placement.boardId??boards[0].id))??boards[0];
               const [x,z]=placement.freePositionMm??((pos:[number,number,number])=>
-                [pos[0],pos[2]] as [number,number])(holePosition(board,placement.anchorHole));
-              setCameraCommand(prev=>({...prev,focus:[x,placement.side==='bottom'?-board.thicknessMm:0,z],
-                revision:prev.revision+1}));
+                [pos[0],pos[2]] as [number,number])(holePosition(owner.definition,placement.anchorHole));
+              const [wx,wz]=rotateBoardVector(x,z,owner.rotationQuarterTurns);
+              setCameraCommand(prev=>({...prev,focus:[wx+owner.positionMm[0],
+                placement.side==='bottom'?-owner.definition.thicknessMm:0,
+                wz+owner.positionMm[1]],revision:prev.revision+1}));
             }
           }
         }else if(issue.wireId){
