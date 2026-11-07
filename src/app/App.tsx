@@ -46,6 +46,7 @@ import {contextActions,type ActionContext} from '../editor/context-actions';
 import {canMoveSelection} from '../editor/selection-policy';
 import {startPointerDrag,type PointerDragSession} from '../input/pointer-controller';
 import {rotateBoardVector} from '../domain/board-assembly';
+import {boardHoleWorld} from '../domain/geometry/board-frames';
 import {
   loadNavigationPreference, resolveNavigationInput, storeNavigationPreference,
   type NavigationInput, type NavigationPreference, type PointingDevices,
@@ -701,10 +702,11 @@ function Inspector({onChangeBoard,onRotateBoard}:{
   const boards=assemblyBoards(document);
   const activeBoard=boards.find(item=>item.id===selectedBoardId)??boards[0];
   const board = activeBoard.definition;
+  const holeBoard=boards.find(item=>item.id===(selectedHole?.boardId??boards[0].id))??boards[0];
   const holeCoordinates = selectedHole &&
-    selectedHole.column>=0 && selectedHole.column<board.columns &&
-    selectedHole.row>=0 && selectedHole.row<board.rows
-      ? holePosition(board,selectedHole) : null;
+    selectedHole.column>=0 && selectedHole.column<holeBoard.definition.columns &&
+    selectedHole.row>=0 && selectedHole.row<holeBoard.definition.rows
+      ? boardHoleWorld(holeBoard,selectedHole) : null;
   const end = wire?.points[wire.points.length - 1];
 
   return (
@@ -788,8 +790,9 @@ function Inspector({onChangeBoard,onRotateBoard}:{
             <PropertySection title="Hole">
               <PropertyRow label="Column" value={String(selectedHole.column + 1)} mono />
               <PropertyRow label="Row" value={String(selectedHole.row + 1)} mono />
-              <PropertyRow label="Pitch" value={`${formatMm(board.pitchMm)} mm`} mono />
-              <PropertyRow label="Drill Ø" value={`${formatMm(board.holeRadiusMm * 2)} mm`} mono />
+              <PropertyRow label="Board" value={holeBoard.name} />
+              <PropertyRow label="Pitch" value={`${formatMm(holeBoard.definition.pitchMm)} mm`} mono />
+              <PropertyRow label="Drill Ø" value={`${formatMm(holeBoard.definition.holeRadiusMm * 2)} mm`} mono />
             </PropertySection>
             <PropertySection title="World coordinates">
               <PropertyRow label="X" value={`${formatMm(holeCoordinates[0])} mm`} mono />
