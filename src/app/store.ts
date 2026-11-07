@@ -161,6 +161,13 @@ function pushDocument(state: EditorState, document: ProjectDocument) {
 
 /** One exit contract shared by Accept, Discard and legacy completion commands.
  * Document/history are deliberately excluded so Accept never rolls back edits. */
+/** Keep the selected physical board across history navigation when it exists,
+ * otherwise fall back only when undo/discard actually removes that board. */
+function retainedBoardId(document:ProjectDocument,selectedId:string):string {
+  const boards=assemblyBoards(document);
+  return boards.some(board=>board.id===selectedId)?selectedId:boards[0].id;
+}
+
 function exitEditMode() {
   return {
     editSession:null, tool:'select' as const,
@@ -212,8 +219,9 @@ export const useEditor = create<EditorState>((set, get) => ({
       if(state.wireHandleDragging)get().setWireHandleDragging(false);
       return;
     }
-    set({...exitEditMode(), document:snapshot.document,history:[...snapshot.history],
-      future:[...snapshot.future],autoPlacementIssues:[]});
+    set({...exitEditMode(), document:snapshot.document,
+      selectedBoardId:retainedBoardId(snapshot.document,state.selectedBoardId),
+      history:[...snapshot.history],future:[...snapshot.future],autoPlacementIssues:[]});
   },
   activeWireId: null,
   wireHandleDragging: false,
@@ -1054,7 +1062,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     const previous = state.history[state.history.length - 1];
     return {
       document: previous,
-      selectedBoardId:assemblyBoards(previous)[0].id,pendingEdgeJoin:null,
+      selectedBoardId:retainedBoardId(previous,state.selectedBoardId),pendingEdgeJoin:null,
       autoPlacementIssues:[],notice:null,
       placementGesture: null,
       wireHandleDragging:false,
@@ -1077,7 +1085,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     const next = state.future[0];
     return {
       document: next,
-      selectedBoardId:assemblyBoards(next)[0].id,pendingEdgeJoin:null,
+      selectedBoardId:retainedBoardId(next,state.selectedBoardId),pendingEdgeJoin:null,
       autoPlacementIssues:[],notice:null,
       placementGesture: null,
       wireHandleDragging:false,

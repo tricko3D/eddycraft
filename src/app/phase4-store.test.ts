@@ -8,6 +8,22 @@ import {boardToWorldXZ,componentPlacementAtWorldXZ} from '../domain/component-bo
 
 describe('Phase 4 board changes and automatic placement',()=>{
   beforeEach(()=>useEditor.getState().setDocument(createDocument()));
+  it('preserves physical board selection through undo/redo until that board is removed',()=>{
+    const doc=createDocument();
+    useEditor.getState().setDocument(doc);
+    useEditor.getState().addBoard(PERFBOARD_PRESETS[0]);
+    const second=assemblyBoards(useEditor.getState().document)[1];
+    useEditor.getState().selectBoard(second.id);
+    useEditor.getState().renameProject('Version 2');
+    useEditor.getState().undo();
+    expect(useEditor.getState().selectedBoardId).toBe(second.id);
+    useEditor.getState().redo();
+    expect(useEditor.getState().selectedBoardId).toBe(second.id);
+    useEditor.getState().undo(); // Undo rename.
+    useEditor.getState().undo(); // Undo Add Board.
+    expect(useEditor.getState().selectedBoardId).toBe(assemblyBoards(doc)[0].id);
+  });
+
   it('changes board in one undoable edit and saves its edge-tab setting',()=>{
     const target={...PERFBOARD_PRESETS[1],edgeTabs:true};
     expect(useEditor.getState().changeBoard(target)).toBe(true);
