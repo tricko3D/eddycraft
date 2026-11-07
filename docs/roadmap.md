@@ -259,3 +259,30 @@ native Tauri/TypeScript/Vitest have not been run in this environment.
 **Verification outstanding:** no full TypeScript/Vitest/native desktop build
 was run here. Validate actual hover/click targets, schematic grouping and
 mixed Place/Unplace scenarios before closing Phase 4.
+
+
+### Phase 4: configurable gizmo thickness and cross-board component dragging
+
+- `src/viewport/PlacementGizmos.tsx` exposes `GIZMO_THICKNESS = 1.5`.
+  A single multiplier changes visible shaft/head radii, rotation ring tube
+  radius, rotation ball and axis guide line widths, without altering arrow
+  length, invisible picking proxies or any physical coordinate movement.
+  Set 1 for the original thickness, or test 1.5, 2, 2.5, etc.
+- Dragging a component from Board A to the physical outline of Board B
+  transfers its `ComponentPlacement.boardId` and
+  `componentBoardAssignments` to B on commit. The source local coordinate
+  is converted to assembly world-space, then to the destination board's
+  rotated local hole grid and snapped to its drilled-hole pitch. World-
+  facing orientation and mounting side remain consistent when boards have
+  different quarter-turn rotations. The movement gizmo is now rendered
+  relative to the owning board, not restricted to the primary board.
+- Browser-to-board dragging reuses these same conversions for already placed
+  components. Dragging outside all boards keeps the component assigned to
+  its source board and uses a free-floating local coordinate. One undo step
+  restores both the old placement and original board assignment.
+- Existing wires intentionally do not move when a component changes boards;
+  a warning explains that old physical connections may require rewiring.
+  Tests cover board-local/world conversions, rotation preservation,
+  off-board staging, and the undoable ownership change.
+
+Native Tauri and Vitest/TypeScript checks remain outstanding for this draft.
