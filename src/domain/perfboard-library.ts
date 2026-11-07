@@ -9,7 +9,8 @@ export const PERFBOARD_PRESETS: readonly BoardDefinition[] = [
   {id:'perfboard-5x7',label:'Perfboard 5 × 7 cm',columns:16,rows:24,pitchMm:PITCH,
     thicknessMm:1.6,holeRadiusMm:0.5,padOuterRadiusMm:0.95,
     outlineWidthMm:50,outlineDepthMm:70,edgeTabs:false},
-  // Documented BRD-7X9-DS: 31×26 = 806 holes, 4×Ø3 mm fixing bores,
+  // BRD-7X9-DS supplier specification: 31×26 = 806 holes, 4×Ø3 mm fixing bores,
+  // https://abra-electronics.com/boards/printed-circuit-boards/brd-7x9-ds-bk-black-7cm-x-9cm-universal-prototype-pcb-experimental-double-sided-circuit-board-806-solder-holes.html
   // 24 solid solder fingers on each side, 90×70 mm FR4, 1.2 mm thick.
   {id:'perfboard-7x9',label:'Perfboard 7 × 9 cm',columns:31,rows:26,pitchMm:PITCH,
     thicknessMm:1.2,holeRadiusMm:0.5,padOuterRadiusMm:1.0,
