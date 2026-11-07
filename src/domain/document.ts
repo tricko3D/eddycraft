@@ -173,6 +173,8 @@ export interface ProjectDocument {
   board: BoardDefinition;
   /** Multiple physical board instances. The first mirrors legacy board. */
   boardInstances?:BoardInstance[];
+  /** Explicit board destinations retained before components are placed. */
+  componentBoardAssignments?:Record<string,string>;
   wires: WirePath[];
   /** Optional for existing 0.1 projects saved before physical placement. */
   placements?: ComponentPlacement[];
@@ -199,6 +201,7 @@ export function createDocument(): ProjectDocument {
     name: 'Untitled assembly',
     board: { ...DEFAULT_BOARD },
     boardInstances:[{id:PRIMARY_BOARD_ID,definition:{...DEFAULT_BOARD},positionMm:[0,0],rotationQuarterTurns:0}],
+    componentBoardAssignments:{},
     wires: [],
     placements: [],
   };
@@ -284,6 +287,14 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
             ['north','south','east','west'].includes(item.joinedTo.ownEdge)&&
             ['north','south','east','west'].includes(item.joinedTo.otherEdge));
       })) return false;
+  }
+  if(candidate.componentBoardAssignments!==undefined){
+    if(!candidate.componentBoardAssignments||
+      typeof candidate.componentBoardAssignments!=='object'||
+      Array.isArray(candidate.componentBoardAssignments)||
+      !Object.values(candidate.componentBoardAssignments).every(id=>
+        typeof id==='string'&&
+        (candidate.boardInstances?.some(board=>board.id===id)??id===PRIMARY_BOARD_ID)))return false;
   }
   if (candidate.placements !== undefined) {
     if (!Array.isArray(candidate.placements)
