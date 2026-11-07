@@ -1,4 +1,7 @@
-import type { BoardDefinition, BoardHole, ThroughHoleJoint, WirePath } from './document';
+import {assemblyBoards, type BoardDefinition, type BoardHole, type BoardInstance,
+  type ProjectDocument, type ThroughHoleJoint, type WirePath } from './document';
+import {boardAtWorldXZ, worldToBoardXZ} from './geometry/board-frames';
+import {boardPhysicalSize} from './board-assembly';
 import {
   add, dot, minimumWireCenterHeight, samePoint, scaled, subtract,
   type Vec3,
@@ -67,6 +70,72 @@ function detectSolderedThroughHoles(
 }
 
 /**
+ * A wire route is stored in assembly-world coordinates. Each board is tested
+ * in its own local frame, so joined and quarter-turned substrates do not
+ * inherit the primary board's drill grid.
+ */
+function intersectSubstrate(a: Vec3, b: Vec3, board: BoardInstance, clearance: number): boolean {
+  const [ax, az] = worldToBoardXZ(board, a[0], a[2]);
+  const [bx, bz] = worldToBoardXZ(board, b[0], b[2]);
+  const [width, depth] = boardPhysicalSize(board.definition);
+  let low = 0;
+  let high = 1;
+  const clip = (start: number, end: number, min: number, max: number) => {
+    const delta = end - start;
+    if (Math.abs(delta) < EPS) return start >= min - EPS && start <= max + EPS;
+    const t0 = (min - start) / delta;
+    const t1 = (max - start) / delta;
+    low = Math.max(low, Math.min(t0, t1));
+    high = Math.min(high, Math.max(t0, t1));
+    return low <= high + EPS;
+  };
+  return clip(ax, bx, -width / 2, width / 2)
+    && clip(az, bz, -depth / 2, depth / 2)
+    && clip(a[1], b[1], -board.definition.thicknessMm - clearance, clearance);
+}
+
+function routeIsPhysicalAssembly(points: readonly Vec3[], project: ProjectDocument, diameter: number): boolean {
+  const boards = assemblyBoards(project);
+  const clearance = minimumWireCenterHeight(diameter);
+  for (let i = 1; i < points.length; i++) {
+    const from = points[i - 1];
+    const to = points[i];
+    if (samePoint(from, to)) return false;
+    for (const board of boards) {
+      if (!intersectSubstrate(from, to, board, clearance)) continue;
+      if (Math.hypot(from[0] - to[0], from[2] - to[2]) > EPS) return false;
+      const [x, z] = worldToBoardXZ(board, from[0], from[2]);
+      if (!nearestHole(board.definition, x, z) ||
+        diameter > board.definition.holeRadiusMm * 2 - 0.04) return false;
+    }
+  }
+  return true;
+}
+
+function assemblyThroughHoles(wire: WirePath, points: readonly Vec3[], project: ProjectDocument):
+  ThroughHoleJoint[] {
+  const joints: ThroughHoleJoint[] = [];
+  for (const board of assemblyBoards(project)) {
+    const diameter = wireDiameter(wire);
+    if (diameter > board.definition.holeRadiusMm * 2 - 0.04) continue;
+    const bottom = -board.definition.thicknessMm - minimumWireCenterHeight(diameter);
+    for (let i = 1; i < points.length; i++) {
+      const from = points[i - 1];
+      const to = points[i];
+      if (Math.hypot(from[0] - to[0], from[2] - to[2]) > 1e-4) continue;
+      if (Math.max(from[1], to[1]) < -EPS || Math.min(from[1], to[1]) > bottom + EPS) continue;
+      const [x, z] = worldToBoardXZ(board, from[0], from[2]);
+      const hole = nearestHole(board.definition, x, z);
+      if (!hole) continue;
+      const id = `${wire.id}:through:${board.id}:${hole.column}:${hole.row}:bottom`;
+      if (!joints.some(joint => joint.id === id))
+        joints.push({id, kind:'solderedThroughHole', boardId:board.id, hole, side:'bottom'});
+    }
+  }
+  return joints;
+}
+
+/**
  * Rebuild a complete wire from the original drag-start snapshot, using the
  * displacement along a world/board axis. Every pointer move calls this function
  * with the same original route, so crossing a bend or the board does not require
@@ -80,7 +149,7 @@ export function dragWireRoute(
   wire: WirePath,
   axis: Vec3,
   signedSteps: number,
-  board: BoardDefinition,
+  board: BoardDefinition | ProjectDocument,
 ): WirePath | null {
   if (!Number.isInteger(signedSteps) || signedSteps === 0 || Math.abs(signedSteps) > 10000) return null;
   if (wire.points.length < 2) return null;
@@ -89,7 +158,11 @@ export function dragWireRoute(
   if (!Number.isFinite(magnitude) || magnitude < EPS) return null;
   const unit = scaled(axis, 1 / magnitude);
   const direction = signedSteps < 0 ? scaled(unit, -1) : unit;
-  const step = Math.abs(unit[1]) > 0.5 ? wireDiameter(wire) : board.pitchMm;
+  const owner = 'schemaVersion' in board ?
+    (boardAtWorldXZ(board, wire.points.at(-1)![0], wire.points.at(-1)![2]) ??
+      assemblyBoards(board).find(item => item.id === wire.start.boardId) ?? assemblyBoards(board)[0]) : null;
+  const step = Math.abs(unit[1]) > 0.5 ? wireDiameter(wire) :
+    (owner?.definition.pitchMm ?? ('schemaVersion' in board ? board.board.pitchMm : board.pitchMm));
   let remaining = Math.abs(signedSteps) * step;
   const points: Vec3[] = wire.points.map(point => [...point] as Vec3);
 
@@ -132,7 +205,10 @@ export function dragWireRoute(
   }
 
   if (points.length < 2) return null;
-  if (!routeIsPhysical(points, board, wireDiameter(wire))) return null;
+  const valid = 'schemaVersion' in board
+    ? routeIsPhysicalAssembly(points, board, wireDiameter(wire))
+    : routeIsPhysical(points, board, wireDiameter(wire));
+  if (!valid) return null;
   if (points.length === wire.points.length &&
     points.every((point, i) => samePoint(point, wire.points[i]))) return null;
 
@@ -150,11 +226,15 @@ export function dragWireRoute(
   }
 
   const result: WirePath = { ...wire, points, heading };
-  result.throughHoles = detectSolderedThroughHoles(result, points, board);
+  result.throughHoles = 'schemaVersion' in board
+    ? assemblyThroughHoles(result, points, board)
+    : detectSolderedThroughHoles(result, points, board);
   return result;
 }
 
 /** Does a proposed route physically pass through a drilled board hole? */
-export function routeThroughHoles(wire: WirePath, board: BoardDefinition): ThroughHoleJoint[] {
-  return detectSolderedThroughHoles(wire, wire.points, board);
+export function routeThroughHoles(wire: WirePath, board: BoardDefinition | ProjectDocument): ThroughHoleJoint[] {
+  return 'schemaVersion' in board
+    ? assemblyThroughHoles(wire, wire.points, board)
+    : detectSolderedThroughHoles(wire, wire.points, board);
 }

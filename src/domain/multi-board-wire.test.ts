@@ -1,0 +1,53 @@
+import {describe,expect,it} from 'vitest';
+import {createDocument, isProjectDocument, type BoardDefinition, type WirePath} from './document';
+import {boardHoleWorld} from './geometry/board-frames';
+import {dragWireRoute,routeThroughHoles} from './route-drag';
+import {solderedBoardSites} from './solder';
+
+function scene() {
+  const project=createDocument();
+  const def:BoardDefinition={...project.board,columns:5,rows:5,id:'test-small'};
+  project.board=def;
+  project.boardInstances=[
+    {id:'board-primary',name:'Main',definition:def,positionMm:[0,0],rotationQuarterTurns:0},
+    {id:'board-2',name:'Secondary',definition:def,positionMm:[30.48,0],rotationQuarterTurns:1},
+  ];
+  return project;
+}
+function originWire():WirePath {
+  return {id:'wire-1',netId:null,diameterMm:0.54,heading:[1,0],
+    start:{kind:'boardHole',boardId:'board-primary',hole:{column:2,row:2}},
+    end:{kind:'open'},points:[[0,0.06,0],[0,1.08,0]]};
+}
+describe('assembly-world wire ownership',()=>{
+  it('transforms rotated board hole coordinates and validates board ownership',()=>{
+    const p=scene();
+    const secondary=p.boardInstances![1];
+    expect(boardHoleWorld(secondary,{column:3,row:2})).toEqual([30.48,0,-2.54]);
+    const wire={...originWire(),start:{kind:'boardHole' as const,boardId:'board-2',hole:{column:3,row:2}}};
+    p.wires=[wire];
+    expect(isProjectDocument(p)).toBe(true);
+    p.wires=[{...wire,start:{...wire.start,boardId:'does-not-exist'}}];
+    expect(isProjectDocument(p)).toBe(false);
+  });
+  it('routes over both boards then makes a soldered transition on the other board',()=>{
+    const p=scene();
+    const initial=originWire();
+    const across=dragWireRoute(initial,[1,0,0],12,p);
+    expect(across?.points.at(-1)).toEqual([30.48,1.08,0]);
+    const through=across&&dragWireRoute(across,[0,-1,0],6,p);
+    expect(through?.throughHoles).toEqual([{
+      id:'wire-1:through:board-2:2:2:bottom',kind:'solderedThroughHole',
+      boardId:'board-2',hole:{column:2,row:2},side:'bottom',
+    }]);
+    expect(through&&solderedBoardSites(p,through).map(site=>site.board.id))
+      .toEqual(['board-primary','board-2']);
+    expect(through&&routeThroughHoles(through,p)).toHaveLength(1);
+  });
+  it('does not permit crossing a rotated board away from a drilled hole',()=>{
+    const p=scene();
+    const offsetWire:WirePath={...originWire(),
+      points:[[0,0.06,0],[30.48,1.08,1.27]]};
+    expect(dragWireRoute(offsetWire,[0,-1,0],6,p)).toBeNull();
+  });
+});
