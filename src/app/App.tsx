@@ -1054,6 +1054,7 @@ export function App() {
   const [modelSettingsOpen, setModelSettingsOpen] = useState(false);
   const [appLogOpen, setAppLogOpen] = useState(false);
   const [modelPreviewId, setModelPreviewId] = useState<string | null>(null);
+  const [modelPreviewInitialTab,setModelPreviewInitialTab]=useState<'model'|'footprint'>('model');
   const [repairDialogOpen, setRepairDialogOpen] = useState(false);
   const [importBusy, setImportBusy] = useState(false);
   const importInProgress = useRef(false);
@@ -1352,10 +1353,10 @@ export function App() {
       }
       if (modelSettingsOpen || modelPreviewId || repairDialogOpen || appLogOpen || boardLibraryOpen || placeAllOpen) {
         if (event.key === 'Escape') {
-          if (placeAllOpen) setPlaceAllOpen(false);
+          if (modelPreviewId) setModelPreviewId(null);
+          else if (placeAllOpen) setPlaceAllOpen(false);
           else if (boardLibraryOpen) setBoardLibraryOpen(false);
           else if (appLogOpen) setAppLogOpen(false);
-          else if (modelPreviewId) setModelPreviewId(null);
           else if (repairDialogOpen) setRepairDialogOpen(false);
           else setModelSettingsOpen(false);
         }
@@ -1393,7 +1394,9 @@ export function App() {
       if (input || paletteOpen) return;
       if (!event.ctrlKey && !event.metaKey && !event.altKey && event.code === 'Space') {
         event.preventDefault();
-        useEditor.getState().finishCurrentWire();
+        const editor=useEditor.getState();
+        if(editor.tool==='move')editor.finishCurrentMove();
+        else editor.finishCurrentWire();
         return;
       }
       if ((event.ctrlKey || event.metaKey) && key === 'z') {
@@ -1584,6 +1587,10 @@ export function App() {
         }}/>}
       {placeAllOpen && <PlaceAllDialog document={project}
         onClose={()=>setPlaceAllOpen(false)}
+        onInspect={(id,tab)=>{
+          setModelPreviewInitialTab(tab);
+          setModelPreviewId(id);
+        }}
         onPlace={options=>{
           useEditor.getState().placeAll(options);
           setPlaceAllOpen(false);
@@ -1612,7 +1619,8 @@ export function App() {
           onClose={() => setRepairDialogOpen(false)} />}
       {modelPreviewId && kicad && (() => {
         const component = kicad.components.find(c => c.id === modelPreviewId);
-        return component ? <ModelPreviewModal key={component.id}
+        return component ? <ModelPreviewModal key={component.id+':'+modelPreviewInitialTab}
+          initialTab={modelPreviewInitialTab}
           component={component} footprint={kicad.footprints?.[component.footprint]}
           onClose={() => setModelPreviewId(null)} /> : null;
       })()}
@@ -1642,7 +1650,7 @@ export function App() {
           <div className="help-rows">
             <span>W</span><span>Wiring</span>
             <span>S</span><span>Contextual shortcut bar</span>
-            <span>Space</span><span>Finish wire, stay in Wire mode</span>
+            <span>Space</span><span>Finish current wire or component move</span>
             <span>Esc</span><span>Exit wire mode / close menu</span>
             <span>Six arrows</span><span>Forward, backward, left, right, up, down, each draggable either way</span>
             
