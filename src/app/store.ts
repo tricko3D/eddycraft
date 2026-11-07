@@ -503,7 +503,13 @@ export const useEditor = create<EditorState>((set, get) => ({
       set({pendingEdgeJoin:null,notice:'A board cannot join to itself.'});
       return;
     }
-    const updated=alignJoinedBoard(assemblyBoards(state.document),first.boardId,first.edge,id,edge);
+    const boards=assemblyBoards(state.document);
+    // The original board is the stable origin for legacy wire and component
+    // coordinates. Never move it merely because its edge was clicked second.
+    const primary=boards[0].id;
+    const updated=id===primary
+      ? alignJoinedBoard(boards,id,edge,first.boardId,first.edge)
+      : alignJoinedBoard(boards,first.boardId,first.edge,id,edge);
     if(!updated){
       set({pendingEdgeJoin:null,notice:'Cannot join these edges: board overlap, an existing join, or unsupported alignment.'});
       return;
