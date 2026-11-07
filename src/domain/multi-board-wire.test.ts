@@ -1,7 +1,7 @@
 import {describe,expect,it} from 'vitest';
 import {createDocument, isProjectDocument, type BoardDefinition, type WirePath} from './document';
 import {boardHoleWorld} from './geometry/board-frames';
-import {dragWireRoute,routeThroughHoles} from './route-drag';
+import {dragWireRoute,isPhysicalWireEdit,routeThroughHoles} from './route-drag';
 import {solderedBoardSites} from './solder';
 
 function scene() {
@@ -44,6 +44,24 @@ describe('assembly-world wire ownership',()=>{
     expect(through&&solderedBoardSites(p,through).map(site=>site.board.id))
       .toEqual(['board-primary','board-2']);
     expect(through&&routeThroughHoles(through,p)).toHaveLength(1);
+  });
+  it('validates the immutable wire start and physical route before commit',()=>{
+    const p=scene();
+    const initial=originWire();
+    const candidate=dragWireRoute(initial,[1,0,0],12,p);
+    expect(candidate&&isPhysicalWireEdit(initial,candidate,p)).toBe(true);
+    expect(isPhysicalWireEdit(initial,initial,p)).toBe(false);
+    expect(isPhysicalWireEdit(initial,{...initial,
+      start:{...initial.start,boardId:'board-2'},
+      points:[[0,0.06,0],[0,1.62,0]]},p)).toBe(false);
+    expect(isPhysicalWireEdit(initial,{...initial,netId:'different',
+      points:[[0,0.06,0],[0,1.62,0]]},p)).toBe(false);
+    expect(isPhysicalWireEdit(initial,{...initial,points:[
+      [0,0.06,0],[0,1.08,0],[30.48,1.08,1.27],[30.48,-2.16,1.27],
+    ]},p)).toBe(false);
+    expect(isPhysicalWireEdit(initial,{...initial,points:[
+      [0,0.06,0],[NaN,1.08,0],
+    ]},p)).toBe(false);
   });
   it('does not permit crossing a rotated board away from a drilled hole',()=>{
     const p=scene();

@@ -215,6 +215,19 @@ describe('editor document commands', () => {
     expect(useEditor.getState().document.wires[0].throughHoles).toHaveLength(1);
   });
 
+  it('rejects forged wire previews without altering document history',()=>{
+    useEditor.getState().setTool('wire');
+    useEditor.getState().startWire({column:11,row:7});
+    const before=useEditor.getState().document;
+    const wire=before.wires[0];
+    const history=useEditor.getState().history.length;
+    const movedStart={...wire,points:[[999,0.06,0],[999,1.08,0]] as
+      [number,number,number][]};
+    expect(useEditor.getState().commitWireDrag(movedStart)).toBe(false);
+    expect(useEditor.getState().document).toBe(before);
+    expect(useEditor.getState().history).toHaveLength(history);
+  });
+
   it('tracks modifications to all project fields, not just the wire count', () => {
     const current = useEditor.getState().document;
     expect(useEditor.getState().projectPath).toBeNull();

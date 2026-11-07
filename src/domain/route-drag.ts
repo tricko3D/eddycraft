@@ -238,3 +238,26 @@ export function routeThroughHoles(wire: WirePath, board: BoardDefinition | Proje
     ? assemblyThroughHoles(wire, wire.points, board)
     : detectSolderedThroughHoles(wire, wire.points, board);
 }
+
+/** A pointer preview is untrusted transient geometry until committed.
+ * It may change only the editable route geometry, never its electrical net,
+ * starting anchor, ownership, or wire diameter. */
+export function isPhysicalWireEdit(
+  current:WirePath,next:WirePath,project:ProjectDocument,
+):boolean {
+  if(current.id!==next.id||current.netId!==next.netId||
+     wireDiameter(current)!==wireDiameter(next)||
+     current.start.kind!==next.start.kind||
+     current.start.boardId!==next.start.boardId||
+     current.start.hole.column!==next.start.hole.column||
+     current.start.hole.row!==next.start.hole.row||
+     current.end.kind!==next.end.kind)return false;
+  if(!Array.isArray(next.points)||next.points.length<2||
+     next.points.some(p=>p.length!==3||!p.every(Number.isFinite))||
+     !Array.isArray(next.heading)||next.heading.length!==2||
+     !next.heading.every(Number.isFinite))return false;
+  if(!samePoint(current.points[0],next.points[0]))return false;
+  if(next.points.length===current.points.length&&
+    next.points.every((point,index)=>samePoint(point,current.points[index])))return false;
+  return routeIsPhysicalAssembly(next.points,project,wireDiameter(current));
+}
