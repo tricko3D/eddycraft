@@ -550,7 +550,6 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
                 if(event.ctrlKey||event.metaKey||event.button!==0||placement?.locked)return;
                 // Keep the original pointer when using a Mac trackpad or
                 // crossing out of the browser panel into the 3D canvas.
-                event.preventDefault();
                 try{event.currentTarget.setPointerCapture(event.pointerId);}
                 catch{ /* native pointer capture unsupported */ }
                 onStartComponentDrag(component.id,
@@ -1049,9 +1048,11 @@ export function App() {
       if (!drag.started) {
         if (Math.hypot(event.clientX-drag.startX,event.clientY-drag.startY)<6) return;
         const editor=useEditor.getState();
-        if(editor.tool==='move'&&!editor.placementGesture)
-          editor.finishCurrentMove();
-        if (!useEditor.getState().beginPlacementGesture(drag.id,'browser')) {
+        if(editor.editSession){
+          editor.setNotice('Accept or discard the current editing mode before dragging from the browser.');
+          browserDragRef.current=null;return;
+        }
+        if (!editor.beginPlacementGesture(drag.id,'browser')) {
           browserDragRef.current=null;return;
         }
         drag.started=true;
