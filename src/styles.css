@@ -831,3 +831,11 @@ button svg { flex: 0 0 auto; }
 .board-library-body .board-library-check {flex-direction:row;align-items:center;gap:8px;}
 .board-library-note {margin:0;line-height:1.5;color:#7a8798;}
 .board-library-error {margin:0;color:#b13633;}
+
+.cad-problem-jump {display:flex;align-items:center;gap:9px;flex:1;min-width:0;
+  padding:0;border:0;text-align:left;background:transparent;color:inherit;
+  font:inherit;cursor:pointer;}
+.cad-problem-retry {display:inline-flex;align-items:center;gap:5px;flex:none;
+  border:1px solid #cfdae7;border-radius:4px;background:#fff;
+  padding:4px 7px;color:#3d639b;font-size:11px;cursor:pointer;}
+.cad-problem-retry:hover {background:#eaf2ff;}
