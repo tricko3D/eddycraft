@@ -23,3 +23,27 @@ Implementation branch: `refactor/architecture-consolidation`, PR #18. `main` is 
 6. **Schema cleanup, native and regression verification:** remove superseded fields/fallbacks only after their consumers migrate; test save/reload, Tauri log recovery and native mouse/trackpad input.
 
 Every gate requires focused regression tests. Fast CI verifies TypeScript, Vitest and frontend build. Native Rust tests/Tauri packaging are manual triggers. Do not claim native parity from headless tests; do not merge into `dev` until known native interactions are checked.
+
+## Implementation checkpoint, 7 November 2026
+
+**Integrated in PR #18, NOT yet merged into dev or main**
+
+- Global/world-aligned component gizmos, group-selection precedence, staging validation and board ownership.
+- Mandatory KiCad-project/new-or-existing startup; removed redundant Link/Unlink importer actions.
+- Contextual S actions at the pointer, explicit assembly/board naming and developer inspector shortcuts.
+- Every physical board now exposes selectable holes. New wires carry a board-specific starting anchor, world-space points, and board-specific soldered through-hole joints. Legacy missing IDs still resolve to the primary board.
+- Wire route validation works against individual rotated/translated substrates. Solder geometry and endpoint gizmos are evaluated in assembly-world millimetres.
+- An explicit board-ownership invariant blocks rotations, replacements, joins, and reflows that would silently shift or redrill a board carrying soldered wiring. This restriction is intentional until moving wires with boards is a proper transaction.
+- Shared mode-exit cleanup, gesture-safe undo/redo and wire completion, explicit accept-first handling when confirmed unplace exits Move, and standalone group-flip without a phantom Move mode.
+- An isolated React/R3F viewport render-error boundary logs errors, releases transient gesture locks, preserves the document/history and exposes a viewport-only retry. This does **not** capture process crashes or every GPU-context failure.
+- Pure and store-level regression tests cover the above changes. The latest green frontend CI verifies typechecking, Vitest and the Vite renderer build, **not** native Tauri behavior.
+
+### Still pending before merge
+
+1. Consolidate all remaining ribbon/context/palette commands and editor selection flags behind one authoritative command/state machine. `App.tsx` and `store.ts` still contain transitional duplicate policies.
+2. Complete the one-transaction history policy across all gestures and modals, including cases where legacy direct store calls bypass command preparation.
+3. Validate manual routing across joined boards with real native mouse/trackpad interaction and visual clearance checks. Automated tests cover coordinates and board-owned data but not native pointer ergonomics or physical assembly collisions.
+4. Audit all remaining pre-release fallback fields/paths and remove them after every consumer is migrated; do not pretend this schema cleanup is complete.
+5. Validate native macOS/Windows Tauri build and interaction, persistent saves/reloads, log-file retrieval, and recovery from real renderer/GPU faults. Keep PR #18 open until native acceptance is documented.
+
+**Current safety invariant:** When a physical board with soldered wire terminals needs a new frame, reject that transform rather than leaving saved world-space wiring behind. Moving that board and its wire geometry together must be a dedicated, tested operation.
