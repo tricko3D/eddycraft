@@ -14,6 +14,7 @@ import { dragWireRoute } from '../domain/route-drag';
 import {transformComponentGroup,type GroupOperation} from '../domain/component-group-transform';
 import {decideEditorCommand,modeFromSession,type EditorCommand} from '../editor/machine';
 import {componentBoardOwner,normalizeBoardOwnership} from '../domain/document/board-ownership';
+import {canMoveSelection} from '../editor/selection-policy';
 
 export type ActiveTool = 'select' | 'wire' | 'move';
 export type EditMode = 'board-join' | 'wire' | 'move';
@@ -227,8 +228,8 @@ export const useEditor = create<EditorState>((set, get) => ({
       const decision=editorDecision(state,command);
       if(decision.kind==='reject')return {notice:decision.reason};
     }
-    const eligible=requested!=='move'||(state.document.placements??[])
-      .some(p=>state.selectedComponentIds.includes(p.componentId)&&!p.locked);
+    const eligible=requested!=='move'||canMoveSelection(
+      state.selectedComponentIds,state.document.placements??[]);
     const tool=eligible?requested:'select';
     const desired=tool==='move'?'move':tool==='wire'?'wire':null;
     if(state.editSession&&desired!==state.editSession.kind)
@@ -452,7 +453,8 @@ export const useEditor = create<EditorState>((set, get) => ({
     if(state.placementGesture||state.editSession?.kind!=='move')return false;
     const selected=new Set(state.selectedComponentIds);
     const originals=(state.document.placements??[]).filter(p=>selected.has(p.componentId));
-    if(originals.length<2||originals.some(p=>p.locked)){
+    if(originals.length<2||!canMoveSelection(state.selectedComponentIds,
+      state.document.placements??[])){
       set({notice:'Select at least two unlocked, placed components to transform together.'});
       return false;
     }
@@ -472,7 +474,8 @@ export const useEditor = create<EditorState>((set, get) => ({
   flipSelectedGroup:()=>{
     const state=get(),selected=new Set(state.selectedComponentIds);
     const originals=(state.document.placements??[]).filter(p=>selected.has(p.componentId));
-    if(originals.length<2||originals.some(p=>p.locked)||state.placementGesture)
+    if(originals.length<2||!canMoveSelection(state.selectedComponentIds,
+      state.document.placements??[])||state.placementGesture)
       return false;
     const candidates=transformComponentGroup(state.document,originals,{kind:'flip'});
     const ids=new Set(candidates.map(p=>p.componentId));
