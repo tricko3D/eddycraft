@@ -29,6 +29,7 @@ import { Workspace3D } from '../viewport/Workspace3D';
 import { AssemblyViewControls } from './AssemblyViewControls';
 import { BoardLibraryDialog } from './BoardLibraryDialog';
 import { PlaceAllDialog } from './PlaceAllDialog';
+import { CadSelect } from './CadSelect';
 import { DiagnosticsStatusBar } from './DiagnosticsStatusBar';
 import type { Diagnostic } from '../domain/diagnostics';
 import {
@@ -679,13 +680,13 @@ function Inspector({onChangeBoard,onRotateBoard}:{
               <PropertyRow label="Sheet instance" value={component.sheetPath} mono />
               <label className="inspector-board-choice">
                 Board assignment
-                <select value={placement?.boardId??document.componentBoardAssignments?.[component.id]??boards[0].id}
+                <CadSelect ariaLabel="Component board assignment"
+                  value={placement?.boardId??document.componentBoardAssignments?.[component.id]??boards[0].id}
                   disabled={Boolean(placement)}
-                  onChange={event=>assignComponentBoard(component.id,event.target.value)}>
-                  {boards.map((item,index)=><option key={item.id} value={item.id}>
-                    Board {index+1}: {item.definition.label}
-                  </option>)}
-                </select>
+                  onChange={value=>assignComponentBoard(component.id,value)}
+                  options={boards.map((item,index)=>({
+                    value:item.id,label:`Board ${index+1}: ${item.definition.label}`,
+                  }))}/>
               </label>
               {placement&&<p className="property-note">Unplace this component to change its board.</p>}
             </PropertySection>
