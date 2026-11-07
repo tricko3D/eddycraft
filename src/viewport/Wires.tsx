@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
-import { useThree } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useEditor } from '../app/store';
 import { axisFor, type ExtrusionDirection, type Vec3 } from '../domain/geometry';
@@ -208,6 +208,7 @@ function GizmoHandle({ wire, direction, board, onPreview, onDragState, muted }: 
   const controls = useThree((state) => state.controls) as {enabled?:boolean} | null;
   const size = useThree((state) => state.size);
   const original = wire.points[wire.points.length - 1];
+  const handleGroup=useRef<THREE.Group>(null);
   const axis: Vec3 = axisFor(direction, wire.heading);
   const vertical = Math.abs(axis[1]) > 0.5;
   const stepMm = vertical ? wireDiameter(wire) : board.pitchMm;
@@ -215,6 +216,22 @@ function GizmoHandle({ wire, direction, board, onPreview, onDragState, muted }: 
   // along its real vertical axis, not off to the side of the conductor.
   const visualOffset: Vec3 = [0, 0, 0];
   const arrowLength = vertical ? 2.0 : 2.6;
+  useFrame(()=>{
+    // Screen-space prominence stays consistent across camera zoom; the wire
+    // route itself and its movement distances remain in physical millimetres.
+    const center=new THREE.Vector3(...original);
+    const distance=camera.position.distanceTo(center);
+    const height=Math.max(1,size.height);
+    const mmPerPixel=camera instanceof THREE.PerspectiveCamera
+      ?2*distance*Math.tan(THREE.MathUtils.degToRad(camera.fov)*.5)/
+        Math.max(.01,camera.zoom)/height
+      :camera instanceof THREE.OrthographicCamera
+        ?(camera.top-camera.bottom)/Math.max(.01,camera.zoom)/height
+        :distance*.001;
+    const scale=THREE.MathUtils.clamp(29*mmPerPixel/
+      Math.max(.8,arrowLength),.82,5.2);
+    handleGroup.current?.scale.setScalar(scale);
+  });
   const arrowQuaternion = useMemo(
     () => new THREE.Quaternion().setFromUnitVectors(
       new THREE.Vector3(0, 1, 0), new THREE.Vector3(...axis),
@@ -345,7 +362,7 @@ function GizmoHandle({ wire, direction, board, onPreview, onDragState, muted }: 
   const tip = vector.clone().multiplyScalar(arrowLength + 0.16).add(offset);
 
   return (
-    <group position={original} {...(muted ? {} : events)}>
+    <group ref={handleGroup} position={original} {...(muted ? {} : events)}>
       <mesh position={center} quaternion={arrowQuaternion} renderOrder={8}>
         <cylinderGeometry args={[shaftRadius, shaftRadius, arrowLength, 12]} />
         <meshBasicMaterial color={color} transparent opacity={opacity}
