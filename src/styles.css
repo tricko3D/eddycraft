@@ -1019,3 +1019,11 @@ button svg { flex: 0 0 auto; }
 .model-viewer-footprint-view>span {color:#708298;font-size:12px;}
 .model-viewer-footprint-caption {position:absolute;left:14px;right:14px;
   bottom:10px;font-size:11px;color:#718198;pointer-events:none;}
+
+/* The on-board legend uses light silkscreen pigments. Render its transparent
+ * source canvas against ProtoCAD's real substrate color, not near-white. */
+.place-all-footprint:not(.unavailable) {background:#176b53;}
+.place-all-footprint.unavailable {background:#f7f8fa;}
+.model-viewer-footprint-view {background:#176b53;}
+.model-viewer-footprint-view>span {color:#e0ebe9;}
+.model-viewer-footprint-caption {color:#e0ece8;}
