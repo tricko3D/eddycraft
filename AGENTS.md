@@ -53,7 +53,7 @@ Read this file before modifying any code. The repository owner delegates technic
 
 - The **3D Assembly document-tab bar** contains an Eye visibility menu for
   **Footprint component side, Footprint solder side, Components, Wires, Board and Grid**, and a Cube display-style
-  menu with **Shaded, Unshaded, Wireframe and Transparent with edges**.
+  menu with **Shaded, Unshaded, Wireframe and See Through**.
   A setting must alter rendering only; it must not remove a component, wire
   or footprint from the project. The eye menu's footprint option controls
   the **virtual footprint guides**, separately on the component and solder
@@ -76,7 +76,7 @@ Read this file before modifying any code. The repository owner delegates technic
   materials must not be auto-disposed when a style is hidden.
 - Display styles apply to the 3D board, imported component GLBs, placed leads,
   solder and wires. In Unshaded use flat colors. Wireframe displays geometry
-  lines. **Transparent with edges** uses faint transparent surfaces plus
+  lines. **See Through** uses faint transparent surfaces plus
   `THREE.EdgesGeometry` at a meaningful crease-angle threshold to avoid
   showing most triangles in tessellated STEP/GLB objects. Cache feature edges
   by source geometry and preserve original GLB materials. Keep the 3D
@@ -188,3 +188,24 @@ Read this file before modifying any code. The repository owner delegates technic
 - All meaningful native/UI warnings, errors, import lookup attempts, conversion failures, and uncaught exceptions go to the ONE persistent app-data `app.log`, using `src-tauri/src/logging.rs`. Do not add per-feature `.log` files, per-operation export commands, or logger panels in task dialogs. Help > Application log is the only viewer/export entry point. Imported models and schematic editing must remain usable when optional parts are missing.
 - KiCad CLI native STEP/WRL tessellation uses validated reusable GLBs. At most two isolated conversion processes currently run in the bulk converter. Increasing parallelism requires future measurement on typical model sets and available memory.
 - Never claim model display when the viewport still renders generic placeholders. Windows CI verifies compilation, not a real KiCad runtime tessellation on the user's computer.
+
+## Phase 4 draft rules (pending compilation/native acceptance)
+
+- Board library presets are representative hole-grid counts, **not exact
+  manufacturer board outlines**. Use `src/domain/perfboard-library.ts` for
+  standard and custom pad-per-hole board definitions. The `edgeTabs` field
+  extends the real extruded board contour but never adds drill holes.
+- All board modifications are serialized and undoable. Never silently rebase
+  wire points when a hole grid, pitch or thickness changes. Refuse such a
+  change when wires already exist. Existing component placements must remain
+  in the document, with staged free coordinates if necessary.
+- Place All respects every existing placement, including locked ones, never
+  asserts electrical contact, rejects uncertain footprint clearance and
+  preserves unplaceable components for manual editing. Keep Rearrange All
+  separate. Large-board search is deliberately bounded.
+- The bottom bar shows Saved/Modified, mm and current error/warning counts.
+  The expandable Problems drawer derives results from the document and model
+  status; entries navigate to the affected item when identifiable. This is
+  separate from the persistent `app.log` and not a claim of complete DRC.
+- Only claim native verification after actual Windows/macOS testing. Tests
+  committed to a branch without a runner are **not** passing tests.
