@@ -13,7 +13,9 @@ export function PlaceAllDialog({document,onClose,onPlace}:{
     return (document.kicad?.components??[]).filter(c=>!placed.has(c.id));
   },[document]);
   const [assignments,setAssignments]=useState<PlaceAllOptions>(()=>
-    Object.fromEntries(components.map(c=>[c.id,{boardId:primary.id,side:'top' as const}])));
+    Object.fromEntries(components.map(c=>[c.id,{
+      boardId:boards.some(b=>b.id===document.componentBoardAssignments?.[c.id])
+        ?document.componentBoardAssignments![c.id]:primary.id,side:'top' as const}])));
   const sheets=useMemo(()=>{
     const groups=new Map<string,typeof components>();
     for(const component of components){
