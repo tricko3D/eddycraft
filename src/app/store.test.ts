@@ -623,4 +623,37 @@ describe('editor document commands', () => {
     useEditor.getState().undo();
     expect(useEditor.getState().document.name).toBe(initial);
   });
+  it('creates a wire on a rotated secondary board in world coordinates and persists ownership',()=>{
+    const doc=createDocument();
+    const secondary={id:'board-secondary',name:'Second board',definition:{...doc.board},
+      positionMm:[200,15] as [number,number],rotationQuarterTurns:1 as const};
+    doc.boardInstances=[...doc.boardInstances!,secondary];
+    useEditor.getState().setDocument(doc);
+    useEditor.getState().setTool('wire');
+    useEditor.getState().startWire({column:18,row:27,boardId:secondary.id});
+    const state=useEditor.getState();
+    expect(state.document.wires).toHaveLength(1);
+    const wire=state.document.wires[0];
+    expect(wire.start).toEqual({kind:'boardHole',boardId:'board-secondary',
+      hole:{column:18,row:27}});
+    expect(wire.points[0]).toEqual([200,0.06,12.46]);
+    expect(isProjectDocument(JSON.parse(JSON.stringify(state.document)))).toBe(true);
+    useEditor.getState().undo();
+    expect(useEditor.getState().document.wires).toHaveLength(0);
+    useEditor.getState().redo();
+    expect(useEditor.getState().document.wires[0].start.boardId).toBe('board-secondary');
+  });
+
+  it('does not allow creating a secondary-board wire from a nonexistent grid hole',()=>{
+    const doc=createDocument();
+    doc.boardInstances=[...doc.boardInstances!,{id:'board-secondary',name:'Small',
+      definition:{...doc.board,columns:5,rows:5,outlineWidthMm:undefined,
+        outlineDepthMm:undefined},positionMm:[200,0],rotationQuarterTurns:0}];
+    useEditor.getState().setDocument(doc);
+    useEditor.getState().setTool('wire');
+    useEditor.getState().startWire({column:18,row:27,boardId:'board-secondary'});
+    expect(useEditor.getState().document.wires).toHaveLength(0);
+    expect(useEditor.getState().notice).toContain('not on an available board');
+  });
+
 });
