@@ -27,6 +27,9 @@ import { MissingFootprintDialog, type FootprintRepairResult } from './MissingFoo
 import { prepareProjectModels, prioritizeFootprint, clearModelResources } from '../viewport/model-assets';
 import { Workspace3D } from '../viewport/Workspace3D';
 import { AssemblyViewControls } from './AssemblyViewControls';
+import { BoardLibraryDialog } from './BoardLibraryDialog';
+import { DiagnosticsStatusBar } from './DiagnosticsStatusBar';
+import type { Diagnostic } from '../domain/diagnostics';
 import {
   loadAssemblyViewSettings, saveAssemblyViewSettings, toggleAssemblyLayer,
   type AssemblyLayer, type AssemblyDisplayStyle,
@@ -47,7 +50,8 @@ type CommandId =
   | 'toggle-grid' | 'toggle-browser' | 'toggle-inspector'
   | 'navigation-auto' | 'navigation-mouse' | 'navigation-trackpad'
   | 'help' | 'manage-models' | 'application-log' | 'resolve-footprints' | 'view-3d-model' | 'import-kicad' | 'move-component'
-  | 'edit-wire' | 'bend-wire' | 'junction' | 'measure' | 'highlight-net' | 'export-glb';
+  | 'edit-wire' | 'bend-wire' | 'junction' | 'measure' | 'highlight-net' | 'export-glb'
+  | 'board-library' | 'place-all';
 
 interface RibbonAction {
   id: CommandId;
@@ -69,10 +73,12 @@ const ribbon: Record<RibbonTab, RibbonGroup[]> = {
       { id: 'wire', label: 'Wiring', icon: Cable, help: 'Start manual extrusion · W' },
     ] },
     { title: 'Components', actions: [
+      { id: 'place-all', label: 'Place All', icon: Grid2X2, help: 'Place remaining through-hole components without moving existing placements' },
       { id: 'move-component', label: 'Move', icon: Move3D,
         help: 'Manipulate the selected placed component with 3D handles' },
     ] },
     { title: 'Workspace', actions: [
+      { id: 'board-library', label: 'Board Library', icon: CircuitBoard },
       { id: 'view-isometric', label: 'Isometric', icon: Box },
       { id: 'toggle-grid', label: 'Grid', icon: Grid2X2 },
     ] },
@@ -119,6 +125,10 @@ const ribbon: Record<RibbonTab, RibbonGroup[]> = {
       { id: 'new', label: 'New Assembly', icon: FilePlus2 },
       { id: 'open', label: 'Open', icon: FolderOpen },
       { id: 'save', label: 'Save', icon: SaveIcon },
+    ] },
+    { title: 'Board', actions: [
+      { id: 'board-library', label: 'Board Library', icon: CircuitBoard },
+      { id: 'place-all', label: 'Place All', icon: Grid2X2 },
     ] },
     { title: 'Integration · planned', actions: [
       { id: 'import-kicad', label: 'Import KiCad', icon: CircuitBoard, help: 'Read-only schematic import' },
@@ -236,6 +246,7 @@ const menus: Record<MenuName, MenuItem[]> = {
     { separator: true },
     { title: 'Import KiCad…', id: 'import-kicad' },
     { title: 'Resolve missing footprints…', id: 'resolve-footprints' },
+    { title: 'Perfboard library…', id: 'board-library' },
     { title: 'Export GLB…', id: 'export-glb', planned: true },
   ],
   Edit: [
@@ -244,6 +255,7 @@ const menus: Record<MenuName, MenuItem[]> = {
     { separator: true },
     { title: 'Select', id: 'select', shortcut: 'Esc' },
     { title: 'Unplace component', id: 'unplace-component', shortcut: 'Delete' },
+    { title: 'Place all remaining components', id: 'place-all' },
     { title: 'Delete wire', id: 'delete-wire', shortcut: 'Delete' },
   ],
   View: [
@@ -281,7 +293,7 @@ const menus: Record<MenuName, MenuItem[]> = {
 const toolsGroups: { title: string; actions: RibbonAction[] }[] = [
   { title: 'Select', actions: allActions.filter(action => ['select'].includes(action.id)) },
   { title: 'Placement', actions: allActions.filter(action =>
-    action.id === 'move-component') },
+    ['move-component','place-all','board-library'].includes(action.id)) },
   { title: 'Wiring', actions: allActions.filter(action =>
     ['wire', 'finish-wire', 'delete-wire'].includes(action.id)) },
   { title: 'Edit wire', actions: allActions.filter(action =>
@@ -959,6 +971,7 @@ export function App() {
   const [contextMenu, setContextMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [componentMenu, setComponentMenu] = useState<ComponentMenuTarget | null>(null);
   const [pendingUnplaceId,setPendingUnplaceId]=useState<string|null>(null);
+  const [boardLibraryOpen,setBoardLibraryOpen]=useState(false);
   const [browserFocus, setBrowserFocus] = useState<{ id: string; revision: number } | null>(null);
   const boardProjectorRef = useRef<BoardProjector | null>(null);
   const browserDragRef = useRef<{
@@ -1287,6 +1300,8 @@ export function App() {
       case 'save': void runNative(saveAssembly); break;
       case 'new': void requestDocumentAction('new'); break;
       case 'import-kicad': void importSelectedKiCad(); break;
+      case 'board-library': setBoardLibraryOpen(true); break;
+      case 'place-all': state.placeAll(); break;
       case 'resolve-footprints':
         if (state.document.kicad?.missingFootprints?.length) setRepairDialogOpen(true);
         else setNotice('There are no unresolved footprints in this assembly.');
@@ -1324,9 +1339,10 @@ export function App() {
         if (event.key==='Escape') setPendingUnplaceId(null);
         return;
       }
-      if (modelSettingsOpen || modelPreviewId || repairDialogOpen || appLogOpen) {
+      if (modelSettingsOpen || modelPreviewId || repairDialogOpen || appLogOpen || boardLibraryOpen) {
         if (event.key === 'Escape') {
-          if (appLogOpen) setAppLogOpen(false);
+          if (boardLibraryOpen) setBoardLibraryOpen(false);
+          else if (appLogOpen) setAppLogOpen(false);
           else if (modelPreviewId) setModelPreviewId(null);
           else if (repairDialogOpen) setRepairDialogOpen(false);
           else setModelSettingsOpen(false);
@@ -1398,7 +1414,7 @@ export function App() {
     window.addEventListener('keydown', onKeyboard);
     return () => window.removeEventListener('keydown', onKeyboard);
   }, [paletteOpen, runCommand, modelSettingsOpen, modelPreviewId,
-    repairDialogOpen, appLogOpen, componentMenu, contextMenu, pendingUnplaceId]);
+    repairDialogOpen, appLogOpen, boardLibraryOpen, componentMenu, contextMenu, pendingUnplaceId]);
 
   const browserStyle = useMemo(() => ({ width: browserWidth }), [browserWidth]);
   const inspectorStyle = useMemo(() => ({ width: inspectorWidth }), [inspectorWidth]);
@@ -1510,7 +1526,30 @@ export function App() {
           title="Expand properties inspector" aria-label="Expand properties inspector"
           onClick={() => setInspectorOpen(true)}><PanelRightOpen size={18} /></button>}
       </div>
-      <StatusBar />
+      <DiagnosticsStatusBar onNavigate={(issue:Diagnostic)=>{
+        if(issue.componentId){
+          const component=useEditor.getState().document.kicad?.components.find(c=>c.id===issue.componentId);
+          if(component){
+            useEditor.getState().selectComponent(component.id);
+            setBrowserOpen(true);
+            setActiveTab('assembly');
+            const placement=useEditor.getState().document.placements?.find(p=>p.componentId===component.id);
+            if(placement){
+              const board=useEditor.getState().document.board;
+              const [x,z]=placement.freePositionMm??((pos:[number,number,number])=>
+                [pos[0],pos[2]] as [number,number])(holePosition(board,placement.anchorHole));
+              setCameraCommand(prev=>({...prev,focus:[x,placement.side==='bottom'?-board.thicknessMm:0,z],
+                revision:prev.revision+1}));
+            }
+          }
+        }else if(issue.wireId){
+          useEditor.getState().selectWire(issue.wireId);
+          setActiveTab('assembly');
+        }
+      }}/>
+      {boardLibraryOpen && <BoardLibraryDialog current={project.board}
+        onClose={()=>setBoardLibraryOpen(false)}
+        onApply={board=>useEditor.getState().changeBoard(board)}/>}
       {appLogOpen && <ApplicationLogDialog onClose={() => setAppLogOpen(false)} />}
       {pendingUnplaceId && (() => {
         const component=project.kicad?.components.find(c=>c.id===pendingUnplaceId);
