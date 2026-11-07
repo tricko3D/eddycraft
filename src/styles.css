@@ -1136,3 +1136,12 @@ button svg { flex: 0 0 auto; }
 .tree-root.selected {background:#e7efff;color:#2355a3;border-radius:4px;}
 .tree-root .tree-line-label {flex:1;text-align:left;min-width:0;}
 .tree-root .tree-line-label strong {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+
+/* Context-sensitive S menu follows the last pointer rather than canvas center. */
+.shortcut-scrim {position:fixed;inset:0;z-index:90;background:transparent;}
+.shortcut-bar {position:fixed;top:auto;left:auto;transform:none;z-index:91;
+  display:flex;flex-direction:column;align-items:stretch;min-width:185px;
+  max-width:250px;max-height:min(330px,70vh);overflow-y:auto;}
+.shortcut-key {padding:7px 10px;text-align:left;}
+.shortcut-bar button {justify-content:flex-start;padding:8px 11px;}
+.shortcut-empty {padding:8px 11px;color:var(--muted);}
