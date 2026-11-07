@@ -5,7 +5,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
   Box, Cable, Check, ChevronDown, ChevronRight, CircleCheck, CircleDashed, CircleDot, CircleHelp, CircuitBoard,
   Command, Eye, EyeOff, FilePlus2, FolderOpen, GitBranch, Grid2X2,
-  GripVertical, Layers3, Lock, Maximize,
+  GripVertical, Layers3, Lock, Maximize, Plus,
   MousePointer2, Move3D, PanelLeftClose, PanelLeftOpen,
   PanelRightOpen, Ruler, Save as SaveIcon,
   Search, Settings2, Trash2, Waypoints, X,
@@ -13,7 +13,7 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import { isDocumentDirty, useEditor } from './store';
 import { RECOVERY_DEBOUNCE_MS, writeRecoverySnapshot } from './recovery';
-import { createDocument, holePosition, isProjectDocument, DEFAULT_WIRE_DIAMETER } from '../domain/document';
+import { createDocument, holePosition, isProjectDocument, DEFAULT_WIRE_DIAMETER, assemblyBoards } from '../domain/document';
 import type { KiCadImport, WirePath } from '../domain/document';
 import { SchematicViewer, type SchematicFocusRequest } from './SchematicViewer';
 import { KiCadAssetSetup } from './KiCadAssetSetup';
@@ -28,6 +28,7 @@ import { prepareProjectModels, prioritizeFootprint, clearModelResources, retryPr
 import { Workspace3D } from '../viewport/Workspace3D';
 import { AssemblyViewControls } from './AssemblyViewControls';
 import { BoardLibraryDialog } from './BoardLibraryDialog';
+import { PlaceAllDialog } from './PlaceAllDialog';
 import { DiagnosticsStatusBar } from './DiagnosticsStatusBar';
 import type { Diagnostic } from '../domain/diagnostics';
 import {
@@ -438,9 +439,10 @@ function TreeToggle({ open, onClick }: { open: boolean; onClick: () => void }) {
 }
 
 function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
-  onStartComponentDrag, focusComponent, onClose }: {
+  onStartComponentDrag, focusComponent, onClose, onAddBoard }: {
   showBoard: boolean;
   onToggleBoard: () => void;
+  onAddBoard:()=>void;
   onWireMenu: (id: string, x: number, y: number) => void;
   onComponentMenu: (id: string, x: number, y: number) => void;
   onStartComponentDrag: (id:string, x:number, y:number, pointerId:number)=>void;
@@ -449,6 +451,7 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
 }) {
   const document = useEditor((state) => state.document);
   const selectedWireId = useEditor((state) => state.selectedWireId);
+  const selectedBoardId=useEditor(state=>state.selectedBoardId);
   const selectedHole = useEditor((state) => state.selectedHole);
   const selectWire = useEditor((state) => state.selectWire);
   const selectBoard = useEditor((state) => state.selectBoard);
@@ -475,6 +478,7 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
     setExpanded((current) => ({ ...current, [key]: !current[key] }));
   const matches = (value: string) => value.toLowerCase().includes(filter.trim().toLowerCase());
   const placements = document.placements ?? [];
+  const boards=assemblyBoards(document);
   const placedIds = new Set(placements.map(placement => placement.componentId));
   const filteredComponents = (document.kicad?.components ?? [])
     .filter(component => matches(`${component.reference} ${component.value} ${component.footprint}`));
@@ -499,17 +503,22 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
             <TreeToggle open={expanded.boards} onClick={() => toggle('boards')} />
             <Layers3 size={15} />
             <button className="tree-line-label" onClick={() => toggle('boards')}>Boards</button>
-            <span className="tree-count">1</span>
+            <span className="tree-count">{boards.length}</span>
+            <button type="button" className="tree-add-board" title="Add board"
+              aria-label="Add board" onClick={onAddBoard}><Plus size={14}/></button>
           </div>
-          {expanded.boards && matches(document.board.label) && (
-            <div className={selectedWireId === null && selectedComponentId === null && selectedHole === null ? 'tree-line depth-2 selected' : 'tree-line depth-2'}>
-              <span className="tree-indent" /><CircuitBoard size={14} />
-              <button className="tree-line-label" title={document.board.label} onClick={selectBoard}>{document.board.label}</button>
-              <button className="tree-eye" onClick={onToggleBoard} title={showBoard ? 'Hide board' : 'Show board'} aria-label={showBoard ? 'Hide board' : 'Show board'}>
-                {showBoard ? <Eye size={14} /> : <EyeOff size={14} />}
+          {expanded.boards && boards.map((item,index)=>matches(item.definition.label)&&(
+            <div key={item.id} className={selectedBoardId===item.id&&!selectedComponentId&&!selectedWireId
+              ? 'tree-line depth-2 selected':'tree-line depth-2'}>
+              <span className="tree-indent"/><CircuitBoard size={14}/>
+              <button className="tree-line-label" title={item.definition.label}
+                onClick={()=>selectBoard(item.id)}>Board {index+1}: {item.definition.label}</button>
+              <button className="tree-eye" onClick={onToggleBoard}
+                title={showBoard?'Hide boards':'Show boards'} aria-label="Toggle board visibility">
+                {showBoard?<Eye size={14}/>:<EyeOff size={14}/>}
               </button>
             </div>
-          )}
+          ))}
         </div>
         {document.kicad && <div className="tree-section">
           <div className="tree-line depth-1">
@@ -626,17 +635,21 @@ function ProjectNameEditor({ name }: { name: string }) {
   );
 }
 
-function Inspector() {
+function Inspector({onChangeBoard}:{onChangeBoard:(boardId:string)=>void}) {
   const document = useEditor((state) => state.document);
   const selectedWireId = useEditor((state) => state.selectedWireId);
   const selectedHole = useEditor((state) => state.selectedHole);
   const selectedComponentId = useEditor((state) => state.selectedComponentId);
+  const selectedBoardId = useEditor((state) => state.selectedBoardId);
+  const assignComponentBoard=useEditor(state=>state.assignComponentBoard);
   const resumeWire = useEditor((state) => state.resumeWire);
   const deleteWire = useEditor((state) => state.deleteWire);
   const wire = document.wires.find((item) => item.id === selectedWireId);
   const component = document.kicad?.components.find(item => item.id === selectedComponentId);
   const placement = document.placements?.find(item => item.componentId === selectedComponentId);
-  const board = document.board;
+  const boards=assemblyBoards(document);
+  const activeBoard=boards.find(item=>item.id===selectedBoardId)??boards[0];
+  const board = activeBoard.definition;
   const holeCoordinates = selectedHole ? holePosition(board, selectedHole) : null;
   const end = wire?.points[wire.points.length - 1];
 
@@ -664,6 +677,17 @@ function Inspector() {
               <PropertyRow label="Footprint" value={component.footprint || 'Unassigned'} />
               <PropertyRow label="Symbol" value={component.libraryId || 'Unspecified'} />
               <PropertyRow label="Sheet instance" value={component.sheetPath} mono />
+              <label className="inspector-board-choice">
+                Board assignment
+                <select value={placement?.boardId??document.componentBoardAssignments?.[component.id]??boards[0].id}
+                  disabled={Boolean(placement)}
+                  onChange={event=>assignComponentBoard(component.id,event.target.value)}>
+                  {boards.map((item,index)=><option key={item.id} value={item.id}>
+                    Board {index+1}: {item.definition.label}
+                  </option>)}
+                </select>
+              </label>
+              {placement&&<p className="property-note">Unplace this component to change its board.</p>}
             </PropertySection>
             {placement && <PropertySection title="Physical placement">
               {placement.freePositionMm
@@ -731,6 +755,8 @@ function Inspector() {
               <ProjectNameEditor name={document.name} />
             </PropertySection>
             <PropertySection title="Board geometry">
+              <button type="button" className="inspector-change-board" onClick={()=>onChangeBoard(activeBoard.id)}>Change board type…</button>
+              <PropertyRow label="Rotation" value={`${activeBoard.rotationQuarterTurns*90}°`} mono />
               <PropertyRow label="Columns" value={String(board.columns)} mono />
               <PropertyRow label="Rows" value={String(board.rows)} mono />
               <PropertyRow label="Hole pitch" value={`${formatMm(board.pitchMm)} mm`} mono />
