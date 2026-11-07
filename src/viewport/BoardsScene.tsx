@@ -27,34 +27,45 @@ function puzzleOutline():THREE.Shape {
 const ICON_EXTRUSION={depth:.40,bevelEnabled:true,bevelThickness:.07,
   bevelSize:.05,bevelSegments:2,curveSegments:12};
 
-function BoardEdgeHandle({position,joining,selected,onClick}:{
+function BoardEdgeHandle({position,joining,selected,dimmed,onClick}:{
   position:[number,number,number];
-  joining:boolean;selected:boolean;onClick:()=>void;
+  joining:boolean;selected:boolean;dimmed:boolean;onClick:()=>void;
 }) {
   const shape=useMemo(puzzleOutline,[]);
   useEffect(()=>()=>{document.body.style.cursor='';},[]);
+  const opacity=dimmed?0.35:1;
   return <group position={position} scale={[1.5,1.5,1.5]}
     onPointerOver={event=>{event.stopPropagation();document.body.style.cursor='pointer';}}
     onPointerOut={event=>{event.stopPropagation();document.body.style.cursor='';}}
     onClick={event=>{event.stopPropagation();onClick();}}>
-    {joining
-      ? <mesh rotation={[-Math.PI/2,0,0]}>
-          <extrudeGeometry args={[shape,ICON_EXTRUSION]}/>
-          <meshStandardMaterial color={selected?'#64b4ee':'#2782b9'}
-            metalness={.28} roughness={.35}/>
-        </mesh>
-      : <>
-          <mesh position={[-1.00,0,-.20]} rotation={[-Math.PI/2,0,0]}
-            scale={[.62,1,.82]}>
+    <group rotation={[-Math.PI/2,0,0]}>
+      {joining
+        ? <mesh>
             <extrudeGeometry args={[shape,ICON_EXTRUSION]}/>
-            <meshStandardMaterial color="#d48a36" metalness={.25} roughness={.42}/>
+            <meshStandardMaterial color={selected?'#64b4ee':'#2782b9'}
+              transparent opacity={opacity} metalness={.28} roughness={.35}/>
           </mesh>
-          <mesh position={[1.00,0,.20]} rotation={[-Math.PI/2,0,0]}
-            scale={[.62,1,.82]}>
-            <extrudeGeometry args={[shape,ICON_EXTRUSION]}/>
-            <meshStandardMaterial color="#d48a36" metalness={.25} roughness={.42}/>
-          </mesh>
-        </>}
+        : <>
+            {/* One joined puzzle silhouette made from two fitting shapes.
+                The red diagonal strike means 'separate connection'. */}
+            <mesh position={[-.68,0,0]} scale={[.68,.78,1]}>
+              <extrudeGeometry args={[shape,ICON_EXTRUSION]}/>
+              <meshStandardMaterial color="#d48a36" metalness={.25}
+                transparent opacity={opacity} roughness={.42}/>
+            </mesh>
+            <mesh position={[.68,0,0]} rotation={[0,0,Math.PI]}
+              scale={[.68,.78,1]}>
+              <extrudeGeometry args={[shape,ICON_EXTRUSION]}/>
+              <meshStandardMaterial color="#d48a36" metalness={.25}
+                transparent opacity={opacity} roughness={.42}/>
+            </mesh>
+            <mesh position={[0,0,.61]} rotation={[0,0,-Math.PI/4]}>
+              <boxGeometry args={[4.2,.32,.18]}/>
+              <meshBasicMaterial color="#dc3144" depthTest={false}
+                transparent opacity={opacity} toneMapped={false}/>
+            </mesh>
+          </>}
+    </group>
     <mesh position={[0,.28,0]} visible={false}>
       <boxGeometry args={[4.2,.9,3.6]}/>
       <meshBasicMaterial transparent opacity={0}/>
@@ -117,10 +128,12 @@ export function BoardsScene({displayStyle}:{displayStyle:AssemblyDisplayStyle}) 
           const child=boards.find(other=>other.joinedTo?.boardId===instance.id&&
             other.joinedTo.otherEdge===edge)?.id;
           const separationTarget=own??child;
+          if(separationTarget && selected!==instance.id)return null;
           if(!separationTarget&&!hasJoinTarget)return null;
           return <BoardEdgeHandle key={edge} position={edges[edge]}
             joining={!separationTarget}
             selected={pending?.boardId===instance.id&&pending.edge===edge}
+            dimmed={Boolean(pending && (pending.boardId!==instance.id||pending.edge!==edge))}
             onClick={()=>{
               if(separationTarget)detach(separationTarget);
               else join(instance.id,edge);
