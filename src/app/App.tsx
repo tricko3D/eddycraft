@@ -541,10 +541,15 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
                   : 'tree-line depth-2'}
               key={component.id} data-component-id={component.id}
               onPointerDown={event => {
+                if(event.ctrlKey||event.metaKey)return;
                 if (event.button === 0 && !placement?.locked) onStartComponentDrag(component.id,
                   event.clientX,event.clientY,event.pointerId);
               }}
-              onClick={() => selectComponent(component.id)}
+              onClick={event => {
+                if(event.ctrlKey||event.metaKey)
+                  useEditor.getState().toggleComponentSelection(component.id);
+                else selectComponent(component.id);
+              }}
               onContextMenu={event => {
                 event.preventDefault();
                 if(!(selectedComponentIds.length>1&&selectedComponentIds.includes(component.id)))
@@ -1543,8 +1548,9 @@ export function App() {
             {activeTab === 'schematic' && kicad
               ? <SchematicViewer source={kicad} selectedComponentId={selectedComponentId}
                   focusRequest={schematicFocus}
-                  onSelectComponent={id => {
-                    useEditor.getState().selectComponent(id);
+                  onSelectComponent={(id,additive) => {
+                    if(additive)useEditor.getState().toggleComponentSelection(id);
+                    else useEditor.getState().selectComponent(id);
                     setBrowserOpen(true);
                     setBrowserFocus(previous => ({ id, revision: (previous?.revision ?? 0) + 1 }));
                   }}
