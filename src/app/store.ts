@@ -1,12 +1,14 @@
 import { create } from 'zustand';
 import {
   createDocument, holePosition, DEFAULT_WIRE_DIAMETER,
-  type BoardDefinition, type BoardHole, type ProjectDocument, type WirePath, type KiCadImport, type MissingFootprint, type PhysicalFootprint, type ComponentPlacement,
+  assemblyBoards, PRIMARY_BOARD_ID,
+  type BoardDefinition, type BoardEdge, type BoardHole, type ProjectDocument, type WirePath, type KiCadImport, type MissingFootprint, type PhysicalFootprint, type ComponentPlacement,
 } from '../domain/document';
 import { axisFor, type ExtrusionDirection } from '../domain/geometry';
 import { validatePlacement, type PlacementValidation } from '../domain/placement-validation';
 import {boardHasHole} from '../domain/perfboard-library';
-import {planPlaceAll,type PlaceAllIssue} from '../domain/place-all';
+import {planPlaceAll,type PlaceAllIssue,type PlaceAllOptions} from '../domain/place-all';
+import {createAdditionalBoard,alignJoinedBoard} from '../domain/board-assembly';
 import { dragWireRoute } from '../domain/route-drag';
 
 export type ActiveTool = 'select' | 'wire' | 'move';
@@ -74,7 +76,14 @@ interface EditorState {
   commitWireDrag: (next: WirePath) => boolean;
   finishCurrentWire: () => void;
   selectWire: (id: string) => void;
-  selectBoard: () => void;
+  selectedBoardId:string;
+  pendingEdgeJoin:{boardId:string;edge:BoardEdge}|null;
+  selectBoard: (id?:string) => void;
+  addBoard:(definition:BoardDefinition)=>void;
+  setBoardType:(id:string,definition:BoardDefinition)=>boolean;
+  rotateBoard:(id:string)=>boolean;
+  clickBoardEdge:(id:string,edge:BoardEdge)=>void;
+  cancelBoardJoin:()=>void;
   resumeWire: (id: string) => void;
   deleteWire: (id: string) => void;
   renameProject: (name: string) => void;
@@ -83,7 +92,7 @@ interface EditorState {
   setNotice: (notice: string | null) => void;
   changeBoard: (board:BoardDefinition) => boolean;
   autoPlacementIssues:PlaceAllIssue[];
-  placeAll:()=>void;
+  placeAll:(options?:PlaceAllOptions)=>void;
   setDocument: (document: ProjectDocument, path?: string | null) => void;
   undo: () => void;
   redo: () => void;
@@ -112,6 +121,8 @@ export const useEditor = create<EditorState>((set, get) => ({
   setWireHandleDragging: (dragging) => set({wireHandleDragging: dragging}),
   selectedWireId: null,
   selectedComponentId: null,
+  selectedBoardId:PRIMARY_BOARD_ID,
+  pendingEdgeJoin:null,
   placementGesture: null,
   hoveredHole: null,
   selectedHole: null,
@@ -352,9 +363,9 @@ export const useEditor = create<EditorState>((set, get) => ({
       notice: null,
     };
   }),
-  placeAll:()=>{
+  placeAll:(options)=>{
     const state=get();
-    const result=planPlaceAll(state.document);
+    const result=planPlaceAll(state.document,options);
     if(result.placed){
       set({...pushDocument(state,{...state.document,placements:result.placements}),
         autoPlacementIssues:result.unplaced,placementGesture:null,
@@ -377,6 +388,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       !boardHasHole(board,w.start.hole.column,w.start.hole.row) ||
       w.throughHoles?.some(j=>!boardHasHole(board,j.hole.column,j.hole.row)))) return false;
     const placements=(current.placements??[]).map(p=>{
+      if(p.boardId&&p.boardId!==PRIMARY_BOARD_ID)return p;
       if(boardHasHole(board,p.anchorHole.column,p.anchorHole.row)) return p;
       // Retain the real-world X/Z staging position when a board shrinks.
       const [x,,z]=holePosition(current.board,p.anchorHole);
@@ -384,12 +396,72 @@ export const useEditor = create<EditorState>((set, get) => ({
         anchorHole:{column:Math.max(0,Math.min(board.columns-1,p.anchorHole.column)),
           row:Math.max(0,Math.min(board.rows-1,p.anchorHole.row))}};
     });
-    set({...pushDocument(state,{...current,board,placements}),
+    const updatedBoards=assemblyBoards(current).map((item,index)=>
+      index===0?{...item,definition:board}:item);
+    set({...pushDocument(state,{...current,board,boardInstances:updatedBoards,placements}),
       autoPlacementIssues:[],placementGesture:null,wireHandleDragging:false,activeWireId:null,
       selectedHole:null,hoveredHole:null,tool:'select',
       notice:'Board changed. Review placed components and existing wiring for physical fit.'});
     return true;
   },
+  addBoard:(definition)=>{
+    const state=get();
+    const next=createAdditionalBoard(state.document,definition);
+    const boardInstances=[...assemblyBoards(state.document),next];
+    set({...pushDocument(state,{...state.document,boardInstances}),
+      selectedBoardId:next.id,pendingEdgeJoin:null,selectedComponentId:null,
+      selectedWireId:null,selectedHole:null,placementGesture:null,tool:'select',notice:null});
+  },
+  setBoardType:(id,definition)=>{
+    const state=get();
+    const current=assemblyBoards(state.document);
+    const target=current.find(item=>item.id===id);
+    if(!target)return false;
+    if(id===PRIMARY_BOARD_ID||id===current[0].id)return state.changeBoard(definition);
+    // Secondary board substitutions must not invalidate a placed component's
+    // local anchor without review; reject shrinking such occupied boards.
+    if((state.document.placements??[]).some(p=>p.boardId===id&&
+      !boardHasHole(definition,p.anchorHole.column,p.anchorHole.row)))return false;
+    const updated=current.map(item=>item.id===id?{...item,definition,joinedTo:undefined}:item);
+    set({...pushDocument(state,{...state.document,boardInstances:updated}),
+      pendingEdgeJoin:null,notice:null});
+    return true;
+  },
+  rotateBoard:(id)=>{
+    const state=get();
+    const items=assemblyBoards(state.document);
+    const target=items.find(item=>item.id===id);
+    if(!target)return false;
+    // Embedded wire points are absolute in V1; never rotate such a board.
+    if(id===items[0].id&&(state.document.wires.length||
+       (state.document.placements??[]).some(p=>!p.boardId||p.boardId===id)))return false;
+    if((state.document.placements??[]).some(p=>p.boardId===id)||
+      target.joinedTo||items.some(item=>item.joinedTo?.boardId===id))return false;
+    const updated=items.map(item=>item.id===id?{...item,
+      rotationQuarterTurns:((item.rotationQuarterTurns+1)%4) as 0|1|2|3}:item);
+    set({...pushDocument(state,{...state.document,boardInstances:updated}),pendingEdgeJoin:null});
+    return true;
+  },
+  clickBoardEdge:(id,edge)=>{
+    const state=get();
+    if(!state.pendingEdgeJoin){
+      set({pendingEdgeJoin:{boardId:id,edge},selectedBoardId:id});
+      return;
+    }
+    const first=state.pendingEdgeJoin;
+    if(first.boardId===id){
+      set({pendingEdgeJoin:null,notice:'A board cannot join to itself.'});
+      return;
+    }
+    const updated=alignJoinedBoard(assemblyBoards(state.document),first.boardId,first.edge,id,edge);
+    if(!updated){
+      set({pendingEdgeJoin:null,notice:'Cannot join these edges: board overlap, an existing join, or unsupported alignment.'});
+      return;
+    }
+    set({...pushDocument(state,{...state.document,boardInstances:updated}),
+      selectedBoardId:id,pendingEdgeJoin:null,notice:null});
+  },
+  cancelBoardJoin:()=>set({pendingEdgeJoin:null}),
   setNotice: (notice) => set({ notice }),
   setShortcutOpen: (shortcutOpen) => set({ shortcutOpen }),
   startWire: (hole) => {
@@ -463,9 +535,9 @@ export const useEditor = create<EditorState>((set, get) => ({
       activeWireId: state.tool === 'wire' ? id : null,
     };
   }),
-  selectBoard: () => set((state) => state.activeWireId
+  selectBoard: (id=PRIMARY_BOARD_ID) => set((state) => state.activeWireId
     ? { notice: 'Press Space to finish the current wire before selecting the board.' }
-    : { selectedWireId:null, selectedComponentId:null, selectedHole:null,
+    : { selectedBoardId:id,pendingEdgeJoin:null,selectedWireId:null, selectedComponentId:null, selectedHole:null,
         activeWireId:null,tool:state.tool==='move'?'select':state.tool }),
   resumeWire: (id) => set((state) => {
     if (!state.document.wires.some((wire) => wire.id === id)) return {};
@@ -512,6 +584,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     history: [], future: [], selectedComponentId: null, selectedWireId: null, placementGesture: null,
     autoPlacementIssues:[],
     activeWireId: null, wireHandleDragging:false, selectedHole: null, hoveredHole: null,
+    selectedBoardId:assemblyBoards(document)[0].id,pendingEdgeJoin:null,
     shortcutOpen: false, tool: 'select', notice: null,
   }),
   undo: () => set((state) => {
@@ -519,6 +592,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     const previous = state.history[state.history.length - 1];
     return {
       document: previous,
+      selectedBoardId:assemblyBoards(previous)[0].id,pendingEdgeJoin:null,
       placementGesture: null,
       wireHandleDragging:false,
       selectedComponentId: previous.kicad?.components.some(component =>
@@ -536,6 +610,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     const next = state.future[0];
     return {
       document: next,
+      selectedBoardId:assemblyBoards(next)[0].id,pendingEdgeJoin:null,
       placementGesture: null,
       wireHandleDragging:false,
       selectedComponentId: next.kicad?.components.some(component =>
