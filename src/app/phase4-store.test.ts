@@ -2,6 +2,9 @@ import {beforeEach,describe,expect,it} from 'vitest';
 import {createDocument,holePosition} from '../domain/document';
 import {PERFBOARD_PRESETS,makeCustomBoard} from '../domain/perfboard-library';
 import {isDocumentDirty,useEditor} from './store';
+import {assemblyBoards} from '../domain/document';
+import {createAdditionalBoard} from '../domain/board-assembly';
+import {boardToWorldXZ,componentPlacementAtWorldXZ} from '../domain/component-board-transfer';
 
 describe('Phase 4 board changes and automatic placement',()=>{
   beforeEach(()=>useEditor.getState().setDocument(createDocument()));
@@ -136,6 +139,42 @@ describe('Phase 4 board changes and automatic placement',()=>{
     useEditor.getState().undo();
     expect(useEditor.getState().document.placements).toEqual(doc.placements);
     expect(useEditor.getState().unplaceComponents(['B'])).toBe(0);
+  });
+
+  it('commits a cross-board move and its board assignment together, then undoes both',()=>{
+    const doc=createDocument();
+    const originalBoard=assemblyBoards(doc)[0];
+    const secondary=createAdditionalBoard(doc,PERFBOARD_PRESETS[0]);
+    doc.boardInstances=[originalBoard,secondary];
+    doc.kicad={sourcePath:'a',schematicPath:'a',cliVersion:'10',sheets:[],netCount:0,
+      components:[{id:'U1',reference:'U1',value:'Part',footprint:'Test:Single',
+        libraryId:'Test:Single',sheetPath:'/',pins:{}}],
+      footprints:{'Test:Single':{id:'Test:Single',anchorPad:'1',graphics:[],models:[],
+        boundsMm:[-.6,-.6,.6,.6],pads:[{
+          number:'1',kind:'thru_hole',shape:'circle',atMm:[0,0],
+          rotationDeg:0,sizeMm:[1.2,1.2],drillMm:[.7,.7],layers:['*.Cu'],
+        }]}},
+    };
+    const original={componentId:'U1',boardId:originalBoard.id,
+      anchorHole:{column:4,row:5},rotationQuarterTurns:0 as const,
+      side:'top' as const};
+    doc.placements=[original];
+    doc.componentBoardAssignments={'U1':originalBoard.id};
+    useEditor.getState().setDocument(doc);
+    useEditor.getState().selectComponent('U1');
+    useEditor.getState().setTool('move');
+    expect(useEditor.getState().beginPlacementGesture('U1','move')).toBe(true);
+    const [wx,wz]=boardToWorldXZ(secondary,0,0);
+    const next=componentPlacementAtWorldXZ(doc,original,wx,wz);
+    expect(next?.boardId).toBe(secondary.id);
+    useEditor.getState().updatePlacementGesture(next);
+    expect(useEditor.getState().commitPlacementGesture()).toBe(true);
+    const saved=useEditor.getState().document;
+    expect(saved.placements?.[0].boardId).toBe(secondary.id);
+    expect(saved.componentBoardAssignments?.U1).toBe(secondary.id);
+    useEditor.getState().undo();
+    expect(useEditor.getState().document.placements?.[0]).toEqual(original);
+    expect(useEditor.getState().document.componentBoardAssignments?.U1).toBe(originalBoard.id);
   });
 
 });
