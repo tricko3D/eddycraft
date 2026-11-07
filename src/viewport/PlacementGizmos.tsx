@@ -213,7 +213,7 @@ export function PlacementGizmos({componentId,placement,board,boardInstance,footp
     const screenStep=[to[0]-from[0],to[1]-from[1]] as const;
 
     const onMove=(native:PointerEvent)=>{
-      if(dragRef.current?.pointerId!==native.pointerId) return;
+      if(native.pointerId!==event.pointerId) return;
       const state=useEditor.getState();
       if(!state.placementGesture) {
         dragRef.current?.cancel();dragRef.current=null;return;
