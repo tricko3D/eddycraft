@@ -147,7 +147,19 @@ function snapCrossBoardRoute(
 ):Vec3 {
   if(Math.abs(direction[1])>0.5)return endpoint;
   const boards=assemblyBoards(project);
-  const source=boardAtWorldXZ(project,start[0],start[2])??
+  // Entering a board's non-drilled finger margin does not mean the wire
+  // has joined its hole grid. Retain the last true drilled owner until a
+  // valid destination cell is reached, even across separate short drags.
+  const lastDrilledOwner=[...wire.points].reverse().map(point=>{
+    const board=boardAtWorldXZ(project,point[0],point[2]);
+    if(!board)return undefined;
+    const [x,z]=worldToBoardXZ(board,point[0],point[2]);
+    const hole=drilledHoleAtLocalXZ(board.definition,x,z);
+    if(!hole)return undefined;
+    const [hx,,hz]=boardHoleWorld(board,hole);
+    return Math.hypot(hx-point[0],hz-point[2])<1e-4?board:undefined;
+  }).find(Boolean);
+  const source=lastDrilledOwner ??
     boards.find(board=>board.id===(wire.start.boardId??boards[0].id))??boards[0];
   const dest=boardAtWorldXZ(project,endpoint[0],endpoint[2]);
   if(!dest||dest.id===source.id)return endpoint;
