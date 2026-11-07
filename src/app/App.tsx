@@ -680,7 +680,10 @@ function Inspector({onChangeBoard,onRotateBoard}:{
   const boards=assemblyBoards(document);
   const activeBoard=boards.find(item=>item.id===selectedBoardId)??boards[0];
   const board = activeBoard.definition;
-  const holeCoordinates = selectedHole ? holePosition(board, selectedHole) : null;
+  const holeCoordinates = selectedHole &&
+    selectedHole.column>=0 && selectedHole.column<board.columns &&
+    selectedHole.row>=0 && selectedHole.row<board.rows
+      ? holePosition(board,selectedHole) : null;
   const end = wire?.points[wire.points.length - 1];
 
   return (
@@ -1741,7 +1744,11 @@ export function App() {
         const placement=project.placements?.find(p=>p.componentId===component.id);
         const placed=Boolean(placement);
         const locked=Boolean(placement?.locked);
-        const staged=Boolean(placement && isStagedOffBoard(project.board,placement));
+        const boardOwner=assemblyBoards(project).find(b=>
+          b.id===(placement?.boardId??assemblyBoards(project)[0].id))
+          ??assemblyBoards(project)[0];
+        const staged=Boolean(placement && isStagedOffBoard(
+          boardOwner.definition,placement));
         const mapped = kicad.sheets.some(sheet =>
           sheet.locations?.some(location => location.componentId === component.id));
         if(selectedComponentIds.length>1&&selectedComponentIds.includes(component.id)){

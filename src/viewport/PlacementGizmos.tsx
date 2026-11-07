@@ -116,9 +116,11 @@ export function PlacementGizmos({componentId,placement,board,boardInstance,footp
   const [baseX,baseY,baseZ]=layout.base;
   const [topX,topY,topZ]=layout.top;
   const radius=layout.radius*1.16;
-  const currentYaw=active?.rotationDeg ?? (active?.rotationQuarterTurns!==undefined
-    ? active.rotationQuarterTurns*90
-    : placement.rotationDeg ?? placement.rotationQuarterTurns*90);
+  const currentYaw=(groupMode?0:(active?.rotationDeg ??
+    (active?.rotationQuarterTurns!==undefined
+      ? active.rotationQuarterTurns*90
+      : placement.rotationDeg ?? placement.rotationQuarterTurns*90)))+
+    (groupMode?0:boardInstance.rotationQuarterTurns*90);
   // World Y rotation and X/Z polar angles have opposite signs.
   const markerAngle=-currentYaw*RAD;
   const ringActive=hovered==='rotate' || gesture?.source==='rotate';
@@ -161,7 +163,8 @@ export function PlacementGizmos({componentId,placement,board,boardInstance,footp
       mode==='rotate'?'rotate':'move')) return;
 
     const startX=event.clientX,startY=event.clientY;
-    const yawAtStart=placement.rotationDeg ?? placement.rotationQuarterTurns*90;
+    const yawAtStart=(placement.rotationDeg ?? placement.rotationQuarterTurns*90)+
+      boardInstance.rotationQuarterTurns*90;
     camera.updateMatrixWorld();
     const viewport=gl.domElement.getBoundingClientRect();
     const projectedCenter=new THREE.Vector3(x,ringY,z).project(camera);
@@ -211,7 +214,8 @@ export function PlacementGizmos({componentId,placement,board,boardInstance,footp
         if(next===null) return;
         if(previousAngle!==null) accumulated+=shortestAngleDelta(next,previousAngle);
         previousAngle=next;
-        const quarterTurn=snapYawQuarterTurn(yawAtStart-accumulated*DEG);
+        const quarterTurn=snapYawQuarterTurn(
+          yawAtStart-accumulated*DEG-boardInstance.rotationQuarterTurns*90);
         if(groupMode){
           const delta=Math.round((-accumulated*DEG)/90);
           state.updateGroupGesture({kind:'rotate',quarterTurns:delta});
@@ -228,20 +232,18 @@ export function PlacementGizmos({componentId,placement,board,boardInstance,footp
         const motion=[native.clientX-startX,native.clientY-startY] as const;
         const offset=projectedAxisOffsetMm(motion,screenStep,board.pitchMm);
         if(offset===null) return;
-        const targetX=frame.position[0]+(mode==='x'?offset:0);
-        const targetZ=frame.position[2]+(mode==='z'?offset:0);
-        // Travel along the original board's local axes, but detect board
-        // transfer in assembly world coordinates, preserving world rotation.
+        // Both the visible axis and the drag displacement are world-aligned.
+        // A board transfer can never reverse the meaning of a red/blue arrow.
         if(groupMode){
-          const delta=boardToWorldXZ(boardInstance,
-            mode==='x'?offset:0,mode==='z'?offset:0);
-          const origin=boardToWorldXZ(boardInstance,0,0);
           state.updateGroupGesture({kind:'translate',
-            dx:delta[0]-origin[0],dz:delta[1]-origin[1]});
+            dx:mode==='x'?offset:0,dz:mode==='z'?offset:0});
         }else{
-          const [worldX,worldZ]=boardToWorldXZ(boardInstance,targetX,targetZ);
+          const [anchorX,anchorZ]=boardToWorldXZ(boardInstance,
+            frame.position[0],frame.position[2]);
           const candidate=componentPlacementAtWorldXZ(
-            state.document,placement,worldX,worldZ);
+            state.document,placement,
+            anchorX+(mode==='x'?offset:0),
+            anchorZ+(mode==='z'?offset:0));
           if(candidate)state.updatePlacementGesture(candidate);
         }
       }
