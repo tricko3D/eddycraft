@@ -19,35 +19,49 @@ Status must be updated from verified results, not from code being written. No re
 
 See **[Physical component workflow implementation plan](physical-component-workflow-plan.md)** for the agreed ordered scope, UX decisions, phases, acceptance criteria and open design details. It covers footprint-accurate models, project-scoped automatic preparation, the isolated 3D viewer, unified component browser, context menus, drag placement, constrained 3D gizmos, bottom-side mounting, Place All and verification. **Planning reference only; not marked as implemented.**
 
-## Phase 4: board library, diagnostics and automatic placement (draft PR)
+## Phase 4: multi-board physical assembly and Place All (draft PR #11)
 
-The following features have been implemented in the Phase 4 branch but require
-TypeScript/Vitest compilation, real KiCad projects and native Windows/macOS UI verification:
+**In code, not yet compiled or native-tested:** A 3D-first physical board
+assembly now supports more than one independently positioned board instance,
+including the previous single-board documents (which are interpreted as a
+primary board). Each new board is placed at a fixed 12 mm edge spacing. Boards
+can be rotated only in 90 degree steps and connected by clicking edge puzzle
+handles on different boards; self-joins and board overlaps are rejected.
+Joining denotes physical proximity, **never automatic electrical connectivity**.
 
-- A board library with common nominal 5×7, 7×9, 9×15 and 10×15 cm
-  pad-per-hole sizes, plus a custom columns/rows, pitch, thickness, drill and
-  pad size editor. Optional edge tabs add actual board outline geometry but no
-  holes. Supplier-specific exact dimensions remain out of scope.
-- A Board Library dialog on New Assembly and a Change Board command.
-  Changes are undoable; wires prevent topology-changing board resizes to avoid
-  shifting their saved geometry. Clamped component anchors retain their former
-  world-space location as a staged free position when the new board shrinks.
-- A saved/modified and millimetres status bar with an expandable Problems
-  drawer. Diagnostics are re-derived from source and current physical state,
-  including unresolved KiCad footprints, missing models, placement warnings and
-  wire-hole references, plus temporary Place All failures. Model retries are
-  per footprint. The persistent application log remains separate.
-- Place All evaluates currently unplaced through-hole components with real
-  imported footprint geometry and tries both faces and quarter-turn rotations.
-  It preserves all existing placements and creates one undoable history item.
-  Unplaceable parts remain unplaced with explanations; unsafe or uncertain
-  automatic placements are rejected conservatively.
-- Tests cover basic board definitions, board changes, diagnostics, automatic
-  placement and preserving locked/manual placements.
+The old tab protrusions were replaced with continuous 7.6 mm edge solder
+rails, copper rings around oblong solder slots and four circular screw holes.
+These are representative geometries, not a manufacturer's mechanical drawing.
+The regular 2.54 mm hole grid remains distinct from the solder rails. Common
+nominal board sizes and editable custom sizes are available through the
+Boards tree **+** button or by changing a selected board's type in Properties.
+The picker has a left board list and a live 3D preview. No board modal is
+opened automatically when creating a new assembly.
 
-**Limits:** no electrical netlist DRC, routing optimizer, automatic wiring,
-multi-board assembly, stripboard, manufacturer-precise tabs, guaranteed 3D
-collision detection or independent validation of placement on real hardware.
-The packing candidate budget is bounded for interactive use and may leave a
-part unplaced even when a valid layout exists elsewhere on a very large board.
-Native model conversion and end-to-end interaction remain unverified.
+Every component can be explicitly assigned to a board in Properties before
+manual placement. Placements retain their board identity in the document.
+The Place All dialog lets the user choose a board and mounting side for each
+unplaced component, or route all components from a KiCad sheet to one board
+using a sheet-level board control. Component side is the default. The
+conservative placement planner tries 90 degree orientations on the selected
+face and board; it preserves existing manual/locked placements and reports
+unplaceable parts. Board assignments are saved even when a part cannot be
+automatically placed.
+
+The full status bar opens a compact Problems drawer on click or keyboard.
+Errors and warnings include board-body overlap, missing models/footprints and
+conservative component courtyard/pad issues. Model retry is per footprint.
+Board collisions are based on physical rectangular outlines, **not exact
+mesh-mesh collision tests**. Project saves and undo carry the board and
+component assignment data.
+
+**Remaining acceptance limits:** TypeScript/Vitest and native Windows/macOS
+verification have not been run in this environment, and real KiCad multi-sheet
+assembly needs hands-on testing. V1 manual wiring/hole picking is still scoped
+to the primary board; secondary-board wire routing is not implemented.
+Rotation of occupied or joined boards is restricted until every wire and
+interaction gizmo can safely follow the board transform. The primary-board
+component gizmo remains the only fully supported interactive movement handle.
+No electrical DRC, automatic wiring, arbitrary board meshes, exact mechanical
+fit checking or manufacturer-specific dimensions are claimed. All these
+features remain provisional until tested in a native Tauri build.
