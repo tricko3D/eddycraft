@@ -1,7 +1,8 @@
 import {describe,expect,it} from 'vitest';
 import {createDocument,assemblyBoards,type PhysicalFootprint} from './document';
 import {createAdditionalBoard} from './board-assembly';
-import {PERFBOARD_PRESETS} from './perfboard-library';
+import {PERFBOARD_PRESETS,makeCustomBoard} from './perfboard-library';
+import {isStagedOffBoard} from './placement-validation';
 import {planPlaceAll} from './place-all';
 
 const footprint:PhysicalFootprint={id:'Test:DIP',pads:[
@@ -48,4 +49,25 @@ describe('Place All',()=>{
     expect(r.placed).toBe(0);
     expect(r.unplaced).toHaveLength(2);
   });
+  it('lines up overflow components beside the board rather than discarding them',()=>{
+    const doc=project();
+    const tiny=makeCustomBoard({columns:2,rows:2,pitchMm:2.54,
+      thicknessMm:1.6,holeDiameterMm:1,padDiameterMm:1.9,edgeTabs:false});
+    doc.board=tiny;
+    doc.boardInstances=[{...assemblyBoards(doc)[0],definition:tiny}];
+    doc.kicad!.components=['U1','U2','U3','U4'].map(id=>({
+      id,reference:id,value:'Header',footprint:'Test:DIP',
+      libraryId:'Test:DIP',sheetPath:'/',pins:{},
+    }));
+    const result=planPlaceAll(doc);
+    expect(result.placed).toBe(4);
+    expect(result.staged).toBeGreaterThan(0);
+    const overflow=result.placements.filter(p=>p.stagedByPlaceAll);
+    expect(overflow).toHaveLength(result.staged);
+    const positions=overflow.map(p=>p.freePositionMm![0]);
+    expect(positions).toEqual([...positions].sort((a,b)=>a-b));
+    for(const p of overflow)expect(isStagedOffBoard(tiny,p)).toBe(true);
+    expect(doc.placements).toEqual([]);
+  });
+
 });
