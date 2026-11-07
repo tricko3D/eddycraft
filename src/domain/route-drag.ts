@@ -21,7 +21,9 @@ function nearestHole(board: BoardDefinition, x: number, z: number): BoardHole | 
   if (column < 0 || column >= board.columns || row < 0 || row >= board.rows) return null;
   const hx = (column - (board.columns - 1) / 2) * board.pitchMm;
   const hz = (row - (board.rows - 1) / 2) * board.pitchMm;
-  return Math.hypot(x - hx, z - hz) <= 1e-4 ? { column, row } : null;
+  return Math.hypot(x - hx, z - hz) <= 1e-4 ? {
+    column:column===0?0:column,row:row===0?0:row,
+  } : null;
 }
 
 function routeIsPhysical(points: readonly Vec3[], board: BoardDefinition, diameterMm: number): boolean {
