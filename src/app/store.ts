@@ -230,8 +230,8 @@ export const useEditor = create<EditorState>((set, get) => ({
       return {notice:'Accept or discard the active mode before selecting components.'};
     const current=state.selectedComponentIds;
     const ids=current.includes(id)?current.filter(item=>item!==id):[...current,id];
-    const groupMove=ids.length>1&&(state.document.placements??[])
-      .some(p=>ids.includes(p.componentId)&&!p.locked);
+    const groupMove=(state.document.placements??[])
+      .filter(p=>ids.includes(p.componentId)&&!p.locked).length>1;
     return {selectedComponentIds:ids,boardSelectionActive:false,
       editSession:groupMove&&!state.editSession
         ?newEditSession(state,'move'):state.editSession,
