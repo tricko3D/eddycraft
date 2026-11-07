@@ -1,12 +1,13 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Trash2, X } from 'lucide-react';
 
 export function ConfirmUnplaceDialog({ reference, onConfirm, onCancel }: {
   reference: string;
-  onConfirm: () => void;
+  onConfirm: (skipForSession:boolean) => void;
   onCancel: () => void;
 }) {
   const cancel = useRef<HTMLButtonElement>(null);
+  const [skipForSession,setSkipForSession]=useState(false);
   useEffect(() => {
     const previous=document.activeElement instanceof HTMLElement
       ? document.activeElement : null;
@@ -42,7 +43,7 @@ export function ConfirmUnplaceDialog({ reference, onConfirm, onCancel }: {
       </p>
       <footer>
         <button ref={cancel} type="button" onClick={onCancel}>Cancel</button>
-        <button type="button" className="unplace-confirm-danger" onClick={onConfirm}>
+        <button type="button" className="unplace-confirm-danger" onClick={()=>onConfirm(skipForSession)}>
           <Trash2 size={15}/> Unplace component
         </button>
       </footer>
