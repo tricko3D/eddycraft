@@ -1,13 +1,13 @@
 import { useEffect, useRef } from 'react';
 import {
   Box, CircuitBoard, FlipHorizontal2, Focus, Lock, Unlock, MapPin,
-  RotateCcw, Trash2,
+  RotateCcw, Trash2, Plus,
 } from 'lucide-react';
 import type { KiCadComponent } from '../domain/document';
 
 export type ComponentMenuAction =
   | 'schematic' | 'board' | 'browser' | 'model' | 'flip' | 'unplace'
-  | 'lock' | 'unlock';
+  | 'lock' | 'unlock' | 'place';
 
 export interface ComponentMenuTarget {
   kind: 'component';
@@ -77,13 +77,16 @@ export function ComponentContextMenu({
         <button role="menuitem" onClick={() => action('model')}>
           <Box size={15}/> View 3D model
         </button>
+        {!placed && <button role="menuitem" onClick={()=>action('place')}>
+          <Plus size={15}/> Place on assigned board
+        </button>}
         {placed && <>
           <div className="context-divider"/>
           <button role="menuitem" onClick={() => action(locked?'unlock':'lock')}>
             {locked?<Unlock size={15}/>:<Lock size={15}/>}
             {locked?'Unlock placement':'Lock placement'}
           </button>
-          {!locked && menu.source==='viewport' && <>
+          {!locked && <>
             <button role="menuitem" onClick={() => action('flip')}>
               <FlipHorizontal2 size={15}/> Flip to other side
             </button>
@@ -99,9 +102,11 @@ export function ComponentContextMenu({
 
 /** Bulk selection context: deliberately exposes only actions that operate on
  * the selection as a whole. Individual actions must not clear multi-select. */
-export function MultiComponentContextMenu({menu,count,unplaceable,onUnplace,onClose}:{
-  menu:ComponentMenuTarget;count:number;unplaceable:number;
-  onUnplace:()=>void;onClose:()=>void;
+export function MultiComponentContextMenu({
+  menu,count,unplaceable,placeable,onUnplace,onPlace,onClose,
+}:{
+  menu:ComponentMenuTarget;count:number;unplaceable:number;placeable:number;
+  onUnplace:()=>void;onPlace:()=>void;onClose:()=>void;
 }) {
   const root=useRef<HTMLDivElement>(null);
   useEffect(()=>{
@@ -125,10 +130,14 @@ export function MultiComponentContextMenu({menu,count,unplaceable,onUnplace,onCl
         <strong>{count} components selected</strong>
         <span>Selection actions</span>
       </div>
-      <button type="button" role="menuitem" disabled={!unplaceable}
+      {placeable>0&&<button type="button" role="menuitem"
+        onClick={()=>{onPlace();onClose();}}>
+        <Plus size={15}/> Place selected ({placeable})
+      </button>}
+      {unplaceable>0&&<button type="button" role="menuitem"
         onClick={()=>{onUnplace();onClose();}}>
         <Trash2 size={15}/> Unplace selected ({unplaceable})
-      </button>
+      </button>}
     </div>
   </div>;
 }
