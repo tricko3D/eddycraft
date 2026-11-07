@@ -121,3 +121,30 @@ meshes with their original geometry and transformations; model-free components
 receive a translucent fallback volume. The overlay is not pickable and does
 not change source model materials. This remains a conservative footprint/
 hole collision signal, not exact 3D mesh contact detection.
+
+
+### Phase 4 collision refinement: accelerated 3D surface intersections
+
+Collision highlights now combine conservative KiCad footprint/hole warnings
+with real converted GLB mesh-to-mesh triangle intersections. Each imported
+buffer geometry gets a cached, indirect-index BVH from `three-mesh-bvh`
+(v0.9.18); shared GLB geometry, index buffers and materials remain unchanged.
+A world-space AABB rejects distant candidates before BVH-vs-BVH triangle
+queries. Every mesh uses the same chain of transforms as the renderer:
+board placement and rotation, component's pad anchor and mounting face,
+KiCad model offset/rotation/scale, metre-to-millimetre conversion, and
+internal GLB node transforms. Models on different boards can collide across
+physical board boundaries, and the live movement candidate is evaluated.
+
+Both participants remain visibly red even at their pulse minimum. GLB
+availability changes update collision detection immediately. Where 3D data
+is missing or invalid, existing footprint and shared-hole detection remains.
+A distorted/malformed GLB is isolated instead of crashing the 3D workspace.
+
+**Limitations:** BVH currently detects intersections of rendered triangle
+surfaces, not physical contacts between entirely nested watertight volumes
+whose triangle surfaces never cross, or any user-defined clearance tolerance.
+Courtyard intersections remain a conservative additional signal even when
+meshes do not touch. No native Tauri build or Vitest execution is available
+in this integration environment; new synthetic geometry regression cases
+must be run before PR acceptance.
