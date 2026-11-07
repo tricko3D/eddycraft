@@ -2,8 +2,9 @@ import {assemblyBoards,type ProjectDocument} from './document';
 import {boardCollisionPairs} from './board-assembly';
 import {validatePlacement,isStagedOffBoard} from './placement-validation';
 import {boardHasHole} from './perfboard-library';
-type ModelSummary={status:'preparing'|'ready'|'partial'|'missing'|'failed';errors:string[]};
 import type {PlaceAllIssue} from './place-all';
+import {componentCollisionPairs} from './component-collisions';
+import type {ModelRecord} from '../viewport/model-assets';
 
 export type DiagnosticSeverity='error'|'warning';
 export interface Diagnostic {
@@ -11,7 +12,7 @@ export interface Diagnostic {
   componentId?:string;wireId?:string;
 }
 export function collectDiagnostics(
-  doc:ProjectDocument,models:Record<string,ModelSummary>={},
+  doc:ProjectDocument,models:Record<string,ModelRecord>={},
   autoPlacementIssues:PlaceAllIssue[]=[],
 ):Diagnostic[] {
   const all:Diagnostic[]=[];
@@ -40,6 +41,17 @@ export function collectDiagnostics(
     const b=names.findIndex(b=>b.id===second)+1;
     emit('error','Board collision',`Board ${a} overlaps Board ${b}`);
   }
+  // Both footprint/hole conflicts and actual BVH mesh intersections are
+  // physical collision ERRORS. The same immutable document drives the glow
+  // and Problems panel, so undo/redo cannot leave a historical collision.
+  for(const collision of componentCollisionPairs(doc,models)){
+    const a=doc.kicad?.components.find(c=>c.id===collision.firstId)?.reference??collision.firstId;
+    const b=doc.kicad?.components.find(c=>c.id===collision.secondId)?.reference??collision.secondId;
+    emit('error','Component collision',
+      `${a} intersects ${b} (${collision.kind==='mesh-intersection'?'3D mesh':
+        collision.kind==='shared-drilled-hole'?'shared drilled hole':'footprint overlap'})`,
+      collision.firstId);
+  }
   const boards=assemblyBoards(doc);
   for(const placement of doc.placements??[]) {
     const board=boards.find(b=>b.id===(placement.boardId??boards[0].id));
@@ -54,15 +66,25 @@ export function collectDiagnostics(
     const checks=validatePlacement(sameBoard,placement);
     checks.errors.forEach(msg=>emit('error','Placement',`${ref}: ${msg}`,placement.componentId));
     checks.warnings.forEach(msg=>emit('warning','Placement',`${ref}: ${msg}`,placement.componentId));
-    if(isStagedOffBoard(board.definition,placement))
-      emit('warning','Placement',`${ref}: staged outside the board`,placement.componentId);
+    if(isStagedOffBoard(board.definition,placement)) {
+      emit('warning',placement.stagedByPlaceAll?'Place All':'Placement',
+        placement.stagedByPlaceAll
+          ?`${ref}: Could not fit on the assigned board. Consider a larger board.`
+          :`${ref}: staged outside the board`,placement.componentId);
+    }
   }
   for(const wire of doc.wires) {
     const holes=[wire.start.hole,...(wire.throughHoles??[]).map(j=>j.hole)];
     if(holes.some(h=>!boardHasHole(doc.board,h.column,h.row)))
       emit('error','Wiring','Wire references a hole outside the current board',undefined,wire.id);
   }
-  for(const issue of autoPlacementIssues)
+  // Historical Place All attempts are transient; only current, genuinely
+  // unplaced items receive an attempt warning. Staged items are represented
+  // in the document above, so the same warning cannot linger after Ctrl+Z.
+  for(const issue of autoPlacementIssues) {
+    if(doc.placements?.some(p=>p.componentId===issue.componentId))continue;
+    if(!doc.kicad?.components.some(c=>c.id===issue.componentId))continue;
     emit('warning','Place All',`${issue.reference}: ${issue.reason}`,issue.componentId);
+  }
   return all;
 }
