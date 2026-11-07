@@ -362,3 +362,29 @@ available for collision checks. Do not silently move other placements.
   any board, not only the primary board. Browser drag should obey the same
   coordinate mapping. Wires remain in place, so do not assert electrical
   continuity after a cross-board transfer.
+
+
+## Exclusive editing sessions and grouped 3D transforms
+
+- `editSession` is transient editor state, not serialized into the project.
+  Starting Move/Wire or the first Board Join edge captures the immutable
+  document plus undo/redo history. Accept drops the checkpoint and exits
+  the mode. Discard restores the original document and histories, including
+  any edits committed during the session. Do not permit implicit tool switches
+  or lingering puzzle handles from board clicks while a mode is active.
+- Only component-related Place/Unplace and move/rotate/flip operate within
+  the current Move session. Wire and board tools cannot take control before
+  explicit Accept/Discard. Space accepts, Escape discards except during an
+  active drag when it first cancels that gesture. The viewport top-right
+  check/X icons always expose both operations.
+- Group transformations use common assembly-world anchor coordinates.
+  Rotate around the group's centroid, translate all components by the
+  same amount, and flip every member's face. Find a *single* snapping
+  delta from one eligible component on a board, then apply it to the whole
+  group to preserve rigid offsets. Don't individually snap every component
+  and introduce distortion. Commit the group in one undo entry.
+- Gizmo invisible pointer hit proxies must precede occluding model meshes
+  in raycasting, even when the model is closer to the camera, while ordinary
+  body clicks must not pretend to be handles. The selected GLB edges should
+  be green. Browser drag must capture the pointer and suppress native HTML
+  dragging on Mac trackpads.
