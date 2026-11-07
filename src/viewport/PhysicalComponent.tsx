@@ -209,7 +209,9 @@ export function ComponentCollisionGlow({footprint,record,phase=0}:{
   },[footprint,record,glowMaterial]);
   useFrame(({clock})=>{
     const pulse=(Math.sin(clock.elapsedTime*2.9+phase)+1)/2;
-    glowMaterial.opacity=0.10+0.44*pulse;
+    // A noticeable floor ensures both colliding parts remain visibly red,
+    // despite their deliberately staggered pulse phases.
+    glowMaterial.opacity=0.24+0.36*pulse;
   });
   useEffect(()=>()=>glowMaterial.dispose(),[glowMaterial]);
   if(!footprint)return null;
