@@ -77,7 +77,9 @@ export function collectDiagnostics(
     if(isStagedOffBoard(board.definition,placement)) {
       emit('warning',placement.stagedByPlaceAll?'Place All':'Placement',
         placement.stagedByPlaceAll
-          ?`${ref}: Could not fit on the assigned board. Consider a larger board.`
+          ?placement.stagingReason==='unsupported-pads'
+            ?`${ref}: No supported through-hole pads; staged for manual placement.`
+            :`${ref}: Could not fit on the assigned board. Consider a larger board.`
           :`${ref}: staged outside the board`,placement.componentId);
     }
   }
