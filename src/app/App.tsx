@@ -1000,7 +1000,10 @@ export function App() {
       editor.setNotice('Finish the active movement before removing a component.');
       return;
     }
-    if(editor.tool==='move')editor.finishCurrentMove();
+    if(editor.editSession?.kind==='move'){
+      editor.unplaceComponents([id]);
+      return;
+    }
     editor.selectComponent(id);
     if(useEditor.getState().selectedComponentId===id)
       useEditor.getState().unplaceSelectedComponent();
