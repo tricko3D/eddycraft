@@ -105,6 +105,8 @@ interface EditorState {
   selectWire: (id: string) => void;
   selectedBoardId:string;
   boardSelectionActive:boolean;
+  assemblySelected:boolean;
+  selectAssembly:()=>void;
   deselectBoard:()=>void;
   pendingEdgeJoin:{boardId:string;edge:BoardEdge}|null;
   selectBoard: (id?:string) => void;
@@ -213,6 +215,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   selectedComponentIds:[],
   selectedBoardId:PRIMARY_BOARD_ID,
   boardSelectionActive:false,
+  assemblySelected:false,
   pendingEdgeJoin:null,
   placementGesture: null,
   hoveredHole: null,
@@ -259,7 +262,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     const ids=state.document.kicad?.components.map(c=>c.id)??[];
     if(!ids.length)return {};
     return {selectedComponentIds:ids,selectedComponentId:null,
-      selectedWireId:null,selectedHole:null,boardSelectionActive:false,
+      selectedWireId:null,selectedHole:null,boardSelectionActive:false,assemblySelected:false,
       tool:state.editSession?.kind==='move'?'move' as const:'select' as const,
       notice:null};
   }),
@@ -270,7 +273,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       return {notice:'Accept or discard the active mode before selecting components.'};
     const current=state.selectedComponentIds;
     const ids=current.includes(id)?current.filter(item=>item!==id):[...current,id];
-    return {selectedComponentIds:ids,boardSelectionActive:false,
+    return {selectedComponentIds:ids,boardSelectionActive:false,assemblySelected:false,
       selectedComponentId:ids.length===1?ids[0]:null,
       selectedWireId:null,selectedHole:null,
       tool:state.editSession?.kind==='move'?'move' as const:'select' as const,
@@ -287,7 +290,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     if (!state.document.kicad?.components.some(component => component.id === id)) return {};
     return {
       selectedComponentId:id,selectedComponentIds:[id],
-      boardSelectionActive:false,
+      boardSelectionActive:false,assemblySelected:false,
       selectedBoardId:componentBoardOwner(state.document,id),
       selectedWireId:null,selectedHole:null,
       tool: state.tool==='move' &&
@@ -311,13 +314,18 @@ export const useEditor = create<EditorState>((set, get) => ({
     }}),selectedBoardId:boardId});
     return true;
   },
+  selectAssembly:()=>set(state=>state.editSession
+    ?{notice:'Accept or discard the active mode before selecting the assembly.'}
+    :{selectedComponentId:null,selectedComponentIds:[],selectedWireId:null,
+      selectedHole:null,activeWireId:null,boardSelectionActive:false,
+      assemblySelected:true,tool:'select',notice:null}),
   clearSelection: () => set(state => state.editSession
     ? {notice:'Accept or discard the active editing mode.'}
     : state.tool==='move'&&state.selectedComponentId
     ? {notice:'Press Space to finish moving the current component first.'}
     : state.activeWireId ? {} : {
         selectedComponentId:null,selectedComponentIds:[],selectedWireId:null,selectedHole:null,
-        boardSelectionActive:false,
+        boardSelectionActive:false,assemblySelected:false,
         placementGesture:null,tool:state.tool==='move'?'select':state.tool,
       }),
   beginPlacementGesture: (componentId, source) => {
@@ -903,7 +911,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     return {
       selectedWireId: id,
       selectedComponentId: null,selectedComponentIds:[],
-      boardSelectionActive:false,
+      boardSelectionActive:false,assemblySelected:false,
       tool: state.tool==='move'?'select':state.tool,
       selectedHole: null,
       activeWireId: state.tool === 'wire' ? id : null,
@@ -924,7 +932,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       ? {notice:'Press Space to finish moving the current component first.'}
     : state.activeWireId
       ? { notice: 'Press Space to finish the current wire before selecting the board.' }
-    : { selectedBoardId:id,boardSelectionActive:true,
+    : { selectedBoardId:id,boardSelectionActive:true,assemblySelected:false,
         pendingEdgeJoin:null,selectedWireId:null, selectedComponentId:null,
       selectedComponentIds:[], selectedHole:null,
         activeWireId:null,tool:state.tool==='move'?'select':state.tool }),
@@ -978,7 +986,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     const normalized=normalizeBoardOwnership(document);
     set({
     document:normalized, savedSnapshot: JSON.stringify(normalized), projectPath: path,
-    history: [], future: [], selectedComponentId: null, selectedComponentIds:[], selectedWireId: null, placementGesture: null,
+    assemblySelected:false,history: [], future: [], selectedComponentId: null, selectedComponentIds:[], selectedWireId: null, placementGesture: null,
     autoPlacementIssues:[],
     activeWireId: null, wireHandleDragging:false, selectedHole: null, hoveredHole: null,
     selectedBoardId:assemblyBoards(normalized)[0].id,
