@@ -42,6 +42,11 @@ export function ConfirmUnplaceDialog({ reference, onConfirm, onCancel }: {
         It will stay in the component browser and KiCad schematic. You can undo this change.
       </p>
       <footer>
+        <label className="unplace-session-choice">
+          <input type="checkbox" checked={skipForSession}
+            onChange={event=>setSkipForSession(event.target.checked)}/>
+          Don't ask this again
+        </label>
         <button ref={cancel} type="button" onClick={onCancel}>Cancel</button>
         <button type="button" className="unplace-confirm-danger" onClick={()=>onConfirm(skipForSession)}>
           <Trash2 size={15}/> Unplace component
