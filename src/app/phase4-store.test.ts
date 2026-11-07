@@ -75,4 +75,26 @@ describe('Phase 4 board changes and automatic placement',()=>{
     expect(useEditor.getState().selectedComponentIds).toEqual(['A']);
   });
 
+  it('bulk-unplaces only unlocked members of Ctrl/Cmd+A, in one undoable change',()=>{
+    const doc=createDocument();
+    doc.kicad={sourcePath:'x',schematicPath:'x',cliVersion:'10',sheets:[],netCount:0,
+      components:['A','B','C'].map(id=>({id,reference:id,value:'Part',
+        footprint:'Test:Part',libraryId:'Test:Part',sheetPath:'/',pins:{}}))};
+    doc.placements=[
+      {componentId:'A',anchorHole:{column:3,row:3},side:'top',rotationQuarterTurns:0},
+      {componentId:'B',anchorHole:{column:5,row:3},side:'top',rotationQuarterTurns:0,locked:true},
+      {componentId:'C',anchorHole:{column:7,row:3},side:'top',rotationQuarterTurns:0},
+    ];
+    useEditor.getState().setDocument(doc);
+    useEditor.getState().selectAllComponents();
+    expect(useEditor.getState().selectedComponentIds).toEqual(['A','B','C']);
+    const before=useEditor.getState().history.length;
+    expect(useEditor.getState().unplaceComponents(['A','B','C'])).toBe(2);
+    expect(useEditor.getState().document.placements?.map(p=>p.componentId)).toEqual(['B']);
+    expect(useEditor.getState().history).toHaveLength(before+1);
+    useEditor.getState().undo();
+    expect(useEditor.getState().document.placements).toEqual(doc.placements);
+    expect(useEditor.getState().unplaceComponents(['B'])).toBe(0);
+  });
+
 });
