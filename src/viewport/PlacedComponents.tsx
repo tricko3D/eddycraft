@@ -162,13 +162,15 @@ export function PlacedComponents({ onComponentMenu, showComponents = true,
     ? footprints?.[selectedComponent.footprint]??selectedModel?.footprint:undefined;
   const gizmoPlacement=gesture?.candidate?.componentId===selectedComponentId
     ? gesture.candidate : selectedPlacement;
+  const gizmoBoard=boardInstances.find(item=>
+    item.id===(gizmoPlacement?.boardId??primaryId))??boardInstances[0];
   const layout=useMemo(()=>gizmoPlacement
-    ? componentGizmoLayout(board,gizmoPlacement,selectedFootprint,selectedModel)
-    : null,[board,gizmoPlacement,selectedFootprint,selectedModel]);
+    ? componentGizmoLayout(gizmoBoard.definition,gizmoPlacement,
+        selectedFootprint,selectedModel)
+    : null,[gizmoBoard,gizmoPlacement,selectedFootprint,selectedModel]);
   // Keep the gizmo mounted for the entire pointer gesture, even while the
   // committed model is temporarily replaced by its translucent preview.
   const showGizmo = Boolean(showComponents && selectedPlacement && selectedComponent
-    && (selectedPlacement.boardId??primaryId)===primaryId
     && !selectedPlacement.locked
     && tool==='move' && (!gesture ||
        gesture.source==='move' || gesture.source==='rotate'));
@@ -195,10 +197,13 @@ export function PlacedComponents({ onComponentMenu, showComponents = true,
           onComponentMenu={onComponentMenu}/>
       </group>;
     })}
-    {showGizmo && selectedPlacement && selectedComponent && layout &&
-      <PlacementGizmos key={selectedComponent.id} componentId={selectedComponent.id}
-        placement={selectedPlacement} board={board}
-        footprint={selectedFootprint} layout={layout}/>}
+    {showGizmo && gizmoPlacement && selectedComponent && layout &&
+      <group position={[gizmoBoard.positionMm[0],0,gizmoBoard.positionMm[1]]}
+        rotation={[0,gizmoBoard.rotationQuarterTurns*Math.PI/2,0]}>
+        <PlacementGizmos key={selectedComponent.id} componentId={selectedComponent.id}
+          placement={gizmoPlacement} board={gizmoBoard.definition}
+          boardInstance={gizmoBoard} footprint={selectedFootprint} layout={layout}/>
+      </group>}
     {ghost && ghostComponent && (()=>{
       const instance=boardInstances.find(b=>b.id===(ghost.boardId??primaryId))??
         boardInstances[0];
