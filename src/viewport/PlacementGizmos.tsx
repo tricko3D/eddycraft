@@ -13,9 +13,10 @@ import {
   projectedAxisOffsetMm, shortestAngleDelta, snapYawQuarterTurn,
 } from '../domain/gizmo-movement';
 import type { GizmoLayout } from './component-gizmo-layout';
+import {startPointerDrag,type PointerDragSession} from '../input/pointer-controller';
 
 type Handle = 'x+' | 'x-' | 'z+' | 'z-' | 'rotate' | 'flip';
-type Drag = { pointerId: number; detach: () => void };
+type Drag = PointerDragSession;
 const X_COLOR = '#ff383f';
 const Z_COLOR = '#1677ff';
 const ROTATE_COLOR = '#ffb300';
@@ -159,7 +160,7 @@ export function PlacementGizmos({componentId,placement,board,boardInstance,footp
   });
 
   useEffect(()=>()=> {
-    dragRef.current?.detach();
+    dragRef.current?.cancel();
     dragRef.current=null;
     document.body.style.cursor='';
   },[]);
@@ -168,21 +169,11 @@ export function PlacementGizmos({componentId,placement,board,boardInstance,footp
     if(event.button!==0 || placement.locked) return;
     event.stopPropagation();
     event.nativeEvent.preventDefault();
-    dragRef.current?.detach();
+    dragRef.current?.cancel();
     if(groupMode){
       if(!useEditor.getState().beginGroupGesture(mode==='rotate'?'rotate':'move'))return;
     }else if(!useEditor.getState().beginPlacementGesture(componentId,
       mode==='rotate'?'rotate':'move')) return;
-
-    // Take capture on the originating 3D handle, just like the wire gizmos.
-    // This retains the active trackpad/mouse pointer while it crosses other
-    // meshes or leaves the ball's tiny projected hit target.
-    const captureTarget=event.target instanceof Element ? event.target : null;
-    try { captureTarget?.setPointerCapture(event.pointerId); } catch { /* not supported */ }
-    // OrbitControls also receives canvas-level native events; disable it
-    // immediately, before the reactive "manipulating" prop is rendered.
-    const orbit=controls as {enabled?:boolean}|null;
-    if(orbit) orbit.enabled=false;
 
     const startX=event.clientX,startY=event.clientY;
     const yawAtStart=placement.rotationDeg ?? placement.rotationQuarterTurns*90;
@@ -225,7 +216,7 @@ export function PlacementGizmos({componentId,placement,board,boardInstance,footp
       if(dragRef.current?.pointerId!==native.pointerId) return;
       const state=useEditor.getState();
       if(!state.placementGesture) {
-        dragRef.current?.detach();dragRef.current=null;return;
+        dragRef.current?.cancel();dragRef.current=null;return;
       }
       if(mode==='rotate') {
         // Recover the ring's real X/Z bearing from its projected ellipse,
@@ -270,25 +261,17 @@ export function PlacementGizmos({componentId,placement,board,boardInstance,footp
         }
       }
     };
-    const end=(native:PointerEvent)=>{
-      if(dragRef.current?.pointerId!==native.pointerId) return;
-      dragRef.current.detach();dragRef.current=null;
-      setHovered(null);document.body.style.cursor='';
-      if(native.type==='pointercancel') useEditor.getState().cancelPlacementGesture();
-      else useEditor.getState().commitPlacementGesture();
-    };
-    const detach=()=>{
-      window.removeEventListener('pointermove',onMove);
-      window.removeEventListener('pointerup',end);
-      window.removeEventListener('pointercancel',end);
-      try { captureTarget?.releasePointerCapture(event.pointerId); }
-      catch { /* capture may have ended during pointercancel */ }
-    };
-    dragRef.current={pointerId:event.pointerId,detach};
-    window.addEventListener('pointermove',onMove);
-    window.addEventListener('pointerup',end);
-    window.addEventListener('pointercancel',end);
-    document.body.style.cursor='grabbing';
+    dragRef.current=startPointerDrag({
+      pointerId:event.pointerId,host:window,captureTarget:gl.domElement,
+      controls:controls as {enabled?:boolean}|null,
+      cursorTarget:document.body,cursor:'grabbing',onMove,
+      onFinish:(commit)=>{
+        dragRef.current=null;
+        setHovered(null);
+        if(commit)useEditor.getState().commitPlacementGesture();
+        else useEditor.getState().cancelPlacementGesture();
+      },
+    });
   };
 
   const hover=(handle:Handle,value:boolean)=>{
