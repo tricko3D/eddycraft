@@ -145,14 +145,14 @@ function SolderedTerminations({wire,project,displayStyle}:{
         return (
           <group key={`${board.id}:${hole.column}:${hole.row}`} position={[x,0,z]}>
             <mesh position={[0, -def.thicknessMm / 2, 0]}>
-              <cylinderGeometry args={[barrelRadius, barrelRadius, board.thicknessMm + 0.20, 24]} />
+              <cylinderGeometry args={[barrelRadius, barrelRadius, def.thicknessMm + 0.20, 24]} />
               <WireSurfaceMaterial displayStyle={displayStyle} color="#C9CDD4" metal/>
             </mesh>
             <mesh position={[0, 0.09, 0]} scale={[solderRadius, 0.145, solderRadius]}>
               <sphereGeometry args={[1, 24, 12]} />
               <WireSurfaceMaterial displayStyle={displayStyle} color="#CBCFD6" metal/>
             </mesh>
-            <mesh position={[0, -board.thicknessMm - 0.09, 0]}
+            <mesh position={[0, -def.thicknessMm - 0.09, 0]}
               scale={[solderRadius, 0.145, solderRadius]}>
               <sphereGeometry args={[1, 24, 12]} />
               <WireSurfaceMaterial displayStyle={displayStyle} color="#CBCFD6" metal/>
