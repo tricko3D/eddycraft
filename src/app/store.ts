@@ -8,6 +8,7 @@ import { axisFor, type ExtrusionDirection } from '../domain/geometry';
 import { validatePlacement, type PlacementValidation } from '../domain/placement-validation';
 import {boardHasHole} from '../domain/perfboard-library';
 import {planPlaceAll,type PlaceAllIssue,type PlaceAllOptions} from '../domain/place-all';
+import {useModelAssets} from '../viewport/model-assets';
 import {createAdditionalBoard,alignJoinedBoard,reflowFloatingBoards} from '../domain/board-assembly';
 import { dragWireRoute } from '../domain/route-drag';
 
@@ -95,7 +96,7 @@ interface EditorState {
   setNotice: (notice: string | null) => void;
   changeBoard: (board:BoardDefinition) => boolean;
   autoPlacementIssues:PlaceAllIssue[];
-  placeAll:(options?:PlaceAllOptions)=>void;
+  placeAll:(options?:PlaceAllOptions,replaceExisting?:boolean)=>void;
   setDocument: (document: ProjectDocument, path?: string | null) => void;
   undo: () => void;
   redo: () => void;
@@ -414,20 +415,29 @@ export const useEditor = create<EditorState>((set, get) => ({
       notice: null,
     };
   }),
-  placeAll:(options)=>{
+  placeAll:(options,replaceExisting=false)=>{
     const state=get();
-    const result=planPlaceAll(state.document,options);
+    const source=replaceExisting?{...state.document,placements:[]}:state.document;
+    const result=planPlaceAll(source,options,useModelAssets.getState().records);
     const assignments={...state.document.componentBoardAssignments};
     for(const [id,choice] of Object.entries(options??{}))assignments[id]=choice.boardId;
-    const changed=JSON.stringify(assignments)!==JSON.stringify(state.document.componentBoardAssignments??{});
-    if(result.placed||changed){
-      set({...pushDocument(state,{...state.document,placements:result.placements,
-        componentBoardAssignments:assignments}),
-        autoPlacementIssues:result.unplaced,placementGesture:null,
-        notice:`Placed ${result.placed} components. ${result.unplaced.length} could not be placed.`});
+    const changed=JSON.stringify(assignments)!==
+      JSON.stringify(state.document.componentBoardAssignments??{});
+    const needsChange=replaceExisting||result.placed>0||changed;
+    const message=result.staged
+      ?`${result.fitted} fitted on the board, ${result.staged} staged beside it. Not all items fit; a larger board is recommended.`
+      :`${result.fitted} components fitted on the board.`;
+    const warning=replaceExisting?' Wires were kept in place; component connections may now be broken.':'';
+    if(needsChange){
+      set({...pushDocument(state,{...state.document,
+        placements:result.placements,componentBoardAssignments:assignments}),
+        autoPlacementIssues:result.unplaced,
+        placementGesture:null,tool:'select',selectedComponentId:null,
+        selectedComponentIds:[],notice:message+warning});
     } else {
       set({autoPlacementIssues:result.unplaced,
-        notice:result.unplaced.length?`Unable to place ${result.unplaced.length} components.`:'All components are already placed.'});
+        notice:result.unplaced.length?`Could not prepare ${result.unplaced.length} components.`:
+          'All components are already placed.'});
     }
   },
   changeBoard: (board) => {
