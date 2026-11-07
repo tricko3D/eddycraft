@@ -71,6 +71,7 @@ interface EditorState {
   shortcutOpen: boolean;
   notice: string | null;
   setTool: (tool: ActiveTool) => void;
+  finishCurrentMove: () => void;
   setHoveredHole: (hole: BoardHole | null) => void;
   startWire: (hole: BoardHole) => void;
   extendActiveWire: (direction: ExtrusionDirection, signedSteps: number) => boolean;
@@ -152,6 +153,8 @@ export const useEditor = create<EditorState>((set, get) => ({
   }),
   setHoveredHole: (hole) => set({ hoveredHole: hole }),
   selectComponent: (id) => set((state) => {
+    if (state.tool==='move'&&state.selectedComponentId&&state.selectedComponentId!==id)
+      return {notice:'Press Space to finish moving the current component before selecting another.'};
     if (!state.document.kicad?.components.some(component => component.id === id)) return {};
     return {
       selectedComponentId:id,
@@ -179,14 +182,19 @@ export const useEditor = create<EditorState>((set, get) => ({
     }}),selectedBoardId:boardId});
     return true;
   },
-  clearSelection: () => set(state => state.activeWireId
-    ? {} : {
+  clearSelection: () => set(state => state.tool==='move'&&state.selectedComponentId
+    ? {notice:'Press Space to finish moving the current component first.'}
+    : state.activeWireId ? {} : {
         selectedComponentId:null,selectedWireId:null,selectedHole:null,
         placementGesture:null,tool:state.tool==='move'?'select':state.tool,
       }),
   beginPlacementGesture: (componentId, source) => {
     const state = get();
     if (!state.document.kicad?.components.some(c => c.id===componentId)) return false;
+    if (state.tool==='move'&&state.selectedComponentId&&state.selectedComponentId!==componentId){
+      set({notice:'Press Space to finish moving the current component first.'});
+      return false;
+    }
     const original = state.document.placements?.find(p=>p.componentId===componentId);
     if (original?.locked) {
       set({notice:'Unlock this component before changing its placement.'});
@@ -533,6 +541,8 @@ export const useEditor = create<EditorState>((set, get) => ({
   setShortcutOpen: (shortcutOpen) => set({ shortcutOpen }),
   startWire: (hole) => {
     set((state) => {
+    if(state.tool==='move'&&state.selectedComponentId)
+      return {notice:'Press Space to finish moving the current component first.'};
     if (state.tool !== 'wire') {
       return { selectedHole:hole, selectedWireId:null, selectedComponentId:null,
         activeWireId:null, tool:state.tool==='move'?'select':state.tool };
@@ -590,6 +600,8 @@ export const useEditor = create<EditorState>((set, get) => ({
     return true;
   },
   selectWire: (id) => set((state) => {
+    if(state.tool==='move'&&state.selectedComponentId)
+      return {notice:'Press Space to finish moving the current component first.'};
     if (!state.document.wires.some((wire) => wire.id === id)) return {};
     if (state.activeWireId && state.activeWireId !== id) {
       return { notice: 'Press Space to finish the current wire before selecting another.' };
@@ -602,8 +614,11 @@ export const useEditor = create<EditorState>((set, get) => ({
       activeWireId: state.tool === 'wire' ? id : null,
     };
   }),
-  selectBoard: (id=PRIMARY_BOARD_ID) => set((state) => state.activeWireId
-    ? { notice: 'Press Space to finish the current wire before selecting the board.' }
+  selectBoard: (id=PRIMARY_BOARD_ID) => set((state) =>
+    state.tool==='move'&&state.selectedComponentId
+      ? {notice:'Press Space to finish moving the current component first.'}
+    : state.activeWireId
+      ? { notice: 'Press Space to finish the current wire before selecting the board.' }
     : { selectedBoardId:id,pendingEdgeJoin:null,selectedWireId:null, selectedComponentId:null, selectedHole:null,
         activeWireId:null,tool:state.tool==='move'?'select':state.tool }),
   resumeWire: (id) => set((state) => {
@@ -636,6 +651,13 @@ export const useEditor = create<EditorState>((set, get) => ({
     const trimmed = name.trim();
     if (!trimmed || trimmed === state.document.name) return {};
     return pushDocument(state, { ...state.document, name: trimmed });
+  }),
+  finishCurrentMove:()=>set((state)=>{
+    if(state.tool!=='move')return {};
+    if(state.placementGesture)return {
+      notice:'Release the active component drag before finishing Move with Space.',
+    };
+    return {tool:'select' as const,notice:null,shortcutOpen:false};
   }),
   finishCurrentWire: () => set((state) => state.tool === 'wire'
     ? { activeWireId: null, selectedWireId: null, wireHandleDragging:false, shortcutOpen: false, notice: null }
