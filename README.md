@@ -111,16 +111,24 @@ The draft Phase 4 branch adds multiple physical perfboards to the 3D
 assembly. A **+** beside Boards opens a list-based board chooser with a
 3D preview. A selected board's type can be changed in Properties. Common
 pad-per-hole layouts and custom dimensions are supported, optionally with
-perforated solder edge rails and four mounting holes. Separate boards receive
+solid surface copper solder fingers and four drilled mounting holes. The
+documented 7 × 9 cm profile contains 806 regular holes and 48 solder fingers;
+other sizes are nominal. Separate boards receive
 a fixed initial gap, rotate in 90 degree increments when safe and can be joined
-by clicking a puzzle icon on an edge of one board followed by an edge of
-another. The app rejects self-joins and conflicting board geometry.
+by clicking actual 3D puzzle-shaped geometry on one board edge followed
+by an edge of another. No join handles appear for single-board assemblies,
+and joined edges expose an orange 3D separate control. The app rejects
+self-joins and conflicting board geometry.
 
 Each KiCad component has a saved board assignment. The Place All dialog
 assigns individual unplaced components, or whole KiCad schematic sheets, to
 boards and selects the component or solder side. Existing placements are
 preserved. A compact Problems drawer opens from anywhere on the bottom status
-bar and reports placement warnings, board collisions and import/model errors.
+bar or its heading and reports placement warnings, board collisions and
+import/model errors. Place All shows static component 3D snapshots (footprint
+fallback if the model is unavailable) beside the actual KiCad pad diagram.
+Native option selects have been replaced throughout the React UI with a
+consistent custom keyboard-accessible dropdown.
 
 **Limitations:** not compiled or native-tested on Windows or macOS in this
 environment. Real 3D clearance is approximated with footprint bounds,
