@@ -453,6 +453,7 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
   const selectWire = useEditor((state) => state.selectWire);
   const selectBoard = useEditor((state) => state.selectBoard);
   const selectedComponentId = useEditor((state) => state.selectedComponentId);
+  const selectedComponentIds=useEditor(state=>state.selectedComponentIds);
   const selectComponent = useEditor((state) => state.selectComponent);
   const browserScroll = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState({
@@ -529,7 +530,7 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
             const placement=document.placements?.find(p=>p.componentId===component.id);
             const owner=boards.find(b=>b.id===(placement?.boardId??boards[0].id))??boards[0];
             const staged=Boolean(placement && isStagedOffBoard(owner.definition,placement));
-            return <div className={selectedComponentId === component.id
+            return <div className={selectedComponentIds.includes(component.id)
                 ? placement?.locked ? 'tree-line depth-2 selected placement-locked'
                   : 'tree-line depth-2 selected'
                 : placement?.locked ? 'tree-line depth-2 placement-locked'
