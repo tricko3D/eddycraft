@@ -11,6 +11,10 @@ export interface BoardDefinition {
   padOuterRadiusMm: number;
   /** Optional solid extensions at the board edges, never additional drilled holes. */
   edgeTabs?: boolean;
+  /** Physical outline, independent of drilled-hole grid. Nominal board sizes
+   * may include larger non-drilled margins and solder contacts. */
+  outlineWidthMm?: number;
+  outlineDepthMm?: number;
 }
 
 export type BoardEdge='north'|'south'|'east'|'west';
@@ -262,7 +266,11 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
     || !Number.isFinite(b.padOuterRadiusMm)
     || b.padOuterRadiusMm <= b.holeRadiusMm
     || b.holeRadiusMm >= b.pitchMm / 2
-    || (b.edgeTabs !== undefined && typeof b.edgeTabs !== 'boolean')) return false;
+    || (b.edgeTabs !== undefined && typeof b.edgeTabs !== 'boolean')
+    || (b.outlineWidthMm !== undefined && (!Number.isFinite(b.outlineWidthMm)
+      || b.outlineWidthMm < (b.columns-1)*b.pitchMm + b.padOuterRadiusMm*2))
+    || (b.outlineDepthMm !== undefined && (!Number.isFinite(b.outlineDepthMm)
+      || b.outlineDepthMm < (b.rows-1)*b.pitchMm + b.padOuterRadiusMm*2))) return false;
   if(candidate.boardInstances!==undefined){
     if(!Array.isArray(candidate.boardInstances)||!candidate.boardInstances.length||
       candidate.boardInstances.length>32||
@@ -281,7 +289,11 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
           !Number.isFinite(def.holeRadiusMm)||def.holeRadiusMm<=0||
           !Number.isFinite(def.padOuterRadiusMm)||def.padOuterRadiusMm<=def.holeRadiusMm||
           def.holeRadiusMm>=def.pitchMm/2||
-          (def.edgeTabs!==undefined&&typeof def.edgeTabs!=='boolean'))return false;
+          (def.edgeTabs!==undefined&&typeof def.edgeTabs!=='boolean')||
+          (def.outlineWidthMm!==undefined&&(!Number.isFinite(def.outlineWidthMm)||
+            def.outlineWidthMm<(def.columns-1)*def.pitchMm+2*def.padOuterRadiusMm))||
+          (def.outlineDepthMm!==undefined&&(!Number.isFinite(def.outlineDepthMm)||
+            def.outlineDepthMm<(def.rows-1)*def.pitchMm+2*def.padOuterRadiusMm)))return false;
         return item.joinedTo===undefined||
           (Boolean(item.joinedTo)&&typeof item.joinedTo.boardId==='string'&&item.joinedTo.boardId!==item.id&&
             ['north','south','east','west'].includes(item.joinedTo.ownEdge)&&
