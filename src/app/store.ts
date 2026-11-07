@@ -396,8 +396,12 @@ export const useEditor = create<EditorState>((set, get) => ({
   placeAll:(options)=>{
     const state=get();
     const result=planPlaceAll(state.document,options);
-    if(result.placed){
-      set({...pushDocument(state,{...state.document,placements:result.placements}),
+    const assignments={...state.document.componentBoardAssignments};
+    for(const [id,choice] of Object.entries(options??{}))assignments[id]=choice.boardId;
+    const changed=JSON.stringify(assignments)!==JSON.stringify(state.document.componentBoardAssignments??{});
+    if(result.placed||changed){
+      set({...pushDocument(state,{...state.document,placements:result.placements,
+        componentBoardAssignments:assignments}),
         autoPlacementIssues:result.unplaced,placementGesture:null,
         notice:`Placed ${result.placed} components. ${result.unplaced.length} could not be placed.`});
     } else {
