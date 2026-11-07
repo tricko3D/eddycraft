@@ -327,13 +327,17 @@ function Header({ onCommand, showGrid, browserOpen, inspectorOpen, navigationPre
   const activeWireId = useEditor(state => state.activeWireId);
   const selectedComponentId=useEditor(state=>state.selectedComponentId);
   const placedComponent=useEditor(state=>(state.document.placements??[])
-    .some(p=>p.componentId===state.selectedComponentId));
+    .some(p=>state.selectedComponentIds.includes(p.componentId)&&!p.locked));
   const lockedPlacement=useEditor(state=>(state.document.placements??[])
-    .some(p=>p.componentId===state.selectedComponentId && Boolean(p.locked)));
+    .filter(p=>state.selectedComponentIds.includes(p.componentId))
+    .every(p=>Boolean(p.locked)));
   const hasMissingFootprints=useEditor(state=>Boolean(state.document.kicad?.missingFootprints?.length));
+  const editorMode=useEditor(state=>modeFromSession(state.editSession));
+  const dragging=useEditor(state=>Boolean(state.placementGesture||state.wireHandleDragging));
   const availability:CommandContext={
     history,future,selectedWireId,activeWireId,selectedComponentId,
     placedComponent,lockedPlacement,hasMissingFootprints,
+    editorMode,dragging,
   };
   const [opened, setOpened] = useState<MenuName | null>(null);
   const ref = useRef<HTMLElement>(null);
@@ -397,15 +401,20 @@ function CommandStrip({ onCommand }: { onCommand: (id: CommandId) => void }) {
   const selectedWireId = useEditor(state => state.selectedWireId);
   const activeWireId = useEditor(state => state.activeWireId);
   const selectedComponentId = useEditor(state => state.selectedComponentId);
-  const placedComponent = useEditor(state => !!state.document.placements?.some(p => p.componentId === state.selectedComponentId));
-  const lockedPlacement=useEditor(state=>Boolean(state.document.placements?.some(p=>
-    p.componentId===state.selectedComponentId && p.locked)));
+  const placedComponent = useEditor(state => !!state.document.placements?.some(p =>
+    state.selectedComponentIds.includes(p.componentId)&&!p.locked));
+  const lockedPlacement=useEditor(state=>(state.document.placements??[])
+    .filter(p=>state.selectedComponentIds.includes(p.componentId))
+    .every(p=>Boolean(p.locked)));
   const history=useEditor(state=>state.history.length);
   const future=useEditor(state=>state.future.length);
   const hasMissingFootprints=useEditor(state=>Boolean(state.document.kicad?.missingFootprints?.length));
+  const editorMode=useEditor(state=>modeFromSession(state.editSession));
+  const dragging=useEditor(state=>Boolean(state.placementGesture||state.wireHandleDragging));
   const availability:CommandContext={
     history,future,selectedWireId,activeWireId,selectedComponentId,
     placedComponent,lockedPlacement,hasMissingFootprints,
+    editorMode,dragging,
   };
   const visibleGroups=toolsGroups.map(group=>({
     ...group,actions:group.actions.filter(action=>
@@ -866,13 +875,17 @@ function CommandPalette({ query, onQuery, onClose, onCommand }: {
   const history=useEditor(state=>state.history.length);
   const future=useEditor(state=>state.future.length);
   const placedComponent=useEditor(state=>(state.document.placements??[])
-    .some(p=>p.componentId===state.selectedComponentId));
+    .some(p=>state.selectedComponentIds.includes(p.componentId)&&!p.locked));
   const lockedPlacement=useEditor(state=>(state.document.placements??[])
-    .some(p=>p.componentId===state.selectedComponentId && Boolean(p.locked)));
+    .filter(p=>state.selectedComponentIds.includes(p.componentId))
+    .every(p=>Boolean(p.locked)));
   const hasMissingFootprints=useEditor(state=>Boolean(state.document.kicad?.missingFootprints?.length));
+  const editorMode=useEditor(state=>modeFromSession(state.editSession));
+  const dragging=useEditor(state=>Boolean(state.placementGesture||state.wireHandleDragging));
   const availability:CommandContext={
     history,future,selectedWireId,activeWireId,selectedComponentId,
     placedComponent,lockedPlacement,hasMissingFootprints,
+    editorMode,dragging,
   };
   useEffect(() => { input.current?.focus(); }, []);
   const items = allActions.filter((action) =>
