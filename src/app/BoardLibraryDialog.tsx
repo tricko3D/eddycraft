@@ -1,12 +1,12 @@
 import {useState} from 'react';
 import {X} from 'lucide-react';
 import type {BoardDefinition} from '../domain/document';
-import {PERFBOARD_PRESETS,makeCustomBoard,boardSizeMm} from '../domain/perfboard-library';
+import {PERFBOARD_PRESETS,makeCustomBoard} from '../domain/perfboard-library';
 
 export function BoardLibraryDialog({current,onClose,onApply}:{
   current:BoardDefinition;onClose:()=>void;onApply:(board:BoardDefinition)=>boolean;
 }) {
-  const [preset,setPreset]=useState(current.id==='custom'?'custom':current.id);
+  const [preset,setPreset]=useState(PERFBOARD_PRESETS.some(p=>p.id===current.id)?current.id:'custom');
   const [columns,setColumns]=useState(current.columns);
   const [rows,setRows]=useState(current.rows);
   const [pitch,setPitch]=useState(current.pitchMm);
@@ -23,7 +23,8 @@ export function BoardLibraryDialog({current,onClose,onApply}:{
       const chosen=preset==='custom'
         ? makeCustomBoard({columns,rows,pitchMm:pitch,thicknessMm:thickness,
             holeDiameterMm:holeDiameter,padDiameterMm:padDiameter,edgeTabs})
-        : {...base!,edgeTabs};
+        : base ? {...base,edgeTabs} : makeCustomBoard({columns,rows,pitchMm:pitch,
+            thicknessMm:thickness,holeDiameterMm:holeDiameter,padDiameterMm:padDiameter,edgeTabs});
       if(!onApply(chosen)){setError('This board change would remove holes used by existing wires. Finish or move those wires first.');return;}
       onClose();
     } catch(e){setError(String(e instanceof Error?e.message:e));}
