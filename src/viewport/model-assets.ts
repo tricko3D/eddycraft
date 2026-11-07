@@ -153,17 +153,16 @@ export async function retryProjectModel(source:KiCadImport, footprint:string):Pr
   retrying.add(footprint);
   useModelAssets.getState().setRecord(footprint,{status:'preparing',parts:[],errors:[]});
   try {
-    const result=await invoke<NativeResult>('prepare_component_model',{
-      footprint,projectPath:source.sourcePath,
-    });
-    if(!isCurrent(epoch))return;
-    if(result.status==='busy'){
-      // A running batch will prepare this part when the native lock releases.
-      if(!pending.includes(footprint))pending.push(footprint);
-      useModelAssets.getState().setRecord(footprint,{status:'missing',parts:[],
-        errors:['Conversion is busy, added to the preparation queue']});
-      return;
+    let result:NativeResult|null=null;
+    for(let attempt=0;attempt<4;attempt++){
+      result=await invoke<NativeResult>('prepare_component_model',{
+        footprint,projectPath:source.sourcePath,
+      });
+      if(!isCurrent(epoch))return;
+      if(result.status!=='busy')break;
+      await new Promise(resolve=>setTimeout(resolve,1500));
     }
+    if(!result||result.status==='busy')throw new Error('Model converter is busy; retry after current conversion');
     const parts:LoadedPart[]=[];
     const errors=[...(result.errors??[])];
     for(const part of result.models??[]){
