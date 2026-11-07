@@ -285,6 +285,10 @@ export const useEditor = create<EditorState>((set, get) => ({
       }),
   beginPlacementGesture: (componentId, source) => {
     const state = get();
+    if(state.editSession && state.editSession.kind!=='move'){
+      set({notice:'Accept or discard the active mode before placing components.'});
+      return false;
+    }
     if (!state.document.kicad?.components.some(c => c.id===componentId)) return false;
     if (state.tool==='move'&&state.selectedComponentId&&state.selectedComponentId!==componentId){
       set({notice:'Press Space to finish moving the current component first.'});
@@ -773,6 +777,8 @@ export const useEditor = create<EditorState>((set, get) => ({
   setShortcutOpen: (shortcutOpen) => set({ shortcutOpen }),
   startWire: (hole) => {
     set((state) => {
+    if(state.editSession?.kind==='board-join')
+      return {notice:'Accept or discard Board Join mode before wiring.'};
     if(state.tool==='move'&&state.selectedComponentId)
       return {notice:'Press Space to finish moving the current component first.'};
     if (state.tool !== 'wire') {
@@ -833,6 +839,8 @@ export const useEditor = create<EditorState>((set, get) => ({
     return true;
   },
   selectWire: (id) => set((state) => {
+    if(state.editSession?.kind==='board-join')
+      return {notice:'Accept or discard Board Join mode before selecting wires.'};
     if(state.tool==='move'&&state.selectedComponentId)
       return {notice:'Press Space to finish moving the current component first.'};
     if (!state.document.wires.some((wire) => wire.id === id)) return {};
@@ -848,7 +856,9 @@ export const useEditor = create<EditorState>((set, get) => ({
       activeWireId: state.tool === 'wire' ? id : null,
     };
   }),
-  deselectBoard:()=>set({boardSelectionActive:false,pendingEdgeJoin:null}),
+  deselectBoard:()=>set(state=>state.editSession?.kind==='board-join'
+    ? {notice:'Accept or discard the active board join first.'}
+    : {boardSelectionActive:false,pendingEdgeJoin:null}),
   selectBoard: (id=PRIMARY_BOARD_ID) => set((state) =>
     state.editSession?.kind==='board-join'
       ? {notice:'Choose a puzzle edge, then Accept or Discard the join.'}
@@ -906,7 +916,8 @@ export const useEditor = create<EditorState>((set, get) => ({
   finishCurrentWire: () => set((state) => state.tool === 'wire'
     ? { activeWireId: null, selectedWireId: null, wireHandleDragging:false, shortcutOpen: false, notice: null }
     : {}),
-  finishWire: () => set({ activeWireId: null, wireHandleDragging:false, tool: 'select', shortcutOpen: false }),
+  finishWire: () => set({activeWireId:null,wireHandleDragging:false,
+    editSession:null,tool:'select',shortcutOpen:false}),
   markSaved: (savedDocument, path) => set((state) =>
     state.document.id !== savedDocument.id ? {} : {
       savedSnapshot: JSON.stringify(savedDocument),
