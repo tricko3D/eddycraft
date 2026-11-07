@@ -23,6 +23,20 @@ describe('one mode decision point for migrated editor commands',()=>{
     expect(decideEditorCommand(context,'place-all')).toEqual({kind:'accept-first'});
     expect(decideEditorCommand(context,'unplace')).toEqual({kind:'accept-first'});
   });
+  it('resolves all selection targets through the same mode policy',()=>{
+    const actions=['select-components','select-wire','select-hole',
+      'select-board','select-assembly','clear-selection'] as const;
+    for(const mode of ['idle','component-move','wire-edit','board-join'] as EditorModeKind[]){
+      for(const command of actions){
+        const allowed=mode==='idle' ||
+          (mode==='component-move' && command==='select-components') ||
+          (mode==='wire-edit' && (command==='select-wire'||command==='select-hole'));
+        expect(decideEditorCommand({mode,dragging:false},command).kind).toBe(
+          allowed?'allow':'reject');
+        expect(decideEditorCommand({mode,dragging:true},command).kind).toBe('reject');
+      }
+    }
+  });
   it('permits ordinary selection without entering any transaction',()=>{
     for(const mode of ['idle','component-move'] as const)
       expect(decideEditorCommand({mode,dragging:false},'select-components'))
