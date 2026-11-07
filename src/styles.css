@@ -989,3 +989,33 @@ button svg { flex: 0 0 auto; }
 /* Footprint preview uses the same complete KiCad legend texture as the placed item. */
 .place-all-footprint img {display:block;max-width:100%;width:100%;height:50px;object-fit:contain;}
 .place-all-footprint small {max-width:100%;text-overflow:ellipsis;overflow:hidden;}
+
+/* Place All previews act as ordinary buttons, not ornamental cards. */
+.place-all-preview-button {display:block;flex:none;width:82px;min-width:0;
+  border:0;border-radius:4px;padding:0;margin:0;background:transparent;
+  text-align:center;cursor:pointer;font:inherit;}
+.place-all-preview-button:hover .place-all-snapshot,
+.place-all-preview-button:hover .place-all-footprint {
+  border-color:#73a5e4;box-shadow:0 0 0 1px #9bc3f3;}
+.place-all-preview-button:focus-visible {outline:2px solid #4082d5;outline-offset:2px;}
+.place-all-preview-button .place-all-snapshot,
+.place-all-preview-button .place-all-footprint {pointer-events:none;}
+
+/* Reuse the same model viewer, adding a truly isolated footprint-only tab. */
+.model-viewer-tabs {display:flex;align-items:stretch;gap:5px;padding:0 16px;
+  height:37px;flex:none;border-bottom:1px solid #dce4ee;background:#f8fafc;}
+.model-viewer-tabs button {padding:8px 14px;min-width:96px;border:0;
+  border-bottom:2px solid transparent;background:transparent;
+  color:#61738a;font-size:12px;font-family:inherit;cursor:pointer;}
+.model-viewer-tabs button:hover {background:#edf3fc;color:#245b99;}
+.model-viewer-tabs button[aria-selected="true"] {border-bottom-color:#3371cd;
+  background:#eef4fe;color:#1d5bac;}
+.model-viewer-tabs button:focus-visible {outline:2px solid #4688da;outline-offset:-2px;}
+.model-viewer-footprint-view {position:relative;display:flex;align-items:center;
+  justify-content:center;flex:1;min-height:200px;overflow:hidden;padding:22px;
+  background:#eef1f6;}
+.model-viewer-footprint-view>img {display:block;max-width:100%;max-height:100%;
+  object-fit:contain;image-rendering:auto;}
+.model-viewer-footprint-view>span {color:#708298;font-size:12px;}
+.model-viewer-footprint-caption {position:absolute;left:14px;right:14px;
+  bottom:10px;font-size:11px;color:#718198;pointer-events:none;}
