@@ -3,6 +3,7 @@ import {createDocument,assemblyBoards} from './document';
 import {
   alignJoinedBoard,boardCollisionPairs,boardPhysicalSize,boardBounds,
   createAdditionalBoard,FREE_BOARD_GAP_MM,boardsOverlap,reflowFloatingBoards,
+  boardMountingHoles,boardSolderFingers,
 } from './board-assembly';
 import {PERFBOARD_PRESETS} from './perfboard-library';
 
@@ -33,6 +34,26 @@ describe('multiple perfboard assembly',()=>{
     expect(boardBounds(next).left-boardBounds(first).right)
       .toBeCloseTo(FREE_BOARD_GAP_MM);
     expect(boardsOverlap(first,next)).toBe(false);
+  });
+  it('uses real fixing bores and solid copper fingers, not drilled edge slots',()=>{
+    const board={...PERFBOARD_PRESETS[1],edgeTabs:true};
+    const mounting=boardMountingHoles(board);
+    const fingers=boardSolderFingers(board);
+    expect(mounting).toHaveLength(4);
+    expect(fingers).toHaveLength(48);
+    const gridLimitZ=(board.rows-1)*board.pitchMm/2+board.padOuterRadiusMm;
+    for(const finger of fingers) {
+      // Copper never intrudes into the last regular drilled row.
+      expect(Math.abs(finger.z)-finger.rz).toBeGreaterThan(gridLimitZ);
+    }
+    const [width,height]=boardPhysicalSize(board);
+    expect([width,height]).toEqual([90,70]);
+    for(const [x,z] of mounting){
+      expect(Math.abs(x)).toBeLessThan(width/2);
+      expect(Math.abs(z)).toBeLessThan(height/2);
+    }
+    expect(boardSolderFingers({...board,edgeTabs:false})).toEqual([]);
+    expect(boardMountingHoles({...board,edgeTabs:false})).toEqual([]);
   });
   it('joins two different compatible edges without board overlap',()=>{
     const doc=createDocument();
