@@ -474,7 +474,7 @@ describe('editor document commands', () => {
     expect(useEditor.getState().placementGesture).toBeNull();
   });
 
-  it('separates selection from Move and clears component selection on empty background',()=>{
+  it('keeps movement exclusive until Space finishes the current component',()=>{
     const imported:KiCadImport={
       sourcePath:'test.kicad_pro',schematicPath:'test.kicad_sch',
       cliVersion:'10',netCount:0,sheets:[],
@@ -490,9 +490,65 @@ describe('editor document commands', () => {
     useEditor.getState().setTool('move');
     expect(useEditor.getState().tool).toBe('move');
     useEditor.getState().clearSelection();
-    expect(useEditor.getState().selectedComponentId).toBeNull();
+    expect(useEditor.getState().selectedComponentId).toBe('U');
+    expect(useEditor.getState().tool).toBe('move');
+    expect(useEditor.getState().notice).toContain('Press Space');
+    useEditor.getState().finishCurrentMove();
     expect(useEditor.getState().tool).toBe('select');
+    useEditor.getState().clearSelection();
+    expect(useEditor.getState().selectedComponentId).toBeNull();
     expect(useEditor.getState().document.placements).toHaveLength(1);
+  });
+
+  it('does not select another component, board or wire during a move session',()=>{
+    const imported:KiCadImport={
+      sourcePath:'board.kicad_pro',schematicPath:'board.kicad_sch',
+      cliVersion:'10',netCount:0,sheets:[],
+      components:['A','B'].map(id=>({id,reference:id,value:'Part',
+        footprint:'Custom:Part',libraryId:'Custom:Part',sheetPath:'/',pins:{}})),
+    };
+    useEditor.getState().importKiCad(imported);
+    useEditor.getState().selectComponent('A');
+    useEditor.getState().placeSelectedComponent({column:2,row:2});
+    useEditor.getState().selectComponent('B');
+    useEditor.getState().placeSelectedComponent({column:10,row:10});
+    useEditor.getState().selectComponent('A');
+    useEditor.getState().setTool('move');
+    expect(useEditor.getState().tool).toBe('move');
+    useEditor.getState().selectComponent('B');
+    expect(useEditor.getState().selectedComponentId).toBe('A');
+    expect(useEditor.getState().notice).toContain('Press Space');
+    expect(useEditor.getState().beginPlacementGesture('B','browser')).toBe(false);
+    expect(useEditor.getState().selectedComponentId).toBe('A');
+    useEditor.getState().selectBoard();
+    expect(useEditor.getState().selectedComponentId).toBe('A');
+    expect(useEditor.getState().tool).toBe('move');
+    useEditor.getState().finishCurrentMove();
+    expect(useEditor.getState().tool).toBe('select');
+    useEditor.getState().selectComponent('B');
+    expect(useEditor.getState().selectedComponentId).toBe('B');
+    useEditor.getState().setTool('move');
+    expect(useEditor.getState().tool).toBe('move');
+  });
+
+  it('does not terminate a live drag when Space is pressed before pointer release',()=>{
+    const imported:KiCadImport={
+      sourcePath:'board.kicad_pro',schematicPath:'board.kicad_sch',
+      cliVersion:'10',netCount:0,sheets:[],
+      components:[{id:'A',reference:'A',value:'Part',footprint:'Custom:Part',
+        libraryId:'Custom:Part',sheetPath:'/',pins:{}}],
+    };
+    useEditor.getState().importKiCad(imported);
+    useEditor.getState().selectComponent('A');
+    useEditor.getState().placeSelectedComponent({column:3,row:3});
+    useEditor.getState().setTool('move');
+    expect(useEditor.getState().beginPlacementGesture('A','move')).toBe(true);
+    useEditor.getState().finishCurrentMove();
+    expect(useEditor.getState().tool).toBe('move');
+    expect(useEditor.getState().notice).toContain('Release');
+    useEditor.getState().cancelPlacementGesture();
+    useEditor.getState().finishCurrentMove();
+    expect(useEditor.getState().tool).toBe('select');
   });
 
   it('commits exact off-board free coordinates and preserves them through undo/redo',()=>{
