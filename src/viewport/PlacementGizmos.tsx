@@ -4,10 +4,10 @@ import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useEditor } from '../app/store';
 import type {
-  BoardDefinition, ComponentPlacement, PhysicalFootprint,
+  BoardDefinition, BoardInstance, ComponentPlacement, PhysicalFootprint,
 } from '../domain/document';
 import { componentFrame } from '../domain/physical-placement';
-import { snapComponent } from '../domain/placement-validation';
+import {boardToWorldXZ,componentPlacementAtWorldXZ} from '../domain/component-board-transfer';
 import {
   angleFromProjectedRingPointer, angleFromScreenPointer,
   projectedAxisOffsetMm, shortestAngleDelta, snapYawQuarterTurn,
@@ -99,10 +99,11 @@ function FlipArrow({up,active}:{
 /** Like the wire gizmo: actual 3D handles and no floating HTML button bar.
  * Rotation occupies the component's midheight, movement its base, and the
  * current/target side indicator is above the top of the model. */
-export function PlacementGizmos({componentId,placement,board,footprint,layout}:{
+export function PlacementGizmos({componentId,placement,board,boardInstance,footprint,layout}:{
   componentId:string;
   placement:ComponentPlacement;
   board:BoardDefinition;
+  boardInstance:BoardInstance;
   footprint?:PhysicalFootprint;
   layout:GizmoLayout;
 }) {
@@ -236,12 +237,12 @@ export function PlacementGizmos({componentId,placement,board,footprint,layout}:{
         if(offset===null) return;
         const targetX=frame.position[0]+(mode==='x'?offset:0);
         const targetZ=frame.position[2]+(mode==='z'?offset:0);
-        const candidate=snapComponent(board,componentId,targetX,targetZ,
-          placement.side,placement.rotationQuarterTurns);
-        if(candidate) {
-          candidate.rotationDeg=placement.rotationDeg;
-          state.updatePlacementGesture(candidate);
-        }
+        // Travel along the original board's local axes, but detect board
+        // transfer in assembly world coordinates, preserving world rotation.
+        const [worldX,worldZ]=boardToWorldXZ(boardInstance,targetX,targetZ);
+        const candidate=componentPlacementAtWorldXZ(
+          state.document,placement,worldX,worldZ);
+        if(candidate)state.updatePlacementGesture(candidate);
       }
     };
     const end=(native:PointerEvent)=>{
