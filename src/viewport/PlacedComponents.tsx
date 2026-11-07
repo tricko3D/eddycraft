@@ -137,7 +137,6 @@ export function PlacedComponents({ onComponentMenu, showComponents = true,
 }) {
   const project=useEditor(state=>state.document);
   const modelRecords=useModelAssets(state=>state.records);
-  const board=project.board;
   const boardInstances=assemblyBoards(project);
   const primaryId=boardInstances[0].id;
   const wires=useEditor(state=>state.document.wires);

@@ -177,8 +177,8 @@ export function PlacementGizmos({componentId,placement,board,boardInstance,footp
     // Take capture on the originating 3D handle, just like the wire gizmos.
     // This retains the active trackpad/mouse pointer while it crosses other
     // meshes or leaves the ball's tiny projected hit target.
-    const captureTarget=event.target;
-    try { captureTarget.setPointerCapture(event.pointerId); } catch { /* not supported */ }
+    const captureTarget=event.target instanceof Element ? event.target : null;
+    try { captureTarget?.setPointerCapture(event.pointerId); } catch { /* not supported */ }
     // OrbitControls also receives canvas-level native events; disable it
     // immediately, before the reactive "manipulating" prop is rendered.
     const orbit=controls as {enabled?:boolean}|null;
@@ -281,7 +281,7 @@ export function PlacementGizmos({componentId,placement,board,boardInstance,footp
       window.removeEventListener('pointermove',onMove);
       window.removeEventListener('pointerup',end);
       window.removeEventListener('pointercancel',end);
-      try { captureTarget.releasePointerCapture(event.pointerId); }
+      try { captureTarget?.releasePointerCapture(event.pointerId); }
       catch { /* capture may have ended during pointercancel */ }
     };
     dragRef.current={pointerId:event.pointerId,detach};

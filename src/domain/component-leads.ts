@@ -72,7 +72,7 @@ export function componentLeadAttachments(
     );
     attachments.push({
       padIndex:index,padNumber:pad.number,hole:nearest,
-      padWorld,holeWorld,offsetMm,
+      padWorld,holeWorld:[...holeWorld],offsetMm,
       bent:offsetMm>STRAIGHT_LEAD_TOLERANCE_MM,
       leadRadiusMm,
     });
