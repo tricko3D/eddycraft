@@ -47,3 +47,17 @@ Every gate requires focused regression tests. Fast CI verifies TypeScript, Vites
 5. Validate native macOS/Windows Tauri build and interaction, persistent saves/reloads, log-file retrieval, and recovery from real renderer/GPU faults. Keep PR #18 open until native acceptance is documented.
 
 **Current safety invariant:** When a physical board with soldered wire terminals needs a new frame, reject that transform rather than leaving saved world-space wiring behind. Moving that board and its wire geometry together must be a dedicated, tested operation.
+
+## Further engineering checkpoint
+
+Additional architecture changes after the initial checkpoint:
+
+- A pure target-selection projection now drives mutually exclusive component, wire, hole, board and assembly selections. Store selection methods and S shortcuts share the same resolution logic.
+- Menus, toolbars and command palette now derive command eligibility from one shallow-stabilized editor context. Mixed locked/unlocked or placed/unplaced groups cannot falsely advertise Move as available.
+- Target selection, structural commands, rename/lock and legacy placement mutations share `editor/machine.ts` transition decisions. Standalone Move/Rotate gestures cannot start without a Move session, so they cannot leave `tool='move'` with no session.
+- Committed wire drags validate immutable starting anchors, net/diameter identity, finite coordinates and actual substrate clearance; through-hole ownership is recalculated at commit.
+- Camera ray projection tests every board's own visible plane and thickness, including bottom-side picking and rotated boards. Off-board staging falls back to the selected physical board.
+- Project loading validation now rejects duplicate wire IDs and broken or cyclic board-join graphs.
+- The Mac build script uses a dedicated Tauri `.app`/`.dmg` bundle config. Optional `run-native` CI now covers macOS as well as Windows; ordinary PR frontend CI remains fast.
+
+The consolidated hands-on acceptance matrix is in [native-bulk-acceptance.md](native-bulk-acceptance.md). Native testing is intentionally deferred to one bulk review. The PR remains draft until that verification and final compatibility cleanup are completed.
