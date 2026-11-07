@@ -28,6 +28,7 @@ import { prepareProjectModels, prioritizeFootprint, clearModelResources, retryPr
 import { Workspace3D } from '../viewport/Workspace3D';
 import { AssemblyViewControls } from './AssemblyViewControls';
 import { BoardLibraryDialog } from './BoardLibraryDialog';
+import { StartupDialog } from './StartupDialog';
 import { PlaceAllDialog } from './PlaceAllDialog';
 import { CadSelect } from './CadSelect';
 import { DiagnosticsStatusBar } from './DiagnosticsStatusBar';
@@ -55,7 +56,7 @@ type CommandId =
   | 'view-isometric' | 'view-top' | 'view-bottom' | 'view-front' | 'view-left' | 'view-right'
   | 'toggle-grid' | 'toggle-browser' | 'toggle-inspector'
   | 'navigation-auto' | 'navigation-mouse' | 'navigation-trackpad'
-  | 'help' | 'manage-models' | 'application-log' | 'resolve-footprints' | 'view-3d-model' | 'import-kicad' | 'move-component'
+  | 'help' | 'manage-models' | 'application-log' | 'resolve-footprints' | 'view-3d-model' | 'move-component'
   | 'edit-wire' | 'bend-wire' | 'junction' | 'measure' | 'highlight-net' | 'export-glb'
   | 'board-library' | 'place-all' | 'select-all-components';
 
@@ -131,8 +132,7 @@ const ribbon: Record<RibbonTab, RibbonGroup[]> = {
       { id: 'save', label: 'Save', icon: SaveIcon },
     ] },
 
-    { title: 'Integration · planned', actions: [
-      { id: 'import-kicad', label: 'Import KiCad', icon: CircuitBoard, help: 'Read-only schematic import' },
+    { title: 'Export · planned', actions: [
       { id: 'export-glb', label: 'Export GLB', icon: Box, disabled: true },
     ] },
     { title: 'About', actions: [
@@ -194,6 +194,8 @@ async function openAssembly(): Promise<boolean> {
   const contents = await invoke<string>('load_project', { path });
   const value: unknown = JSON.parse(contents);
   if (!isProjectDocument(value)) throw new Error('Not a supported ProtoCad assembly.');
+  if (!value.kicad?.sourcePath)
+    throw new Error('This assembly has no KiCad project. ProtoCAD requires a linked KiCad source.');
   useEditor.getState().setDocument(value, path);
   return true;
 }
@@ -945,6 +947,9 @@ function ContextMenu({ menu, onClose, onCommand }: {
 }
 
 export function App() {
+  const [startupOpen,setStartupOpen]=useState(true);
+  const [startupBusy,setStartupBusy]=useState(false);
+  const [startupError,setStartupError]=useState<string|null>(null);
   const [browserOpen, setBrowserOpen] = useState(() => window.innerWidth >= 780);
   const [inspectorOpen, setInspectorOpen] = useState(() => window.innerWidth >= 1150);
   const [browserWidth, setBrowserWidth] = useState(265);
@@ -1179,12 +1184,11 @@ export function App() {
     try {
       if (!await confirmReplacingModifiedDocument()) return;
       if (action === 'new') {
-        useEditor.getState().setDocument(createDocument());
-        // Switch away from any previously loaded KiCad schematic immediately.
-        setActiveTab('assembly');
-        setBoardLibraryOpen(false);
+        setStartupError(null);
+        setStartupOpen(true);
       } else if (await openAssembly()) {
         setActiveTab('assembly');
+        setStartupOpen(false);
       }
     } catch (error) {
       reportAppEvent('ERROR', 'project-open-new', error);
@@ -1305,45 +1309,52 @@ export function App() {
     }
   }, [locateComponent, setNotice,requestUnplace]);
 
-  const importSelectedKiCad = useCallback(async () => {
-    if (!isTauri()) {
-      setNotice('KiCad import requires the ProtoCad desktop application.');
-      return;
-    }
-    if (importInProgress.current || documentChangeInProgress.current) return;
-    try {
-      const chosen = await open({
-        title: 'Select KiCad project or root schematic', multiple: false, directory: false,
-        filters: [{ name: 'KiCad project', extensions: ['kicad_pro', 'kicad_sch'] }],
-      });
-      if (typeof chosen === 'string') await importChosenKiCad(chosen);
-    } catch (error) {
-      reportAppEvent('ERROR', 'kicad-file-selector', error);
-      setNotice(String(error));
-    }
-  }, [setNotice]);
 
-  const importChosenKiCad = async (chosen: string) => {
-    if (importInProgress.current) return;
-    importInProgress.current = true;
-    setImportBusy(true);
-    try {
-      const data = await invoke<KiCadImport>('import_kicad_project', { path: chosen });
-      useEditor.getState().importKiCad(data);
-      setActiveTab('schematic');
-      const mapped = new Set(data.sheets.flatMap(sheet =>
-        (sheet.locations ?? []).map(loc => loc.componentId))).size;
+  /** A new assembly is only created AFTER a KiCad import succeeds.
+   * Cancelled pickers and failed imports leave the startup gate open. */
+  const startNewProject=useCallback(async()=>{
+    if(importInProgress.current||documentChangeInProgress.current||startupBusy)return;
+    setStartupError(null);
+    setStartupBusy(true);
+    importInProgress.current=true;
+    try{
+      if(!isTauri())throw new Error('Project creation requires the ProtoCAD desktop application.');
+      const chosen=await open({title:'Select a KiCad project',
+        multiple:false,directory:false,
+        filters:[{name:'KiCad Project',extensions:['kicad_pro']}]});
+      if(typeof chosen!=='string')return;
+      const data=await invoke<KiCadImport>('import_kicad_project',{path:chosen});
+      const basename=chosen.split(/[\\/]/).pop()?.replace(/\\.kicad_pro$/i,'') || 'Untitled';
+      useEditor.getState().setDocument({...createDocument(),name:basename,kicad:data});
+      useEditor.getState().selectBoard('board-primary');
+      setActiveTab('assembly');
       setSchematicFocus(null);
-      setNotice(`Imported ${data.components.length} components and ${data.sheets.length} sheets; ${mapped} mapped components`);
+      setBoardLibraryOpen(false);
       setRepairDialogOpen(Boolean(data.missingFootprints?.length));
-    } catch (error) {
-      reportAppEvent('ERROR', 'kicad-import', error);
-      setNotice(error instanceof Error ? error.message : String(error));
-    } finally {
-      setImportBusy(false);
-      importInProgress.current = false;
+      setStartupOpen(false);
+      setNotice(null);
+    }catch(error){
+      reportAppEvent('ERROR','new-project-kicad',error);
+      setStartupError(error instanceof Error?error.message:String(error));
+    }finally{
+      setStartupBusy(false);
+      importInProgress.current=false;
     }
-  };
+  },[startupBusy,setNotice]);
+  const startExistingProject=useCallback(async()=>{
+    if(startupBusy)return;
+    setStartupBusy(true);
+    setStartupError(null);
+    try{
+      if(await openAssembly()){
+        setActiveTab('assembly');
+        setStartupOpen(false);
+      }
+    }catch(error){
+      reportAppEvent('ERROR','open-project-startup',error);
+      setStartupError(error instanceof Error?error.message:String(error));
+    }finally{setStartupBusy(false);}
+  },[startupBusy]);
 
   const runCommand = useCallback((command: CommandId) => {
     const state = useEditor.getState();
@@ -1372,7 +1383,6 @@ export function App() {
       case 'open': void requestDocumentAction('open'); break;
       case 'save': void runNative(saveAssembly); break;
       case 'new': void requestDocumentAction('new'); break;
-      case 'import-kicad': void importSelectedKiCad(); break;
       case 'board-library': setBoardLibraryTargetId(null);setBoardLibraryOpen(true); break;
       case 'place-all': openPlaceAll(); break;
       case 'select-all-components': state.selectAllComponents();setActiveTab('assembly');break;
@@ -1408,10 +1418,11 @@ export function App() {
       default: break; // Planned commands remain disabled in the UI.
     }
     state.setShortcutOpen(false);
-  }, [runNative, requestDocumentAction, importSelectedKiCad, toggleLayer,requestUnplace,requestBulkUnplace,openPlaceAll]);
+  }, [runNative, requestDocumentAction, toggleLayer,requestUnplace,requestBulkUnplace,openPlaceAll]);
 
   useEffect(() => {
     function onKeyboard(event: KeyboardEvent) {
+      if(startupOpen) return; // The startup gate cannot be dismissed by keyboard.
       if (pendingUnplaceId||pendingBulkUnplaceIds.length) {
         if (event.key==='Escape'){
           setPendingUnplaceId(null);
@@ -1508,13 +1519,17 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyboard);
   }, [paletteOpen, runCommand, modelSettingsOpen, modelPreviewId,
     repairDialogOpen, appLogOpen, boardLibraryOpen, placeAllOpen, componentMenu, contextMenu,
-    pendingUnplaceId,pendingBulkUnplaceIds,requestUnplace,requestBulkUnplace]);
+    pendingUnplaceId,pendingBulkUnplaceIds,requestUnplace,requestBulkUnplace,startupOpen]);
 
   const browserStyle = useMemo(() => ({ width: browserWidth }), [browserWidth]);
   const inspectorStyle = useMemo(() => ({ width: inspectorWidth }), [inspectorWidth]);
 
   return (
     <div className="cad-app">
+      {startupOpen && <StartupDialog
+        busy={startupBusy} error={startupError}
+        onNew={()=>{void startNewProject();}}
+        onOpen={()=>{void startExistingProject();}}/>}
       <Header onCommand={runCommand} showGrid={showGrid} browserOpen={browserOpen}
         inspectorOpen={inspectorOpen} navigationPreference={navigationPreference}
         navigationInput={navigationInput} />

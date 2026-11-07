@@ -1,4 +1,5 @@
 import { DEFAULT_WIRE_DIAMETER_MM, type Heading, type Vec3 } from './geometry';
+import {PERFBOARD_PRESETS} from './perfboard-library';
 
 export interface BoardDefinition {
   id: string;
@@ -195,16 +196,8 @@ export interface ProjectDocument {
 
 export const DEFAULT_WIRE_DIAMETER = DEFAULT_WIRE_DIAMETER_MM;
 
-export const DEFAULT_BOARD: BoardDefinition = {
-  id: 'perfboard-23x15',
-  label: 'Perfboard 23 × 15',
-  columns: 23,
-  rows: 15,
-  pitchMm: 2.54,
-  thicknessMm: 1.6,
-  holeRadiusMm: 0.52,
-  padOuterRadiusMm: 0.95,
-};
+/** One preset source, never a second copy of board dimensions. */
+export const DEFAULT_BOARD: BoardDefinition = {...PERFBOARD_PRESETS[3]};
 
 export function createDocument(): ProjectDocument {
   return {
