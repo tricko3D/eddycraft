@@ -979,9 +979,14 @@ export function App() {
   const [skipUnplaceConfirmation,setSkipUnplaceConfirmation]=useState(false);
   const removePlacement=useCallback((id:string)=>{
     const editor=useEditor.getState();
+    if(editor.placementGesture){
+      editor.setNotice('Finish the active movement before removing a component.');
+      return;
+    }
     if(editor.tool==='move')editor.finishCurrentMove();
     editor.selectComponent(id);
-    editor.unplaceSelectedComponent();
+    if(useEditor.getState().selectedComponentId===id)
+      useEditor.getState().unplaceSelectedComponent();
   },[]);
   const requestUnplace=useCallback((id:string)=>{
     if(skipUnplaceConfirmation)removePlacement(id);
