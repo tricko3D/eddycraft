@@ -229,12 +229,52 @@ export function ComponentCollisionGlow({footprint,record,phase=0}:{
   </group>;
 }
 
+/** Selected parts use their actual visible GLB feature edges, not a
+ * footprint rectangle. The green overlay never steals pointer events. */
+export function ComponentSelectionEdges({footprint,record}:{
+  footprint?:PhysicalFootprint;record?:ModelRecord;
+}) {
+  const lineMaterial=useMemo(()=>new THREE.LineBasicMaterial({
+    color:'#00ef6f',depthTest:false,depthWrite:false,toneMapped:false,
+  }),[]);
+  const outlines=useMemo(()=>{
+    if(!footprint||!record?.parts.length)return null;
+    const group=new THREE.Group();
+    for(const part of record.parts){
+      const model=footprint.models[part.index];
+      if(!model)continue;
+      const parent=new THREE.Group();
+      parent.position.set(model.offsetMm[0],model.offsetMm[2],model.offsetMm[1]);
+      parent.rotation.set(model.rotationDeg[0]*RAD,-model.rotationDeg[2]*RAD,
+        model.rotationDeg[1]*RAD);
+      parent.scale.set(model.scale[0]*GLTF_METRES_TO_MM,
+        model.scale[2]*GLTF_METRES_TO_MM,model.scale[1]*GLTF_METRES_TO_MM);
+      part.scene.updateMatrixWorld(true);
+      part.scene.traverse(object=>{
+        if(!(object instanceof THREE.Mesh)||
+          !(object.geometry instanceof THREE.BufferGeometry))return;
+        const edges=new THREE.LineSegments(featureEdgesFor(object.geometry),
+          lineMaterial);
+        edges.applyMatrix4(object.matrixWorld);
+        edges.renderOrder=32;
+        edges.raycast=()=>null;
+        parent.add(edges);
+      });
+      group.add(parent);
+    }
+    return group.children.length?group:null;
+  },[footprint,record,lineMaterial]);
+  useEffect(()=>()=>lineMaterial.dispose(),[lineMaterial]);
+  if(!outlines)return null;
+  return <primitive object={outlines} dispose={null}/>;
+}
+
 export function SelectionOutline({ footprint }: { footprint?: PhysicalFootprint }) {
   if (!footprint) return null;
   const [left,top,right,bottom] = footprint.boundsMm;
   return (
     <Line points={[[left,0.3,top],[right,0.3,top],[right,0.3,bottom],
       [left,0.3,bottom],[left,0.3,top]]}
-      color="#e3a241" lineWidth={2} />
+      color="#00ef6f" lineWidth={2.4} />
   );
 }
