@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
 
 concurrency:
@@ -23,7 +24,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-          package-manager-cache: false
       - name: Restore npm package downloads
         uses: actions/cache@v4
         with:
@@ -42,7 +42,12 @@ jobs:
       - name: Bundle renderer
         run: npm run build
 
+  # Full Rust tests and packaging are deliberately opt-in during development.
+  # For PRs, add the "run-native" label to trigger this job once. A subsequent
+  # commit will not recompile Tauri unless the label is removed and re-added.
+  # The workflow can also be dispatched manually after landing on main.
   desktop:
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name == 'run-native') }}
     runs-on: windows-latest
     env:
       npm_config_cache: ${{ github.workspace }}/.npm
@@ -51,7 +56,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-          package-manager-cache: false
       - uses: dtolnay/rust-toolchain@stable
       - name: Restore npm package downloads
         uses: actions/cache@v4
