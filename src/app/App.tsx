@@ -635,7 +635,10 @@ function ProjectNameEditor({ name }: { name: string }) {
   );
 }
 
-function Inspector({onChangeBoard}:{onChangeBoard:(boardId:string)=>void}) {
+function Inspector({onChangeBoard,onRotateBoard}:{
+  onChangeBoard:(boardId:string)=>void;
+  onRotateBoard:(boardId:string)=>void;
+}) {
   const document = useEditor((state) => state.document);
   const selectedWireId = useEditor((state) => state.selectedWireId);
   const selectedHole = useEditor((state) => state.selectedHole);
@@ -755,7 +758,10 @@ function Inspector({onChangeBoard}:{onChangeBoard:(boardId:string)=>void}) {
               <ProjectNameEditor name={document.name} />
             </PropertySection>
             <PropertySection title="Board geometry">
-              <button type="button" className="inspector-change-board" onClick={()=>onChangeBoard(activeBoard.id)}>Change board type…</button>
+              <div className="inspector-board-actions">
+                <button type="button" className="inspector-change-board" onClick={()=>onChangeBoard(activeBoard.id)}>Change type…</button>
+                <button type="button" className="inspector-change-board" onClick={()=>onRotateBoard(activeBoard.id)}>Rotate 90°</button>
+              </div>
               <PropertyRow label="Rotation" value={`${activeBoard.rotationQuarterTurns*90}°`} mono />
               <PropertyRow label="Columns" value={String(board.columns)} mono />
               <PropertyRow label="Rows" value={String(board.rows)} mono />
@@ -1522,7 +1528,12 @@ export function App() {
           <>
             <ResizeGrip direction="right" onResize={setInspectorWidth} />
             <div className="inspector-column" style={inspectorStyle}>
-              <Inspector onChangeBoard={id=>{setBoardLibraryTargetId(id);setBoardLibraryOpen(true);}}/>
+              <Inspector
+                onChangeBoard={id=>{setBoardLibraryTargetId(id);setBoardLibraryOpen(true);}}
+                onRotateBoard={id=>{
+                  if(!useEditor.getState().rotateBoard(id))
+                    setNotice('Move or unplace components and disconnect joined boards before rotating this board.');
+                }}/>
             </div>
           </>
         )}
