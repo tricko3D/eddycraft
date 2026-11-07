@@ -41,6 +41,7 @@ import type { BoardProjector, CameraCommand, ViewPreset } from '../viewport/Work
 import { isStagedOffBoard } from '../domain/placement-validation';
 import {componentPlacementAtBoardXZ} from '../domain/component-board-transfer';
 import {decideEditorCommand,modeFromSession} from '../editor/machine';
+import {startPointerDrag,type PointerDragSession} from '../input/pointer-controller';
 import {rotateBoardVector} from '../domain/board-assembly';
 import {
   loadNavigationPreference, resolveNavigationInput, storeNavigationPreference,
@@ -453,7 +454,7 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
   onPlaceAll:()=>void;
   onWireMenu: (id: string, x: number, y: number) => void;
   onComponentMenu: (id: string, x: number, y: number) => void;
-  onStartComponentDrag: (id:string, x:number, y:number, pointerId:number)=>void;
+  onStartComponentDrag: (id:string, x:number, y:number, pointerId:number, captureTarget:Element)=>void;
   focusComponent: { id: string; revision: number } | null;
   onClose: () => void;
 }) {
@@ -557,12 +558,10 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
               onDragStart={event=>event.preventDefault()}
               onPointerDown={event => {
                 if(event.ctrlKey||event.metaKey||event.button!==0||placement?.locked)return;
-                // Keep the original pointer when using a Mac trackpad or
-                // crossing out of the browser panel into the 3D canvas.
-                try{event.currentTarget.setPointerCapture(event.pointerId);}
-                catch{ /* native pointer capture unsupported */ }
+                // Use the same captured native pointer lifecycle as the
+                // component and wire gizmos, including trackpad cancellation.
                 onStartComponentDrag(component.id,
-                  event.clientX,event.clientY,event.pointerId);
+                  event.clientX,event.clientY,event.pointerId,event.currentTarget);
               }}
               onClick={event => {
                 if(event.ctrlKey||event.metaKey)
@@ -1048,80 +1047,55 @@ export function App() {
   },[]);
   const [browserFocus, setBrowserFocus] = useState<{ id: string; revision: number } | null>(null);
   const boardProjectorRef = useRef<BoardProjector | null>(null);
-  const browserDragRef = useRef<{
-    id:string; pointerId:number; startX:number; startY:number; started:boolean;
-  }|null>(null);
+  const browserDragRef = useRef<PointerDragSession|null>(null);
   const updateProjector = useCallback((projector:BoardProjector|null)=>{
     boardProjectorRef.current=projector;
   },[]);
   const beginBrowserDrag = useCallback((
-    id:string, startX:number, startY:number, pointerId:number,
+    id:string, startX:number, startY:number, pointerId:number, captureTarget:Element,
   )=>{
-    browserDragRef.current={id,startX,startY,pointerId,started:false};
-  },[]);
-  useEffect(()=>{
-    const pointerMove=(event:PointerEvent)=>{
-      const drag=browserDragRef.current;
-      if (!drag || drag.pointerId!==event.pointerId) return;
-      if (!drag.started) {
-        if (Math.hypot(event.clientX-drag.startX,event.clientY-drag.startY)<6) return;
-        const editor=useEditor.getState();
-        if(editor.editSession){
-          editor.setNotice('Accept or discard the current editing mode before dragging from the browser.');
-          browserDragRef.current=null;return;
-        }
-        if (!editor.beginPlacementGesture(drag.id,'browser')) {
-          browserDragRef.current=null;return;
-        }
-        drag.started=true;
-        setComponentMenu(null);
-        setContextMenu(null);
-        setActiveTab('assembly');
-      }
+    browserDragRef.current?.cancel();
+    let started=false;
+    let lastCandidate:ReturnType<typeof componentPlacementAtBoardXZ>=null;
+    const projectAt=(x:number,y:number)=>{
       const state=useEditor.getState();
-      const projected=boardProjectorRef.current?.(event.clientX,event.clientY);
-      const original=state.document.placements?.find(p=>p.componentId===drag.id);
-      const previous=state.placementGesture?.candidate;
-      const instance=assemblyBoards(state.document).find(board=>board.id===projected?.boardId);
-      // A dragged component can change owning boards without retaining
-      // obsolete local hole coordinates from the previous board.
-      const baseline=original??previous;
-      const candidate=projected && instance
-        ?componentPlacementAtBoardXZ(state.document,baseline??drag.id,instance.id,
+      const projected=boardProjectorRef.current?.(x,y);
+      const instance=assemblyBoards(state.document).find(board=>
+        board.id===projected?.boardId);
+      const initial=state.document.placements?.find(p=>p.componentId===id)
+        ??state.placementGesture?.candidate??id;
+      lastCandidate=projected&&instance
+        ?componentPlacementAtBoardXZ(state.document,initial,instance.id,
             projected.x,projected.z,projected.side)
         :null;
-            state.updatePlacementGesture(candidate);
+      state.updatePlacementGesture(lastCandidate);
     };
-    const pointerUp=(event:PointerEvent)=>{
-      const drag=browserDragRef.current;
-      if (!drag || event.pointerId!==drag.pointerId) return;
-      browserDragRef.current=null;
-      if (!drag.started) return;
-      const state=useEditor.getState();
-      const projected=boardProjectorRef.current?.(event.clientX,event.clientY);
-      if (projected) {
-        const original=state.document.placements?.find(p=>p.componentId===drag.id);
-        const current=state.placementGesture?.candidate;
-        const instance=assemblyBoards(state.document).find(board=>board.id===projected.boardId);
-        const baseline=original??current;
-        const candidate=instance
-          ?componentPlacementAtBoardXZ(state.document,baseline??drag.id,instance.id,
-              projected.x,projected.z,projected.side)
-          :null;
-                state.updatePlacementGesture(candidate);
-      } else state.updatePlacementGesture(null);
-      if (event.type==='pointercancel') state.cancelPlacementGesture();
-      else state.commitPlacementGesture();
-    };
-    window.addEventListener('pointermove',pointerMove);
-    window.addEventListener('pointerup',pointerUp);
-    window.addEventListener('pointercancel',pointerUp);
-    return ()=>{
-      window.removeEventListener('pointermove',pointerMove);
-      window.removeEventListener('pointerup',pointerUp);
-      window.removeEventListener('pointercancel',pointerUp);
-    };
+    browserDragRef.current=startPointerDrag({
+      host:window,pointerId,captureTarget,cursorTarget:document.body,
+      onMove:event=>{
+        if(!started){
+          if(Math.hypot(event.clientX-startX,event.clientY-startY)<6)return;
+          const editor=useEditor.getState();
+          if(!editor.beginPlacementGesture(id,'browser')){
+            browserDragRef.current?.cancel();return;
+          }
+          started=true;
+          setComponentMenu(null);
+          setContextMenu(null);
+          setActiveTab('assembly');
+        }
+        projectAt(event.clientX,event.clientY);
+      },
+      onFinish:commit=>{
+        browserDragRef.current=null;
+        if(!started)return;
+        const editor=useEditor.getState();
+        if(commit&&lastCandidate)editor.commitPlacementGesture();
+        else editor.cancelPlacementGesture();
+      },
+    });
   },[]);
+  useEffect(()=>()=>{browserDragRef.current?.cancel();},[]);
   const [helpOpen, setHelpOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'assembly' | 'schematic'>('assembly');
   const [schematicFocus, setSchematicFocus] = useState<SchematicFocusRequest | null>(null);

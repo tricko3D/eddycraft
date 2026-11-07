@@ -10,6 +10,7 @@ import { previewWirePieces } from '../domain/wire-render';
 import { solderedHoleSites } from '../domain/solder';
 import type { BoardDefinition, WirePath } from '../domain/document';
 import type { AssemblyDisplayStyle } from '../app/assembly-view-settings';
+import {startPointerDrag,type PointerDragSession} from '../input/pointer-controller';
 
 /** Six clearly visible endpoint-axis arrows, each handle supports signed drag. */
 const ARROWS: ExtrusionDirection[] = ['forward', 'backward', 'left', 'right', 'up', 'down'];
@@ -206,6 +207,7 @@ function GizmoHandle({ wire, direction, board, onPreview, onDragState, muted }: 
 }) {
   const camera = useThree((state) => state.camera);
   const controls = useThree((state) => state.controls) as {enabled?:boolean} | null;
+  const domElement = useThree((state) => state.gl.domElement);
   const size = useThree((state) => state.size);
   const original = wire.points[wire.points.length - 1];
   const handleGroup=useRef<THREE.Group>(null);
@@ -239,6 +241,8 @@ function GizmoHandle({ wire, direction, board, onPreview, onDragState, muted }: 
   );
 
   const dragging = useRef(false);
+  const dragSession = useRef<PointerDragSession|null>(null);
+  useEffect(()=>()=>{dragSession.current?.cancel();dragSession.current=null;},[]);
   const originalMouse = useRef({ x: 0, y: 0 });
   const screenStep = useRef({ x: 1, y: 0 });
   const candidateRef = useRef<WirePath | null>(null);
@@ -288,57 +292,43 @@ function GizmoHandle({ wire, direction, board, onPreview, onDragState, muted }: 
   }
 
   function begin(event: ThreeEvent<PointerEvent>) {
-    if (event.button !== 0) return;
+    if(event.button!==0||dragging.current)return;
     event.stopPropagation();
     event.nativeEvent.preventDefault();
-    // OrbitControls listens to the same canvas pointer stream. Disable it
-    // immediately, even before the drag state propagates through React.
-    if (controls) controls.enabled = false;
-    try { (event.target as Element | null)?.setPointerCapture(event.pointerId); }
-    catch { /* Not all WebViews support capture for synthetic 3D targets. */ }
-    dragging.current = true;
+    dragging.current=true;
     onDragState(true);
-    originalMouse.current = { x: event.clientX, y: event.clientY };
+    originalMouse.current={x:event.clientX,y:event.clientY};
     calculateScreenStep();
-    candidateRef.current = null;
+    candidateRef.current=null;
     onPreview(null);
     setHovered(true);
-    document.body.style.cursor = 'grabbing';
-  }
-
-  function move(event: ThreeEvent<PointerEvent>) {
-    if (!dragging.current) return;
-    event.stopPropagation();
-    const sx = screenStep.current.x;
-    const sy = screenStep.current.y;
-    const dx = event.clientX - originalMouse.current.x;
-    const dy = event.clientY - originalMouse.current.y;
-    const steps = Math.max(-150, Math.min(150,
-      Math.round((dx * sx + dy * sy) / (sx * sx + sy * sy))));
-    const candidate = steps === 0 ? null : dragWireRoute(wire, axis, steps, board);
-    candidateRef.current = candidate;
-    onPreview(candidate);
-  }
-
-  function end(event: ThreeEvent<PointerEvent>, commit: boolean) {
-    event.stopPropagation();
-    if (!dragging.current) return;
-    dragging.current = false;
-    onDragState(false);
-    if (commit && candidateRef.current) commitWireDrag(candidateRef.current);
-    candidateRef.current = null;
-    onPreview(null);
-    setHovered(false);
-    document.body.style.cursor = '';
-    try { (event.target as Element | null)?.releasePointerCapture(event.pointerId); }
-    catch { /* Pointer capture may have already ended */ }
+    dragSession.current=startPointerDrag({
+      host:window,pointerId:event.pointerId,captureTarget:domElement,
+      controls,cursorTarget:document.body,cursor:'grabbing',
+      onMove:native=>{
+        const sx=screenStep.current.x,sy=screenStep.current.y;
+        const dx=native.clientX-originalMouse.current.x;
+        const dy=native.clientY-originalMouse.current.y;
+        const steps=Math.max(-150,Math.min(150,
+          Math.round((dx*sx+dy*sy)/(sx*sx+sy*sy))));
+        const candidate=steps===0?null:dragWireRoute(wire,axis,steps,board);
+        candidateRef.current=candidate;
+        onPreview(candidate);
+      },
+      onFinish:commit=>{
+        dragSession.current=null;
+        dragging.current=false;
+        onDragState(false);
+        if(commit&&candidateRef.current)commitWireDrag(candidateRef.current);
+        candidateRef.current=null;
+        onPreview(null);
+        setHovered(false);
+      },
+    });
   }
 
   const events = {
     onPointerDown: begin,
-    onPointerMove: move,
-    onPointerUp: (event: ThreeEvent<PointerEvent>) => end(event, true),
-    onPointerCancel: (event: ThreeEvent<PointerEvent>) => end(event, false),
     onPointerOver: (event: ThreeEvent<PointerEvent>) => {
       event.stopPropagation();
       if (!dragging.current) {
