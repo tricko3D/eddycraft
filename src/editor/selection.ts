@@ -4,7 +4,7 @@ import type {BoardHole} from '../domain/document';
  * separate viewport/browser flags. Precedence is explicit and reusable. */
 export interface SelectionSnapshot {
   selectedComponentId:string|null;
-  selectedComponentIds:readonly string[];
+  selectedComponentIds:string[];
   selectedWireId:string|null;
   selectedHole:BoardHole|null;
   boardSelectionActive:boolean;
