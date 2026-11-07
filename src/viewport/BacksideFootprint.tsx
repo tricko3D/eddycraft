@@ -18,7 +18,10 @@ const COLOR={
   value:'#e2f3d8',
 };
 
-function legendTexture(legend:BacksideFootprintLegend):THREE.CanvasTexture {
+/** Render the same KiCad-derived footprint art used by components placed
+ * in the workspace. Place All reuses this raster, never a fake rectangle
+ * or a separately approximated pad-only illustration. */
+export function renderFootprintLegendCanvas(legend:BacksideFootprintLegend):HTMLCanvasElement {
   const [minX,minZ,maxX,maxZ]=legend.bounds;
   const widthMm=Math.max(0.1,maxX-minX),heightMm=Math.max(0.1,maxZ-minZ);
   // Large footprints must not generate 8K textures. A single texture for
@@ -75,7 +78,11 @@ function legendTexture(legend:BacksideFootprintLegend):THREE.CanvasTexture {
     ctx.fillText(label.text,x,y);
   }
 
-  const texture=new THREE.CanvasTexture(canvas);
+  return canvas;
+}
+
+function legendTexture(legend:BacksideFootprintLegend):THREE.CanvasTexture {
+  const texture=new THREE.CanvasTexture(renderFootprintLegendCanvas(legend));
   texture.colorSpace=THREE.SRGBColorSpace;
   texture.minFilter=THREE.LinearMipmapLinearFilter;
   texture.magFilter=THREE.LinearFilter;
