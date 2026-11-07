@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import {Board} from './Board';
 import {useEditor} from '../app/store';
 import {assemblyBoards,PRIMARY_BOARD_ID,type BoardEdge,type BoardInstance} from '../domain/document';
-import {BOARD_EDGE_SIDES,boardPhysicalSize} from '../domain/board-assembly';
+import {BOARD_EDGE_SIDES,boardPhysicalSize,boardWorldEdge} from '../domain/board-assembly';
 import type {AssemblyDisplayStyle} from '../app/assembly-view-settings';
 
 /** A real extruded puzzle-piece silhouette. Never use Drei Html or DOM
@@ -33,7 +33,7 @@ function BoardEdgeHandle({position,joining,selected,dimmed,onClick}:{
 }) {
   const shape=useMemo(puzzleOutline,[]);
   useEffect(()=>()=>{document.body.style.cursor='';},[]);
-  const opacity=dimmed?0.6:1;
+  const opacity=dimmed?0.26:1;
   return <group position={position} scale={[1.5,1.5,1.5]}
     onPointerOver={event=>{event.stopPropagation();document.body.style.cursor='pointer';}}
     onPointerOut={event=>{event.stopPropagation();document.body.style.cursor='';}}
@@ -130,27 +130,38 @@ export function BoardsScene({displayStyle}:{displayStyle:AssemblyDisplayStyle}) 
           <lineBasicMaterial color="#3f87e8" depthTest={false}/>
         </lineSegments>}
         {boards.length>1&&BOARD_EDGE_SIDES.map(edge=>{
-          const own=instance.joinedTo?.ownEdge===edge?instance.id:null;
-          const child=boards.find(other=>other.joinedTo?.boardId===instance.id&&
-            other.joinedTo.otherEdge===edge)?.id;
-          const separationTarget=own??child;
-          // Do not expose the detach icon just because the default board is
-          // pre-selected on file load. A direct board click reveals it.
-          if(separationTarget && (explicitBoardFocus!==instance.id||
-            selected!==instance.id||selectedComponentId||
-            selectedComponentIds.length||selectedWireId))return null;
-          if(!separationTarget&&!hasJoinTarget)return null;
+          const joinedEdge=instance.joinedTo?.ownEdge===edge||
+            boards.some(other=>other.joinedTo?.boardId===instance.id&&
+              other.joinedTo.otherEdge===edge);
+          if(joinedEdge||!hasJoinTarget)return null;
           return <BoardEdgeHandle key={edge} position={edges[edge]}
-            joining={!separationTarget}
+            joining
             selected={pending?.boardId===instance.id&&pending.edge===edge}
-            dimmed={Boolean(pending && (pending.boardId!==instance.id||pending.edge!==edge))}
+            // Dim only siblings of the selected edge on this very board.
+            // Other boards stay fully legible as join targets.
+            dimmed={Boolean(pending && pending.boardId===instance.id&&pending.edge!==edge)}
             onClick={()=>{
               setExplicitBoardFocus(instance.id);
-              if(separationTarget)detach(separationTarget);
-              else join(instance.id,edge);
+              join(instance.id,edge);
             }}/>;
         })}
       </group>;
+    })}
+    {/* One detach control per physical connection, located precisely over
+        the shared edge. It works when EITHER connected board was clicked. */}
+    {boards.filter(child=>child.joinedTo).map(child=>{
+      const parent=boards.find(b=>b.id===child.joinedTo!.boardId);
+      if(!parent||!child.joinedTo)return null;
+      const isFocused=explicitBoardFocus===child.id||explicitBoardFocus===parent.id;
+      if(!isFocused||(selected!==child.id&&selected!==parent.id)||
+        selectedComponentId||selectedComponentIds.length||selectedWireId)return null;
+      const a=boardWorldEdge(parent,child.joinedTo.otherEdge);
+      const b=boardWorldEdge(child,child.joinedTo.ownEdge);
+      return <BoardEdgeHandle key={`detach-${child.id}`}
+        position={[(a.center[0]+b.center[0])/2,3.2,
+          (a.center[1]+b.center[1])/2]}
+        joining={false} selected={false} dimmed={false}
+        onClick={()=>detach(child.id)}/>;
     })}
   </group>;
 }
