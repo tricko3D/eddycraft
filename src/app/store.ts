@@ -13,6 +13,11 @@ import {createAdditionalBoard,alignJoinedBoard,reflowFloatingBoards} from '../do
 import { dragWireRoute } from '../domain/route-drag';
 
 export type ActiveTool = 'select' | 'wire' | 'move';
+export type EditMode = 'board-join' | 'wire' | 'move';
+export interface EditSession {
+  kind:EditMode;document:ProjectDocument;
+  history:ProjectDocument[];future:ProjectDocument[];
+}
 
 export interface PlacementGesture {
   componentId: string;
@@ -42,6 +47,9 @@ interface EditorState {
   history: ProjectDocument[];
   future: ProjectDocument[];
   tool: ActiveTool;
+  editSession:EditSession|null;
+  acceptEditSession:()=>void;
+  discardEditSession:()=>void;
   activeWireId: string | null;
   /** Transient wire-handle gesture: the camera cannot orbit during it. */
   wireHandleDragging: boolean;
@@ -123,6 +131,9 @@ function validationDocument(project:ProjectDocument,candidate:ComponentPlacement
   return {...project,board:board?.definition??project.board,
     placements:(project.placements??[]).filter(p=>(p.boardId??primary)===id)};
 }
+function newEditSession(state:EditorState,kind:EditMode):EditSession {
+  return {kind,document:state.document,history:[...state.history],future:[...state.future]};
+}
 function pushDocument(state: EditorState, document: ProjectDocument) {
   return { document, history: [...state.history, state.document].slice(-100), future: [] };
 }
@@ -134,6 +145,29 @@ export const useEditor = create<EditorState>((set, get) => ({
   history: [],
   future: [],
   tool: 'select',
+  editSession:null,
+  acceptEditSession:()=>{
+    const state=get();
+    if(!state.editSession)return;
+    if(state.placementGesture||state.wireHandleDragging){
+      set({notice:'Release the active drag before accepting the mode.'});return;
+    }
+    set({editSession:null,tool:'select',pendingEdgeJoin:null,
+      boardSelectionActive:false,selectedComponentId:null,selectedComponentIds:[],
+      activeWireId:null,selectedWireId:null,selectedHole:null,hoveredHole:null,
+      shortcutOpen:false,notice:null});
+  },
+  discardEditSession:()=>{
+    const state=get(),snapshot=state.editSession;
+    if(!snapshot)return;
+    set({document:snapshot.document,history:[...snapshot.history],
+      future:[...snapshot.future],editSession:null,tool:'select',
+      activeWireId:null,selectedWireId:null,wireHandleDragging:false,
+      selectedComponentId:null,selectedComponentIds:[],placementGesture:null,
+      pendingEdgeJoin:null,boardSelectionActive:false,
+      selectedHole:null,hoveredHole:null,shortcutOpen:false,
+      autoPlacementIssues:[],notice:null});
+  },
   activeWireId: null,
   wireHandleDragging: false,
   setWireHandleDragging: (dragging) => set({wireHandleDragging: dragging}),
@@ -150,21 +184,23 @@ export const useEditor = create<EditorState>((set, get) => ({
   notice: null,
   autoPlacementIssues: [],
 
-  setTool: (tool) => set({
-    placementGesture: null,
-    wireHandleDragging: false,
-    tool: tool==='move' && !(get().document.placements??[])
-      .some(p=>p.componentId===get().selectedComponentId && !p.locked) ? 'select' : tool,
-    activeWireId: tool==='wire'?get().activeWireId:null,
-    // Wire mode owns board picking. Clear an old component selection so its
-    // inspection/selection affordances cannot suggest it is still the target.
-    selectedComponentId: tool==='wire'?null:get().selectedComponentId,
-    selectedComponentIds:tool==='wire'?[]:get().selectedComponentIds,
-    boardSelectionActive:tool==='wire'?false:get().boardSelectionActive,
-    // Move owns hit-testing. Never retain a clickable/hovered copper pad.
-    selectedHole: tool==='move'?null:get().selectedHole,
-    hoveredHole: tool==='move'?null:get().hoveredHole,
-    shortcutOpen:false, notice:null,
+  setTool:(requested)=>set(state=>{
+    const eligible=requested!=='move'||(state.document.placements??[])
+      .some(p=>state.selectedComponentIds.includes(p.componentId)&&!p.locked);
+    const tool=eligible?requested:'select';
+    const desired=tool==='move'?'move':tool==='wire'?'wire':null;
+    if(state.editSession&&desired!==state.editSession.kind)
+      return {notice:'Accept or discard the current editing mode first.'};
+    return {placementGesture:null,wireHandleDragging:false,tool,
+      editSession:desired&&!state.editSession?newEditSession(state,desired):state.editSession,
+      activeWireId:tool==='wire'?state.activeWireId:null,
+      selectedComponentId:tool==='wire'?null:state.selectedComponentId,
+      selectedComponentIds:tool==='wire'?[]:state.selectedComponentIds,
+      boardSelectionActive:tool==='wire'?false:state.boardSelectionActive,
+      pendingEdgeJoin:tool==='wire'?null:state.pendingEdgeJoin,
+      selectedHole:tool==='move'?null:state.selectedHole,
+      hoveredHole:tool==='move'?null:state.hoveredHole,
+      shortcutOpen:false,notice:null};
   }),
   setHoveredHole: (hole) => set({ hoveredHole: hole }),
   selectAllComponents:()=>set(state=>{
@@ -178,15 +214,24 @@ export const useEditor = create<EditorState>((set, get) => ({
   toggleComponentSelection:(id)=>set(state=>{
     if(!state.document.kicad?.components.some(c=>c.id===id))return {};
     if(state.placementGesture)return {notice:'Finish the active drag before modifying selection.'};
+    if(state.editSession?.kind==='board-join'||state.editSession?.kind==='wire')
+      return {notice:'Accept or discard the active mode before selecting components.'};
     const current=state.selectedComponentIds;
     const ids=current.includes(id)?current.filter(item=>item!==id):[...current,id];
+    const groupMove=ids.length>1&&(state.document.placements??[])
+      .some(p=>ids.includes(p.componentId)&&!p.locked);
     return {selectedComponentIds:ids,boardSelectionActive:false,
-      // Group selection never exposes a single-component movement gizmo.
+      editSession:groupMove&&!state.editSession
+        ?newEditSession(state,'move'):state.editSession,
+      // Group selection uses a shared Move gizmo.
       selectedComponentId:ids.length===1?ids[0]:null,
-      selectedWireId:null,selectedHole:null,tool:'select' as const,
+      selectedWireId:null,selectedHole:null,
+      tool:state.editSession?.kind==='move'||groupMove?'move' as const:'select' as const,
       notice:null};
   }),
   selectComponent: (id) => set((state) => {
+    if(state.editSession?.kind==='board-join'||state.editSession?.kind==='wire')
+      return {notice:'Accept or discard the active mode before selecting a component.'};
     if (state.tool==='move'&&state.selectedComponentId&&state.selectedComponentId!==id)
       return {notice:'Press Space to finish moving the current component before selecting another.'};
     if (!state.document.kicad?.components.some(component => component.id === id)) return {};
@@ -217,7 +262,9 @@ export const useEditor = create<EditorState>((set, get) => ({
     }}),selectedBoardId:boardId});
     return true;
   },
-  clearSelection: () => set(state => state.tool==='move'&&state.selectedComponentId
+  clearSelection: () => set(state => state.editSession
+    ? {notice:'Accept or discard the active editing mode.'}
+    : state.tool==='move'&&state.selectedComponentId
     ? {notice:'Press Space to finish moving the current component first.'}
     : state.activeWireId ? {} : {
         selectedComponentId:null,selectedComponentIds:[],selectedWireId:null,selectedHole:null,
@@ -601,8 +648,12 @@ export const useEditor = create<EditorState>((set, get) => ({
   },
   clickBoardEdge:(id,edge)=>{
     const state=get();
+    if(state.editSession && state.editSession.kind!=='board-join'){
+      set({notice:'Accept or discard the active mode before joining boards.'});return;
+    }
     if(!state.pendingEdgeJoin){
       set({pendingEdgeJoin:{boardId:id,edge},selectedBoardId:id,
+        editSession:state.editSession??newEditSession(state,'board-join'),
         boardSelectionActive:true});
       return;
     }
@@ -627,6 +678,9 @@ export const useEditor = create<EditorState>((set, get) => ({
   },
   detachBoard:(targetId)=>{
     const state=get();
+    if(state.editSession&&state.editSession.kind!=='board-join'){
+      set({notice:'Accept or discard the active mode before separating boards.'});return;
+    }
     const boards=assemblyBoards(state.document);
     const attached=boards.find(board=>board.id===targetId);
     if(!attached?.joinedTo)return;
@@ -634,6 +688,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     set({...pushDocument(state,{...state.document,
       boardInstances:reflowFloatingBoards(updated)}),
       pendingEdgeJoin:null,selectedBoardId:targetId,
+      editSession:state.editSession??newEditSession(state,'board-join'),
       boardSelectionActive:true,notice:null});
   },
   cancelBoardJoin:()=>set({pendingEdgeJoin:null}),
@@ -718,6 +773,11 @@ export const useEditor = create<EditorState>((set, get) => ({
   }),
   deselectBoard:()=>set({boardSelectionActive:false,pendingEdgeJoin:null}),
   selectBoard: (id=PRIMARY_BOARD_ID) => set((state) =>
+    state.editSession?.kind==='board-join'
+      ? {notice:'Choose a puzzle edge, then Accept or Discard the join.'}
+      : state.editSession?.kind==='wire'
+      ? {notice:'Accept or discard Wire mode first.'}
+      :
     state.tool==='move'&&state.selectedComponentId
       ? {notice:'Press Space to finish moving the current component first.'}
     : state.activeWireId
@@ -762,7 +822,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     if(state.placementGesture)return {
       notice:'Release the active component drag before finishing Move with Space.',
     };
-    return {tool:'select' as const,selectedComponentId:null,
+    return {tool:'select' as const,editSession:null,selectedComponentId:null,
       selectedComponentIds:[],selectedWireId:null,selectedHole:null,
       boardSelectionActive:false,notice:null,shortcutOpen:false};
   }),
@@ -782,7 +842,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     activeWireId: null, wireHandleDragging:false, selectedHole: null, hoveredHole: null,
     selectedBoardId:assemblyBoards(document)[0].id,
     boardSelectionActive:false,pendingEdgeJoin:null,
-    shortcutOpen: false, tool: 'select', notice: null,
+    editSession:null,shortcutOpen: false, tool: 'select', notice: null,
   }),
   undo: () => set((state) => {
     if (!state.history.length) return {};
