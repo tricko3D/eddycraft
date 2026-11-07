@@ -89,6 +89,7 @@ export function BoardLibraryDialog({current,onClose,onApply,mode='add'}:{
             {size&&<span>{size[0].toFixed(2)} × {size[1].toFixed(2)} mm, {preview?.columns} × {preview?.rows} holes</span>}
             <label><input type="checkbox" checked={edgeTabs} onChange={e=>setEdgeTabs(e.target.checked)}/>
               Solid edge solder fingers and M3 mounting holes</label>
+          </div>
           <div className="finger-edge-picker">
             <span>Finger contacts on edges</span>
             <div className="finger-edge-diagram" role="group" aria-label="Choose board finger-contact edges">
@@ -105,7 +106,6 @@ export function BoardLibraryDialog({current,onClose,onApply,mode='add'}:{
                 </button>)}
             </div>
             <small>No contacts at the corners. Select any combination of edges.</small>
-          </div>
           </div>
           {preset==='custom'&&<div className="board-library-fields">
             <label>Columns <input type="number" min="2" max="100" step="1" value={columns} onChange={e=>setColumns(Number(e.target.value))}/></label>
