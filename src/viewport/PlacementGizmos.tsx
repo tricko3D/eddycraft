@@ -334,7 +334,7 @@ export function PlacementGizmos({componentId,placement,board,footprint,layout}:{
         onClick={event=>{
           event.stopPropagation();useEditor.getState().flipSelectedComponent();
         }}>
-        <sphereGeometry args={[3.3,14,12]}/>
+        <sphereGeometry args={[2.0,14,12]}/>
         <meshBasicMaterial transparent opacity={0} depthWrite={false} depthTest={false}/>
       </mesh>
     </group>
