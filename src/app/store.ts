@@ -570,7 +570,8 @@ export const useEditor = create<EditorState>((set, get) => ({
     set({...pushDocument(state,{...state.document,placements:result.placements}),
       selectedComponentId:null,
       selectedComponentIds:[...requested],
-      autoPlacementIssues:result.unplaced,placementGesture:null,tool:'select',
+      autoPlacementIssues:result.unplaced,placementGesture:null,
+      tool:state.editSession?.kind==='move'?'move':'select',
       notice:`Placed ${result.fitted} selected components on boards.`+
         (result.staged?` ${result.staged} staged beside the assembly; consider a larger board.`:'')});
     return result.placed;
@@ -590,7 +591,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       placements:(state.document.placements??[]).filter(p=>!removeIds.has(p.componentId)),
     }),selectedComponentId:null,
       selectedComponentIds:[...requested],autoPlacementIssues:[],
-      tool:'select',placementGesture:null,
+      tool:state.editSession?.kind==='move'?'move':'select',placementGesture:null,
       notice:`Unplaced ${removable.length} components.`+
         (componentIds.length>removable.length?
           ' Locked or unplaced components were left unchanged.':'')+
