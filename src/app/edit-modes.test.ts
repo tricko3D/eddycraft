@@ -185,6 +185,40 @@ describe('edit-session completion and history safety',()=>{
   });
 });
 
+describe('strict mode invariants for structural and lock changes',()=>{
+  it('rejects locking a component during Move rather than stranding a select tool with Move session',()=>{
+    const doc=createDocument();
+    doc.kicad={sourcePath:'test',schematicPath:'test',cliVersion:'10',netCount:0,sheets:[],
+      components:[{id:'A',reference:'A',value:'Part',footprint:'Test:Part',
+        libraryId:'Test:Part',sheetPath:'/',pins:{}}]};
+    doc.placements=[{componentId:'A',anchorHole:{column:6,row:6},
+      rotationQuarterTurns:0,side:'top'}];
+    useEditor.getState().setDocument(doc);
+    useEditor.getState().selectComponent('A');
+    useEditor.getState().setTool('move');
+    const baseline=useEditor.getState().document;
+    useEditor.getState().setSelectedPlacementLocked(true);
+    expect(useEditor.getState().document).toBe(baseline);
+    expect(useEditor.getState().editSession?.kind).toBe('move');
+    expect(useEditor.getState().tool).toBe('move');
+    useEditor.getState().acceptEditSession();
+    useEditor.getState().selectComponent('A');
+    useEditor.getState().setSelectedPlacementLocked(true);
+    expect(useEditor.getState().document.placements?.[0].locked).toBe(true);
+  });
+  it('does not let board commands or renames alter a live pointer gesture',()=>{
+    const doc=createDocument();
+    useEditor.getState().setDocument(doc);
+    useEditor.getState().setTool('wire');
+    const baseline=useEditor.getState().document;
+    useEditor.getState().renameProject('Wrong name');
+    useEditor.getState().addBoard(PERFBOARD_PRESETS[0]);
+    expect(useEditor.getState().document).toBe(baseline);
+    expect(useEditor.getState().document.name).toBe(doc.name);
+    useEditor.getState().acceptEditSession();
+  });
+});
+
 describe('Wire mode uses the selected target',()=>{
  it('accepts a selected wire and opens a real editing session immediately',()=>{
   useEditor.getState().setTool('wire');

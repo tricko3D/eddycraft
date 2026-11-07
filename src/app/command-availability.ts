@@ -56,6 +56,7 @@ export function commandAvailable(id:string|undefined,c:CommandContext):boolean {
     'select-all-components':'select-components',
     'undo':'undo','redo':'redo',
     'delete-wire':'delete-wire','finish-wire':'finish-current-wire',
+    'board-library':'modify-board',
   };
   const command=migrated[id];
   const mode=c.editorMode??'idle';

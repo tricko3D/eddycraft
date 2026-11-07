@@ -9,7 +9,8 @@ export type EditorModeKind = 'idle' | 'component-move' | 'wire-edit' | 'board-jo
 export type EditorCommand =
   | 'select-components' | 'select-board' | 'select-assembly'
   | 'select-wire' | 'select-hole' | 'clear-selection'
-  | 'begin-browser-drag' | 'enter-move'
+  | 'place-selected' | 'change-lock' | 'assign-board' | 'rename' | 'modify-board'
+  | 'transform-selected' | 'begin-browser-drag' | 'enter-move'
   | 'enter-wire' | 'enter-board-join' | 'place-all' | 'unplace'
   | 'accept' | 'discard' | 'undo' | 'redo' | 'delete-wire' | 'finish-current-wire';
 
@@ -64,8 +65,13 @@ export function decideEditorCommand(context: ModeContext, command: EditorCommand
     return mode === 'idle'
       ? {kind:'allow'} : {kind:'reject',reason:lockedMode};
 
-  if (command === 'begin-browser-drag')
-    return mode === 'idle'
+  if (command === 'begin-browser-drag' || command==='place-selected' ||
+      command==='change-lock' || command==='assign-board' ||
+      command==='rename' || command==='modify-board')
+    return mode==='idle'
+      ? {kind:'allow'} : {kind:'reject',reason:lockedMode};
+  if(command==='transform-selected')
+    return mode==='idle'||mode==='component-move'
       ? {kind:'allow'} : {kind:'reject',reason:lockedMode};
 
   if (command === 'unplace' || command === 'place-all') {
