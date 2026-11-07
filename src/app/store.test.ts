@@ -438,6 +438,7 @@ describe('editor document commands', () => {
     useEditor.getState().placeSelectedComponent({column:4,row:5});
     const base=useEditor.getState().document;
     const count=useEditor.getState().history.length;
+    useEditor.getState().setTool('move');
     expect(useEditor.getState().beginPlacementGesture('rotate','rotate')).toBe(true);
     const movement=[12.5,38.75,45,79.25,118.5,134.5,180,225,268];
     for(const angle of movement) {
@@ -501,6 +502,28 @@ describe('editor document commands', () => {
     expect(useEditor.getState().document.placements).toEqual([]);
   });
 
+  it('cannot create a phantom Move mode by starting gizmo gestures from Select',()=>{
+    const doc=createDocument();
+    doc.kicad={sourcePath:'test',schematicPath:'test',cliVersion:'10',netCount:0,sheets:[],
+      components:[{id:'A',reference:'A',value:'Part',footprint:'Test:Part',
+        libraryId:'Test:Part',sheetPath:'/',pins:{}}]};
+    doc.placements=[{componentId:'A',anchorHole:{column:6,row:6},
+      rotationQuarterTurns:0,side:'top'}];
+    useEditor.getState().setDocument(doc);
+    useEditor.getState().selectComponent('A');
+    expect(useEditor.getState().beginPlacementGesture('A','move')).toBe(false);
+    expect(useEditor.getState().beginPlacementGesture('A','rotate')).toBe(false);
+    expect(useEditor.getState().editSession).toBeNull();
+    expect(useEditor.getState().placementGesture).toBeNull();
+    expect(useEditor.getState().tool).toBe('select');
+    useEditor.getState().setTool('move');
+    expect(useEditor.getState().beginPlacementGesture('A','move')).toBe(true);
+    useEditor.getState().cancelPlacementGesture();
+    expect(useEditor.getState().tool).toBe('move');
+    expect(useEditor.getState().editSession?.kind).toBe('move');
+    useEditor.getState().discardEditSession();
+  });
+
   it('commits one history entry after multiple gizmo move updates',()=>{
     const imported: KiCadImport={
       sourcePath:'test.kicad_pro',schematicPath:'test.kicad_sch',cliVersion:'10',
@@ -513,6 +536,7 @@ describe('editor document commands', () => {
     useEditor.getState().placeSelectedComponent({column:2,row:3});
     const before=useEditor.getState().history.length;
     const original=useEditor.getState().document.placements![0];
+    useEditor.getState().setTool('move');
     expect(useEditor.getState().beginPlacementGesture('part','move')).toBe(true);
     for (let column=4;column<=13;column++) {
       useEditor.getState().updatePlacementGesture({
