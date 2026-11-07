@@ -49,7 +49,10 @@ export function planPlaceAll(document:ProjectDocument,options:PlaceAllOptions={}
       issues.push({componentId:component.id,reference:component.reference,reason:'No supported through-hole electrical pads'});
       continue;
     }
-    const assignment=options[component.id]??{boardId:primary.id,side:'top' as const};
+    const assignment=options[component.id]??{
+      boardId:document.componentBoardAssignments?.[component.id]??primary.id,
+      side:'top' as const,
+    };
     const instance=boards.find(b=>b.id===assignment.boardId);
     if(!instance){
       issues.push({componentId:component.id,reference:component.reference,
@@ -86,7 +89,8 @@ export function planPlaceAll(document:ProjectDocument,options:PlaceAllOptions={}
           const [x,,z]=holePosition(board,anchorHole);
           // Favor the component face with predictable top-side assembly,
           // and tighter clusters without eliminating access around outlines.
-          const neighborCost=placements.length?Math.min(...placements.map(p=>{
+          const neighbors=placements.filter(p=>(p.boardId??primary.id)===instance.id);
+          const neighborCost=neighbors.length?Math.min(...neighbors.map(p=>{
             const [px,,pz]=holePosition(board,p.anchorHole);
             return Math.hypot(x-px,z-pz);
           })):0;
