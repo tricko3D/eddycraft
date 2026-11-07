@@ -1,0 +1,95 @@
+import {useMemo,useState} from 'react';
+import {X} from 'lucide-react';
+import {assemblyBoards,type ProjectDocument} from '../domain/document';
+import type {PlaceAllOptions} from '../domain/place-all';
+
+export function PlaceAllDialog({document,onClose,onPlace}:{
+  document:ProjectDocument;onClose:()=>void;onPlace:(options:PlaceAllOptions)=>void;
+}) {
+  const boards=assemblyBoards(document);
+  const primary=boards[0];
+  const components=useMemo(()=>{
+    const placed=new Set((document.placements??[]).map(p=>p.componentId));
+    return (document.kicad?.components??[]).filter(c=>!placed.has(c.id));
+  },[document]);
+  const [assignments,setAssignments]=useState<PlaceAllOptions>(()=>
+    Object.fromEntries(components.map(c=>[c.id,{boardId:primary.id,side:'top' as const}])));
+  const sheets=useMemo(()=>{
+    const groups=new Map<string,typeof components>();
+    for(const component of components){
+      const key=component.sheetPath||'/';
+      groups.set(key,[...(groups.get(key)??[]),component]);
+    }
+    return [...groups.entries()];
+  },[components]);
+  function update(id:string,field:'boardId'|'side',value:string) {
+    setAssignments(current=>({...current,[id]:{
+      ...(current[id]??{boardId:primary.id,side:'top'}),
+      [field]:value,
+    }}));
+  }
+  function assignSheet(sheetPath:string,boardId:string){
+    const group=sheets.find(([path])=>path===sheetPath)?.[1]??[];
+    setAssignments(current=>{
+      const next={...current};
+      for(const component of group)next[component.id]={
+        ...(next[component.id]??{boardId:primary.id,side:'top'}),
+        boardId,
+      };
+      return next;
+    });
+  }
+  return <div className="board-library-backdrop" onMouseDown={event=>{
+    if(event.target===event.currentTarget)onClose();
+  }}>
+    <section className="place-all-dialog" role="dialog" aria-modal="true"
+      aria-label="Place All component assignments">
+      <header className="phase4-modal-header">
+        <div><strong>Place All</strong><small>Choose a board and side for each component.</small></div>
+        <button type="button" onClick={onClose} title="Close"><X size={17}/></button>
+      </header>
+      <div className="place-all-content">
+        {!components.length&&<p>All imported components are already placed.</p>}
+        {sheets.map(([sheetPath,group])=><section key={sheetPath} className="place-all-sheet">
+          <div className="place-all-sheet-header">
+            <span title={sheetPath}>Sheet: {document.kicad?.sheets.find(s=>
+              s.id===sheetPath||sheetPath.endsWith(s.id))?.name??sheetPath}</span>
+            <label>All to board
+              <select value={group.every(c=>assignments[c.id]?.boardId===assignments[group[0].id]?.boardId)
+                ? assignments[group[0].id]?.boardId: ''}
+                onChange={event=>assignSheet(sheetPath,event.target.value)}>
+                <option value="" disabled>Mixed boards</option>
+                {boards.map((b,i)=><option key={b.id} value={b.id}>Board {i+1}, {b.definition.label}</option>)}
+              </select>
+            </label>
+          </div>
+          <div className="place-all-assignment-list">
+            {group.map(component=><div key={component.id} className="place-all-assignment-row">
+              <div className="place-all-component"><strong>{component.reference}</strong>
+                <span>{component.value||component.footprint}</span></div>
+              <select aria-label={`Board for ${component.reference}`}
+                value={assignments[component.id]?.boardId??primary.id}
+                onChange={event=>update(component.id,'boardId',event.target.value)}>
+                {boards.map((b,i)=><option key={b.id} value={b.id}>
+                  Board {i+1}, {b.definition.label}
+                </option>)}
+              </select>
+              <select aria-label={`Side for ${component.reference}`}
+                value={assignments[component.id]?.side??'top'}
+                onChange={event=>update(component.id,'side',event.target.value)}>
+                <option value="top">Component side</option>
+                <option value="bottom">Solder side</option>
+              </select>
+            </div>)}
+          </div>
+        </section>)}
+      </div>
+      <footer className="phase4-modal-footer">
+        <span>Existing manually placed components will not move.</span>
+        <button type="button" onClick={onClose}>Cancel</button>
+        <button type="button" className="board-library-primary" disabled={!components.length}
+          onClick={()=>onPlace(assignments)}>Place {components.length} components</button>
+      </footer>
+    </section>
+  </div>;
+}
