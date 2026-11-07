@@ -115,6 +115,7 @@ export function PlacedComponents({ onComponentMenu, showComponents = true,
   displayStyle?: AssemblyDisplayStyle;
 }) {
   const project=useEditor(state=>state.document);
+  const modelRecords=useModelAssets(state=>state.records);
   const board=project.board;
   const boardInstances=assemblyBoards(project);
   const primaryId=boardInstances[0].id;
@@ -135,9 +136,9 @@ export function PlacedComponents({ onComponentMenu, showComponents = true,
       ? {...project,placements:[...(placements??[]).filter(p=>p.componentId!==ghost.componentId),
           ghost]}
       : project;
-    const ids=collidingComponentIds(collisionDocument);
+    const ids=collidingComponentIds(collisionDocument,modelRecords);
     return new Map(ids.map((id,index)=>[id,index*2.399963229728653] as const));
-  },[project,placements,ghost]);
+  },[project,placements,ghost,modelRecords]);
   const selectedPlacement = (placements??[]).find(p=>p.componentId===selectedComponentId);
   const selectedComponent = selectedPlacement && byId.get(selectedPlacement.componentId);
   const selectedModel=useModelAssets(state => selectedComponent
