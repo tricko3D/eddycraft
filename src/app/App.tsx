@@ -127,10 +127,7 @@ const ribbon: Record<RibbonTab, RibbonGroup[]> = {
       { id: 'open', label: 'Open', icon: FolderOpen },
       { id: 'save', label: 'Save', icon: SaveIcon },
     ] },
-    { title: 'Board', actions: [
-      { id: 'board-library', label: 'Board Library', icon: CircuitBoard },
-      { id: 'place-all', label: 'Place All', icon: Grid2X2 },
-    ] },
+
     { title: 'Integration · planned', actions: [
       { id: 'import-kicad', label: 'Import KiCad', icon: CircuitBoard, help: 'Read-only schematic import' },
       { id: 'export-glb', label: 'Export GLB', icon: Box, disabled: true },
