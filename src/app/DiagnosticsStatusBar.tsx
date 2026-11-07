@@ -24,9 +24,10 @@ export function DiagnosticsStatusBar({onNavigate,onRetryModel}:{
   const shown=diagnostics.filter(d=>filter==='all'||d.severity===filter);
   return <div className="cad-status-area">
     {open && <section className="cad-problems" aria-label="Assembly problems">
-      <header>
+      <header onClick={()=>setOpen(false)} title="Close Problems" className="cad-problems-heading">
         <strong>Problems</strong>
-        <div className="cad-problems-filters" aria-label="Problem filters">
+        <div className="cad-problems-filters" aria-label="Problem filters"
+          onClick={event=>event.stopPropagation()}>
           {(['all','error','warning'] as const).map(kind=><button type="button" key={kind}
             className={filter===kind?'active':''} aria-pressed={filter===kind}
             onClick={()=>setFilter(kind)}>{kind==='all'?'All':kind==='error'?'Errors':'Warnings'}</button>)}
