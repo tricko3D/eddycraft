@@ -104,3 +104,28 @@ export function primaryDefinition(project:ProjectDocument):BoardDefinition {
   return assemblyBoards(project).find(b=>b.id===PRIMARY_BOARD_ID)?.definition??
     assemblyBoards(project)[0].definition;
 }
+
+/** Keep all non-joined boards in a deterministic row with a constant physical
+ * edge gap after a quarter-turn or a board-type change. Joined boards remain
+ * anchored, so reflow cannot silently break explicit edge associations. */
+export function reflowFloatingBoards(boards:BoardInstance[]):BoardInstance[] {
+  if(!boards.length)return [];
+  const anchored=new Set<string>([boards[0].id]);
+  for(const board of boards){
+    if(board.joinedTo){
+      anchored.add(board.id);
+      anchored.add(board.joinedTo.boardId);
+    }
+  }
+  const fixed=boards.filter(board=>anchored.has(board.id));
+  let right=Math.max(...fixed.map(board=>boardBounds(board).right));
+  return boards.map(board=>{
+    if(anchored.has(board.id))return board;
+    const [width]=boardWorldSize(board);
+    const next={...board,positionMm:[
+      right+FREE_BOARD_GAP_MM+width/2,0,
+    ] as [number,number]};
+    right=boardBounds(next).right;
+    return next;
+  });
+}
