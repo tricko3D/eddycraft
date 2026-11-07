@@ -66,6 +66,19 @@ describe('one mode decision point for migrated editor commands',()=>{
         expect(decideEditorCommand({mode,dragging:true},action).kind).toBe('reject');
     }
   });
+  it('prevents structural mutations, lock changes and legacy placement while editing',()=>{
+    for(const action of ['place-selected','change-lock','assign-board',
+      'rename','modify-board'] as const){
+      expect(decideEditorCommand({mode:'idle',dragging:false},action).kind).toBe('allow');
+      for(const mode of ['component-move','wire-edit','board-join'] as const)
+        expect(decideEditorCommand({mode,dragging:false},action).kind).toBe('reject');
+      expect(decideEditorCommand({mode:'idle',dragging:true},action).kind).toBe('reject');
+    }
+    expect(decideEditorCommand({mode:'component-move',dragging:false},'transform-selected')
+      .kind).toBe('allow');
+    expect(decideEditorCommand({mode:'wire-edit',dragging:false},'transform-selected')
+      .kind).toBe('reject');
+  });
   it('blocks implicit mode switches, but accepts explicit matching modes',()=>{
     expect(decideEditorCommand({mode:'component-move',dragging:false},'enter-wire')
       .kind).toBe('reject');

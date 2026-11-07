@@ -310,6 +310,8 @@ export const useEditor = create<EditorState>((set, get) => ({
   }),
   assignComponentBoard:(componentId,boardId)=>{
     const state=get();
+    const decision=editorDecision(state,'assign-board');
+    if(decision.kind==='reject'){set({notice:decision.reason});return false;}
     if(!assemblyBoards(state.document).some(item=>item.id===boardId)||
        !state.document.kicad?.components.some(c=>c.id===componentId))return false;
     const previous=state.document.placements?.find(p=>p.componentId===componentId);
@@ -516,6 +518,8 @@ export const useEditor = create<EditorState>((set, get) => ({
     notice:null,
   } : {}),
   placeSelectedComponent: (hole) => set((state) => {
+    const decision=editorDecision(state,'place-selected');
+    if(decision.kind==='reject')return {notice:decision.reason};
     const componentId = state.selectedComponentId;
     if (!componentId || !state.document.kicad?.components.some(c => c.id === componentId)) {
       return { notice: 'Choose an imported KiCad component first.', tool: 'select' };
@@ -553,6 +557,8 @@ export const useEditor = create<EditorState>((set, get) => ({
     };
   }),
   rotateSelectedComponent: () => set((state) => {
+    const decision=editorDecision(state,'transform-selected');
+    if(decision.kind==='reject')return {notice:decision.reason};
     const id=state.selectedComponentId;
     const previous=state.document.placements?.find(p=>p.componentId===id);
     if (!previous) return { notice:'Place this component before rotating it.' };
@@ -574,6 +580,8 @@ export const useEditor = create<EditorState>((set, get) => ({
     };
   }),
   flipSelectedComponent: () => set((state) => {
+    const decision=editorDecision(state,'transform-selected');
+    if(decision.kind==='reject')return {notice:decision.reason};
     const id=state.selectedComponentId;
     const previous=state.document.placements?.find(p=>p.componentId===id);
     if (!previous) return {};
@@ -593,6 +601,8 @@ export const useEditor = create<EditorState>((set, get) => ({
     };
   }),
   setSelectedPlacementLocked: (locked) => set(state => {
+    const decision=editorDecision(state,'change-lock');
+    if(decision.kind==='reject')return {notice:decision.reason};
     const id=state.selectedComponentId;
     const placement=state.document.placements?.find(p=>p.componentId===id);
     if (!id || !placement || Boolean(placement.locked)===locked) return {};
@@ -717,6 +727,8 @@ export const useEditor = create<EditorState>((set, get) => ({
   },
   changeBoard: (board) => {
     const state=get();
+    const decision=editorDecision(state,'modify-board');
+    if(decision.kind==='reject'){set({notice:decision.reason});return false;}
     const current=state.document;
     if(assemblyBoards(current).some(item=>item.joinedTo?.boardId===assemblyBoards(current)[0].id))
       return false;
@@ -755,9 +767,8 @@ export const useEditor = create<EditorState>((set, get) => ({
   },
   addBoard:(definition)=>{
     const state=get();
-    if(state.editSession){
-      set({notice:'Accept or discard the active mode before adding boards.'});return;
-    }
+    const decision=editorDecision(state,'modify-board');
+    if(decision.kind==='reject'){set({notice:decision.reason});return;}
     if(assemblyBoards(state.document).length>=32){
       set({notice:'An assembly supports a maximum of 32 boards.'});
       return;
@@ -771,9 +782,8 @@ export const useEditor = create<EditorState>((set, get) => ({
   },
   setBoardType:(id,definition)=>{
     const state=get();
-    if(state.editSession){
-      set({notice:'Accept or discard the active mode before changing board types.'});return false;
-    }
+    const decision=editorDecision(state,'modify-board');
+    if(decision.kind==='reject'){set({notice:decision.reason});return false;}
     const current=assemblyBoards(state.document);
     const target=current.find(item=>item.id===id);
     if(!target)return false;
@@ -795,9 +805,8 @@ export const useEditor = create<EditorState>((set, get) => ({
   },
   rotateBoard:(id)=>{
     const state=get();
-    if(state.editSession){
-      set({notice:'Accept or discard the active mode before rotating a board.'});return false;
-    }
+    const decision=editorDecision(state,'modify-board');
+    if(decision.kind==='reject'){set({notice:decision.reason});return false;}
     const items=assemblyBoards(state.document);
     const target=items.find(item=>item.id===id);
     if(!target)return false;
@@ -984,14 +993,16 @@ export const useEditor = create<EditorState>((set, get) => ({
     };
   }),
   renameProject: (name) => set((state) => {
+    const decision=editorDecision(state,'rename');
+    if(decision.kind==='reject')return {notice:decision.reason};
     const trimmed=name.trim();
-    if(state.editSession)return {notice:'Finish the active edit mode before renaming the assembly.'};
     if(!trimmed||trimmed.length>96||trimmed===state.document.name)return {};
     return pushDocument(state,{...state.document,name:trimmed});
   }),
   renameBoard:(id,name)=>set(state=>{
+    const decision=editorDecision(state,'rename');
+    if(decision.kind==='reject')return {notice:decision.reason};
     const trimmed=name.trim();
-    if(state.editSession)return {notice:'Finish the active edit mode before renaming a board.'};
     if(!trimmed||trimmed.length>96)return {};
     const boards=assemblyBoards(state.document);
     if(!boards.some(b=>b.id===id)||boards.find(b=>b.id===id)?.name===trimmed)return {};
