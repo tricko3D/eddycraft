@@ -224,3 +224,38 @@ deliberately unchanged.
 
 **Verification is pending:** the changes were committed to the draft PR but
 native Tauri/TypeScript/Vitest have not been run in this environment.
+
+
+### Phase 4 polish, joined edges, gizmo hit testing and additive selection
+
+- A pending board join dims only the **other edges on the source board** to
+  26% opacity. The edges of the target boards remain at full opacity.
+- A joined pair has exactly one detach puzzle marker at the midpoint of the
+  two board-world edge centres, raised over the seam. Selecting either
+  connected board reveals the same marker. It is not duplicated on each
+  side of the seam. Space in Select mode clears the active board highlight
+  and pending join, without changing board IDs or assignments.
+- Movement gizmos use longer arrows and a slightly larger rotation radius
+  without thicker visible shafts. Invisible hit geometry makes the actual
+  translation arrows, rotation ball and flip marker easier to grab.
+  The rotation ring and ordinary component bodies no longer advertise a
+  grab cursor. Selected components keep their selection outline but do
+  not receive an extra hover highlight. Right-click preserves selection.
+- Ctrl/Cmd+click toggles individual KiCad components in a persistent group
+  across the assembly tree, schematic and 3D models. It does not start a
+  browser drag. A deliberate modifier-click can leave a live Move session
+  for a selection group once the drag gesture is completed. An ongoing
+  drag still cannot be interrupted.
+- Multi-selection context offers both **Place selected** (unplaced items)
+  and **Unplace selected** (placed, unlocked items). Both actions can
+  appear when the selection is mixed. Place selected reuses the collision-
+  aware Plan Place All search, retaining the full KiCad import and already
+  placed components for checks; no unrelated components move. Both
+  placement and unplacement are one undoable document change.
+- Added regression coverage for short-list planning, toggling multiple
+  components, Space board deselection, undoable selected placement and
+  world-edge midpoint calculation.
+
+**Verification outstanding:** no full TypeScript/Vitest/native desktop build
+was run here. Validate actual hover/click targets, schematic grouping and
+mixed Place/Unplace scenarios before closing Phase 4.
