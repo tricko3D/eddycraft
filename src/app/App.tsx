@@ -76,7 +76,6 @@ const ribbon: Record<RibbonTab, RibbonGroup[]> = {
       { id: 'wire', label: 'Wiring', icon: Cable, help: 'Start manual extrusion · W' },
     ] },
     { title: 'Components', actions: [
-      { id: 'place-all', label: 'Place All', icon: Grid2X2, help: 'Place remaining through-hole components without moving existing placements' },
       { id: 'move-component', label: 'Move', icon: Move3D,
         help: 'Manipulate the selected placed component with 3D handles' },
     ] },
@@ -254,7 +253,6 @@ const menus: Record<MenuName, MenuItem[]> = {
     { title: 'Select', id: 'select', shortcut: 'Esc' },
     { title: 'Select all components', id: 'select-all-components', shortcut: 'Ctrl/Cmd+A' },
     { title: 'Unplace component', id: 'unplace-component', shortcut: 'Delete' },
-    { title: 'Place all remaining components', id: 'place-all' },
     { title: 'Delete wire', id: 'delete-wire', shortcut: 'Delete' },
   ],
   View: [
@@ -292,7 +290,7 @@ const menus: Record<MenuName, MenuItem[]> = {
 const toolsGroups: { title: string; actions: RibbonAction[] }[] = [
   { title: 'Select', actions: allActions.filter(action => ['select'].includes(action.id)) },
   { title: 'Placement', actions: allActions.filter(action =>
-    ['move-component','place-all'].includes(action.id)) },
+    ['move-component'].includes(action.id)) },
   { title: 'Wiring', actions: allActions.filter(action =>
     ['wire', 'finish-wire', 'delete-wire'].includes(action.id)) },
   { title: 'Edit wire', actions: allActions.filter(action =>
@@ -437,10 +435,11 @@ function TreeToggle({ open, onClick }: { open: boolean; onClick: () => void }) {
 }
 
 function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
-  onStartComponentDrag, focusComponent, onClose, onAddBoard }: {
+  onStartComponentDrag, focusComponent, onClose, onAddBoard,onPlaceAll }: {
   showBoard: boolean;
   onToggleBoard: () => void;
   onAddBoard:()=>void;
+  onPlaceAll:()=>void;
   onWireMenu: (id: string, x: number, y: number) => void;
   onComponentMenu: (id: string, x: number, y: number) => void;
   onStartComponentDrag: (id:string, x:number, y:number, pointerId:number)=>void;
@@ -525,6 +524,10 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
             <CircuitBoard size={15} />
             <button className="tree-line-label" onClick={() => toggle('components')}>Components</button>
             <span className="tree-count">{document.kicad.components.length}</span>
+            <button type="button" className="tree-place-all" onClick={onPlaceAll}
+              title="Place All components" aria-label="Place All components">
+              <Grid2X2 size={14}/>
+            </button>
           </div>
           {expanded.components && filteredComponents.map(component => {
             const placed=placedIds.has(component.id);
@@ -1458,6 +1461,7 @@ export function App() {
             <div className="browser-column" style={browserStyle}>
               <ProjectTree showBoard={showBoard} onToggleBoard={() => toggleLayer('board')}
                 onAddBoard={()=>{setBoardLibraryTargetId(null);setBoardLibraryOpen(true);}}
+                onPlaceAll={()=>setPlaceAllOpen(true)}
                 onClose={() => setBrowserOpen(false)}
                 focusComponent={browserFocus}
                 onStartComponentDrag={beginBrowserDrag}
@@ -1603,8 +1607,8 @@ export function App() {
           setModelPreviewInitialTab(tab);
           setModelPreviewId(id);
         }}
-        onPlace={options=>{
-          useEditor.getState().placeAll(options);
+        onPlace={(options,replaceExisting)=>{
+          useEditor.getState().placeAll(options,replaceExisting);
           setPlaceAllOpen(false);
         }}/>}
       {appLogOpen && <ApplicationLogDialog onClose={() => setAppLogOpen(false)} />}
