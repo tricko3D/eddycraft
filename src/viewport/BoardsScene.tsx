@@ -1,4 +1,4 @@
-import {useEffect,useMemo} from 'react';
+import {useEffect,useMemo,useState} from 'react';
 import * as THREE from 'three';
 import {Board} from './Board';
 import {useEditor} from '../app/store';
@@ -100,6 +100,7 @@ export function BoardsScene({displayStyle}:{displayStyle:AssemblyDisplayStyle}) 
   const join=useEditor(s=>s.clickBoardEdge);
   const detach=useEditor(s=>s.detachBoard);
   const boards=assemblyBoards(document);
+  const [explicitBoardFocus,setExplicitBoardFocus]=useState<string|null>(null);
   return <group>
     {boards.map((instance,index)=>{
       const [width,depth]=boardPhysicalSize(instance.definition);
@@ -116,7 +117,9 @@ export function BoardsScene({displayStyle}:{displayStyle:AssemblyDisplayStyle}) 
         position={[instance.positionMm[0],0,instance.positionMm[1]]}
         rotation={[0,instance.rotationQuarterTurns*Math.PI/2,0]}>
         <Board definition={instance.definition} displayStyle={displayStyle}
-          interactive={isPrimary} onSelect={()=>select(instance.id)}/>
+          interactive={isPrimary} onSelect={()=>{
+            setExplicitBoardFocus(instance.id);select(instance.id);
+          }}/>
         {selected===instance.id&&<lineSegments
           position={[0,-instance.definition.thicknessMm/2,0]} raycast={()=>null}>
           <edgesGeometry args={[new THREE.BoxGeometry(width,
@@ -128,13 +131,16 @@ export function BoardsScene({displayStyle}:{displayStyle:AssemblyDisplayStyle}) 
           const child=boards.find(other=>other.joinedTo?.boardId===instance.id&&
             other.joinedTo.otherEdge===edge)?.id;
           const separationTarget=own??child;
-          if(separationTarget && selected!==instance.id)return null;
+          // Do not expose the detach icon just because the default board is
+          // pre-selected on file load. A direct board click reveals it.
+          if(separationTarget && explicitBoardFocus!==instance.id)return null;
           if(!separationTarget&&!hasJoinTarget)return null;
           return <BoardEdgeHandle key={edge} position={edges[edge]}
             joining={!separationTarget}
             selected={pending?.boardId===instance.id&&pending.edge===edge}
             dimmed={Boolean(pending && (pending.boardId!==instance.id||pending.edge!==edge))}
             onClick={()=>{
+              setExplicitBoardFocus(instance.id);
               if(separationTarget)detach(separationTarget);
               else join(instance.id,edge);
             }}/>;
