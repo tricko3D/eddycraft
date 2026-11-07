@@ -129,8 +129,8 @@ export function createAdditionalBoard(project:ProjectDocument,definition:BoardDe
   const all=assemblyBoards(project);
   const maxRight=Math.max(...all.map(b=>boardBounds(b).right));
   const [w]=boardPhysicalSize(definition);
-  return {id:crypto.randomUUID(),definition,positionMm:[maxRight+FREE_BOARD_GAP_MM+w/2,0],
-    rotationQuarterTurns:0};
+  return {id:crypto.randomUUID(),name:`Board ${all.length+1}`,definition,
+    positionMm:[maxRight+FREE_BOARD_GAP_MM+w/2,0],rotationQuarterTurns:0};
 }
 export function alignJoinedBoard(
   boards:BoardInstance[],sourceId:string,sourceEdge:BoardEdge,

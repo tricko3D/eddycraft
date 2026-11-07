@@ -117,6 +117,7 @@ interface EditorState {
   resumeWire: (id: string) => void;
   deleteWire: (id: string) => void;
   renameProject: (name: string) => void;
+  renameBoard:(boardId:string,name:string)=>void;
   finishWire: () => void;
   setShortcutOpen: (open: boolean) => void;
   setNotice: (notice: string | null) => void;
@@ -733,7 +734,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     const next=createAdditionalBoard(state.document,definition);
     const boardInstances=[...assemblyBoards(state.document),next];
     set({...pushDocument(state,{...state.document,boardInstances}),
-      selectedBoardId:next.id,pendingEdgeJoin:null,selectedComponentId:null,
+      selectedBoardId:next.id,boardSelectionActive:true,pendingEdgeJoin:null,selectedComponentId:null,
       selectedComponentIds:[],
       selectedWireId:null,selectedHole:null,placementGesture:null,tool:'select',notice:null});
   },
@@ -951,9 +952,19 @@ export const useEditor = create<EditorState>((set, get) => ({
     };
   }),
   renameProject: (name) => set((state) => {
-    const trimmed = name.trim();
-    if (!trimmed || trimmed === state.document.name) return {};
-    return pushDocument(state, { ...state.document, name: trimmed });
+    const trimmed=name.trim();
+    if(state.editSession)return {notice:'Finish the active edit mode before renaming the assembly.'};
+    if(!trimmed||trimmed.length>96||trimmed===state.document.name)return {};
+    return pushDocument(state,{...state.document,name:trimmed});
+  }),
+  renameBoard:(id,name)=>set(state=>{
+    const trimmed=name.trim();
+    if(state.editSession)return {notice:'Finish the active edit mode before renaming a board.'};
+    if(!trimmed||trimmed.length>96)return {};
+    const boards=assemblyBoards(state.document);
+    if(!boards.some(b=>b.id===id)||boards.find(b=>b.id===id)?.name===trimmed)return {};
+    return pushDocument(state,{...state.document,boardInstances:boards.map(b=>
+      b.id===id?{...b,name:trimmed}:b)});
   }),
   finishCurrentMove:()=>set((state)=>{
     if(state.tool!=='move')return {};

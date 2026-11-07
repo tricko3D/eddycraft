@@ -507,7 +507,13 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
         {filter && <button title="Clear filter" onClick={() => setFilter('')}><X size={12} /></button>}
       </div>
       <div className="browser-scroll" ref={browserScroll}>
-        <div className="tree-root"><Box size={15} /><strong title={document.name}>{document.name}</strong></div>
+        <div className={!boardSelectionActive&&!selectedComponentId&&
+          !selectedComponentIds.length&&!selectedWireId?'tree-root selected':'tree-root'}>
+          <Box size={15}/><button type="button" className="tree-line-label"
+            onClick={()=>useEditor.getState().clearSelection()} title={document.name}>
+            <strong>{document.name}</strong>
+          </button>
+        </div>
         <div className="tree-section">
           <div className="tree-line depth-1">
             <TreeToggle open={expanded.boards} onClick={() => toggle('boards')} />
@@ -517,13 +523,13 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
             <button type="button" className="tree-add-board" title="Add board"
               aria-label="Add board" onClick={onAddBoard}><Plus size={14}/></button>
           </div>
-          {expanded.boards && boards.map((item,index)=>matches(item.definition.label)&&(
+          {expanded.boards && boards.map((item,index)=>matches(item.name+' '+item.definition.label)&&(
             <div key={item.id} className={boardSelectionActive&&selectedBoardId===item.id&&
               !selectedComponentId&&!selectedComponentIds.length&&!selectedWireId
               ? 'tree-line depth-2 selected':'tree-line depth-2'}>
               <span className="tree-indent"/><CircuitBoard size={14}/>
               <button className="tree-line-label" title={item.definition.label}
-                onClick={()=>selectBoard(item.id)}>Board {index+1}: {item.definition.label}</button>
+                onClick={()=>selectBoard(item.id)}>{item.name}</button>
               <button className="tree-eye" onClick={onToggleBoard}
                 title={showBoard?'Hide boards':'Show boards'} aria-label="Toggle board visibility">
                 {showBoard?<Eye size={14}/>:<EyeOff size={14}/>}
@@ -662,6 +668,20 @@ function ProjectNameEditor({ name }: { name: string }) {
   );
 }
 
+function BoardNameEditor({id,name}:{id:string;name:string}){
+  const rename=useEditor(state=>state.renameBoard);
+  const [value,setValue]=useState(name);
+  useEffect(()=>setValue(name),[name,id]);
+  return <form className="project-name-form" onSubmit={e=>{
+    e.preventDefault();rename(id,value);
+    (e.currentTarget.querySelector('input') as HTMLInputElement|null)?.blur();
+  }}>
+    <input aria-label="Board name" maxLength={96} value={value}
+      onChange={e=>setValue(e.target.value)}
+      onBlur={()=>{if(value.trim())rename(id,value);else setValue(name);}}/>
+    <button type="submit" title="Apply board name"><Check size={14}/></button>
+  </form>;
+}
 function Inspector({onChangeBoard,onRotateBoard}:{
   onChangeBoard:(boardId:string)=>void;
   onRotateBoard:(boardId:string)=>void;
@@ -671,9 +691,8 @@ function Inspector({onChangeBoard,onRotateBoard}:{
   const selectedHole = useEditor((state) => state.selectedHole);
   const selectedComponentId = useEditor((state) => state.selectedComponentId);
   const selectedBoardId = useEditor((state) => state.selectedBoardId);
+  const boardSelectionActive=useEditor(state=>state.boardSelectionActive);
   const assignComponentBoard=useEditor(state=>state.assignComponentBoard);
-  const resumeWire = useEditor((state) => state.resumeWire);
-  const deleteWire = useEditor((state) => state.deleteWire);
   const wire = document.wires.find((item) => item.id === selectedWireId);
   const component = document.kicad?.components.find(item => item.id === selectedComponentId);
   const placement = document.placements?.find(item => item.componentId === selectedComponentId);
@@ -693,13 +712,13 @@ function Inspector({onChangeBoard,onRotateBoard}:{
       </div>
       <div className="inspector-scroll">
         <div className="inspector-selection">
-          {component ? <Box size={19} /> : wire ? <Cable size={19} /> : selectedHole ? <Grid2X2 size={19} /> : <CircuitBoard size={19} />}
+          {component ? <Box size={19} /> : wire ? <Cable size={19} /> : selectedHole ? <Grid2X2 size={19} /> : boardSelectionActive?<CircuitBoard size={19}/>:<Box size={19}/>}
           <div>
             <strong>{component ? `${component.reference} · ${component.value}` :
               wire ? `Wire ${String(document.wires.indexOf(wire) + 1).padStart(3, '0')}` :
-              selectedHole ? `Hole ${selectedHole.column + 1}, ${selectedHole.row + 1}` : board.label}</strong>
+              selectedHole ? `Hole ${selectedHole.column + 1}, ${selectedHole.row + 1}` : boardSelectionActive?activeBoard.name:document.name}</strong>
             <small>{component ? 'KiCad component' : wire ? 'Open conductor' :
-              selectedHole ? 'Board hole' : 'Perfboard substrate'}</small>
+              selectedHole ? 'Board hole' : boardSelectionActive?'Perfboard instance':'Assembly'}</small>
           </div>
         </div>
         {component ? (
@@ -717,7 +736,7 @@ function Inspector({onChangeBoard,onRotateBoard}:{
                   disabled={Boolean(placement)}
                   onChange={value=>assignComponentBoard(component.id,value)}
                   options={boards.map((item,index)=>({
-                    value:item.id,label:`Board ${index+1}: ${item.definition.label}`,
+                    value:item.id,label:`${item.name} · ${item.definition.label}`,
                   }))}/>
               </label>
               {placement&&<p className="property-note">Unplace this component to change its board.</p>}
@@ -781,11 +800,12 @@ function Inspector({onChangeBoard,onRotateBoard}:{
             </PropertySection>
 
           </>
-        ) : (
+        ) : boardSelectionActive ? (
           <>
-            <PropertySection title="Assembly">
-              <div className="property-control-label">Project name</div>
-              <ProjectNameEditor name={document.name} />
+            <PropertySection title="Board">
+              <div className="property-control-label">Board name</div>
+              <BoardNameEditor id={activeBoard.id} name={activeBoard.name}/>
+              <PropertyRow label="Board type" value={board.label}/>
             </PropertySection>
             <PropertySection title="Board geometry">
               <div className="inspector-board-actions">
@@ -800,8 +820,14 @@ function Inspector({onChangeBoard,onRotateBoard}:{
               <PropertyRow label="Depth" value={`${formatMm((board.rows + 1) * board.pitchMm)} mm`} mono />
               <PropertyRow label="Thickness" value={`${formatMm(board.thicknessMm)} mm`} mono />
             </PropertySection>
-
           </>
+        ) : (
+          <PropertySection title="Assembly">
+            <div className="property-control-label">Assembly name</div>
+            <ProjectNameEditor name={document.name}/>
+            <PropertyRow label="Boards" value={String(boards.length)}/>
+            <PropertyRow label="KiCad source" value={document.kicad?.sourcePath??'Not linked'} mono/>
+          </PropertySection>
         )}
       </div>
     </aside>
