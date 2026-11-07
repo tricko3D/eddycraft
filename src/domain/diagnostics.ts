@@ -1,4 +1,5 @@
-import type {ProjectDocument} from './document';
+import {assemblyBoards,type ProjectDocument} from './document';
+import {boardCollisionPairs} from './board-assembly';
 import {validatePlacement,isStagedOffBoard} from './placement-validation';
 import {boardHasHole} from './perfboard-library';
 type ModelSummary={status:'preparing'|'ready'|'partial'|'missing'|'failed';errors:string[]};
@@ -33,12 +34,27 @@ export function collectDiagnostics(
       emit('warning','3D model',`${component.reference}: some model parts unavailable`,component.id);
     }
   }
+  for(const [first,second] of boardCollisionPairs(doc)){
+    const names=assemblyBoards(doc);
+    const a=names.findIndex(b=>b.id===first)+1;
+    const b=names.findIndex(b=>b.id===second)+1;
+    emit('error','Board collision',`Board ${a} overlaps Board ${b}`);
+  }
+  const boards=assemblyBoards(doc);
   for(const placement of doc.placements??[]) {
+    const board=boards.find(b=>b.id===(placement.boardId??boards[0].id));
+    if(!board){
+      emit('error','Placement','Component is assigned to a missing board',placement.componentId);
+      continue;
+    }
+    const sameBoard={...doc,board:board.definition,
+      placements:(doc.placements??[]).filter(p=>
+        (p.boardId??boards[0].id)===board.id)};
     const ref=doc.kicad?.components.find(c=>c.id===placement.componentId)?.reference??placement.componentId;
-    const checks=validatePlacement(doc,placement);
+    const checks=validatePlacement(sameBoard,placement);
     checks.errors.forEach(msg=>emit('error','Placement',`${ref}: ${msg}`,placement.componentId));
     checks.warnings.forEach(msg=>emit('warning','Placement',`${ref}: ${msg}`,placement.componentId));
-    if(isStagedOffBoard(doc.board,placement))
+    if(isStagedOffBoard(board.definition,placement))
       emit('warning','Placement',`${ref}: staged outside the board`,placement.componentId);
   }
   for(const wire of doc.wires) {
