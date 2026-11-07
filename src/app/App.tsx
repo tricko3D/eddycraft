@@ -1467,8 +1467,7 @@ export function App() {
         const editor=useEditor.getState();
         if(editor.tool==='move')editor.finishCurrentMove();
         else if(editor.tool==='wire')editor.finishCurrentWire();
-        else if(editor.boardSelectionActive && !editor.selectedComponentIds.length &&
-          !editor.selectedWireId)editor.deselectBoard();
+        else editor.clearSelection();
         return;
       }
       if ((event.ctrlKey || event.metaKey) && key === 'z') {
