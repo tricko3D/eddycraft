@@ -1,13 +1,14 @@
 import {useMemo,useState} from 'react';
-import {AlertTriangle,CheckCircle2,ChevronDown,ChevronUp, XCircle} from 'lucide-react';
+import {AlertTriangle,ChevronDown,ChevronUp, XCircle, RotateCcw} from 'lucide-react';
 import {useEditor,isDocumentDirty} from './store';
 import {collectDiagnostics,type Diagnostic} from '../domain/diagnostics';
 import {useModelAssets} from '../viewport/model-assets';
 
 type Filter='all'|'error'|'warning';
 
-export function DiagnosticsStatusBar({onNavigate}:{
+export function DiagnosticsStatusBar({onNavigate,onRetryModel}:{
   onNavigate:(issue:Diagnostic)=>void;
+  onRetryModel:(componentId:string)=>void;
 }) {
   const document=useEditor(s=>s.document);
   const dirty=useEditor(isDocumentDirty);
@@ -34,13 +35,20 @@ export function DiagnosticsStatusBar({onNavigate}:{
       </header>
       <div className="cad-problems-list">
         {!shown.length && <p className="cad-problems-empty">No {filter==='all'?'problems':filter+'s'} to show.</p>}
-        {shown.map(issue=><button type="button" key={issue.id} className="cad-problem-row"
-          onClick={()=>onNavigate(issue)} title="Select affected item">
+        {shown.map(issue=><div key={issue.id} className="cad-problem-row">
+          <button type="button" className="cad-problem-jump"
+            onClick={()=>onNavigate(issue)} title="Select affected item">
           {issue.severity==='error'?<XCircle size={15} className="cad-error-icon"/>:
             <AlertTriangle size={15} className="cad-warning-icon"/>}
           <span className="cad-problem-message">{issue.message}</span>
           <small>{issue.source}</small>
-        </button>)}
+          </button>
+          {issue.source==='3D model' && issue.componentId &&
+            <button type="button" className="cad-problem-retry"
+              title="Retry model import" onClick={()=>onRetryModel(issue.componentId!)}>
+              <RotateCcw size={13}/> Retry
+            </button>}
+        </div>)}
       </div>
     </section>}
     <footer className="cad-statusbar">
