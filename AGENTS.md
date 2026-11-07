@@ -255,3 +255,20 @@ Read this file before modifying any code. The repository owner delegates technic
   or their materials, intercept input events, or serialize to the project.
   Stagger each participant's pulse phase deterministically. This is not a
   complete 3D triangle intersection solver.
+
+
+## BVH collision engine
+
+- The collision detector combines original same-board footprint/occupied-hole
+  warnings with real imported GLB triangle intersections. Do not replace the
+  former with bounding-box-only contact tests.
+- Model world matrices must match `PlacedComponents` / `PartMesh` exactly,
+  including board transforms, mirror under the board, KiCad model transform,
+  glTF metres-to-mm scale, and GLB child transforms.
+- Cache acceleration data by immutable BufferGeometry using
+  `MeshBVH(geometry,{indirect:true})` so shared GLB indices and materials
+  remain unmodified. Broad phase is world-space AABB; narrow phase BVH
+  triangle intersection, not just bounding box overlap. No exact mesh
+  collision can be claimed without loaded 3D meshes.
+- Preserve symmetric red feedback with a visible minimum opacity and staggered
+  phases. A malformed imported model must not throw through the React scene.
