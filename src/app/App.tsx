@@ -39,6 +39,7 @@ import {
 import { WindowChrome } from './WindowChrome';
 import type { BoardProjector, CameraCommand, ViewPreset } from '../viewport/Workspace3D';
 import { snapComponent, isStagedOffBoard } from '../domain/placement-validation';
+import {componentPlacementAtBoardXZ} from '../domain/component-board-transfer';
 import {rotateBoardVector} from '../domain/board-assembly';
 import {
   loadNavigationPreference, resolveNavigationInput, storeNavigationPreference,
@@ -1052,14 +1053,17 @@ export function App() {
       const original=state.document.placements?.find(p=>p.componentId===drag.id);
       const previous=state.placementGesture?.candidate;
       const instance=assemblyBoards(state.document).find(board=>board.id===projected?.boardId);
-      const candidate=projected?snapComponent(instance?.definition??state.document.board,drag.id,
-        projected.x,projected.z,projected.side,
-        previous?.rotationQuarterTurns??original?.rotationQuarterTurns??0):null;
-      if(candidate)candidate.boardId=projected?.boardId;
-      if (candidate && original) {
-        candidate.rotationDeg=original.rotationDeg;
-        candidate.locked=original.locked;
-      }
+      // A dragged component can change owning boards without retaining
+      // obsolete local hole coordinates from the previous board.
+      const baseline=original??previous;
+      const candidate=projected && instance
+        ?baseline
+          ?componentPlacementAtBoardXZ(state.document,baseline,instance.id,
+            projected.x,projected.z,projected.side)
+          :snapComponent(instance.definition,drag.id,projected.x,projected.z,
+            projected.side,0)
+        :null;
+      if(candidate&&instance)candidate.boardId=instance.id;
       state.updatePlacementGesture(candidate);
     };
     const pointerUp=(event:PointerEvent)=>{
@@ -1073,14 +1077,15 @@ export function App() {
         const original=state.document.placements?.find(p=>p.componentId===drag.id);
         const current=state.placementGesture?.candidate;
         const instance=assemblyBoards(state.document).find(board=>board.id===projected.boardId);
-        const candidate=snapComponent(instance?.definition??state.document.board,
-          drag.id,projected.x,projected.z,projected.side,
-          current?.rotationQuarterTurns??original?.rotationQuarterTurns??0);
-        if(candidate)candidate.boardId=projected.boardId;
-        if (candidate && original) {
-          candidate.rotationDeg=original.rotationDeg;
-          candidate.locked=original.locked;
-        }
+        const baseline=original??current;
+        const candidate=instance
+          ?baseline
+            ?componentPlacementAtBoardXZ(state.document,baseline,instance.id,
+              projected.x,projected.z,projected.side)
+            :snapComponent(instance.definition,drag.id,projected.x,projected.z,
+              projected.side,0)
+          :null;
+        if(candidate&&instance)candidate.boardId=instance.id;
         state.updatePlacementGesture(candidate);
       } else state.updatePlacementGesture(null);
       if (event.type==='pointercancel') state.cancelPlacementGesture();
