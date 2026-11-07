@@ -36,7 +36,18 @@ export function planPlaceAll(
   let fitted=0,staged=0;
   // Shared assembly-space cursor. Every overflow component gets its own
   // non-overlapping X interval, even when assigned to a different board.
-  let overflowCursor=Math.max(...boards.map(b=>boardBounds(b).right))+12;
+  let overflowCursor=Math.max(...boards.map(b=>boardBounds(b).right));
+  for(const existing of placements){
+    const board=boards.find(b=>b.id===(existing.boardId??primary.id));
+    if(!board||!existing.freePositionMm)continue;
+    const [wx]=rotateBoardVector(existing.freePositionMm[0],
+      existing.freePositionMm[1],board.rotationQuarterTurns);
+    const fp=placementFootprint(document,existing.componentId);
+    const halfWidth=Math.max(4,fp?
+      Math.abs(fp.boundsMm[2]-fp.boundsMm[0])/2:4);
+    overflowCursor=Math.max(overflowCursor,board.positionMm[0]+wx+halfWidth);
+  }
+  overflowCursor+=12;
 
   const holesByBoard=new Map<string,{column:number;row:number}[]>();
   for(const instance of boards){
