@@ -55,3 +55,17 @@ export function componentPlacementAtWorldXZ(
     // New placement decisions replace old automated staging annotations.
     stagedByPlaceAll:undefined,stagingReason:undefined};
 }
+
+/** Browser drag projection already knows its target board and local XY.
+ * Convert back into world-space, then use the same transfer semantics as
+ * the 3D movement gizmo. */
+export function componentPlacementAtBoardXZ(
+  project:ProjectDocument,initial:ComponentPlacement,
+  targetBoardId:string,x:number,z:number,
+  side:ComponentPlacement['side']=initial.side,
+):ComponentPlacement|null {
+  const target=assemblyBoards(project).find(board=>board.id===targetBoardId);
+  if(!target)return null;
+  const [worldX,worldZ]=boardToWorldXZ(target,x,z);
+  return componentPlacementAtWorldXZ(project,initial,worldX,worldZ,side);
+}
