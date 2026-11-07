@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Trash2, X } from 'lucide-react';
 
-export function ConfirmUnplaceDialog({ reference, onConfirm, onCancel }: {
+export function ConfirmUnplaceDialog({ reference, count=1, onConfirm, onCancel }: {
   reference: string;
+  count?:number;
   onConfirm: (skipForSession:boolean) => void;
   onCancel: () => void;
 }) {
@@ -39,7 +40,8 @@ export function ConfirmUnplaceDialog({ reference, onConfirm, onCancel }: {
       </header>
       <p id="unplace-confirm-description">
         <strong>{reference}</strong> will be removed from the physical assembly.
-        It will stay in the component browser and KiCad schematic. You can undo this change.
+        {count===1?'It will stay':'They will stay'} in the component browser and
+        KiCad schematic. You can undo this change.
       </p>
       <footer>
         <label className="unplace-session-choice">
