@@ -275,7 +275,7 @@ export function Board({displayStyle='shaded',definition,interactive=true,onSelec
 }) {
   const defaultBoard = useEditor((s) => s.document.board);
   const board = definition??defaultBoard;
-  const moveActive=useEditor(s=>s.tool==='move'&&Boolean(s.selectedComponentId));
+  const moveActive=useEditor(s=>s.tool==='move');
   return (
     <group onClick={event => {
       event.stopPropagation();
