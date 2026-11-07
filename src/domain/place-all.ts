@@ -94,8 +94,8 @@ export function planPlaceAll(document:ProjectDocument,options:PlaceAllOptions={}
             (side==='bottom'?board.pitchMm*2:0)+
             result.warnings.length*board.pitchMm;
           if(!best||score<best.score) best={placement:candidate,score};
-        }
       }
+    }
     if(best) {
       placements.push(best.placement);
     } else {
