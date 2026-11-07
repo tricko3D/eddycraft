@@ -96,6 +96,7 @@ export function BoardsScene({displayStyle}:{displayStyle:AssemblyDisplayStyle}) 
   const document=useEditor(s=>s.document);
   const selected=useEditor(s=>s.selectedBoardId);
   const boardSelectionActive=useEditor(s=>s.boardSelectionActive);
+  const editSession=useEditor(s=>s.editSession);
   const selectedComponentId=useEditor(s=>s.selectedComponentId);
   const selectedComponentIds=useEditor(s=>s.selectedComponentIds);
   const selectedWireId=useEditor(s=>s.selectedWireId);
@@ -127,7 +128,9 @@ export function BoardsScene({displayStyle}:{displayStyle:AssemblyDisplayStyle}) 
             instance.definition.thicknessMm+.25,depth)]}/>
           <lineBasicMaterial color="#3f87e8" depthTest={false}/>
         </lineSegments>}
-        {boards.length>1&&BOARD_EDGE_SIDES.map(edge=>{
+        {boards.length>1 && (!editSession||editSession.kind==='board-join') &&
+          (editSession?.kind==='board-join'||(boardSelectionActive&&selected===instance.id))
+          && BOARD_EDGE_SIDES.map(edge=>{
           const joinedEdge=instance.joinedTo?.ownEdge===edge||
             boards.some(other=>other.joinedTo?.boardId===instance.id&&
               other.joinedTo.otherEdge===edge);
@@ -150,6 +153,7 @@ export function BoardsScene({displayStyle}:{displayStyle:AssemblyDisplayStyle}) 
       const parent=boards.find(b=>b.id===child.joinedTo!.boardId);
       if(!parent||!child.joinedTo)return null;
       const isFocused=boardSelectionActive&&
+        (!editSession||editSession.kind==='board-join')&&
         (selected===child.id||selected===parent.id);
       if(!isFocused||(selected!==child.id&&selected!==parent.id)||
         selectedComponentId||selectedComponentIds.length||selectedWireId)return null;
