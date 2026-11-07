@@ -449,6 +449,7 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
   const document = useEditor((state) => state.document);
   const selectedWireId = useEditor((state) => state.selectedWireId);
   const selectedBoardId=useEditor(state=>state.selectedBoardId);
+  const boardSelectionActive=useEditor(state=>state.boardSelectionActive);
   const selectedHole = useEditor((state) => state.selectedHole);
   const selectWire = useEditor((state) => state.selectWire);
   const selectBoard = useEditor((state) => state.selectBoard);
@@ -506,7 +507,8 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
               aria-label="Add board" onClick={onAddBoard}><Plus size={14}/></button>
           </div>
           {expanded.boards && boards.map((item,index)=>matches(item.definition.label)&&(
-            <div key={item.id} className={selectedBoardId===item.id&&!selectedComponentId&&!selectedWireId
+            <div key={item.id} className={boardSelectionActive&&selectedBoardId===item.id&&
+              !selectedComponentId&&!selectedComponentIds.length&&!selectedWireId
               ? 'tree-line depth-2 selected':'tree-line depth-2'}>
               <span className="tree-indent"/><CircuitBoard size={14}/>
               <button className="tree-line-label" title={item.definition.label}
@@ -1459,7 +1461,9 @@ export function App() {
         event.preventDefault();
         const editor=useEditor.getState();
         if(editor.tool==='move')editor.finishCurrentMove();
-        else editor.finishCurrentWire();
+        else if(editor.tool==='wire')editor.finishCurrentWire();
+        else if(editor.boardSelectionActive && !editor.selectedComponentIds.length &&
+          !editor.selectedWireId)editor.deselectBoard();
         return;
       }
       if ((event.ctrlKey || event.metaKey) && key === 'z') {
