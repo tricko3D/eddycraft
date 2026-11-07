@@ -48,6 +48,8 @@ interface EditorState {
   setWireHandleDragging: (dragging:boolean) => void;
   selectedWireId: string | null;
   selectedComponentId: string | null;
+  selectedComponentIds:string[];
+  selectAllComponents:()=>void;
   placementGesture: PlacementGesture | null;
   selectComponent: (id: string) => void;
   assignComponentBoard:(componentId:string,boardId:string)=>boolean;
@@ -132,6 +134,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   setWireHandleDragging: (dragging) => set({wireHandleDragging: dragging}),
   selectedWireId: null,
   selectedComponentId: null,
+  selectedComponentIds:[],
   selectedBoardId:PRIMARY_BOARD_ID,
   pendingEdgeJoin:null,
   placementGesture: null,
@@ -156,12 +159,19 @@ export const useEditor = create<EditorState>((set, get) => ({
     shortcutOpen:false, notice:null,
   }),
   setHoveredHole: (hole) => set({ hoveredHole: hole }),
+  selectAllComponents:()=>set(state=>{
+    if(state.tool==='move'&&state.selectedComponentId)return {};
+    const ids=state.document.kicad?.components.map(c=>c.id)??[];
+    if(!ids.length)return {};
+    return {selectedComponentIds:ids,selectedComponentId:null,
+      selectedWireId:null,selectedHole:null,tool:'select',notice:null};
+  }),
   selectComponent: (id) => set((state) => {
     if (state.tool==='move'&&state.selectedComponentId&&state.selectedComponentId!==id)
       return {notice:'Press Space to finish moving the current component before selecting another.'};
     if (!state.document.kicad?.components.some(component => component.id === id)) return {};
     return {
-      selectedComponentId:id,
+      selectedComponentId:id,selectedComponentIds:[id],
       selectedBoardId:state.document.placements?.find(p=>p.componentId===id)?.boardId??
         state.document.componentBoardAssignments?.[id]??state.selectedBoardId,
       selectedWireId:null,selectedHole:null,
@@ -189,7 +199,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   clearSelection: () => set(state => state.tool==='move'&&state.selectedComponentId
     ? {notice:'Press Space to finish moving the current component first.'}
     : state.activeWireId ? {} : {
-        selectedComponentId:null,selectedWireId:null,selectedHole:null,
+        selectedComponentId:null,selectedComponentIds:[],selectedWireId:null,selectedHole:null,
         placementGesture:null,tool:state.tool==='move'?'select':state.tool,
       }),
   beginPlacementGesture: (componentId, source) => {
@@ -206,7 +216,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     }
     const candidate = original ? { ...original, anchorHole:{...original.anchorHole} } : null;
     set({
-      selectedComponentId: componentId, selectedWireId: null, selectedHole: null,
+      selectedComponentId: componentId,selectedComponentIds:[componentId], selectedWireId: null, selectedHole: null,
       activeWireId: null, shortcutOpen: false,
       placementGesture: {
         componentId, source, candidate,
@@ -395,7 +405,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   }),
   importKiCad: (data) => set((state) => ({
     ...pushDocument(state, { ...state.document, kicad: data }),
-    selectedComponentId: null, selectedWireId: null, selectedHole: null,
+    selectedComponentId: null, selectedComponentIds:[], selectedWireId: null, selectedHole: null,
     activeWireId: null, placementGesture: null, tool: 'select', notice: null,
     autoPlacementIssues:[],
   })),
@@ -683,7 +693,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     }),
   setDocument: (document, path = null) => set({
     document, savedSnapshot: JSON.stringify(document), projectPath: path,
-    history: [], future: [], selectedComponentId: null, selectedWireId: null, placementGesture: null,
+    history: [], future: [], selectedComponentId: null, selectedComponentIds:[], selectedWireId: null, placementGesture: null,
     autoPlacementIssues:[],
     activeWireId: null, wireHandleDragging:false, selectedHole: null, hoveredHole: null,
     selectedBoardId:assemblyBoards(document)[0].id,pendingEdgeJoin:null,
@@ -698,6 +708,8 @@ export const useEditor = create<EditorState>((set, get) => ({
       autoPlacementIssues:[],notice:null,
       placementGesture: null,
       wireHandleDragging:false,
+      selectedComponentIds:state.selectedComponentIds.filter(id=>
+        previous.kicad?.components.some(c=>c.id===id)),
       selectedComponentId: previous.kicad?.components.some(component =>
         component.id === state.selectedComponentId) ? state.selectedComponentId : null,
       history: state.history.slice(0, -1),
@@ -717,6 +729,8 @@ export const useEditor = create<EditorState>((set, get) => ({
       autoPlacementIssues:[],notice:null,
       placementGesture: null,
       wireHandleDragging:false,
+      selectedComponentIds:state.selectedComponentIds.filter(id=>
+        next.kicad?.components.some(c=>c.id===id)),
       selectedComponentId: next.kicad?.components.some(component =>
         component.id === state.selectedComponentId) ? state.selectedComponentId : null,
       history: [...state.history, state.document],
