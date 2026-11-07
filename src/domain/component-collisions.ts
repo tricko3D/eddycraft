@@ -1,4 +1,4 @@
-import {assemblyBoards,type ComponentPlacement,type ProjectDocument} from './document';
+import {assemblyBoards,type ProjectDocument} from './document';
 import {drilledHoles,isStagedOffBoard,placementExtent,placementFootprint} from './placement-validation';
 import {modelCollisionPairs} from './mesh-collisions';
 import type {ModelRecord} from '../viewport/model-assets';

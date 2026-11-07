@@ -451,7 +451,6 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
   const selectedWireId = useEditor((state) => state.selectedWireId);
   const selectedBoardId=useEditor(state=>state.selectedBoardId);
   const boardSelectionActive=useEditor(state=>state.boardSelectionActive);
-  const selectedHole = useEditor((state) => state.selectedHole);
   const selectWire = useEditor((state) => state.selectWire);
   const selectBoard = useEditor((state) => state.selectBoard);
   const selectedComponentId = useEditor((state) => state.selectedComponentId);
@@ -1275,7 +1274,7 @@ export function App() {
           break;
         }
         setActiveTab('assembly');
-        setShowBoard(true);
+        setAssemblyView(view=>({...view,visibility:{...view.visibility,board:true}}));
         const [x,z]=placement.freePositionMm
           ?? (([hx,,hz])=>[hx,hz] as [number,number])(
             holePosition(state.document.board,placement.anchorHole));
@@ -1678,7 +1677,7 @@ export function App() {
               const doc=useEditor.getState().document;
               const boards=assemblyBoards(doc);
               const owner=boards.find(b=>b.id===(placement.boardId??boards[0].id))??boards[0];
-              const [x,z]=placement.freePositionMm??((pos:[number,number,number])=>
+              const [x,z]=placement.freePositionMm??((pos:readonly [number,number,number])=>
                 [pos[0],pos[2]] as [number,number])(holePosition(owner.definition,placement.anchorHole));
               const [wx,wz]=rotateBoardVector(x,z,owner.rotationQuarterTurns);
               setCameraCommand(prev=>({...prev,focus:[wx+owner.positionMm[0],

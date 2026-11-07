@@ -1,5 +1,5 @@
 import {
-  holePosition, type BoardDefinition, type BoardHole, type ComponentPlacement,
+  type BoardDefinition, type BoardHole, type ComponentPlacement,
   type PhysicalFootprint, type ProjectDocument,
 } from './document';
 import { componentFrame, padWorldPositionForPad } from './physical-placement';
