@@ -105,7 +105,8 @@ describe('editor document commands', () => {
     expect(useEditor.getState().document.wires[0].points).toHaveLength(3);
     useEditor.getState().finishWire();
     expect(useEditor.getState().activeWireId).toBeNull();
-    useEditor.getState().resumeWire(id);
+    useEditor.getState().selectWire(id);
+    useEditor.getState().setTool('wire');
     expect(useEditor.getState().activeWireId).toBe(id);
     useEditor.getState().deleteWire(id);
     expect(useEditor.getState().document.wires).toHaveLength(0);
@@ -146,7 +147,7 @@ describe('editor document commands', () => {
     const editing = useEditor.getState().activeWireId;
     const firstId = useEditor.getState().document.wires[0].id;
     useEditor.getState().selectWire(firstId);
-    useEditor.getState().resumeWire(firstId);
+    useEditor.getState().setTool('wire');
     useEditor.getState().selectBoard();
     expect(useEditor.getState().activeWireId).toBe(editing);
     expect(useEditor.getState().selectedWireId).toBe(editing);

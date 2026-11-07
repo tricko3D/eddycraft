@@ -114,7 +114,6 @@ interface EditorState {
   clickBoardEdge:(id:string,edge:BoardEdge)=>void;
   detachBoard:(targetId:string)=>void;
   cancelBoardJoin:()=>void;
-  resumeWire: (id: string) => void;
   deleteWire: (id: string) => void;
   renameProject: (name: string) => void;
   renameBoard:(boardId:string,name:string)=>void;
@@ -222,7 +221,9 @@ export const useEditor = create<EditorState>((set, get) => ({
   notice: null,
   autoPlacementIssues: [],
 
-  setTool:(requested)=>set(state=>{
+  setTool:(requested)=>{
+    const pendingHole=get().selectedHole;
+    set(state=>{
     const command=requested==='move'?'enter-move' as const:
       requested==='wire'?'enter-wire' as const:null;
     if(command){
@@ -237,7 +238,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       return {notice:'Accept or discard the current editing mode first.'};
     return {placementGesture:null,wireHandleDragging:false,tool,
       editSession:desired&&!state.editSession?newEditSession(state,desired):state.editSession,
-      activeWireId:tool==='wire'?state.activeWireId:null,
+      activeWireId:tool==='wire'?(state.selectedWireId??state.activeWireId):null,
       selectedComponentId:tool==='wire'?null:state.selectedComponentId,
       selectedComponentIds:tool==='wire'?[]:state.selectedComponentIds,
       boardSelectionActive:tool==='wire'?false:state.boardSelectionActive,
@@ -245,7 +246,11 @@ export const useEditor = create<EditorState>((set, get) => ({
       selectedHole:tool==='move'?null:state.selectedHole,
       hoveredHole:tool==='move'?null:state.hoveredHole,
       shortcutOpen:false,notice:null};
-  }),
+    });
+    if(requested==='wire'&&pendingHole&&get().tool==='wire'&&
+      get().editSession?.kind==='wire'&&!get().activeWireId)
+      get().startWire(pendingHole);
+  },
   setHoveredHole: (hole) => set({ hoveredHole: hole }),
   selectAllComponents:()=>set(state=>{
     if(state.editSession?.kind==='board-join'||state.editSession?.kind==='wire')
@@ -923,22 +928,6 @@ export const useEditor = create<EditorState>((set, get) => ({
         pendingEdgeJoin:null,selectedWireId:null, selectedComponentId:null,
       selectedComponentIds:[], selectedHole:null,
         activeWireId:null,tool:state.tool==='move'?'select':state.tool }),
-  resumeWire: (id) => set((state) => {
-    if(state.editSession?.kind==='move'||state.editSession?.kind==='board-join')
-      return {notice:'Accept or discard the active mode before resuming wires.'};
-    if (!state.document.wires.some((wire) => wire.id === id)) return {};
-    if (state.activeWireId && state.activeWireId !== id) {
-      return { notice: 'Press Space to finish the current wire before resuming another.' };
-    }
-    return {
-      selectedWireId: id,
-      selectedHole: null,
-      activeWireId: id,
-      tool: 'wire',
-      shortcutOpen: false,
-      notice: null,
-    };
-  }),
   deleteWire: (id) => set((state) => {
     if (!state.document.wires.some((wire) => wire.id === id)) return {};
     return {
