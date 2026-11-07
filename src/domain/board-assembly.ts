@@ -32,31 +32,49 @@ export function boardMountingHoles(board:BoardDefinition):[number,number][] {
     [sx*(width/2-offset),sz*(depth/2-offset)] as [number,number]));
 }
 
-/** Representative solid oval solder fingers, kept strictly outside the
- * usable plated-hole grid. The documented 7×9 cm board has 24 per side. */
-export function boardSolderFingers(board:BoardDefinition):SolderFinger[] {
-  if(!board.edgeTabs)return [];
+/** Default contacts are on the TWO SHORT ENDS, not the long rails.
+ * This remains local to the board. Rotate the board and contacts rotate too. */
+export function defaultFingerEdges(board:BoardDefinition):BoardEdge[] {
   const [width,depth]=boardPhysicalSize(board);
-  const alongX=width>=depth;
-  const sideLength=alongX?width:depth;
-  const crossLength=alongX?depth:width;
-  const gridCross=((alongX?board.rows:board.columns)-1)*board.pitchMm/2;
-  const clearMargin=crossLength/2-gridCross-board.padOuterRadiusMm;
-  if(clearMargin<=0.25)return [];
-  const count=board.id==='perfboard-7x9'&&width===90&&depth===70?24:
-    Math.max(0,Math.floor((sideLength-17)/Math.max(2.8,board.pitchMm*1.17)));
-  if(count===0)return [];
-  const pitch=(sideLength-17)/Math.max(1,count-1);
-  const crossCenter=gridCross+board.padOuterRadiusMm+clearMargin/2;
-  const halfAcross=Math.min(1.05,clearMargin*.38);
-  const halfAlong=Math.min(1.3,pitch*.36);
-  return ([-1,1] as const).flatMap(sign=>
-    Array.from({length:count},(_,index)=>{
-      const center=(index-(count-1)/2)*pitch;
-      return alongX
-        ? {x:center,z:sign*crossCenter,alongX:true,rx:halfAlong,rz:halfAcross}
-        : {x:sign*crossCenter,z:center,alongX:false,rx:halfAcross,rz:halfAlong};
-    }));
+  return width>=depth?['west','east']:['north','south'];
+}
+export function boardFingerEdges(board:BoardDefinition):BoardEdge[] {
+  return board.edgeTabs?(board.fingerEdges??defaultFingerEdges(board)):[];
+}
+
+/** Each selected edge receives an independent row of solid capsule-shaped
+ * surface contacts; corner margins stay clear for the M3 fixing holes. */
+export function boardSolderFingers(board:BoardDefinition):SolderFinger[] {
+  const edges=boardFingerEdges(board);
+  if(!edges.length)return [];
+  const [width,depth]=boardPhysicalSize(board);
+  const gridW=(board.columns-1)*board.pitchMm;
+  const gridD=(board.rows-1)*board.pitchMm;
+  return edges.flatMap(edge=>{
+    const horizontal=edge==='north'||edge==='south';
+    const edgeLength=horizontal?width:depth;
+    const insetClearance=horizontal?(depth-gridD)/2-board.padOuterRadiusMm
+      :(width-gridW)/2-board.padOuterRadiusMm;
+    if(insetClearance<.7)return [];
+    const endInset=Math.max(7.5,board.pitchMm*2.8);
+    const usable=edgeLength-2*endInset;
+    if(usable<=2)return [];
+    // A 90 × 70 mm short edge has 24 solder fingers, per reference board.
+    const count=board.id==='perfboard-7x9'&&edgeLength===70?24:
+      Math.max(1,Math.floor(usable/Math.max(2.6,board.pitchMm*1.0))+1);
+    const spacing=count>1?usable/(count-1):0;
+    const tangentHalf=Math.min(1.03,spacing*.34||1.03);
+    const radialHalf=Math.max(.45,Math.min(2.9,insetClearance*.43));
+    const offset=(horizontal?gridD:gridW)/2+
+      board.padOuterRadiusMm+insetClearance/2;
+    const sign=(edge==='north'||edge==='west')?-1:1;
+    return Array.from({length:count},(_,i)=>{
+      const along=(i-(count-1)/2)*spacing;
+      return horizontal
+        ?{x:along,z:sign*offset,alongX:false,rx:tangentHalf,rz:radialHalf}
+        :{x:sign*offset,z:along,alongX:true,rx:radialHalf,rz:tangentHalf};
+    });
+  });
 }
 
 export function rotateBoardVector(x:number,z:number,turns:number):[number,number] {
