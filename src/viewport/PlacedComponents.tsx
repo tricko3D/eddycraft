@@ -88,7 +88,8 @@ function PlacedModel({ component, footprint, placement, board, wires, tool,
         if(!(state.selectedComponentIds.length>1&&
           state.selectedComponentIds.includes(component.id)))
           state.selectComponent(component.id);
-        state.setTool('select');
+        // Opening the context menu must not silently finish Move. The
+        // selection and its gizmo remain until Space or an explicit action.
         onComponentMenu?.(component.id,event.nativeEvent.clientX,event.nativeEvent.clientY);
       } : undefined}>
       <group scale={[1,frame.normal,1]}>
