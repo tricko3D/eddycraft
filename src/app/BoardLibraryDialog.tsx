@@ -28,7 +28,7 @@ export function BoardLibraryDialog({current,onClose,onApply,mode='add'}:{
     catch{return null;}
   },[preset,columns,rows,pitch,thickness,holeDiameter,padDiameter,edgeTabs]);
   const size=preview?boardPhysicalSize(preview):null;
-  const distance=Math.max(...(size??[60,60]))*1.45+35;
+  const distance=Math.max(...(size??[60,60]))*.95+10;
   function apply(){
     if(!preview){setError('Enter valid board dimensions before continuing.');return;}
     if(!onApply(preview)){setError('This board contains incompatible placed components or wiring. Resolve these before changing it.');return;}
