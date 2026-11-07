@@ -15,6 +15,7 @@ import {transformComponentGroup,type GroupOperation} from '../domain/component-g
 import {decideEditorCommand,modeFromSession,type EditorCommand} from '../editor/machine';
 import {componentBoardOwner,normalizeBoardOwnership} from '../domain/document/board-ownership';
 import {canMoveSelection} from '../editor/selection-policy';
+import {selectTarget} from '../editor/selection';
 import {boardHoleWorld} from '../domain/geometry/board-frames';
 import {preservesWiredBoards} from '../domain/wire-board-invariants';
 
@@ -277,8 +278,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     if(state.placementGesture)return {notice:'Release the current drag before selecting all.'};
     const ids=state.document.kicad?.components.map(c=>c.id)??[];
     if(!ids.length)return {};
-    return {selectedComponentIds:ids,selectedComponentId:null,
-      selectedWireId:null,selectedHole:null,boardSelectionActive:false,assemblySelected:false,
+    return {...selectTarget({kind:'components',ids}),
       tool:state.editSession?.kind==='move'?'move' as const:'select' as const,
       notice:null};
   }),
@@ -289,9 +289,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       return {notice:'Accept or discard the active mode before selecting components.'};
     const current=state.selectedComponentIds;
     const ids=current.includes(id)?current.filter(item=>item!==id):[...current,id];
-    return {selectedComponentIds:ids,boardSelectionActive:false,assemblySelected:false,
-      selectedComponentId:ids.length===1?ids[0]:null,
-      selectedWireId:null,selectedHole:null,
+    return {...selectTarget({kind:'components',ids}),
       tool:state.editSession?.kind==='move'?'move' as const:'select' as const,
       notice:null};
   }),
@@ -305,10 +303,8 @@ export const useEditor = create<EditorState>((set, get) => ({
       return {notice:'Press Space to finish moving the current component before selecting another.'};
     if (!state.document.kicad?.components.some(component => component.id === id)) return {};
     return {
-      selectedComponentId:id,selectedComponentIds:[id],
-      boardSelectionActive:false,assemblySelected:false,
+      ...selectTarget({kind:'components',ids:[id]}),
       selectedBoardId:componentBoardOwner(state.document,id),
-      selectedWireId:null,selectedHole:null,
       tool: state.tool==='move' &&
         !(state.document.placements??[]).some(p=>p.componentId===id && !p.locked)
         ? 'select' : state.tool,
@@ -332,16 +328,14 @@ export const useEditor = create<EditorState>((set, get) => ({
   },
   selectAssembly:()=>set(state=>state.editSession
     ?{notice:'Accept or discard the active mode before selecting the assembly.'}
-    :{selectedComponentId:null,selectedComponentIds:[],selectedWireId:null,
-      selectedHole:null,activeWireId:null,boardSelectionActive:false,
-      assemblySelected:true,tool:'select',notice:null}),
+    :{...selectTarget({kind:'assembly'}),activeWireId:null,
+      tool:'select',notice:null}),
   clearSelection: () => set(state => state.editSession
     ? {notice:'Accept or discard the active editing mode.'}
     : state.tool==='move'&&state.selectedComponentId
     ? {notice:'Press Space to finish moving the current component first.'}
     : state.activeWireId ? {} : {
-        selectedComponentId:null,selectedComponentIds:[],selectedWireId:null,selectedHole:null,
-        boardSelectionActive:false,assemblySelected:false,
+        ...selectTarget({kind:'none'}),
         placementGesture:null,tool:state.tool==='move'?'select':state.tool,
       }),
   beginPlacementGesture: (componentId, source) => {
@@ -368,7 +362,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     }
     const candidate = original ? { ...original, anchorHole:{...original.anchorHole} } : null;
     set({
-      selectedComponentId: componentId,selectedComponentIds:[componentId], selectedWireId: null, selectedHole: null,
+      ...selectTarget({kind:'components',ids:[componentId]}),
       activeWireId: null, shortcutOpen: false,
       placementGesture: {
         componentId, source, candidate,
@@ -884,8 +878,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     if(state.tool==='move'&&state.selectedComponentId)
       return {notice:'Press Space to finish moving the current component first.'};
     if (state.tool !== 'wire') {
-      return { selectedHole:hole, selectedWireId:null, selectedComponentId:null,
-        selectedComponentIds:[],
+      return {...selectTarget({kind:'hole',hole}),
         activeWireId:null, tool:state.tool==='move'?'select':state.tool };
     }
     // Only one conductor may be actively extruded. A second board click must
@@ -956,11 +949,8 @@ export const useEditor = create<EditorState>((set, get) => ({
       return { notice: 'Press Space to finish the current wire before selecting another.' };
     }
     return {
-      selectedWireId: id,
-      selectedComponentId: null,selectedComponentIds:[],
-      boardSelectionActive:false,assemblySelected:false,
+      ...selectTarget({kind:'wire',id}),
       tool: state.tool==='move'?'select':state.tool,
-      selectedHole: null,
       activeWireId: state.tool === 'wire' ? id : null,
     };
   }),
@@ -979,10 +969,9 @@ export const useEditor = create<EditorState>((set, get) => ({
       ? {notice:'Press Space to finish moving the current component first.'}
     : state.activeWireId
       ? { notice: 'Press Space to finish the current wire before selecting the board.' }
-    : { selectedBoardId:id,boardSelectionActive:true,assemblySelected:false,
-        pendingEdgeJoin:null,selectedWireId:null, selectedComponentId:null,
-      selectedComponentIds:[], selectedHole:null,
-        activeWireId:null,tool:state.tool==='move'?'select':state.tool }),
+    : { ...selectTarget({kind:'board'}),selectedBoardId:id,
+        pendingEdgeJoin:null,activeWireId:null,
+        tool:state.tool==='move'?'select':state.tool }),
   deleteWire: (id) => set((state) => {
     const decision=editorDecision(state,'delete-wire');
     if(decision.kind==='reject')return {notice:decision.reason};

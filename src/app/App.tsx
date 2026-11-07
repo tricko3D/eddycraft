@@ -44,6 +44,7 @@ import {componentPlacementAtBoardXZ} from '../domain/component-board-transfer';
 import {decideEditorCommand,modeFromSession} from '../editor/machine';
 import {contextActions,type ActionContext} from '../editor/context-actions';
 import {canMoveSelection} from '../editor/selection-policy';
+import {selectionTarget} from '../editor/selection';
 import {startPointerDrag,type PointerDragSession} from '../input/pointer-controller';
 import {rotateBoardVector} from '../domain/board-assembly';
 import {boardHoleWorld} from '../domain/geometry/board-frames';
@@ -884,10 +885,9 @@ function Shortcuts({onAction,position}:{
   const ids=state.selectedComponentIds;
   const placements=state.document.placements??[];
   const single=ids.length===1?placements.find(p=>p.componentId===ids[0]):undefined;
+  const target=selectionTarget(state);
   const selection:ActionContext['selection']=
-    ids.length>1?'components':ids.length===1?'component':
-    state.selectedWireId?'wire':state.selectedHole?'hole':
-    state.boardSelectionActive?'board':state.assemblySelected?'assembly':'none';
+    target.kind==='components'?(target.ids.length>1?'components':'component'):target.kind;
   const actions=contextActions({
     mode:modeFromSession(state.editSession),selection,
     placed:single!==undefined,locked:Boolean(single?.locked),

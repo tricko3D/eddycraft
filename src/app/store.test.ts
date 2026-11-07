@@ -9,6 +9,29 @@ describe('editor document commands', () => {
     useEditor.getState().setDocument(createDocument());
   });
 
+  it('switches between physical selection targets atomically',()=>{
+    const doc=createDocument();
+    doc.kicad={sourcePath:'board.kicad_pro',schematicPath:'board.kicad_sch',
+      cliVersion:'10',netCount:0,sheets:[],
+      components:[{id:'U1',reference:'U1',value:'Part',
+        footprint:'Test:Part',libraryId:'Test:Part',sheetPath:'/',pins:{}}]};
+    useEditor.getState().setDocument(doc);
+    useEditor.getState().selectBoard();
+    expect(useEditor.getState().boardSelectionActive).toBe(true);
+    useEditor.getState().selectComponent('U1');
+    expect(useEditor.getState().boardSelectionActive).toBe(false);
+    useEditor.getState().startWire({column:2,row:4});
+    const selection=useEditor.getState();
+    expect(selection.selectedHole).toEqual({column:2,row:4});
+    expect(selection.selectedComponentIds).toEqual([]);
+    expect(selection.boardSelectionActive).toBe(false);
+    useEditor.getState().selectAssembly();
+    expect(useEditor.getState().assemblySelected).toBe(true);
+    expect(useEditor.getState().selectedHole).toBeNull();
+    useEditor.getState().clearSelection();
+    expect(useEditor.getState().assemblySelected).toBe(false);
+  });
+
   it('selects a board hole without drawing in select mode', () => {
     useEditor.getState().startWire({ column: 2, row: 4 });
     expect(useEditor.getState().selectedHole).toEqual({ column: 2, row: 4 });
