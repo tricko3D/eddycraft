@@ -35,7 +35,9 @@ function PlacedModel({ component, footprint, placement, board, wires, tool,
   collisionPhase?:number;
   onComponentMenu?: (id: string, x: number, y: number) => void;
 }) {
-  const selected = useEditor(state => state.selectedComponentId === component.id);
+  const selected = useEditor(state =>
+    state.selectedComponentId===component.id||
+    state.selectedComponentIds.includes(component.id));
   const moveOwner=useEditor(state=>state.tool==='move'?state.selectedComponentId:null);
   const [hovered,setHovered]=useState(false);
   // The selected part exclusively owns the movement tool until Space.
