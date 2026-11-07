@@ -343,3 +343,22 @@ Place for the unplaced subset and Unplace for the placed unlocked subset.
 The selected-only Place planner must retain the entire KiCad import while
 limiting its pending list, so pre-existing component footprints remain
 available for collision checks. Do not silently move other placements.
+
+
+## Gizmo thickness and ownership transfer
+
+- To adjust visual handle thickness, edit ONLY
+  `GIZMO_THICKNESS` in `src/viewport/PlacementGizmos.tsx`. Keep hit proxies
+  and all persisted physical measurements independent of that multiplier.
+- On dragging between boards, convert from the source board local X/Z into
+  common assembly world X/Z, select the board whose physical outline
+  contains the target, and transform into that board's local X/Z and
+  drilled-hole grid. Preserve the component's world-facing orientation
+  across board quarter-turns and do not mutate the source placement while
+  the gesture is live.
+- `commitPlacementGesture` changes placement board ownership and the
+  separate per-component board assignment in the SAME history snapshot.
+  Undo/redo must revert both. The gizmo should be shown and positioned on
+  any board, not only the primary board. Browser drag should obey the same
+  coordinate mapping. Wires remain in place, so do not assert electrical
+  continuity after a cross-board transfer.
