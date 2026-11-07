@@ -147,7 +147,14 @@ export function planPlaceAll(
     // parts wider than their footprint outlines.
     const modelSize=model?.bounds.getSize(new THREE.Vector3());
     const width=Math.max(8,fw,fd,modelSize?.x??0,modelSize?.z??0);
-    const worldX=overflowCursor+width/2;
+    // Model origins are not necessarily centred in their footprints. Offset
+    // staging by the true mesh centroid to avoid crossing adjacent items.
+    const [startX,,startZ]=holePosition(board,anchorHole);
+    const [wx]=rotateBoardVector(startX,startZ,instance.rotationQuarterTurns);
+    const modelCenterX=model?.bounds.getCenter(new THREE.Vector3()).x;
+    const centerBias=(modelCenterX??instance.positionMm[0]+wx)-
+      (instance.positionMm[0]+wx);
+    const worldX=overflowCursor+width/2-centerBias;
     overflowCursor+=width+10;
     const [x,z]=rotateBoardVector(worldX-instance.positionMm[0],
       -instance.positionMm[1],-instance.rotationQuarterTurns);
