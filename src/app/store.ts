@@ -6,6 +6,7 @@ import {
 import { axisFor, type ExtrusionDirection } from '../domain/geometry';
 import { validatePlacement, type PlacementValidation } from '../domain/placement-validation';
 import {boardHasHole} from '../domain/perfboard-library';
+import {planPlaceAll,type PlaceAllIssue} from '../domain/place-all';
 import { dragWireRoute } from '../domain/route-drag';
 
 export type ActiveTool = 'select' | 'wire' | 'move';
@@ -81,6 +82,8 @@ interface EditorState {
   setShortcutOpen: (open: boolean) => void;
   setNotice: (notice: string | null) => void;
   changeBoard: (board:BoardDefinition) => boolean;
+  autoPlacementIssues:PlaceAllIssue[];
+  placeAll:()=>void;
   setDocument: (document: ProjectDocument, path?: string | null) => void;
   undo: () => void;
   redo: () => void;
@@ -114,6 +117,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   selectedHole: null,
   shortcutOpen: false,
   notice: null,
+  autoPlacementIssues: [],
 
   setTool: (tool) => set({
     placementGesture: null,
@@ -330,6 +334,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     ...pushDocument(state, { ...state.document, kicad: data }),
     selectedComponentId: null, selectedWireId: null, selectedHole: null,
     activeWireId: null, placementGesture: null, tool: 'select', notice: null,
+    autoPlacementIssues:[],
   })),
   resolveKiCadFootprints: (result) => set(state => {
     const source = state.document.kicad;
@@ -347,6 +352,18 @@ export const useEditor = create<EditorState>((set, get) => ({
       notice: null,
     };
   }),
+  placeAll:()=>{
+    const state=get();
+    const result=planPlaceAll(state.document);
+    if(result.placed){
+      set({...pushDocument(state,{...state.document,placements:result.placements}),
+        autoPlacementIssues:result.unplaced,placementGesture:null,
+        notice:`Placed ${result.placed} components. ${result.unplaced.length} could not be placed.`});
+    } else {
+      set({autoPlacementIssues:result.unplaced,
+        notice:result.unplaced.length?`Unable to place ${result.unplaced.length} components.`:'All components are already placed.'});
+    }
+  },
   changeBoard: (board) => {
     const state=get();
     const current=state.document;
@@ -364,7 +381,7 @@ export const useEditor = create<EditorState>((set, get) => ({
           row:Math.max(0,Math.min(board.rows-1,p.anchorHole.row))}};
     });
     set({...pushDocument(state,{...current,board,placements}),
-      placementGesture:null,wireHandleDragging:false,activeWireId:null,
+      autoPlacementIssues:[],placementGesture:null,wireHandleDragging:false,activeWireId:null,
       selectedHole:null,hoveredHole:null,tool:'select',
       notice:'Board changed. Review placed components and existing wiring for physical fit.'});
     return true;
@@ -489,6 +506,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   setDocument: (document, path = null) => set({
     document, savedSnapshot: JSON.stringify(document), projectPath: path,
     history: [], future: [], selectedComponentId: null, selectedWireId: null, placementGesture: null,
+    autoPlacementIssues:[],
     activeWireId: null, wireHandleDragging:false, selectedHole: null, hoveredHole: null,
     shortcutOpen: false, tool: 'select', notice: null,
   }),
