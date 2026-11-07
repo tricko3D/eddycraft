@@ -105,15 +105,25 @@ not yet reliable for every component, see
 Important warnings and errors go into the single local app.log under
 Help > Application log.
 
-### Phase 4 preview (unverified)
+### Phase 4 preview (draft PR #11, unverified)
 
-The draft Phase 4 branch adds a pad-per-hole perfboard library (common nominal
-sizes and custom hole grids, with optional real edge tabs), a New Assembly /
-Board Library picker, a compact Modified/Saved and mm status bar with a Problems
-drawer, and conservative Place All for remaining KiCad through-hole components.
-It retains manually placed components and reports unplaceable ones. Missing or
-failed 3D models can be retried individually from Problems.
+The draft Phase 4 branch adds multiple physical perfboards to the 3D
+assembly. A **+** beside Boards opens a list-based board chooser with a
+3D preview. A selected board's type can be changed in Properties. Common
+pad-per-hole layouts and custom dimensions are supported, optionally with
+perforated solder edge rails and four mounting holes. Separate boards receive
+a fixed initial gap, rotate in 90 degree increments when safe and can be joined
+by clicking a puzzle icon on an edge of one board followed by an edge of
+another. The app rejects self-joins and conflicting board geometry.
 
-These Phase 4 changes are **not yet verified with a native Tauri build or a
-real KiCad project**. The diagnostics drawer is physical/application guidance,
-not electrical DRC. No auto-wiring or multi-board assembly is implemented.
+Each KiCad component has a saved board assignment. The Place All dialog
+assigns individual unplaced components, or whole KiCad schematic sheets, to
+boards and selects the component or solder side. Existing placements are
+preserved. A compact Problems drawer opens from anywhere on the bottom status
+bar and reports placement warnings, board collisions and import/model errors.
+
+**Limitations:** not compiled or native-tested on Windows or macOS in this
+environment. Real 3D clearance is approximated with footprint bounds,
+not full mesh collision testing. Wiring and hole editing on secondary boards
+are not yet supported, and joined/occupied board rotation is restricted to
+protect existing geometry. Electrical DRC and autorouting are not implemented.
