@@ -550,7 +550,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   }),
   placeComponents:(componentIds)=>{
     const state=get();
-    if(state.editSession){
+    if(state.editSession&&state.editSession.kind!=='move'){
       set({notice:'Accept or discard the current mode before placing components.'});return 0;
     }
     if(state.placementGesture)return 0;
@@ -577,7 +577,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   },
   unplaceComponents:(componentIds)=>{
     const state=get();
-    if(state.editSession){
+    if(state.editSession&&state.editSession.kind!=='move'){
       set({notice:'Accept or discard the current mode before unplacing components.'});return 0;
     }
     if(state.placementGesture)return 0;
