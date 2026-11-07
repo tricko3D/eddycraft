@@ -209,7 +209,8 @@ export const useEditor = create<EditorState>((set, get) => ({
     if (!gesture) return {};
     if (candidate && gesture.componentId!==candidate.componentId) return {};
     const old = gesture.candidate;
-    if (old?.anchorHole.column===candidate?.anchorHole.column
+    if (old?.boardId===candidate?.boardId
+      && old?.anchorHole.column===candidate?.anchorHole.column
       && old?.anchorHole.row===candidate?.anchorHole.row
       && old?.rotationQuarterTurns===candidate?.rotationQuarterTurns
       && old?.rotationDeg===candidate?.rotationDeg
@@ -240,7 +241,8 @@ export const useEditor = create<EditorState>((set, get) => ({
     }
     const existing = state.document.placements??[];
     const previous = existing.find(p=>p.componentId===gesture.componentId);
-    if (previous && previous.anchorHole.column===placement.anchorHole.column
+    if (previous && previous.boardId===placement.boardId
+      && previous.anchorHole.column===placement.anchorHole.column
       && previous.anchorHole.row===placement.anchorHole.row
       && previous.rotationQuarterTurns===placement.rotationQuarterTurns
       && previous.rotationDeg===placement.rotationDeg
@@ -256,7 +258,12 @@ export const useEditor = create<EditorState>((set, get) => ({
       ...pushDocument(state,{
         ...state.document,
         placements:[...existing.filter(p=>p.componentId!==gesture.componentId),placement],
+        componentBoardAssignments:{
+          ...state.document.componentBoardAssignments,
+          [placement.componentId]:placement.boardId??assemblyBoards(state.document)[0].id,
+        },
       }),
+      selectedBoardId:placement.boardId??assemblyBoards(state.document)[0].id,
       placementGesture:null,
       tool:gesture.source==='move'||gesture.source==='rotate'?'move':'select',
       activeWireId:null,selectedWireId:null,
@@ -284,8 +291,8 @@ export const useEditor = create<EditorState>((set, get) => ({
     const existing = state.document.placements ?? [];
     const previous = existing.find(p => p.componentId === componentId);
     if (previous?.locked) return {notice:'Unlock this component before moving it.'};
-    if (previous?.anchorHole.column === hole.column && previous.anchorHole.row === hole.row
-      && !previous.freePositionMm) {
+    if (previous?.boardId === boardId && previous.anchorHole.column === hole.column
+      && previous.anchorHole.row === hole.row && !previous.freePositionMm) {
       return { tool: 'select', notice: 'Component already at this hole.' };
     }
     const placement = previous
@@ -297,7 +304,9 @@ export const useEditor = create<EditorState>((set, get) => ({
       ...pushDocument(state, {
         ...state.document,
         placements: [...existing.filter(p => p.componentId !== componentId), placement],
+        componentBoardAssignments:{...state.document.componentBoardAssignments,[componentId]:boardId},
       }),
+      selectedBoardId:boardId,
       tool: 'select', placementGesture: null, activeWireId: null, selectedHole: null, selectedWireId: null,
       notice: placementWarningText(check.warnings)
         ?? (previous ? 'Component moved. Undo with Ctrl+Z.' : 'Component placed. Undo with Ctrl+Z.'),
