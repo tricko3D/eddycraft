@@ -108,13 +108,14 @@ function FlipArrow({up,active}:{
 /** Like the wire gizmo: actual 3D handles and no floating HTML button bar.
  * Rotation occupies the component's midheight, movement its base, and the
  * current/target side indicator is above the top of the model. */
-export function PlacementGizmos({componentId,placement,board,boardInstance,footprint,layout}:{
+export function PlacementGizmos({componentId,placement,board,boardInstance,footprint,layout,groupMode=false}:{
   componentId:string;
   placement:ComponentPlacement;
   board:BoardDefinition;
   boardInstance:BoardInstance;
   footprint?:PhysicalFootprint;
   layout:GizmoLayout;
+  groupMode?:boolean;
 }) {
   const {gl,camera,controls}=useThree();
   const dragRef=useRef<Drag|null>(null);
@@ -168,7 +169,9 @@ export function PlacementGizmos({componentId,placement,board,boardInstance,footp
     event.stopPropagation();
     event.nativeEvent.preventDefault();
     dragRef.current?.detach();
-    if(!useEditor.getState().beginPlacementGesture(componentId,
+    if(groupMode){
+      if(!useEditor.getState().beginGroupGesture(mode==='rotate'?'rotate':'move'))return;
+    }else if(!useEditor.getState().beginPlacementGesture(componentId,
       mode==='rotate'?'rotate':'move')) return;
 
     // Take capture on the originating 3D handle, just like the wire gizmos.
@@ -233,6 +236,11 @@ export function PlacementGizmos({componentId,placement,board,boardInstance,footp
         if(previousAngle!==null) accumulated+=shortestAngleDelta(next,previousAngle);
         previousAngle=next;
         const quarterTurn=snapYawQuarterTurn(yawAtStart-accumulated*DEG);
+        if(groupMode){
+          const delta=Math.round((-accumulated*DEG)/90);
+          state.updateGroupGesture({kind:'rotate',quarterTurns:delta});
+          return;
+        }
         state.updatePlacementGesture({
           ...placement,
           // Only quarter turns are ever displayed or persisted. In
@@ -248,10 +256,18 @@ export function PlacementGizmos({componentId,placement,board,boardInstance,footp
         const targetZ=frame.position[2]+(mode==='z'?offset:0);
         // Travel along the original board's local axes, but detect board
         // transfer in assembly world coordinates, preserving world rotation.
-        const [worldX,worldZ]=boardToWorldXZ(boardInstance,targetX,targetZ);
-        const candidate=componentPlacementAtWorldXZ(
-          state.document,placement,worldX,worldZ);
-        if(candidate)state.updatePlacementGesture(candidate);
+        if(groupMode){
+          const delta=boardToWorldXZ(boardInstance,
+            mode==='x'?offset:0,mode==='z'?offset:0);
+          const origin=boardToWorldXZ(boardInstance,0,0);
+          state.updateGroupGesture({kind:'translate',
+            dx:delta[0]-origin[0],dz:delta[1]-origin[1]});
+        }else{
+          const [worldX,worldZ]=boardToWorldXZ(boardInstance,targetX,targetZ);
+          const candidate=componentPlacementAtWorldXZ(
+            state.document,placement,worldX,worldZ);
+          if(candidate)state.updatePlacementGesture(candidate);
+        }
       }
     };
     const end=(native:PointerEvent)=>{
@@ -346,7 +362,9 @@ export function PlacementGizmos({componentId,placement,board,boardInstance,footp
           event.stopPropagation();setHovered(null);document.body.style.cursor='';
         }}
         onClick={event=>{
-          event.stopPropagation();useEditor.getState().flipSelectedComponent();
+          event.stopPropagation();
+          if(groupMode)useEditor.getState().flipSelectedGroup();
+          else useEditor.getState().flipSelectedComponent();
         }}>
         <sphereGeometry args={[2.0,14,12]}/>
         <meshBasicMaterial transparent opacity={0} depthWrite={false} depthTest={false}/>
