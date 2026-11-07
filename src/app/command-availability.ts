@@ -1,3 +1,5 @@
+import {decideEditorCommand,type EditorModeKind,type EditorCommand} from '../editor/machine';
+
 /** Single source of truth for contextual CAD commands. Unavailable actions
  * are removed from toolbar, menus and command search, never rendered disabled. */
 export interface CommandContext {
@@ -9,9 +11,24 @@ export interface CommandContext {
   placedComponent:boolean;
   lockedPlacement?:boolean;
   hasMissingFootprints:boolean;
+  editorMode?:EditorModeKind;
+  dragging?:boolean;
 }
 export function commandAvailable(id:string|undefined,c:CommandContext):boolean {
   if (!id) return true;
+  const migrated:Partial<Record<string,EditorCommand>>={
+    'move-component':'enter-move',
+    'wire':'enter-wire',
+    'unplace-component':'unplace',
+    'place-all':'place-all',
+    'select-all-components':'select-components',
+  };
+  const command=migrated[id];
+  const mode=c.editorMode??'idle';
+  if(id==='select'&&mode!=='idle')return false;
+  if(command&&decideEditorCommand({
+    mode,dragging:c.dragging??false,
+  },command).kind==='reject')return false;
   switch(id) {
     case 'undo':return c.history>0;
     case 'redo':return c.future>0;

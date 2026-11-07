@@ -70,6 +70,10 @@ describe('exclusive CAD edit modes with Accept / Discard',()=>{
     useEditor.getState().setDocument(doc);
     useEditor.getState().selectComponent('A');
     useEditor.getState().toggleComponentSelection('B');
+    // Selection is independent. Explicitly enter Move before manipulating.
+    expect(useEditor.getState().editSession).toBeNull();
+    expect(useEditor.getState().tool).toBe('select');
+    useEditor.getState().setTool('move');
     expect(useEditor.getState().editSession?.kind).toBe('move');
     expect(useEditor.getState().tool).toBe('move');
     expect(useEditor.getState().beginGroupGesture('move')).toBe(true);
