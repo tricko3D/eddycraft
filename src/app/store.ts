@@ -13,6 +13,7 @@ import {createAdditionalBoard,alignJoinedBoard,reflowFloatingBoards} from '../do
 import { dragWireRoute } from '../domain/route-drag';
 import {transformComponentGroup,type GroupOperation} from '../domain/component-group-transform';
 import {decideEditorCommand,modeFromSession,type EditorCommand} from '../editor/machine';
+import {componentBoardOwner,normalizeBoardOwnership} from '../domain/document/board-ownership';
 
 export type ActiveTool = 'select' | 'wire' | 'move';
 export type EditMode = 'board-join' | 'wire' | 'move';
@@ -280,8 +281,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     return {
       selectedComponentId:id,selectedComponentIds:[id],
       boardSelectionActive:false,
-      selectedBoardId:state.document.placements?.find(p=>p.componentId===id)?.boardId??
-        state.document.componentBoardAssignments?.[id]??state.selectedBoardId,
+      selectedBoardId:componentBoardOwner(state.document,id),
       selectedWireId:null,selectedHole:null,
       tool: state.tool==='move' &&
         !(state.document.placements??[]).some(p=>p.componentId===id && !p.locked)
@@ -971,15 +971,18 @@ export const useEditor = create<EditorState>((set, get) => ({
       savedSnapshot: JSON.stringify(savedDocument),
       projectPath: path,
     }),
-  setDocument: (document, path = null) => set({
-    document, savedSnapshot: JSON.stringify(document), projectPath: path,
+  setDocument: (document, path = null) => {
+    const normalized=normalizeBoardOwnership(document);
+    set({
+    document:normalized, savedSnapshot: JSON.stringify(normalized), projectPath: path,
     history: [], future: [], selectedComponentId: null, selectedComponentIds:[], selectedWireId: null, placementGesture: null,
     autoPlacementIssues:[],
     activeWireId: null, wireHandleDragging:false, selectedHole: null, hoveredHole: null,
-    selectedBoardId:assemblyBoards(document)[0].id,
+    selectedBoardId:assemblyBoards(normalized)[0].id,
     boardSelectionActive:false,pendingEdgeJoin:null,
     editSession:null,shortcutOpen: false, tool: 'select', notice: null,
-  }),
+    });
+  },
   undo: () => set((state) => {
     if (!state.history.length) return {};
     const previous = state.history[state.history.length - 1];
