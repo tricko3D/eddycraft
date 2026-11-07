@@ -878,37 +878,6 @@ function ContextMenu({ menu, onClose, onCommand }: {
   );
 }
 
-function StatusBar() {
-  const tool = useEditor((state) => state.tool);
-  const selectedHole = useEditor((state) => state.selectedHole);
-  const board = useEditor((state) => state.document.board);
-  const selectedWireId = useEditor((state) => state.selectedWireId);
-  const activeWireId = useEditor((state) => state.activeWireId);
-  const wireCount = useEditor((state) => state.document.wires.length);
-  const dirty = useEditor(isDocumentDirty);
-  const point = selectedHole ? holePosition(board, selectedHole) : null;
-
-  return (
-    <footer className="cad-statusbar">
-      <div className="ready"><span className="ready-indicator" /> {tool==='wire'?'Wire' : tool==='move'?'Move component' : 'Ready'}</div>
-      {(activeWireId || selectedWireId || selectedHole) && <>
-        <span className="status-divider" />
-        <span>{activeWireId ? 'Editing wire' : selectedWireId ? 'Wire selected' : 'Hole selected'}</span>
-      </>}
-      {point && <>
-        <span className="status-divider" />
-        <span className="status-coordinates mono">
-          X: {formatMm(point[0])}   Y: {formatMm(point[1])}   Z: {formatMm(point[2])}
-        </span>
-      </>}
-      <span className="status-grow" />
-      {dirty && <span title="Document has unsaved manual changes">Modified</span>}
-      {wireCount > 0 && <span>{wireCount} {wireCount === 1 ? 'wire' : 'wires'}</span>}
-      <span>mm</span>
-    </footer>
-  );
-}
-
 export function App() {
   const [browserOpen, setBrowserOpen] = useState(() => window.innerWidth >= 780);
   const [inspectorOpen, setInspectorOpen] = useState(() => window.innerWidth >= 1150);
