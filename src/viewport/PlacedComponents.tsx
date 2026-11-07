@@ -13,6 +13,7 @@ import type { AssemblyDisplayStyle } from '../app/assembly-view-settings';
 import { BacksideFootprint } from './BacksideFootprint';
 import { PlacementGizmos } from './PlacementGizmos';
 import { componentGizmoLayout } from './component-gizmo-layout';
+import {boardToWorldXZ} from '../domain/component-board-transfer';
 import { useModelAssets } from './model-assets';
 
 function PlacedModel({ component, footprint, placement, board, wires, tool,
@@ -141,33 +142,65 @@ export function PlacedComponents({ onComponentMenu, showComponents = true,
   const gesture = useEditor(state=>state.placementGesture);
   const tool = useEditor(state=>state.tool);
   const selectedComponentId = useEditor(state=>state.selectedComponentId);
+  const selectedComponentIds=useEditor(state=>state.selectedComponentIds);
   const byId = new Map((components??[]).map(c=>[c.id,c]));
-  const ghost = gesture?.candidate ?? null;
-  const ghostComponent = ghost ? byId.get(ghost.componentId) : undefined;
+  const ghosts=gesture?.groupCandidates??(gesture?.candidate?[gesture.candidate]:[]);
+  const ghostIds=new Set(ghosts.map(p=>p.componentId));
   const collisionPhases=useMemo(()=>{
     // Evaluate the current pointer candidate and committed placements in one
     // document; both members begin pulsing as soon as their outlines collide.
-    const collisionDocument=ghost
-      ? {...project,placements:[...(placements??[]).filter(p=>p.componentId!==ghost.componentId),
-          ghost]}
+    const collisionDocument=ghosts.length
+      ? {...project,placements:[...(placements??[]).filter(p=>!ghostIds.has(p.componentId)),
+          ...ghosts]}
       : project;
     const ids=collidingComponentIds(collisionDocument,modelRecords);
     return new Map(ids.map((id,index)=>[id,index*2.399963229728653] as const));
-  },[project,placements,ghost,modelRecords]);
-  const selectedPlacement = (placements??[]).find(p=>p.componentId===selectedComponentId);
+  },[project,placements,gesture,modelRecords]);
+  const groupPlacements=(placements??[]).filter(p=>
+    selectedComponentIds.includes(p.componentId)&&!p.locked);
+  const groupMode=groupPlacements.length>1;
+  const selectedPlacement=groupMode?groupPlacements[0]:
+    (placements??[]).find(p=>p.componentId===selectedComponentId);
   const selectedComponent = selectedPlacement && byId.get(selectedPlacement.componentId);
   const selectedModel=useModelAssets(state => selectedComponent
     ? state.records[selectedComponent.footprint]:undefined);
   const selectedFootprint=selectedComponent
     ? footprints?.[selectedComponent.footprint]??selectedModel?.footprint:undefined;
-  const gizmoPlacement=gesture?.candidate?.componentId===selectedComponentId
-    ? gesture.candidate : selectedPlacement;
-  const gizmoBoard=boardInstances.find(item=>
+  const gizmoPlacement=groupMode
+    ?(gesture?.groupCandidates?.[0]??selectedPlacement)
+    :gesture?.candidate?.componentId===selectedComponentId
+      ?gesture.candidate:selectedPlacement;
+  const owner=boardInstances.find(item=>
     item.id===(gizmoPlacement?.boardId??primaryId))??boardInstances[0];
-  const layout=useMemo(()=>gizmoPlacement
-    ? componentGizmoLayout(gizmoBoard.definition,gizmoPlacement,
-        selectedFootprint,selectedModel)
-    : null,[gizmoBoard,gizmoPlacement,selectedFootprint,selectedModel]);
+  const gizmoBoard=groupMode?{
+    ...boardInstances[0],positionMm:[0,0] as [number,number],
+    rotationQuarterTurns:0 as const,
+  }:owner;
+  const layout=useMemo(()=>{
+    if(!gizmoPlacement)return null;
+    if(!groupMode)return componentGizmoLayout(gizmoBoard.definition,
+      gizmoPlacement,selectedFootprint,selectedModel);
+    const members=gesture?.groupCandidates??groupPlacements;
+    const locations=members.map(p=>{
+      const item=boardInstances.find(b=>b.id===(p.boardId??primaryId))??boardInstances[0];
+      const comp=byId.get(p.componentId);
+      const fp=comp?footprints?.[comp.footprint]??modelRecords[comp.footprint]?.footprint:undefined;
+      const local=componentGizmoLayout(item.definition,p,fp,
+        comp?modelRecords[comp.footprint]:undefined);
+      const [wx,wz]=boardToWorldXZ(item,local.center[0],local.center[2]);
+      return {x:wx,z:wz,centerY:local.center[1],topY:local.top[1],radius:local.radius};
+    });
+    const cx=locations.reduce((n,p)=>n+p.x,0)/locations.length;
+    const cz=locations.reduce((n,p)=>n+p.z,0)/locations.length;
+    const y=Math.max(...locations.map(p=>p.centerY));
+    const height=Math.max(...locations.map(p=>p.topY));
+    const radius=Math.min(35,Math.max(6,...locations.map(p=>
+      Math.hypot(p.x-cx,p.z-cz)+p.radius)));
+    return {center:[cx,y,cz] as [number,number,number],
+      base:[cx,0.75,cz] as [number,number,number],
+      top:[cx,height+2,cz] as [number,number,number],radius};
+  },[groupMode,gizmoBoard,gizmoPlacement,selectedFootprint,selectedModel,
+    gesture,groupPlacements,boardInstances,modelRecords,footprints]);
   // Keep the gizmo mounted for the entire pointer gesture, even while the
   // committed model is temporarily replaced by its translucent preview.
   const showGizmo = Boolean(showComponents && selectedPlacement && selectedComponent
@@ -178,7 +211,7 @@ export function PlacedComponents({ onComponentMenu, showComponents = true,
     {(placements??[]).map(placement=>{
       const component = byId.get(placement.componentId);
       if (!component) return null;
-      if (ghost?.componentId===component.id) return null;
+      if (ghostIds.has(component.id)) return null;
 
       const instance=boardInstances.find(item=>item.id===(placement.boardId??primaryId))??
         boardInstances[0];
@@ -202,9 +235,12 @@ export function PlacedComponents({ onComponentMenu, showComponents = true,
         rotation={[0,gizmoBoard.rotationQuarterTurns*Math.PI/2,0]}>
         <PlacementGizmos key={selectedComponent.id} componentId={selectedComponent.id}
           placement={gizmoPlacement} board={gizmoBoard.definition}
-          boardInstance={gizmoBoard} footprint={selectedFootprint} layout={layout}/>
+          boardInstance={gizmoBoard} footprint={selectedFootprint} layout={layout}
+          groupMode={groupMode}/>
       </group>}
-    {ghost && ghostComponent && (()=>{
+    {ghosts.map(ghost=>{
+      const ghostComponent=byId.get(ghost.componentId);
+      if(!ghostComponent)return null;
       const instance=boardInstances.find(b=>b.id===(ghost.boardId??primaryId))??
         boardInstances[0];
       return <group key={`preview-${ghost.componentId}`}
@@ -222,6 +258,6 @@ export function PlacedComponents({ onComponentMenu, showComponents = true,
           warning={Boolean(gesture?.validation?.warnings.length
             || gesture?.validation?.errors.length)}/>
       </group>;
-    })()}
+    })}
   </group>;
 }
