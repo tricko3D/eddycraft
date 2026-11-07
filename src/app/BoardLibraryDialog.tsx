@@ -1,11 +1,26 @@
-import {useMemo,useState} from 'react';
-import {Canvas} from '@react-three/fiber';
+import {useEffect,useMemo,useState} from 'react';
+import {Canvas,useThree} from '@react-three/fiber';
 import {OrbitControls} from '@react-three/drei';
 import {X} from 'lucide-react';
 import {Board} from '../viewport/Board';
 import type {BoardDefinition} from '../domain/document';
 import {PERFBOARD_PRESETS,makeCustomBoard} from '../domain/perfboard-library';
 import {boardPhysicalSize} from '../domain/board-assembly';
+
+/** Refit without remounting WebGL on each option/size change. */
+function PreviewCamera({distance}:{distance:number}) {
+  const camera=useThree(s=>s.camera);
+  const controls=useThree(s=>s.controls);
+  const invalidate=useThree(s=>s.invalidate);
+  useEffect(()=>{
+    camera.position.set(distance*.6,distance,distance*.8);
+    camera.lookAt(0,0,0);
+    const orbit=controls as {target:{set:(x:number,y:number,z:number)=>void};update:()=>void}|null;
+    if(orbit){orbit.target.set(0,0,0);orbit.update();}
+    invalidate();
+  },[camera,controls,distance,invalidate]);
+  return null;
+}
 
 export function BoardLibraryDialog({current,onClose,onApply,mode='add'}:{
   current:BoardDefinition;onClose:()=>void;onApply:(board:BoardDefinition)=>boolean;
@@ -61,6 +76,7 @@ export function BoardLibraryDialog({current,onClose,onApply,mode='add'}:{
               <ambientLight intensity={2}/>
               <directionalLight position={[50,90,70]} intensity={2}/>
               <Board definition={preview} interactive={false}/>
+              <PreviewCamera distance={distance}/>
               <OrbitControls enableDamping makeDefault enablePan={false}
                 minDistance={Math.max(12,distance*.15)} maxDistance={distance*4}/>
             </Canvas>:<span>Invalid dimensions</span>}
