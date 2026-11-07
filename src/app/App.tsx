@@ -318,13 +318,14 @@ function withoutEmptySeparators(items:MenuItem[]):MenuItem[] {
   return results;
 }
 
-function Header({ onCommand, showGrid, browserOpen, inspectorOpen, navigationPreference, navigationInput }: {
+function Header({ onCommand, showGrid, browserOpen, inspectorOpen, navigationPreference, navigationInput, startup }: {
   onCommand: (id: CommandId) => void;
   showGrid: boolean;
   browserOpen: boolean;
   inspectorOpen: boolean;
   navigationPreference: NavigationPreference;
   navigationInput: NavigationInput;
+  startup:boolean;
 }) {
   const name = useEditor(state => state.document.name);
   const availability=useCommandContext();
@@ -352,8 +353,8 @@ function Header({ onCommand, showGrid, browserOpen, inspectorOpen, navigationPre
   return (
     <header className="app-header">
       <Brand />
-      <span className="header-divider" />
-      <nav className="cad-menubar" aria-label="Application menu" ref={ref}>
+      {!startup && <span className="header-divider" />}
+      {!startup && <nav className="cad-menubar" aria-label="Application menu" ref={ref}>
         {menuNames.map(name => (
           <div className="cad-menu-root" key={name}>
             <button className={opened === name ? 'cad-menu-trigger open' : 'cad-menu-trigger'}
@@ -380,8 +381,8 @@ function Header({ onCommand, showGrid, browserOpen, inspectorOpen, navigationPre
             </div>}
           </div>
         ))}
-      </nav>
-      <WindowChrome projectName={name} />
+      </nav>}
+      <WindowChrome projectName={name} showDocument={!startup} />
     </header>
   );
 }
@@ -1151,7 +1152,6 @@ export function App() {
   const observedDocument = useRef(project);
   const documentChangeInProgress = useRef(false);
   const closingInProgress = useRef(false);
-  const allowWindowClose = useRef(false);
 
   const runNative = useCallback(async (action: () => Promise<boolean>) => {
     try { return await action(); }
@@ -1205,19 +1205,16 @@ export function App() {
     let unlisten: (() => void) | null = null;
     const appWindow = getCurrentWindow();
     void appWindow.onCloseRequested((event) => {
-      if (allowWindowClose.current) return;
+      // A second close() call emits a new request. destroy() is the final
+      // non-reentrant close once the initial Save/Discard dialog has finished.
       if (!isDocumentDirty(useEditor.getState())) return;
       event.preventDefault();
       if (closingInProgress.current || documentChangeInProgress.current) return;
       closingInProgress.current = true;
       void (async () => {
         try {
-          if (await confirmReplacingModifiedDocument()) {
-            allowWindowClose.current = true;
-            await appWindow.close();
-          }
+          if (await confirmReplacingModifiedDocument()) await appWindow.destroy();
         } catch (error) {
-          allowWindowClose.current = false;
           reportAppEvent('ERROR', 'window-close', error);
           setNotice(error instanceof Error ? error.message : String(error));
         } finally {
@@ -1557,14 +1554,14 @@ export function App() {
   const inspectorStyle = useMemo(() => ({ width: inspectorWidth }), [inspectorWidth]);
 
   return (
-    <div className="cad-app">
+    <div className={startupOpen?"cad-app startup-active":"cad-app"}>
       {startupOpen && <StartupDialog
         busy={startupBusy} error={startupError}
         onNew={()=>{void startNewProject();}}
         onOpen={()=>{void startExistingProject();}}/>}
       <Header onCommand={runCommand} showGrid={showGrid} browserOpen={browserOpen}
         inspectorOpen={inspectorOpen} navigationPreference={navigationPreference}
-        navigationInput={navigationInput} />
+        navigationInput={navigationInput} startup={startupOpen} />
       <CommandStrip onCommand={runCommand} />
       <div className="work-area">
         {browserOpen && (
@@ -1609,9 +1606,11 @@ export function App() {
           <div className="viewport-wrap">
             {activeTab === 'schematic' && kicad
               ? <SchematicViewer source={kicad} selectedComponentId={selectedComponentId}
+                  interactionLocked={Boolean(editSession)}
                   selectedComponentIds={selectedComponentIds}
                   focusRequest={schematicFocus}
                   onSelectComponent={(id,additive) => {
+                    if(useEditor.getState().editSession)return;
                     if(additive)useEditor.getState().toggleComponentSelection(id);
                     else useEditor.getState().selectComponent(id);
                     setBrowserOpen(true);
@@ -1619,6 +1618,7 @@ export function App() {
                   }}
                   onComponentContextMenu={(id,x,y)=>{
                     const editor=useEditor.getState();
+                    if(editor.editSession)return;
                     if(!(editor.selectedComponentIds.length>1&&
                       editor.selectedComponentIds.includes(id)))editor.selectComponent(id);
                     setContextMenu(null);
@@ -1635,7 +1635,7 @@ export function App() {
                   }} />
                 <Shortcuts onAction={runContextAction} position={shortcutPosition}/>
               </>}
-            {editSession&&activeTab==='assembly'&&<div
+            {editSession&&<div
               className="cad-mode-accept-controls"
               role="group" aria-label="Active editing mode controls">
               <span className="cad-mode-name">{editSession.kind==='board-join'
