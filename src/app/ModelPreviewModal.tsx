@@ -6,6 +6,8 @@ import * as THREE from 'three';
 import type { KiCadComponent, PhysicalFootprint } from '../domain/document';
 import { ComponentGeometry } from '../viewport/PhysicalComponent';
 import { prioritizeFootprint, useModelAssets } from '../viewport/model-assets';
+import {buildBacksideFootprintLegend} from '../domain/backside-footprint';
+import {renderFootprintLegendCanvas} from '../viewport/BacksideFootprint';
 
 function Fit({ revision }: { revision: number }) {
   const bounds = useBounds();
@@ -78,14 +80,43 @@ function availableMaterials(record: ReturnType<typeof useModelAssets.getState>['
   return [...found.values()];
 }
 
-export function ModelPreviewModal({ component, footprint, onClose }: {
+/** The exact same KiCad-derived legend texture that is placed on the board,
+ * without the 3D model, materials or a fabricated bounding-box package. */
+function FootprintPanel({component,footprint}:{
+  component:KiCadComponent;footprint?:PhysicalFootprint;
+}) {
+  const [snapshot,setSnapshot]=useState<{url:string;source:string}|null>(null);
+  useEffect(()=>{
+    if(!footprint){setSnapshot(null);return;}
+    const legend=buildBacksideFootprintLegend(footprint,component);
+    if(legend.sourceLayer==='bounds'){setSnapshot(null);return;}
+    try {
+      setSnapshot({url:renderFootprintLegendCanvas(legend).toDataURL('image/png'),
+        source:legend.sourceLayer});
+    }catch{setSnapshot(null);}
+  },[component,footprint]);
+  return <section className="model-viewer-footprint-view" role="tabpanel"
+    aria-label="Footprint only">
+    {snapshot?<img src={snapshot.url}
+      alt={`Imported KiCad ${snapshot.source} footprint of ${component.reference}, including pad and pin legends`}/>:
+      <span>No imported KiCad footprint drawing available.</span>}
+    <div className="model-viewer-footprint-caption">
+      {snapshot?`Source: ${snapshot.source} · Same footprint artwork as the placed component`
+        :'No source geometry available. ProtoCAD will not invent a footprint outline.'}
+    </div>
+  </section>;
+}
+
+export function ModelPreviewModal({ component, footprint, onClose,initialTab='model' }: {
   component: KiCadComponent;
   footprint?: PhysicalFootprint;
   onClose: () => void;
+  initialTab?: 'model'|'footprint';
 }) {
   const record = useModelAssets(state => state.records[component.footprint]);
   const resolvedFootprint = footprint ?? record?.footprint;
   const [showFootprint, setShowFootprint] = useState(false);
+  const [tab,setTab]=useState<'model'|'footprint'>(initialTab);
   const [revision, setRevision] = useState(0);
   const [resetRevision, setResetRevision] = useState(0);
   const materials = useMemo(() => availableMaterials(record), [record]);
@@ -105,38 +136,48 @@ export function ModelPreviewModal({ component, footprint, onClose }: {
           </div>
           <button aria-label="Close model viewer" title="Close" onClick={onClose}><X size={18}/></button>
         </header>
-        <div className="model-viewer-canvas">
-          <Canvas camera={{ position: [24,18,30], fov: 42, near: 0.01, far: 200000 }}>
-            <ModelScene footprint={resolvedFootprint} state={record} showFootprint={showFootprint}
-              revision={revision + (record?.parts.length ?? 0) * 100}
-              resetRevision={resetRevision}/>
-          </Canvas>
-          <div className="model-viewer-hint">
-            {record?.status === 'preparing' ? 'Preparing model…'
-              : record?.status === 'failed' ? 'Model unavailable, see diagnostics in Settings'
-              : !record?.parts.length ? 'No prepared 3D model, showing footprint' : ''}
+
+        <div className="model-viewer-tabs" role="tablist" aria-label="Component inspection views">
+          <button type="button" role="tab" aria-selected={tab==='model'}
+            onClick={()=>setTab('model')}>3D Model</button>
+          <button type="button" role="tab" aria-selected={tab==='footprint'}
+            onClick={()=>setTab('footprint')}>Footprint</button>
+        </div>
+        {tab==='model'?<>
+          <div className="model-viewer-canvas" role="tabpanel" aria-label="3D model">
+            <Canvas camera={{ position: [24,18,30], fov: 42, near: 0.01, far: 200000 }}>
+              <ModelScene footprint={resolvedFootprint} state={record} showFootprint={showFootprint}
+                revision={revision + (record?.parts.length ?? 0) * 100}
+                resetRevision={resetRevision}/>
+            </Canvas>
+            <div className="model-viewer-hint">
+              {record?.status === 'preparing' ? 'Preparing model…'
+                : record?.status === 'failed' ? 'Model unavailable, see diagnostics in Settings'
+                : !record?.parts.length ? 'No prepared 3D model, showing footprint' : ''}
+            </div>
           </div>
-        </div>
-        <div className="model-viewer-controls">
-          <label><input type="checkbox" checked={showFootprint}
-            onChange={event => { setShowFootprint(event.target.checked); setRevision(i=>i+1); }}/>
-            Show footprint and pads</label>
-          <button onClick={() => setRevision(i => i+1)}><Maximize2 size={14}/> Fit view</button>
-          <button onClick={() => {
-            setResetRevision(i => i+1);
-            setRevision(i => i+1);
-          }}><RotateCcw size={14}/> Reset view</button>
-        </div>
-        <div className="model-viewer-materials">
-          <strong>Materials ({materials.length})</strong>
-          {materials.length === 0 ? <span>No 3D materials available.</span>
-            : materials.map((m,i) => <div key={i} className="model-viewer-material">
-              <span className="model-material-swatch" style={{ background:m.color }}/>
-              <span>{m.name}</span>
-              <small>{m.roughness !== null ? `Roughness ${m.roughness.toFixed(2)}` : ''}
-                {m.metalness !== null ? ` · Metal ${m.metalness.toFixed(2)}` : ''}</small>
-            </div>)}
-        </div>
+          <div className="model-viewer-controls">
+            <label><input type="checkbox" checked={showFootprint}
+              onChange={event => { setShowFootprint(event.target.checked); setRevision(i=>i+1); }}/>
+              Show footprint and pads</label>
+            <button onClick={() => setRevision(i => i+1)}><Maximize2 size={14}/> Fit view</button>
+            <button onClick={() => {
+              setResetRevision(i => i+1);
+              setRevision(i => i+1);
+            }}><RotateCcw size={14}/> Reset view</button>
+          </div>
+          <div className="model-viewer-materials">
+            <strong>Materials ({materials.length})</strong>
+            {materials.length === 0 ? <span>No 3D materials available.</span>
+              : materials.map((m,i) => <div key={i} className="model-viewer-material">
+                <span className="model-material-swatch" style={{ background:m.color }}/>
+                <span>{m.name}</span>
+                <small>{m.roughness !== null ? `Roughness ${m.roughness.toFixed(2)}` : ''}
+                  {m.metalness !== null ? ` · Metal ${m.metalness.toFixed(2)}` : ''}</small>
+              </div>)}
+          </div>
+        </>:<FootprintPanel component={component} footprint={resolvedFootprint}/>}
+
       </div>
     </div>
   );
