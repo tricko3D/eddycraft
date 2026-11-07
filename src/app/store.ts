@@ -84,6 +84,7 @@ interface EditorState {
   setBoardType:(id:string,definition:BoardDefinition)=>boolean;
   rotateBoard:(id:string)=>boolean;
   clickBoardEdge:(id:string,edge:BoardEdge)=>void;
+  detachBoard:(targetId:string)=>void;
   cancelBoardJoin:()=>void;
   resumeWire: (id: string) => void;
   deleteWire: (id: string) => void;
@@ -516,6 +517,16 @@ export const useEditor = create<EditorState>((set, get) => ({
     }
     set({...pushDocument(state,{...state.document,boardInstances:reflowFloatingBoards(updated)}),
       selectedBoardId:id,pendingEdgeJoin:null,notice:null});
+  },
+  detachBoard:(targetId)=>{
+    const state=get();
+    const boards=assemblyBoards(state.document);
+    const attached=boards.find(board=>board.id===targetId);
+    if(!attached?.joinedTo)return;
+    const updated=boards.map(board=>board.id===targetId?{...board,joinedTo:undefined}:board);
+    set({...pushDocument(state,{...state.document,
+      boardInstances:reflowFloatingBoards(updated)}),
+      pendingEdgeJoin:null,selectedBoardId:targetId,notice:null});
   },
   cancelBoardJoin:()=>set({pendingEdgeJoin:null}),
   setNotice: (notice) => set({ notice }),
