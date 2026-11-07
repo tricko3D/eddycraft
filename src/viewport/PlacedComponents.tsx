@@ -33,8 +33,12 @@ function PlacedModel({ component, footprint, placement, board, wires, tool,
   onComponentMenu?: (id: string, x: number, y: number) => void;
 }) {
   const selected = useEditor(state => state.selectedComponentId === component.id);
+  const moveOwner=useEditor(state=>state.tool==='move'?state.selectedComponentId:null);
   const [hovered,setHovered]=useState(false);
-  const interactive=showComponentGeometry && componentAcceptsPointer(tool,preview);
+  // The selected part exclusively owns the movement tool until Space.
+  // Non-selected models must not steal the move gizmo through 3D raycasts.
+  const interactive=showComponentGeometry && componentAcceptsPointer(tool,preview)
+    && (!moveOwner||moveOwner===component.id);
   useEffect(()=>{
     if (interactive) return;
     setHovered(false);
