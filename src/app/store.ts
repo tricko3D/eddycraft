@@ -762,7 +762,9 @@ export const useEditor = create<EditorState>((set, get) => ({
     if(state.placementGesture)return {
       notice:'Release the active component drag before finishing Move with Space.',
     };
-    return {tool:'select' as const,notice:null,shortcutOpen:false};
+    return {tool:'select' as const,selectedComponentId:null,
+      selectedComponentIds:[],selectedWireId:null,selectedHole:null,
+      boardSelectionActive:false,notice:null,shortcutOpen:false};
   }),
   finishCurrentWire: () => set((state) => state.tool === 'wire'
     ? { activeWireId: null, selectedWireId: null, wireHandleDragging:false, shortcutOpen: false, notice: null }
