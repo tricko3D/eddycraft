@@ -26,7 +26,8 @@ interface WorldComponent {
 function meshTree(geometry:THREE.BufferGeometry):MeshBVH {
   let tree=meshTrees.get(geometry);
   if(!tree) {
-    tree=new MeshBVH(geometry);
+    // Indirect indexing avoids rewriting shared GLB triangle index buffers.
+    tree=new MeshBVH(geometry,{indirect:true});
     meshTrees.set(geometry,tree);
   }
   return tree;
