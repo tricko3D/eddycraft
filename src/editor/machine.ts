@@ -7,7 +7,9 @@
  */
 export type EditorModeKind = 'idle' | 'component-move' | 'wire-edit' | 'board-join';
 export type EditorCommand =
-  | 'select-components' | 'begin-browser-drag' | 'enter-move'
+  | 'select-components' | 'select-board' | 'select-assembly'
+  | 'select-wire' | 'select-hole' | 'clear-selection'
+  | 'begin-browser-drag' | 'enter-move'
   | 'enter-wire' | 'enter-board-join' | 'place-all' | 'unplace'
   | 'accept' | 'discard' | 'undo' | 'redo' | 'delete-wire' | 'finish-current-wire';
 
@@ -53,6 +55,13 @@ export function decideEditorCommand(context: ModeContext, command: EditorCommand
 
   if (command === 'select-components')
     return mode === 'idle' || mode === 'component-move'
+      ? {kind:'allow'} : {kind:'reject',reason:lockedMode};
+  if (command === 'select-hole' || command === 'select-wire')
+    return mode === 'idle' || mode === 'wire-edit'
+      ? {kind:'allow'} : {kind:'reject',reason:lockedMode};
+  if (command === 'select-board' || command === 'select-assembly' ||
+      command === 'clear-selection')
+    return mode === 'idle'
       ? {kind:'allow'} : {kind:'reject',reason:lockedMode};
 
   if (command === 'begin-browser-drag')

@@ -273,9 +273,8 @@ export const useEditor = create<EditorState>((set, get) => ({
   },
   setHoveredHole: (hole) => set({ hoveredHole: hole }),
   selectAllComponents:()=>set(state=>{
-    if(state.editSession?.kind==='board-join'||state.editSession?.kind==='wire')
-      return {notice:'Accept or discard the current mode before selecting components.'};
-    if(state.placementGesture)return {notice:'Release the current drag before selecting all.'};
+    const decision=editorDecision(state,'select-components');
+    if(decision.kind==='reject')return {notice:decision.reason};
     const ids=state.document.kicad?.components.map(c=>c.id)??[];
     if(!ids.length)return {};
     return {...selectTarget({kind:'components',ids}),
@@ -284,9 +283,8 @@ export const useEditor = create<EditorState>((set, get) => ({
   }),
   toggleComponentSelection:(id)=>set(state=>{
     if(!state.document.kicad?.components.some(c=>c.id===id))return {};
-    if(state.placementGesture)return {notice:'Finish the active drag before modifying selection.'};
-    if(state.editSession?.kind==='board-join'||state.editSession?.kind==='wire')
-      return {notice:'Accept or discard the active mode before selecting components.'};
+    const decision=editorDecision(state,'select-components');
+    if(decision.kind==='reject')return {notice:decision.reason};
     const current=state.selectedComponentIds;
     const ids=current.includes(id)?current.filter(item=>item!==id):[...current,id];
     return {...selectTarget({kind:'components',ids}),
@@ -294,11 +292,11 @@ export const useEditor = create<EditorState>((set, get) => ({
       notice:null};
   }),
   selectComponent: (id) => set((state) => {
+    const decision=editorDecision(state,'select-components');
+    if(decision.kind==='reject')return {notice:decision.reason};
     if(state.editSession?.kind==='move'&&state.selectedComponentIds.length>0&&
       (state.selectedComponentIds.length>1||!state.selectedComponentIds.includes(id)))
       return {notice:'Accept or discard Move mode before switching the active selection.'};
-    if(state.editSession?.kind==='board-join'||state.editSession?.kind==='wire')
-      return {notice:'Accept or discard the active mode before selecting a component.'};
     if (state.tool==='move'&&state.selectedComponentId&&state.selectedComponentId!==id)
       return {notice:'Press Space to finish moving the current component before selecting another.'};
     if (!state.document.kicad?.components.some(component => component.id === id)) return {};
@@ -326,18 +324,19 @@ export const useEditor = create<EditorState>((set, get) => ({
     }}),selectedBoardId:boardId});
     return true;
   },
-  selectAssembly:()=>set(state=>state.editSession
-    ?{notice:'Accept or discard the active mode before selecting the assembly.'}
-    :{...selectTarget({kind:'assembly'}),activeWireId:null,
-      tool:'select',notice:null}),
-  clearSelection: () => set(state => state.editSession
-    ? {notice:'Accept or discard the active editing mode.'}
-    : state.tool==='move'&&state.selectedComponentId
-    ? {notice:'Press Space to finish moving the current component first.'}
-    : state.activeWireId ? {} : {
-        ...selectTarget({kind:'none'}),
-        placementGesture:null,tool:state.tool==='move'?'select':state.tool,
-      }),
+  selectAssembly:()=>set(state=>{
+    const decision=editorDecision(state,'select-assembly');
+    if(decision.kind==='reject')return {notice:decision.reason};
+    return {...selectTarget({kind:'assembly'}),activeWireId:null,
+      tool:'select',notice:null};
+  }),
+  clearSelection:()=>set(state=>{
+    const decision=editorDecision(state,'clear-selection');
+    if(decision.kind==='reject')return {notice:decision.reason};
+    if(state.activeWireId)return {};
+    return {...selectTarget({kind:'none'}),placementGesture:null,
+      tool:state.tool==='move'?'select':state.tool};
+  }),
   beginPlacementGesture: (componentId, source) => {
     const state = get();
     if(source==='browser'){
@@ -873,10 +872,8 @@ export const useEditor = create<EditorState>((set, get) => ({
   setShortcutOpen: (shortcutOpen) => set({ shortcutOpen }),
   startWire: (hole) => {
     set((state) => {
-    if(state.editSession?.kind==='board-join'||state.editSession?.kind==='move')
-      return {notice:'Accept or discard the active mode before wiring.'};
-    if(state.tool==='move'&&state.selectedComponentId)
-      return {notice:'Press Space to finish moving the current component first.'};
+    const decision=editorDecision(state,'select-hole');
+    if(decision.kind==='reject')return {notice:decision.reason};
     if (state.tool !== 'wire') {
       return {...selectTarget({kind:'hole',hole}),
         activeWireId:null, tool:state.tool==='move'?'select':state.tool };
@@ -946,10 +943,8 @@ export const useEditor = create<EditorState>((set, get) => ({
     return true;
   },
   selectWire: (id) => set((state) => {
-    if(state.editSession?.kind==='board-join'||state.editSession?.kind==='move')
-      return {notice:'Accept or discard the active mode before selecting wires.'};
-    if(state.tool==='move'&&state.selectedComponentId)
-      return {notice:'Press Space to finish moving the current component first.'};
+    const decision=editorDecision(state,'select-wire');
+    if(decision.kind==='reject')return {notice:decision.reason};
     if (!state.document.wires.some((wire) => wire.id === id)) return {};
     if (state.activeWireId && state.activeWireId !== id) {
       return { notice: 'Press Space to finish the current wire before selecting another.' };
@@ -960,24 +955,20 @@ export const useEditor = create<EditorState>((set, get) => ({
       activeWireId: state.tool === 'wire' ? id : null,
     };
   }),
-  deselectBoard:()=>set(state=>state.editSession?.kind==='board-join'
-    ? {notice:'Accept or discard the active board join first.'}
-    : {boardSelectionActive:false,pendingEdgeJoin:null}),
-  selectBoard: (id=PRIMARY_BOARD_ID) => set((state) =>
-    state.editSession?.kind==='move'
-      ? {notice:'Accept or discard Move mode before selecting a board.'}
-      : state.editSession?.kind==='board-join'
-      ? {notice:'Choose a puzzle edge, then Accept or Discard the join.'}
-      : state.editSession?.kind==='wire'
-      ? {notice:'Accept or discard Wire mode first.'}
-      :
-    state.tool==='move'&&state.selectedComponentId
-      ? {notice:'Press Space to finish moving the current component first.'}
-    : state.activeWireId
-      ? { notice: 'Press Space to finish the current wire before selecting the board.' }
-    : { ...selectTarget({kind:'board'}),selectedBoardId:id,
-        pendingEdgeJoin:null,activeWireId:null,
-        tool:state.tool==='move'?'select':state.tool }),
+  deselectBoard:()=>set(state=>{
+    const decision=editorDecision(state,'select-board');
+    if(decision.kind==='reject')return {notice:decision.reason};
+    return {boardSelectionActive:false,pendingEdgeJoin:null};
+  }),
+  selectBoard:(id=PRIMARY_BOARD_ID)=>set(state=>{
+    const decision=editorDecision(state,'select-board');
+    if(decision.kind==='reject')return {notice:decision.reason};
+    if(state.activeWireId)return {notice:'Finish the current wire before selecting a board.'};
+    if(!assemblyBoards(state.document).some(board=>board.id===id))
+      return {notice:'The selected board no longer exists.'};
+    return {...selectTarget({kind:'board'}),selectedBoardId:id,
+      pendingEdgeJoin:null,activeWireId:null,tool:'select' as const};
+  }),
   deleteWire: (id) => set((state) => {
     const decision=editorDecision(state,'delete-wire');
     if(decision.kind==='reject')return {notice:decision.reason};
