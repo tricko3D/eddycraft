@@ -317,6 +317,23 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
             ['north','south','east','west'].includes(item.joinedTo.otherEdge));
       })) return false;
   }
+  // A joined board has one real parent, and every chain must terminate.
+  // Reject dangling references or cycles before they enter the editor; tree
+  // traversals and board reflow depend on this invariant.
+  if(candidate.boardInstances){
+    const byId=new Map(candidate.boardInstances.map(board=>[board.id,board]));
+    for(const board of candidate.boardInstances){
+      let current:BoardInstance|undefined=board;
+      const visited=new Set<string>();
+      while(current){
+        if(visited.has(current.id))return false;
+        visited.add(current.id);
+        if(!current.joinedTo)break;
+        current=byId.get(current.joinedTo.boardId);
+        if(!current)return false;
+      }
+    }
+  }
   if(candidate.componentBoardAssignments!==undefined){
     if(!candidate.componentBoardAssignments||
       typeof candidate.componentBoardAssignments!=='object'||
@@ -398,6 +415,8 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
               .every(n => typeof n === 'number' && Number.isFinite(n))
             && loc.width > 0 && loc.height > 0))))) return false;
   }
+  if(new Set(candidate.wires.map(wire=>wire?.id)).size!==candidate.wires.length)
+    return false;
   return candidate.wires.every((wire) =>
     wire && typeof wire.id === 'string'
     && (wire.diameterMm === undefined || (typeof wire.diameterMm === 'number'
