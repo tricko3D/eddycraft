@@ -1,5 +1,7 @@
 import {describe,expect,it} from 'vitest';
-import {createDocument,type PhysicalFootprint} from './document';
+import {createDocument,assemblyBoards,type PhysicalFootprint} from './document';
+import {createAdditionalBoard} from './board-assembly';
+import {PERFBOARD_PRESETS} from './perfboard-library';
 import {planPlaceAll} from './place-all';
 
 const footprint:PhysicalFootprint={id:'Test:DIP',pads:[
@@ -22,6 +24,23 @@ describe('Place All',()=>{
     expect(r.placed).toBe(1);
     expect(r.placements.find(p=>p.componentId==='U2')).toBeDefined();
     expect(doc.placements).toHaveLength(1);
+  });
+  it('respects explicit sheet assignments, board IDs and mounting sides',()=>{
+    const doc=project();
+    doc.kicad!.components[0].sheetPath='/power';
+    doc.kicad!.components[1].sheetPath='/logic';
+    const second=createAdditionalBoard(doc,PERFBOARD_PRESETS[0]);
+    const primary=assemblyBoards(doc)[0];
+    doc.boardInstances=[primary,second];
+    const result=planPlaceAll(doc,{
+      U1:{boardId:second.id,side:'bottom'},
+      U2:{boardId:primary.id,side:'top'},
+    });
+    expect(result.placed).toBe(2);
+    expect(result.placements.find(p=>p.componentId==='U1')).toEqual(
+      expect.objectContaining({boardId:second.id,side:'bottom'}));
+    expect(result.placements.find(p=>p.componentId==='U2')).toEqual(
+      expect.objectContaining({boardId:primary.id,side:'top'}));
   });
   it('does not fabricate placement when footprint is absent',()=>{
     const doc=project();doc.kicad!.footprints={};
