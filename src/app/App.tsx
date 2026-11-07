@@ -54,7 +54,7 @@ type CommandId =
   | 'navigation-auto' | 'navigation-mouse' | 'navigation-trackpad'
   | 'help' | 'manage-models' | 'application-log' | 'resolve-footprints' | 'view-3d-model' | 'import-kicad' | 'move-component'
   | 'edit-wire' | 'bend-wire' | 'junction' | 'measure' | 'highlight-net' | 'export-glb'
-  | 'board-library' | 'place-all';
+  | 'board-library' | 'place-all' | 'select-all-components';
 
 interface RibbonAction {
   id: CommandId;
@@ -252,6 +252,7 @@ const menus: Record<MenuName, MenuItem[]> = {
     { title: 'Redo', id: 'redo', shortcut: 'Ctrl+Y' },
     { separator: true },
     { title: 'Select', id: 'select', shortcut: 'Esc' },
+    { title: 'Select all components', id: 'select-all-components', shortcut: 'Ctrl/Cmd+A' },
     { title: 'Unplace component', id: 'unplace-component', shortcut: 'Delete' },
     { title: 'Place all remaining components', id: 'place-all' },
     { title: 'Delete wire', id: 'delete-wire', shortcut: 'Delete' },
@@ -1316,6 +1317,7 @@ export function App() {
       case 'import-kicad': void importSelectedKiCad(); break;
       case 'board-library': setBoardLibraryTargetId(null);setBoardLibraryOpen(true); break;
       case 'place-all': setPlaceAllOpen(true); break;
+      case 'select-all-components': state.selectAllComponents();setActiveTab('assembly');break;
       case 'resolve-footprints':
         if (state.document.kicad?.missingFootprints?.length) setRepairDialogOpen(true);
         else setNotice('There are no unresolved footprints in this assembly.');
@@ -1397,6 +1399,11 @@ export function App() {
         return;
       }
       if (input || paletteOpen) return;
+      if ((event.ctrlKey||event.metaKey) && !event.altKey && key==='a') {
+        event.preventDefault();
+        useEditor.getState().selectAllComponents();
+        return;
+      }
       if (!event.ctrlKey && !event.metaKey && !event.altKey && event.code === 'Space') {
         event.preventDefault();
         const editor=useEditor.getState();
