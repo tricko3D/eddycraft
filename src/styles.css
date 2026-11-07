@@ -929,3 +929,59 @@ button svg { flex: 0 0 auto; }
   .place-all-assignment-row {grid-template-columns:1fr 1fr;gap:7px;}
   .place-all-component {grid-column:1/-1;}
 }
+
+/* Single custom select appearance across inspector, schematic, and Place All.
+ * Listbox portal sits above scrollable modal content, with no OS-native UI. */
+.cad-select {display:inline-flex;align-items:center;justify-content:space-between;
+  gap:8px;min-width:0;width:100%;height:30px;padding:5px 9px;
+  background:#fff;color:#354d66;border:1px solid #c8d5e3;border-radius:5px;
+  font-family:inherit;font-size:11.5px;font-weight:400;line-height:1.3;
+  text-align:left;cursor:pointer;box-shadow:none;}
+.cad-select:hover:not(:disabled) {background:#f8fbff;border-color:#9bb8de;}
+.cad-select:focus-visible {outline:2px solid #5893e6;outline-offset:1px;}
+.cad-select:disabled {background:#f5f7fa;color:#8995a5;cursor:not-allowed;}
+.cad-select>span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;}
+.cad-select-chevron {flex:none;color:#7388a0;transition:transform .12s ease;}
+.cad-select-chevron.open {transform:rotate(180deg);}
+.cad-select-popover {position:fixed;z-index:10000;display:flex;flex-direction:column;
+  overflow-y:auto;overflow-x:hidden;background:#fff;
+  border:1px solid #c2d1e1;border-radius:6px;
+  padding:4px;box-shadow:0 8px 26px #182c4740;}
+.cad-select-option {display:flex;align-items:center;justify-content:space-between;
+  flex:none;gap:8px;min-height:29px;width:100%;text-align:left;padding:6px 9px;
+  background:transparent;border:0;border-radius:4px;color:#354961;
+  font-family:inherit;font-size:11.5px;line-height:1.3;cursor:pointer;}
+.cad-select-option span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.cad-select-option:hover:not(:disabled),.cad-select-option.active:not(:disabled) {background:#eaf2ff;}
+.cad-select-option[aria-selected="true"] {color:#1b5cb4;}
+.cad-select-option:disabled {color:#9da8b4;cursor:default;}
+.inspector-board-choice .cad-select {margin-top:2px;}
+.schematic-toolbar .schematic-sheet-select {width:180px;max-width:32vw;}
+.place-all-sheet-header .cad-select {min-width:170px;max-width:245px;}
+.place-all-assignment-row .cad-select {min-width:0;}
+.cad-problems-heading {cursor:pointer;user-select:none;}
+.cad-problems-heading:hover {background:#f7faff;}
+
+/* Compact static component snapshots next to their real KiCad pad diagrams. */
+.place-all-assignment-row {grid-template-columns:174px minmax(90px,.8fr)
+  minmax(145px,1fr) minmax(122px,.75fr);min-height:84px;gap:9px;}
+.place-all-visuals {display:flex;gap:6px;align-items:center;min-width:0;}
+.place-all-snapshot,.place-all-footprint {display:flex;flex-direction:column;
+  align-items:center;justify-content:center;overflow:hidden;
+  width:82px;height:69px;min-width:0;border:1px solid #e2e8ef;border-radius:4px;
+  background:#f1f5f9;}
+.place-all-snapshot img {width:100%;height:50px;object-fit:contain;display:block;}
+.place-all-footprint svg {display:block;width:100%;height:50px;}
+.place-all-snapshot small,.place-all-footprint small {font-size:8.6px;color:#697f94;
+  line-height:1.2;white-space:nowrap;}
+.place-all-snapshot>span,.place-all-footprint>span {font-size:9px;color:#94a3b5;
+  text-align:center;padding:4px;}
+.place-all-footprint.unavailable {background:#f7f8fa;}
+.board-picker-preview {height:280px;}
+@media(max-width:700px) {
+  .place-all-assignment-row {grid-template-columns:174px minmax(0,1fr) minmax(0,1fr);
+    gap:7px;}
+  .place-all-visuals {grid-column:1;grid-row:1/3;}
+  .place-all-component {grid-column:2/-1;grid-row:1;}
+  .place-all-assignment-row .cad-select:last-child {grid-column:3;}
+}
