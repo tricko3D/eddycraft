@@ -150,3 +150,23 @@ A selected component's Move gizmo owns selection until **Space** ends that
 move operation. Other components cannot steal the arrows by being clicked
 through the assembly; finish the current movement before selecting another.
 In-progress drags still require releasing the pointer before the tool exits.
+
+
+#### Place All, Problems and component selection (Phase 4 draft)
+
+Place All is a compact control beside Components in the assembly browser.
+It tests hole alignment and available 3D model collisions before placing
+parts. Parts that do not fit are kept in a tidy floating row to the right
+of the assembly, with a Problems warning recommending a larger board for
+capacity failures. Once all components have positions, reopening Place All
+asks for confirmation before rebuilding the placement. All wires stay in
+place, so their component contacts may need reconnection.
+
+Detected component intersections are Problems errors and appear with the red
+3D highlight. Intentional wire routing under components is left unchanged,
+without wire/body collision warnings. Problems can be temporarily dismissed,
+and reappear after the underlying assembly changes. Ctrl+A/Cmd+A selects all
+KiCad components. Unplace offers a session-only Don't ask this again option.
+
+These refinements are committed in PR #11 but still require a real native
+Tauri test and TypeScript/Vitest verification.
