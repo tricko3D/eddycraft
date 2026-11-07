@@ -157,13 +157,13 @@ function EdgeRailCopper({board,displayStyle}:{board:BoardDefinition;displayStyle
   const slots=edgeSlotZPositions(depth);
   const positions=([-1,1] as const).flatMap(sign=>
     slots.map(z=>[sign*x,z] as [number,number]));
-  const color=displayStyle==='transparent-edges'?'#d1e1d6':'#d5bd86';
+  const color=displayStyle==='transparent-edges'?'#d4e3e7':'#cbd4da';
   return <group raycast={()=>null}>
     {positions.flatMap(([px,pz],index)=>[0,1].map(side=>
       <mesh key={index+'-'+side}
         position={[px,side===0?TOP_PAD_Y:-board.thicknessMm-TOP_PAD_Y,pz]}
-        rotation={[-Math.PI/2,0,0]} scale={[1,1.85,1]} raycast={()=>null}>
-        <ringGeometry args={[1.03,1.46,30]}/>
+        rotation={[-Math.PI/2,0,0]} scale={[1,2,1]} raycast={()=>null}>
+        <ringGeometry args={[1.03,1.32,30]}/>
         <meshStandardMaterial color={color} metalness={0.73} roughness={0.32}
           side={THREE.DoubleSide} wireframe={displayStyle==='wireframe'}
           transparent={displayStyle==='transparent-edges'}
