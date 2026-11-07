@@ -83,6 +83,12 @@ describe('assembly-world wire ownership',()=>{
     const across=dragWireRoute(wire,[1,0,0],steps,p);
     expect(across?.points.at(-1)?.[0]).toBeCloseTo(dx,5);
     expect(across?.points.at(-1)?.[2]).toBeCloseTo(dz,5);
+    // A partial route ending on the copper finger margin must still align
+    // with the other board when extended one further pitch.
+    const partial=dragWireRoute(wire,[1,0,0],steps-1,p);
+    const next=partial&&dragWireRoute(partial,[1,0,0],1,p);
+    expect(next?.points.at(-1)?.[0]).toBeCloseTo(dx,5);
+    expect(next?.points.at(-1)?.[2]).toBeCloseTo(dz,5);
     const through=across&&dragWireRoute(across,[0,-1,0],6,p);
     expect(through?.throughHoles?.[0]?.boardId).toBe(second.id);
     expect(through?.throughHoles?.[0]?.hole).toEqual(destHole);
