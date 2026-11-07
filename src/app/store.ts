@@ -158,6 +158,20 @@ function pushDocument(state: EditorState, document: ProjectDocument) {
   return { document, history: [...state.history, state.document].slice(-100), future: [] };
 }
 
+/** One exit contract shared by Accept, Discard and legacy completion commands.
+ * Document/history are deliberately excluded so Accept never rolls back edits. */
+function exitEditMode() {
+  return {
+    editSession:null, tool:'select' as const,
+    placementGesture:null, wireHandleDragging:false,
+    pendingEdgeJoin:null, boardSelectionActive:false, assemblySelected:false,
+    selectedComponentId:null, selectedComponentIds:[],
+    activeWireId:null, selectedWireId:null,
+    selectedHole:null, hoveredHole:null,
+    shortcutOpen:false, notice:null,
+  };
+}
+
 export const useEditor = create<EditorState>((set, get) => ({
   document: initialDocument,
   savedSnapshot: JSON.stringify(initialDocument),
@@ -186,10 +200,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     if(decision.kind==='reject'){
       set({notice:decision.reason});return;
     }
-    set({editSession:null,tool:'select',pendingEdgeJoin:null,
-      boardSelectionActive:false,selectedComponentId:null,selectedComponentIds:[],
-      activeWireId:null,selectedWireId:null,selectedHole:null,hoveredHole:null,
-      shortcutOpen:false,notice:null});
+    set(exitEditMode());
   },
   discardEditSession:()=>{
     const state=get(),snapshot=state.editSession;
@@ -200,13 +211,8 @@ export const useEditor = create<EditorState>((set, get) => ({
       if(state.wireHandleDragging)get().setWireHandleDragging(false);
       return;
     }
-    set({document:snapshot.document,history:[...snapshot.history],
-      future:[...snapshot.future],editSession:null,tool:'select',
-      activeWireId:null,selectedWireId:null,wireHandleDragging:false,
-      selectedComponentId:null,selectedComponentIds:[],placementGesture:null,
-      pendingEdgeJoin:null,boardSelectionActive:false,
-      selectedHole:null,hoveredHole:null,shortcutOpen:false,
-      autoPlacementIssues:[],notice:null});
+    set({...exitEditMode(), document:snapshot.document,history:[...snapshot.history],
+      future:[...snapshot.future],autoPlacementIssues:[]});
   },
   activeWireId: null,
   wireHandleDragging: false,
@@ -500,7 +506,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     set({...pushDocument(state,{...state.document,
       placements:[...(state.document.placements??[]).filter(p=>!ids.has(p.componentId)),
         ...candidates],componentBoardAssignments:assignments}),
-      tool:'move',notice:null});
+      tool:state.editSession?.kind==='move'?'move':'select',notice:null});
     return true;
   },
   cancelPlacementGesture: () => set(state=>state.placementGesture ? {
@@ -628,11 +634,14 @@ export const useEditor = create<EditorState>((set, get) => ({
     return result.placed;
   },
   unplaceComponents:(componentIds)=>{
-    const state=get();
-    const decision=editorDecision(state,'unplace');
+    const decision=editorDecision(get(),'unplace');
     if(decision.kind==='reject'){
       set({notice:decision.reason});return 0;
     }
+    // The confirmation dialog may have been opened in Move mode. Accept
+    // the old checkpoint only when the mutation is actually confirmed.
+    if(decision.kind==='accept-first')get().acceptEditSession();
+    const state=get();
     const requested=new Set(componentIds);
     const removable=(state.document.placements??[]).filter(p=>
       requested.has(p.componentId)&&!p.locked);
@@ -642,7 +651,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       placements:(state.document.placements??[]).filter(p=>!removeIds.has(p.componentId)),
     }),selectedComponentId:null,
       selectedComponentIds:[],autoPlacementIssues:[],
-      editSession:null,tool:'select',placementGesture:null,
+      ...exitEditMode(),
       notice:`Unplaced ${removable.length} components.`+
         (componentIds.length>removable.length?
           ' Locked or unplaced components were left unchanged.':'')+
@@ -970,20 +979,31 @@ export const useEditor = create<EditorState>((set, get) => ({
     return pushDocument(state,{...state.document,boardInstances:boards.map(b=>
       b.id===id?{...b,name:trimmed}:b)});
   }),
-  finishCurrentMove:()=>set((state)=>{
-    if(state.tool!=='move')return {};
-    if(state.placementGesture)return {
-      notice:'Release the active component drag before finishing Move with Space.',
-    };
-    return {tool:'select' as const,editSession:null,selectedComponentId:null,
-      selectedComponentIds:[],selectedWireId:null,selectedHole:null,
-      boardSelectionActive:false,notice:null,shortcutOpen:false};
-  }),
+  finishCurrentMove:()=>{
+    const state=get();
+    if(state.tool!=='move')return;
+    if(state.placementGesture){
+      set({notice:'Release the active component drag before finishing Move with Space.'});
+      return;
+    }
+    if(state.editSession?.kind==='move')get().acceptEditSession();
+    else set(exitEditMode());
+  },
   finishCurrentWire: () => set((state) => state.tool === 'wire'
     ? { activeWireId: null, selectedWireId: null, wireHandleDragging:false, shortcutOpen: false, notice: null }
     : {}),
-  finishWire: () => set({activeWireId:null,wireHandleDragging:false,
-    editSession:null,tool:'select',shortcutOpen:false}),
+  finishWire: () => {
+    const state=get();
+    if(state.editSession?.kind==='wire'){
+      get().acceptEditSession();
+      return;
+    }
+    if(state.editSession){
+      set({notice:'Accept or discard the active editing mode first.'});
+      return;
+    }
+    set(exitEditMode());
+  },
   markSaved: (savedDocument, path) => set((state) =>
     state.document.id !== savedDocument.id ? {} : {
       savedSnapshot: JSON.stringify(savedDocument),
@@ -1002,6 +1022,8 @@ export const useEditor = create<EditorState>((set, get) => ({
     });
   },
   undo: () => set((state) => {
+    if(state.placementGesture||state.wireHandleDragging)
+      return {notice:'Release the active drag before undo.'};
     if (!state.history.length) return {};
     const previous = state.history[state.history.length - 1];
     return {
@@ -1023,6 +1045,8 @@ export const useEditor = create<EditorState>((set, get) => ({
     };
   }),
   redo: () => set((state) => {
+    if(state.placementGesture||state.wireHandleDragging)
+      return {notice:'Release the active drag before redo.'};
     if (!state.future.length) return {};
     const next = state.future[0];
     return {

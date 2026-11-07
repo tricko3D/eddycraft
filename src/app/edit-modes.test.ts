@@ -94,6 +94,76 @@ describe('exclusive CAD edit modes with Accept / Discard',()=>{
   });
 });
 
+describe('edit-session completion and history safety',()=>{
+  it('treats a standalone group flip as one command without entering a phantom Move mode',()=>{
+    const doc=createDocument();
+    doc.kicad={sourcePath:'test',schematicPath:'test',cliVersion:'10',netCount:0,sheets:[],
+      components:['A','B'].map(id=>({
+        id,reference:id,value:'Part',footprint:'Test:Part',
+        libraryId:'Test:Part',sheetPath:'/',pins:{},
+      }))};
+    doc.placements=['A','B'].map((id,i)=>({
+      componentId:id,anchorHole:{column:6+i*2,row:6},
+      rotationQuarterTurns:0 as const,side:'top' as const,
+    }));
+    useEditor.getState().setDocument(doc);
+    useEditor.getState().selectComponent('A');
+    useEditor.getState().toggleComponentSelection('B');
+    expect(useEditor.getState().flipSelectedGroup()).toBe(true);
+    expect(useEditor.getState().document.placements?.every(p=>p.side==='bottom')).toBe(true);
+    expect(useEditor.getState().tool).toBe('select');
+    expect(useEditor.getState().editSession).toBeNull();
+    useEditor.getState().undo();
+    expect(useEditor.getState().document.placements).toEqual(doc.placements);
+  });
+
+  it('accepts Move before confirmed Unplace, while leaving an explicit undo trail',()=>{
+    const doc=createDocument();
+    doc.kicad={sourcePath:'test',schematicPath:'test',cliVersion:'10',netCount:0,sheets:[],
+      components:[{id:'A',reference:'A',value:'Part',footprint:'Test:Part',
+        libraryId:'Test:Part',sheetPath:'/',pins:{}}]};
+    doc.placements=[{componentId:'A',anchorHole:{column:6,row:6},
+      rotationQuarterTurns:0,side:'top'}];
+    useEditor.getState().setDocument(doc);
+    useEditor.getState().selectComponent('A');
+    useEditor.getState().setTool('move');
+    expect(useEditor.getState().editSession?.kind).toBe('move');
+    expect(useEditor.getState().unplaceComponents(['A'])).toBe(1);
+    expect(useEditor.getState().editSession).toBeNull();
+    expect(useEditor.getState().document.placements).toEqual([]);
+    useEditor.getState().undo();
+    expect(useEditor.getState().document.placements).toEqual(doc.placements);
+  });
+
+  it('never changes history during a component gesture or wire-handle drag',()=>{
+    const doc=createDocument();
+    doc.kicad={sourcePath:'test',schematicPath:'test',cliVersion:'10',netCount:0,sheets:[],
+      components:[{id:'A',reference:'A',value:'Part',footprint:'Test:Part',
+        libraryId:'Test:Part',sheetPath:'/',pins:{}}]};
+    doc.placements=[{componentId:'A',anchorHole:{column:6,row:6},
+      rotationQuarterTurns:0,side:'top'}];
+    useEditor.getState().setDocument(doc);
+    useEditor.getState().renameProject('After');
+    useEditor.getState().selectComponent('A');
+    useEditor.getState().setTool('move');
+    expect(useEditor.getState().beginPlacementGesture('A','move')).toBe(true);
+    const before=useEditor.getState().history.length;
+    useEditor.getState().undo();
+    expect(useEditor.getState().history).toHaveLength(before);
+    expect(useEditor.getState().document.name).toBe('After');
+    expect(useEditor.getState().placementGesture).not.toBeNull();
+    useEditor.getState().cancelPlacementGesture();
+    useEditor.getState().acceptEditSession();
+    useEditor.getState().setTool('wire');
+    useEditor.getState().setWireHandleDragging(true);
+    useEditor.getState().undo();
+    expect(useEditor.getState().document.name).toBe('After');
+    expect(useEditor.getState().wireHandleDragging).toBe(true);
+    useEditor.getState().setWireHandleDragging(false);
+    useEditor.getState().acceptEditSession();
+  });
+});
+
 describe('Wire mode uses the selected target',()=>{
  it('accepts a selected wire and opens a real editing session immediately',()=>{
   useEditor.getState().setTool('wire');
