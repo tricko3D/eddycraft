@@ -84,8 +84,8 @@ export function PlaceAllDialog({document,onClose,onPlace,onInspect}:{
                   ?(assignments[group[0].id]?.boardId??''):''}
                 onChange={value=>assignSheet(sheetPath,value)}
                 options={[{value:'',label:'Mixed boards',disabled:true},
-                  ...boards.map((board,index)=>({
-                    value:board.id,label:`Board ${index+1}, ${board.definition.label}`,
+                  ...boards.map((board)=>({
+                    value:board.id,label:`${board.name}, ${board.definition.label}`,
                   }))]}/>
             </label>
           </div>
@@ -114,8 +114,8 @@ export function PlaceAllDialog({document,onClose,onPlace,onInspect}:{
               <CadSelect ariaLabel={`Board for ${component.reference}`}
                 value={assignments[component.id]?.boardId??primary.id}
                 onChange={value=>update(component.id,'boardId',value)}
-                options={boards.map((board,index)=>({
-                  value:board.id,label:`Board ${index+1}, ${board.definition.label}`,
+                options={boards.map((board)=>({
+                  value:board.id,label:`${board.name}, ${board.definition.label}`,
                 }))}/>
               <CadSelect ariaLabel={`Side for ${component.reference}`}
                 value={assignments[component.id]?.side??'top'}

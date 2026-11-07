@@ -4,7 +4,7 @@ import {worldGizmoLayout,groupGizmoLayout} from './world-frame';
 import type {GizmoLayout} from '../component-gizmo-layout';
 const layout:GizmoLayout={center:[1,2,3],base:[1,0,3],top:[1,5,3],radius:7};
 const board=(rotationQuarterTurns:0|1|2|3):BoardInstance=>({
-  id:'B',definition:{rows:15,columns:10,pitchMm:2.54,thicknessMm:1.6,
+  id:'B',name:'Board 2',definition:{rows:15,columns:10,pitchMm:2.54,thicknessMm:1.6,
     holeRadiusMm:.5,padOuterRadiusMm:1,edgeTabs:false,label:'Test',id:'test'},
   positionMm:[20,40],rotationQuarterTurns,
 });

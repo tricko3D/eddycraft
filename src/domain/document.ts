@@ -24,6 +24,8 @@ export interface BoardDefinition {
 export type BoardEdge='north'|'south'|'east'|'west';
 export interface BoardInstance {
   id:string;
+  /** The editable board-instance name, independent of the physical preset. */
+  name:string;
   definition:BoardDefinition;
   /** Board center in assembly world X/Z, always in millimetres. */
   positionMm:[number,number];
@@ -34,7 +36,7 @@ export interface BoardInstance {
 export const PRIMARY_BOARD_ID='board-primary';
 export function assemblyBoards(project:ProjectDocument):BoardInstance[] {
   return project.boardInstances?.length ? project.boardInstances
-    : [{id:PRIMARY_BOARD_ID,definition:project.board,positionMm:[0,0],rotationQuarterTurns:0}];
+    : [{id:PRIMARY_BOARD_ID,name:'Board 1',definition:project.board,positionMm:[0,0],rotationQuarterTurns:0}];
 }
 
 export interface BoardHole {
@@ -205,7 +207,7 @@ export function createDocument(): ProjectDocument {
     id: crypto.randomUUID(),
     name: 'Untitled assembly',
     board: { ...DEFAULT_BOARD },
-    boardInstances:[{id:PRIMARY_BOARD_ID,definition:{...DEFAULT_BOARD},positionMm:[0,0],rotationQuarterTurns:0}],
+    boardInstances:[{id:PRIMARY_BOARD_ID,name:'Board 1',definition:{...DEFAULT_BOARD},positionMm:[0,0],rotationQuarterTurns:0}],
     componentBoardAssignments:{},
     wires: [],
     placements: [],
@@ -282,6 +284,7 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
       new Set(candidate.boardInstances.map(item=>item?.id)).size!==candidate.boardInstances.length||
       !candidate.boardInstances.every(item=>{
         if(!item||typeof item.id!=='string'||!item.id.length||
+          typeof item.name!=='string'||!item.name.trim()||item.name.length>96||
           !finiteTuple(item.positionMm,2)||
           !Number.isInteger(item.rotationQuarterTurns)||
           item.rotationQuarterTurns<0||item.rotationQuarterTurns>3) return false;
