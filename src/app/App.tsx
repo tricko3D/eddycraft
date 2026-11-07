@@ -1092,6 +1092,7 @@ export function App() {
         useEditor.getState().setDocument(createDocument());
         // Switch away from any previously loaded KiCad schematic immediately.
         setActiveTab('assembly');
+        setBoardLibraryOpen(true);
       } else if (await openAssembly()) {
         setActiveTab('assembly');
       }
