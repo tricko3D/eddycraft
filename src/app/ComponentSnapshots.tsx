@@ -1,7 +1,9 @@
 import {useEffect,useState} from 'react';
 import * as THREE from 'three';
 import {useModelAssets,type ModelRecord} from '../viewport/model-assets';
-import type {PhysicalFootprint} from '../domain/document';
+import type {KiCadComponent,PhysicalFootprint} from '../domain/document';
+import {buildBacksideFootprintLegend} from '../domain/backside-footprint';
+import {renderFootprintLegendCanvas} from '../viewport/BacksideFootprint';
 
 const SIZE:[number,number]=[112,80];
 const snapshotCache=new Map<string,string>();
@@ -107,29 +109,32 @@ export function ComponentSnapshot({footprint,footprintName}:{
   </div>;
 }
 
-/** SVG is generated directly from the imported KiCad pad coordinates.
- * This is a geometry illustration, not an external image lookup. */
-export function FootprintSnapshot({footprint}:{footprint?:PhysicalFootprint}) {
-  if(!footprint)return <div className="place-all-footprint unavailable">
-    <span>Footprint unavailable</span>
-  </div>;
-  const [x1,z1,x2,z2]=footprint.boundsMm;
-  const w=Math.max(1,x2-x1),h=Math.max(1,z2-z1);
-  const padding=Math.max(1,Math.max(w,h)*.13);
+/** Render the same imported KiCad footprint artwork shown on a placed part.
+ * The source layer, pad outlines, reference/value, pad numbers and real KiCad
+ * net labels come from the shared BacksideFootprintLegend. Nothing is drawn
+ * using a generic box, synthesized package silhouette or guessed pad array. */
+export function FootprintSnapshot({footprint,component}:{
+  footprint?:PhysicalFootprint;
+  component:KiCadComponent;
+}) {
+  const [preview,setPreview]=useState<{url:string;source:string}|null>(null);
+  useEffect(()=>{
+    if(!footprint){setPreview(null);return;}
+    const legend=buildBacksideFootprintLegend(footprint,component);
+    if(legend.sourceLayer==='bounds'){
+      // There is no imported outline: a bounding rectangle would falsely
+      // claim to be the actual source footprint.
+      setPreview(null);return;
+    }
+    try{
+      const canvas=renderFootprintLegendCanvas(legend);
+      setPreview({url:canvas.toDataURL('image/png'),source:legend.sourceLayer});
+    }catch{setPreview(null);}
+  },[footprint,component]);
   return <div className="place-all-footprint">
-    <svg viewBox={`${x1-padding} ${z1-padding} ${w+2*padding} ${h+2*padding}`}
-      role="img" aria-label="KiCad physical footprint and pad positions">
-      <rect x={x1} y={z1} width={w} height={h} rx=".25"
-        fill="none" stroke="#7b94ad" strokeWidth=".22"/>
-      {footprint.pads.map((pad,i)=>{
-        const rx=Math.max(.25,pad.sizeMm[0]/2),rz=Math.max(.25,pad.sizeMm[1]/2);
-        return <g key={i} transform={`translate(${pad.atMm[0]} ${pad.atMm[1]}) rotate(${pad.rotationDeg})`}>
-          <ellipse rx={rx} ry={rz} fill={pad.drillMm?'#bca372':'#bb9364'}/>
-          {pad.drillMm&&<ellipse rx={pad.drillMm[0]/2} ry={pad.drillMm[1]/2}
-            fill="#f5f8fb"/>}
-        </g>;
-      })}
-    </svg>
-    <small>Footprint</small>
+    {preview?<img src={preview.url}
+      alt={`Imported KiCad ${preview.source} footprint for ${component.reference}, same drawing as placed component`}/>:
+      <span>KiCad footprint drawing unavailable</span>}
+    <small>{preview?preview.source:'No source outline'}</small>
   </div>;
 }
