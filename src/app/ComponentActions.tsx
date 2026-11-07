@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import {
   Box, CircuitBoard, FlipHorizontal2, Focus, Lock, Unlock, MapPin,
-  RotateCcw,
+  RotateCcw, Trash2,
 } from 'lucide-react';
 import type { KiCadComponent } from '../domain/document';
 
@@ -95,4 +95,40 @@ export function ComponentContextMenu({
       </div>
     </div>
   );
+}
+
+/** Bulk selection context: deliberately exposes only actions that operate on
+ * the selection as a whole. Individual actions must not clear multi-select. */
+export function MultiComponentContextMenu({menu,count,unplaceable,onUnplace,onClose}:{
+  menu:ComponentMenuTarget;count:number;unplaceable:number;
+  onUnplace:()=>void;onClose:()=>void;
+}) {
+  const root=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    root.current?.querySelector<HTMLButtonElement>('button')?.focus();
+    const onKey=(event:KeyboardEvent)=>{
+      if(event.key==='Escape'){event.preventDefault();onClose();}
+    };
+    window.addEventListener('keydown',onKey);
+    return ()=>window.removeEventListener('keydown',onKey);
+  },[onClose]);
+  return <div className="context-scrim component-menu-scrim"
+    onPointerDown={event=>{if(event.target===event.currentTarget)onClose();}}
+    onContextMenu={event=>{event.preventDefault();onClose();}}>
+    <div ref={root} role="menu" className="context-menu component-context-menu"
+      aria-label="Selected component actions"
+      style={{left:Math.max(8,Math.min(menu.x,window.innerWidth-254)),
+        top:Math.max(8,Math.min(menu.y,window.innerHeight-145))}}
+      onPointerDown={event=>event.stopPropagation()}
+      onContextMenu={event=>event.preventDefault()}>
+      <div className="component-context-heading">
+        <strong>{count} components selected</strong>
+        <span>Selection actions</span>
+      </div>
+      <button type="button" role="menuitem" disabled={!unplaceable}
+        onClick={()=>{onUnplace();onClose();}}>
+        <Trash2 size={15}/> Unplace selected ({unplaceable})
+      </button>
+    </div>
+  </div>;
 }
