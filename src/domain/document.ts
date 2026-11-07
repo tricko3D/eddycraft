@@ -11,6 +11,9 @@ export interface BoardDefinition {
   padOuterRadiusMm: number;
   /** Optional solid extensions at the board edges, never additional drilled holes. */
   edgeTabs?: boolean;
+  /** Selectable finger-contact edges, never corners. Omitted on older files
+   * means the two shorter ends of the board. */
+  fingerEdges?: BoardEdge[];
   /** Physical outline, independent of drilled-hole grid. Nominal board sizes
    * may include larger non-drilled margins and solder contacts. */
   outlineWidthMm?: number;
@@ -272,6 +275,10 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
     || b.padOuterRadiusMm <= b.holeRadiusMm
     || b.holeRadiusMm >= b.pitchMm / 2
     || (b.edgeTabs !== undefined && typeof b.edgeTabs !== 'boolean')
+     || (b.fingerEdges !== undefined &&
+         (!Array.isArray(b.fingerEdges)||b.fingerEdges.length>4||
+          new Set(b.fingerEdges).size!==b.fingerEdges.length||
+          !b.fingerEdges.every(e=>['north','south','east','west'].includes(e))))
     || (b.outlineWidthMm !== undefined && (!Number.isFinite(b.outlineWidthMm)
       || b.outlineWidthMm < (b.columns-1)*b.pitchMm + b.padOuterRadiusMm*2))
     || (b.outlineDepthMm !== undefined && (!Number.isFinite(b.outlineDepthMm)
@@ -295,6 +302,10 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
           !Number.isFinite(def.padOuterRadiusMm)||def.padOuterRadiusMm<=def.holeRadiusMm||
           def.holeRadiusMm>=def.pitchMm/2||
           (def.edgeTabs!==undefined&&typeof def.edgeTabs!=='boolean')||
+          (def.fingerEdges!==undefined&&(!Array.isArray(def.fingerEdges)||
+            def.fingerEdges.length>4||
+            new Set(def.fingerEdges).size!==def.fingerEdges.length||
+            !def.fingerEdges.every(e=>['north','south','east','west'].includes(e))))||
           (def.outlineWidthMm!==undefined&&(!Number.isFinite(def.outlineWidthMm)||
             def.outlineWidthMm<(def.columns-1)*def.pitchMm+2*def.padOuterRadiusMm))||
           (def.outlineDepthMm!==undefined&&(!Number.isFinite(def.outlineDepthMm)||
