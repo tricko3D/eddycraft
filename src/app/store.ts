@@ -160,6 +160,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     // inspection/selection affordances cannot suggest it is still the target.
     selectedComponentId: tool==='wire'?null:get().selectedComponentId,
     selectedComponentIds:tool==='wire'?[]:get().selectedComponentIds,
+    boardSelectionActive:tool==='wire'?false:get().boardSelectionActive,
     // Move owns hit-testing. Never retain a clickable/hovered copper pad.
     selectedHole: tool==='move'?null:get().selectedHole,
     hoveredHole: tool==='move'?null:get().hoveredHole,
@@ -704,6 +705,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     return {
       selectedWireId: id,
       selectedComponentId: null,selectedComponentIds:[],
+      boardSelectionActive:false,
       tool: state.tool==='move'?'select':state.tool,
       selectedHole: null,
       activeWireId: state.tool === 'wire' ? id : null,
