@@ -7,6 +7,8 @@ import { Wires } from './Wires';
 import { PlacedComponents } from './PlacedComponents';
 import { useEditor } from '../app/store';
 import { boardFaceFromCameraY, type BoardProjection } from '../domain/placement-validation';
+import {assemblyBoards} from '../domain/document';
+import {boardPhysicalSize,rotateBoardVector} from '../domain/board-assembly';
 import type { NavigationInput } from '../app/navigation-input';
 import type { AssemblyDisplayStyle, AssemblyVisibility } from '../app/assembly-view-settings';
 
@@ -78,7 +80,8 @@ function BoardProjectionBridge({ onProjector }: {
   onProjector?: (fn:BoardProjector|null)=>void;
 }) {
   const { camera, gl } = useThree();
-  const board = useEditor(state=>state.document.board);
+  const doc = useEditor(state=>state.document);
+  const preferredId=useEditor(state=>state.selectedBoardId);
   const project = useCallback<BoardProjector>((clientX,clientY) => {
     const rect = gl.domElement.getBoundingClientRect();
     if (!rect.width || !rect.height
@@ -88,8 +91,10 @@ function BoardProjectionBridge({ onProjector }: {
       (clientX-rect.left)/rect.width*2-1,
       1-(clientY-rect.top)/rect.height*2,
     );
-    const side = boardFaceFromCameraY(board,camera.position.y);
-    const y = side==='bottom' ? -board.thicknessMm : 0;
+    const instances=assemblyBoards(doc);
+    const selected=instances.find(b=>b.id===preferredId)??instances[0];
+    const side=boardFaceFromCameraY(selected.definition,camera.position.y);
+    const y=side==='bottom'?-selected.definition.thicknessMm:0;
     const caster = new THREE.Raycaster();
     caster.setFromCamera(pointer,camera);
     const intersection = caster.ray.intersectPlane(
@@ -100,8 +105,19 @@ function BoardProjectionBridge({ onProjector }: {
     // The placement plane continues beyond the substrate. This permits
     // staged parts to remain exactly where dropped instead of being magnetized
     // back to the nearest board hole.
-    return {x:intersection.x,z:intersection.z,side};
-  },[camera,gl,board]);
+    // Every board has its own hole-grid origin and quarter-turn orientation.
+    // Prefer the selected board when staging a part outside the substrate.
+    const containing=instances.find(b=>{
+      const [x,z]=rotateBoardVector(intersection.x-b.positionMm[0],
+        intersection.z-b.positionMm[1],-b.rotationQuarterTurns);
+      const [w,d]=boardPhysicalSize(b.definition);
+      return Math.abs(x)<=w/2&&Math.abs(z)<=d/2;
+    });
+    const board=containing??selected;
+    const [x,z]=rotateBoardVector(intersection.x-board.positionMm[0],
+      intersection.z-board.positionMm[1],-board.rotationQuarterTurns);
+    return {x,z,side,boardId:board.id};
+  },[camera,gl,doc,preferredId]);
   useEffect(()=>{
     onProjector?.(project);
     return ()=>onProjector?.(null);
