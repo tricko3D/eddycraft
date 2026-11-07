@@ -1110,3 +1110,25 @@ button svg { flex: 0 0 auto; }
   border-color:#df6a6a;}
 .cad-mode-accept-controls button:disabled {opacity:.42;cursor:default;}
 .cad-mode-accept-controls button:focus-visible {outline:2px solid #3385d5;outline-offset:2px;}
+
+/* Startup is an application gate, not a dismissible modal. */
+.startup-gate {position:fixed;inset:0;z-index:2000;display:grid;place-items:center;
+  background:rgba(28,38,54,.59);backdrop-filter:blur(5px);padding:24px;}
+.startup-dialog {width:min(500px,100%);border-radius:14px;
+  background:#fff;border:1px solid #dae1e9;padding:30px;
+  box-shadow:0 25px 90px rgba(13,21,34,.3);text-align:center;}
+.startup-emblem {width:54px;height:54px;margin:0 auto 15px;
+  display:grid;place-items:center;background:#e8f0ff;color:#2968cb;border-radius:15px;}
+.startup-dialog h1 {font-size:23px;letter-spacing:-.6px;margin:0 0 8px;}
+.startup-dialog p {font-size:13px;color:var(--muted);margin:0 0 22px;}
+.startup-choices {display:grid;gap:12px;}
+.startup-choices button {display:flex;align-items:center;gap:16px;text-align:left;
+  background:#fbfcfe;border:1px solid #dce3ed;border-radius:10px;padding:17px;
+  color:#355b8e;min-height:85px;}
+.startup-choices button:hover:not(:disabled) {border-color:#7b9ed2;background:#f2f7ff;}
+.startup-choices button span {display:grid;gap:5px;}
+.startup-choices button strong {font-size:14px;color:#263448;}
+.startup-choices button small {font-size:12px;line-height:1.4;color:#637189;}
+.startup-dialog .startup-error {color:#b42333;background:#fff1f2;
+  border-radius:6px;padding:9px;margin:14px 0 0;overflow-wrap:anywhere;}
+.startup-dialog .startup-status {margin:14px 0 0;}
