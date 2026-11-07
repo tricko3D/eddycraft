@@ -42,6 +42,8 @@ import type { BoardProjector, CameraCommand, ViewPreset } from '../viewport/Work
 import { isStagedOffBoard } from '../domain/placement-validation';
 import {componentPlacementAtBoardXZ} from '../domain/component-board-transfer';
 import {decideEditorCommand,modeFromSession} from '../editor/machine';
+import {contextActions,type ActionContext} from '../editor/context-actions';
+import {canMoveSelection} from '../editor/selection-policy';
 import {startPointerDrag,type PointerDragSession} from '../input/pointer-controller';
 import {rotateBoardVector} from '../domain/board-assembly';
 import {
@@ -462,6 +464,7 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
   const selectedWireId = useEditor((state) => state.selectedWireId);
   const selectedBoardId=useEditor(state=>state.selectedBoardId);
   const boardSelectionActive=useEditor(state=>state.boardSelectionActive);
+  const assemblySelected=useEditor(state=>state.assemblySelected);
   const selectWire = useEditor((state) => state.selectWire);
   const selectBoard = useEditor((state) => state.selectBoard);
   const selectedComponentId = useEditor((state) => state.selectedComponentId);
@@ -507,10 +510,9 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
         {filter && <button title="Clear filter" onClick={() => setFilter('')}><X size={12} /></button>}
       </div>
       <div className="browser-scroll" ref={browserScroll}>
-        <div className={!boardSelectionActive&&!selectedComponentId&&
-          !selectedComponentIds.length&&!selectedWireId?'tree-root selected':'tree-root'}>
+        <div className={assemblySelected?'tree-root selected':'tree-root'}>
           <Box size={15}/><button type="button" className="tree-line-label"
-            onClick={()=>useEditor.getState().clearSelection()} title={document.name}>
+            onClick={()=>useEditor.getState().selectAssembly()} title={document.name}>
             <strong>{document.name}</strong>
           </button>
         </div>
@@ -871,20 +873,39 @@ function ResizeGrip({ direction, onResize }: {
 
 
 
-function Shortcuts({ onCommand }: { onCommand: (command: CommandId) => void }) {
-  const open = useEditor((state) => state.shortcutOpen);
-  const active = useEditor((state) => state.activeWireId);
-  const selected = useEditor((state) => state.selectedWireId);
-  if (!open) return null;
-  return (
-    <div className="shortcut-bar" role="menu" aria-label="Contextual S shortcut bar">
-      <div className="shortcut-key">S</div>
-      <button onClick={() => onCommand('select')}><MousePointer2 size={17} /> Select</button>
-      <button onClick={() => onCommand('wire')}><Cable size={17} /> Wiring</button>
-      {active && <button onClick={() => onCommand('finish-wire')}><Check size={17} /> Finish · Space</button>}
-      {selected && <button onClick={() => onCommand('delete-wire')}><Trash2 size={17} /> Delete</button>}
+function Shortcuts({onAction,position}:{
+  onAction:(id:string)=>void;position:{x:number;y:number};
+}){
+  const state=useEditor();
+  if(!state.shortcutOpen)return null;
+  const ids=state.selectedComponentIds;
+  const placements=state.document.placements??[];
+  const single=ids.length===1?placements.find(p=>p.componentId===ids[0]):undefined;
+  const selection:ActionContext['selection']=
+    ids.length>1?'components':ids.length===1?'component':
+    state.selectedWireId?'wire':state.selectedHole?'hole':
+    state.boardSelectionActive?'board':state.assemblySelected?'assembly':'none';
+  const actions=contextActions({
+    mode:modeFromSession(state.editSession),selection,
+    placed:single!==undefined,locked:Boolean(single?.locked),
+    movable:canMoveSelection(ids,placements),
+    linked:Boolean(state.document.kicad),
+  });
+  const x=Math.max(8,Math.min(position.x,window.innerWidth-225));
+  const y=Math.max(8,Math.min(position.y,window.innerHeight-300));
+  return <>
+    <div className="shortcut-scrim"
+      onPointerDown={()=>state.setShortcutOpen(false)}/>
+    <div className="shortcut-bar" role="menu" aria-label="Contextual S actions"
+      style={{left:x,top:y}}>
+      <div className="shortcut-key">S · Actions</div>
+      {actions.map(action=><button key={action.id} type="button" role="menuitem"
+        onClick={()=>{onAction(action.id);state.setShortcutOpen(false);}}>
+        {action.label}
+      </button>)}
+      {!actions.length&&<span className="shortcut-empty">No actions available</span>}
     </div>
-  );
+  </>;
 }
 
 function CommandPalette({ query, onQuery, onClose, onCommand }: {
@@ -965,6 +986,15 @@ function ContextMenu({ menu, onClose, onCommand }: {
 }
 
 export function App() {
+  const lastPointer=useRef({x:window.innerWidth/2,y:window.innerHeight/2});
+  const [shortcutPosition,setShortcutPosition]=useState(lastPointer.current);
+  useEffect(()=>{
+    const onPointer=(event:PointerEvent)=>{
+      lastPointer.current={x:event.clientX,y:event.clientY};
+    };
+    window.addEventListener('pointermove',onPointer,{passive:true});
+    return ()=>window.removeEventListener('pointermove',onPointer);
+  },[]);
   const [startupOpen,setStartupOpen]=useState(true);
   const [startupBusy,setStartupBusy]=useState(false);
   const [startupError,setStartupError]=useState<string|null>(null);
@@ -1382,8 +1412,7 @@ export function App() {
         break;
       case 'wire': state.setTool('wire'); break;
       case 'move-component':
-        if (state.document.placements?.some(placement=>
-          state.selectedComponentIds.includes(placement.componentId) && !placement.locked)) {
+        if (canMoveSelection(state.selectedComponentIds,state.document.placements??[])) {
           state.setTool('move');setActiveTab('assembly');
         }
         break;
@@ -1436,6 +1465,35 @@ export function App() {
     }
     state.setShortcutOpen(false);
   }, [runNative, requestDocumentAction, toggleLayer,requestUnplace,requestBulkUnplace,openPlaceAll]);
+
+  const runContextAction=useCallback((id:string)=>{
+    const state=useEditor.getState();
+    if(id==='accept-edit'){state.acceptEditSession();return;}
+    if(id==='discard-edit'){state.discardEditSession();return;}
+    if(id==='toggle-lock'){
+      const p=state.document.placements?.find(x=>x.componentId===state.selectedComponentId);
+      if(p)state.setSelectedPlacementLocked(!p.locked);
+      return;
+    }
+    if(id==='place-selected'){state.placeComponents(state.selectedComponentIds);return;}
+    if(id==='group-flip'){state.flipSelectedGroup();return;}
+    if(id==='rotate-board'){
+      if(!state.rotateBoard(state.selectedBoardId))
+        state.setNotice('Cannot rotate an occupied or joined board.');
+      return;
+    }
+    if(id==='rename-assembly'||id==='rename-board'){
+      if(id==='rename-assembly')state.selectAssembly();
+      setInspectorOpen(true);
+      window.requestAnimationFrame(()=>{
+        document.querySelector<HTMLInputElement>(
+          id==='rename-assembly'?'[aria-label="Project name"]':'[aria-label="Board name"]'
+        )?.focus();
+      });
+      return;
+    }
+    runCommand(id as CommandId);
+  },[runCommand]);
 
   useEffect(() => {
     function onKeyboard(event: KeyboardEvent) {
@@ -1515,7 +1573,11 @@ export function App() {
         event.preventDefault(); runCommand('new');
       } else if (!event.ctrlKey && !event.metaKey && !event.altKey) {
         if (key === 'w') runCommand('wire');
-        if (key === 's') useEditor.getState().setShortcutOpen(!useEditor.getState().shortcutOpen);
+        if (key === 's') {
+          event.preventDefault();
+          setShortcutPosition({...lastPointer.current});
+          useEditor.getState().setShortcutOpen(!useEditor.getState().shortcutOpen);
+        }
         if (event.key === 'Delete' || event.key === 'Backspace') {
           const state=useEditor.getState();
           if(state.selectedComponentIds.length>1){
@@ -1618,7 +1680,7 @@ export function App() {
                     setContextMenu(null);
                     setComponentMenu({ kind: 'component', id, x, y, source: 'viewport' });
                   }} />
-                <Shortcuts onCommand={runCommand} />
+                <Shortcuts onAction={runContextAction} position={shortcutPosition}/>
               </>}
             {editSession&&activeTab==='assembly'&&<div
               className="cad-mode-accept-controls"
