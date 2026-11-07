@@ -73,6 +73,7 @@ function componentSnapshot(footprint:PhysicalFootprint,record?:ModelRecord):stri
     camera.lookAt(center);
     renderer.render(scene,camera);
     const uri=renderer.domElement.toDataURL('image/png');
+    if(snapshotCache.size>=128)snapshotCache.clear();
     snapshotCache.set(identity,uri);
     // Keep the shared GLB geometry/materials alive. Only dispose temporary
     // footprint fallback and pin materials created in this render.
