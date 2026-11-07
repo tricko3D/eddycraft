@@ -1027,3 +1027,29 @@ button svg { flex: 0 0 auto; }
 .model-viewer-footprint-view {background:#176b53;}
 .model-viewer-footprint-view>span {color:#e0ebe9;}
 .model-viewer-footprint-caption {color:#e0ece8;}
+
+/* Phase 4: compact Place All action in the Components browser section. */
+.tree-place-all {display:inline-flex;align-items:center;justify-content:center;
+  flex:none;width:23px;height:23px;padding:0;border:0;border-radius:4px;
+  background:transparent;color:#426fac;cursor:pointer;margin-left:3px;}
+.tree-place-all:hover {background:#e4efff;color:#1d59bb;}
+.tree-place-all:focus-visible {outline:2px solid #568ee1;outline-offset:1px;}
+/* Problems are suppressible until the document or conversion state changes. */
+.cad-problems-dismiss-all {border:0;background:transparent;color:#52719b;
+  margin-left:auto;padding:4px 7px;font-size:10.5px;cursor:pointer;}
+.cad-problems-dismiss-all:hover:not(:disabled) {background:#e4eefc;border-radius:4px;}
+.cad-problems-dismiss-all:disabled {opacity:.4;cursor:default;}
+.cad-problem-dismiss {display:inline-flex;align-items:center;justify-content:center;
+  flex:none;width:24px;height:24px;background:transparent;border:0;border-radius:4px;
+  color:#8290a1;cursor:pointer;}
+.cad-problem-dismiss:hover {background:#f1e6e6;color:#ad4747;}
+/* Unplace confirmation suppression is intentionally local to the app session. */
+.unplace-confirm-dialog .unplace-session-choice {display:flex;align-items:center;
+  gap:6px;white-space:nowrap;font-size:11px;color:#526780;cursor:pointer;
+  margin-right:auto;}
+.unplace-session-choice input {width:14px;height:14px;margin:0;accent-color:#3371c9;}
+.place-all-replace-warning {padding:16px 18px;margin:10px 0 17px;
+  border:1px solid #e8c78e;border-radius:5px;background:#fff9e9;
+  color:#74592e;font-size:12px;line-height:1.5;}
+.place-all-replace-warning strong {font-weight:600;}
+.place-all-replace-warning p {margin:8px 0 0;}
