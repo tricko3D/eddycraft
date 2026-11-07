@@ -43,6 +43,19 @@ describe('Place All',()=>{
     expect(result.placements.find(p=>p.componentId==='U2')).toEqual(
       expect.objectContaining({boardId:primary.id,side:'top'}));
   });
+  it('places only explicitly selected components and still respects existing unselected parts',()=>{
+    const doc=project();
+    const chosen=planPlaceAll(doc,{}, {}, ['U2']);
+    expect(chosen.placed).toBe(1);
+    expect(chosen.placements.map(p=>p.componentId)).toEqual(['U2']);
+    doc.placements=[{componentId:'U1',anchorHole:{column:11,row:9},
+      rotationQuarterTurns:0,side:'top'}];
+    const next=planPlaceAll(doc,{}, {}, ['U2']);
+    expect(next.placed).toBe(1);
+    expect(next.placements).toHaveLength(2);
+    expect(next.placements.find(p=>p.componentId==='U1')).toEqual(doc.placements[0]);
+    expect(next.placements.find(p=>p.componentId==='U2')).toBeDefined();
+  });
   it('does not fabricate placement when footprint is absent',()=>{
     const doc=project();doc.kicad!.footprints={};
     const r=planPlaceAll(doc);
