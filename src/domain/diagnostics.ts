@@ -44,7 +44,9 @@ export function collectDiagnostics(
   // Both footprint/hole conflicts and actual BVH mesh intersections are
   // physical collision ERRORS. The same immutable document drives the glow
   // and Problems panel, so undo/redo cannot leave a historical collision.
-  for(const collision of componentCollisionPairs(doc,models)){
+  const collisions=componentCollisionPairs(doc,models);
+  const collisionParticipants=new Set(collisions.flatMap(c=>[c.firstId,c.secondId]));
+  for(const collision of collisions){
     const a=doc.kicad?.components.find(c=>c.id===collision.firstId)?.reference??collision.firstId;
     const b=doc.kicad?.components.find(c=>c.id===collision.secondId)?.reference??collision.secondId;
     emit('error','Component collision',
@@ -65,7 +67,13 @@ export function collectDiagnostics(
     const ref=doc.kicad?.components.find(c=>c.id===placement.componentId)?.reference??placement.componentId;
     const checks=validatePlacement(sameBoard,placement);
     checks.errors.forEach(msg=>emit('error','Placement',`${ref}: ${msg}`,placement.componentId));
-    checks.warnings.forEach(msg=>emit('warning','Placement',`${ref}: ${msg}`,placement.componentId));
+    checks.warnings.forEach(msg=>{
+      const physicalConflict=/overlap|collision|intersect|shared.*hole|two pads/i.test(msg);
+      if(physicalConflict && collisionParticipants.has(placement.componentId))return;
+      emit(physicalConflict?'error':'warning',
+        physicalConflict?'Component collision':'Placement',
+        `${ref}: ${msg}`,placement.componentId);
+    });
     if(isStagedOffBoard(board.definition,placement)) {
       emit('warning',placement.stagedByPlaceAll?'Place All':'Placement',
         placement.stagedByPlaceAll
