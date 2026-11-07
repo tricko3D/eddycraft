@@ -1314,11 +1314,11 @@ export function App() {
         }
         setActiveTab('assembly');
         setAssemblyView(view=>({...view,visibility:{...view.visibility,board:true}}));
-        const [x,z]=placement.freePositionMm
-          ?? (([hx,,hz])=>[hx,hz] as [number,number])(
-            holePosition(state.document.board,placement.anchorHole));
         const instances=assemblyBoards(state.document);
         const owner=instances.find(b=>b.id===(placement.boardId??instances[0].id))??instances[0];
+        const [x,z]=placement.freePositionMm
+          ?? (([hx,,hz])=>[hx,hz] as [number,number])(
+            holePosition(owner.definition,placement.anchorHole));
         const [worldX,worldZ]=rotateBoardVector(x,z,owner.rotationQuarterTurns);
         const focus: [number, number, number] = [
           owner.positionMm[0]+worldX,
