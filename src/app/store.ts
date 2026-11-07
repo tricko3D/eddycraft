@@ -11,6 +11,7 @@ import {planPlaceAll,type PlaceAllIssue,type PlaceAllOptions} from '../domain/pl
 import {useModelAssets} from '../viewport/model-assets';
 import {createAdditionalBoard,alignJoinedBoard,reflowFloatingBoards} from '../domain/board-assembly';
 import { dragWireRoute } from '../domain/route-drag';
+import {transformComponentGroup,type GroupOperation} from '../domain/component-group-transform';
 
 export type ActiveTool = 'select' | 'wire' | 'move';
 export type EditMode = 'board-join' | 'wire' | 'move';
@@ -27,6 +28,8 @@ export interface PlacementGesture {
   /** A temporary edit, not part of the saved project or undo history. */
   validation: PlacementValidation | null;
   overBoard: boolean;
+  groupOriginals?:ComponentPlacement[];
+  groupCandidates?:ComponentPlacement[];
 }
 
 
@@ -74,6 +77,9 @@ interface EditorState {
   updatePlacementGesture: (candidate: ComponentPlacement | null) => void;
   commitPlacementGesture: () => boolean;
   cancelPlacementGesture: () => void;
+  beginGroupGesture:(source:'move'|'rotate')=>boolean;
+  updateGroupGesture:(operation:GroupOperation)=>void;
+  flipSelectedGroup:()=>boolean;
   importKiCad: (data: KiCadImport) => void;
   resolveKiCadFootprints: (result: {
     footprints: Record<string, PhysicalFootprint>;
@@ -320,6 +326,33 @@ export const useEditor = create<EditorState>((set, get) => ({
     const gesture = state.placementGesture;
     if (!gesture) return false;
     const placement = gesture.candidate;
+    if(gesture.groupCandidates?.length){
+      const candidates=gesture.groupCandidates;
+      const current=new Set(candidates.map(p=>p.componentId));
+      const valid=candidates.every(p=>!p.locked&&
+        validatePlacement(validationDocument({
+          ...state.document,placements:[
+            ...(state.document.placements??[]).filter(old=>!current.has(old.componentId)),
+            ...candidates,
+          ],
+        },p),p).canPlace);
+      if(!valid){
+        set({placementGesture:null,
+          notice:'Group placement is invalid. The group has not moved.'});
+        return false;
+      }
+      const placements=[...(state.document.placements??[]).filter(p=>
+        !current.has(p.componentId)),...candidates];
+      const assignments={...state.document.componentBoardAssignments};
+      for(const item of candidates)
+        assignments[item.componentId]=item.boardId??assemblyBoards(state.document)[0].id;
+      const unchanged=JSON.stringify(state.document.placements)===JSON.stringify(placements);
+      set({...(unchanged?{}:pushDocument(state,{
+          ...state.document,placements,componentBoardAssignments:assignments,
+        })),
+        placementGesture:null,tool:'move',notice:null});
+      return true;
+    }
     if (state.document.placements?.some(p =>
       p.componentId===gesture.componentId && p.locked)) {
       set({placementGesture:null,tool:'select',notice:'Placement is locked.'});
@@ -366,6 +399,44 @@ export const useEditor = create<EditorState>((set, get) => ({
         ?'Component moved to another board. Existing wires remain in place and may need reconnecting.'
         :placementWarningText(issues.warnings),
     });
+    return true;
+  },
+  beginGroupGesture:(source)=>{
+    const state=get();
+    if(state.placementGesture||state.editSession?.kind!=='move')return false;
+    const selected=new Set(state.selectedComponentIds);
+    const originals=(state.document.placements??[]).filter(p=>selected.has(p.componentId));
+    if(originals.length<2||originals.some(p=>p.locked)){
+      set({notice:'Select at least two unlocked, placed components to transform together.'});
+      return false;
+    }
+    set({placementGesture:{componentId:originals[0].componentId,source,
+      candidate:originals[0],validation:null,overBoard:true,
+      groupOriginals:originals,groupCandidates:originals},notice:null});
+    return true;
+  },
+  updateGroupGesture:(operation)=>set(state=>{
+    const gesture=state.placementGesture;
+    if(!gesture?.groupOriginals)return {};
+    const groupCandidates=transformComponentGroup(
+      state.document,gesture.groupOriginals,operation);
+    return {placementGesture:{...gesture,
+      candidate:groupCandidates[0]??null,groupCandidates,overBoard:true}};
+  }),
+  flipSelectedGroup:()=>{
+    const state=get(),selected=new Set(state.selectedComponentIds);
+    const originals=(state.document.placements??[]).filter(p=>selected.has(p.componentId));
+    if(originals.length<2||originals.some(p=>p.locked)||state.placementGesture)
+      return false;
+    const candidates=transformComponentGroup(state.document,originals,{kind:'flip'});
+    const ids=new Set(candidates.map(p=>p.componentId));
+    const assignments={...state.document.componentBoardAssignments};
+    for(const item of candidates)
+      assignments[item.componentId]=item.boardId??assemblyBoards(state.document)[0].id;
+    set({...pushDocument(state,{...state.document,
+      placements:[...(state.document.placements??[]).filter(p=>!ids.has(p.componentId)),
+        ...candidates],componentBoardAssignments:assignments}),
+      tool:'move',notice:null});
     return true;
   },
   cancelPlacementGesture: () => set(state=>state.placementGesture ? {
