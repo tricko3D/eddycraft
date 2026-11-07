@@ -19,7 +19,7 @@ interface SchematicViewerProps {
   source: KiCadImport;
   selectedComponentId: string | null;
   focusRequest: SchematicFocusRequest | null;
-  onSelectComponent: (id: string) => void;
+  onSelectComponent: (id: string,additive:boolean) => void;
   onComponentContextMenu?: (id: string, x: number, y: number) => void;
 }
 
@@ -249,7 +249,7 @@ export function SchematicViewer({
           pointer.current = null;
           if (!active.moved && event.button === 0) {
             const hit = hitAt(event.clientX, event.clientY);
-            if (hit) onSelectComponent(hit.componentId);
+            if (hit) onSelectComponent(hit.componentId,event.ctrlKey||event.metaKey);
           }
           if (event.currentTarget.hasPointerCapture(event.pointerId)) {
             event.currentTarget.releasePointerCapture(event.pointerId);
