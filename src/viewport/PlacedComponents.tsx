@@ -42,8 +42,8 @@ function PlacedModel({ component, footprint, placement, board, wires, tool,
   const [hovered,setHovered]=useState(false);
   // The selected part exclusively owns the movement tool until Space.
   // Non-selected models must not steal the move gizmo through 3D raycasts.
-  const interactive=showComponentGeometry && componentAcceptsPointer(tool,preview)
-    && (!moveOwner||moveOwner===component.id);
+  const interactive=showComponentGeometry && componentAcceptsPointer(tool,preview);
+  const blockedByMove=Boolean(moveOwner&&moveOwner!==component.id);
   useEffect(()=>{
     if (interactive) return;
     setHovered(false);
@@ -60,7 +60,7 @@ function PlacedModel({ component, footprint, placement, board, wires, tool,
         event.stopPropagation();
         // The body is selectable, but it is not a drag handle. The real
         // gizmo owns the grab/finger cursor and hover emphasis.
-        if(!selected)setHovered(true);
+        if(!selected&&!blockedByMove)setHovered(true);
       } : undefined}
       onPointerOut={interactive ? event=>{
         event.stopPropagation();
@@ -69,7 +69,11 @@ function PlacedModel({ component, footprint, placement, board, wires, tool,
       onClick={interactive ? event => {
         event.stopPropagation();
         const state=useEditor.getState();
-        if(event.nativeEvent.ctrlKey||event.nativeEvent.metaKey){
+        const additive=event.nativeEvent.ctrlKey||event.nativeEvent.metaKey;
+        // Normal clicks cannot steal a move gizmo, but an explicit modifier
+        // click exits Move and adds/removes this part from the group.
+        if(blockedByMove&&!additive)return;
+        if(additive){
           state.toggleComponentSelection(component.id);
         }else{
           state.selectComponent(component.id);
@@ -80,6 +84,7 @@ function PlacedModel({ component, footprint, placement, board, wires, tool,
         event.stopPropagation();
         event.nativeEvent.preventDefault();
         const state=useEditor.getState();
+        if(blockedByMove)return;
         if(!(state.selectedComponentIds.length>1&&
           state.selectedComponentIds.includes(component.id)))
           state.selectComponent(component.id);
