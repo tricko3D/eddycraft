@@ -1554,6 +1554,7 @@ export function App() {
           <div className="viewport-wrap">
             {activeTab === 'schematic' && kicad
               ? <SchematicViewer source={kicad} selectedComponentId={selectedComponentId}
+                  selectedComponentIds={selectedComponentIds}
                   focusRequest={schematicFocus}
                   onSelectComponent={(id,additive) => {
                     if(additive)useEditor.getState().toggleComponentSelection(id);
