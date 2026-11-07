@@ -20,7 +20,8 @@ export function collectDiagnostics(
       severity,source,message,componentId,wireId});
   };
   for(const missing of doc.kicad?.missingFootprints??[]) {
-    emit('error','KiCad footprint',`${missing.references.join(', ')}: ${missing.reason}`,missing.id);
+    const affected=doc.kicad?.components.find(component=>component.footprint===missing.id);
+    emit('error','KiCad footprint',`${missing.references.join(', ')}: ${missing.reason}`,affected?.id);
   }
   for(const warning of doc.kicad?.mappingWarnings??[])
     emit('warning','KiCad mapping',warning);
