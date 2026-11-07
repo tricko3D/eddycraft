@@ -839,3 +839,15 @@ button svg { flex: 0 0 auto; }
   border:1px solid #cfdae7;border-radius:4px;background:#fff;
   padding:4px 7px;color:#3d639b;font-size:11px;cursor:pointer;}
 .cad-problem-retry:hover {background:#eaf2ff;}
+
+/* Phase 4 CAD diagnostics: compact header and full-width status drawer tab. */
+.cad-status-clickable {cursor:pointer;user-select:none;}
+.cad-status-clickable:hover {background:#f1f5fb;}
+.cad-status-clickable:focus-visible {outline:2px solid #3673ce;outline-offset:-2px;}
+.cad-status-clickable .cad-problems-trigger {pointer-events:none;cursor:inherit;}
+.cad-problems {height:188px;}
+.cad-problems header {padding:4px 10px;gap:10px;min-height:31px;font-size:11px;}
+.cad-problems header strong {font-weight:500;}
+.cad-problems-filters {gap:1px;}
+.cad-problems-filters button {font-size:10.5px;padding:4px 7px;}
+.cad-problem-row {min-height:30px;padding:5px 11px;gap:7px;}
