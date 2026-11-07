@@ -778,3 +778,56 @@ button svg { flex: 0 0 auto; }
   border-radius:4px;text-align:left;cursor:pointer;font-size:11.5px;white-space:nowrap;}
 .assembly-view-dropdown button:hover {background:#edf3ff;color:#225dc2;}
 .assembly-view-check {width:17px;display:flex;align-items:center;justify-content:center;color:#2e6fd6;}
+
+/* Phase 4: bottom status bar and expandable problems panel. */
+.cad-status-area {position:relative;z-index:18;flex:none;border-top:1px solid #d5dce5;}
+.cad-status-area .cad-statusbar {border-top:0;justify-content:flex-start;font-size:11px;}
+.cad-save-state {color:#526276;font-weight:500;}
+.cad-problems-trigger {display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  color:#526276;background:transparent;border:0;border-radius:4px;height:24px;padding:0 7px;cursor:pointer;}
+.cad-problems-trigger:hover {background:#edf3fc;}
+.cad-error-icon {color:#c3423f;}
+.cad-warning-icon {color:#b77d25;}
+.cad-problems-toggle {border-left:1px solid #dce2ea;border-radius:0;padding:0 12px;}
+.cad-problems {height:220px;display:flex;flex-direction:column;background:#fff;
+  border-bottom:1px solid #d5dce5;box-shadow:0 -3px 12px #23394b0d;}
+.cad-problems header {display:flex;align-items:center;gap:18px;padding:7px 12px;
+  border-bottom:1px solid #e2e7ed;flex:none;font-size:12px;color:#39495b;}
+.cad-problems header strong {font-weight:600;}
+.cad-problems-filters {display:flex;gap:3px;align-items:center;}
+.cad-problems-filters button,.cad-problems-close {border:0;background:transparent;
+  padding:5px 9px;border-radius:4px;font-size:11px;color:#617287;cursor:pointer;}
+.cad-problems-filters button.active {background:#e6edf9;color:#245fc0;}
+.cad-problems-close {margin-left:auto;display:flex;align-items:center;}
+.cad-problems-list {overflow:auto;flex:1;}
+.cad-problem-row {display:flex;align-items:center;gap:9px;padding:7px 13px;
+  min-height:34px;width:100%;border:0;border-bottom:1px solid #f1f3f6;
+  text-align:left;background:#fff;color:#35445a;font-size:11.5px;cursor:pointer;}
+.cad-problem-row:hover,.cad-problem-row:focus-visible {background:#eaf2ff;}
+.cad-problem-message {flex:1;white-space:normal;}
+.cad-problem-row small {font-size:10px;color:#8090a1;}
+.cad-problems-empty {padding:16px;color:#788599;font-size:12px;}
+
+/* Phase 4: board picker, integrated with the existing CAD dialogs. */
+.board-library-backdrop {position:fixed;inset:0;z-index:200;display:grid;place-items:center;
+  background:#14263865;}
+.board-library-dialog {width:min(540px,calc(100vw - 35px));max-height:calc(100vh - 35px);
+  overflow:auto;background:#fff;border:1px solid #bdcad9;border-radius:8px;
+  box-shadow:0 18px 55px #14263844;color:#364659;font-size:12px;}
+.board-library-dialog header,.board-library-dialog footer {display:flex;align-items:center;
+  justify-content:space-between;padding:13px 17px;border-bottom:1px solid #e1e7ef;}
+.board-library-dialog header strong {font-size:14px;font-weight:600;}
+.board-library-dialog header button {border:0;background:transparent;display:flex;cursor:pointer;}
+.board-library-dialog footer {border-top:1px solid #e1e7ef;border-bottom:0;justify-content:flex-end;gap:10px;}
+.board-library-dialog footer button {padding:8px 14px;border-radius:5px;background:#fff;
+  border:1px solid #cbd6e4;cursor:pointer;}
+.board-library-dialog footer .board-library-primary {background:#2867cc;color:#fff;border-color:#2867cc;}
+.board-library-body {padding:17px;display:flex;flex-direction:column;gap:13px;}
+.board-library-body label {display:flex;flex-direction:column;gap:5px;font-weight:500;}
+.board-library-body input:not([type="checkbox"]),.board-library-body select {min-width:0;width:100%;
+  border:1px solid #ccd5e2;border-radius:4px;padding:7px 8px;background:#fff;color:#334459;}
+.board-library-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
+.board-library-body input:disabled {background:#f5f7fa;color:#8994a2;}
+.board-library-body .board-library-check {flex-direction:row;align-items:center;gap:8px;}
+.board-library-note {margin:0;line-height:1.5;color:#7a8798;}
+.board-library-error {margin:0;color:#b13633;}
