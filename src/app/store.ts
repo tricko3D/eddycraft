@@ -85,6 +85,8 @@ interface EditorState {
   finishCurrentWire: () => void;
   selectWire: (id: string) => void;
   selectedBoardId:string;
+  boardSelectionActive:boolean;
+  deselectBoard:()=>void;
   pendingEdgeJoin:{boardId:string;edge:BoardEdge}|null;
   selectBoard: (id?:string) => void;
   addBoard:(definition:BoardDefinition)=>void;
@@ -139,6 +141,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   selectedComponentId: null,
   selectedComponentIds:[],
   selectedBoardId:PRIMARY_BOARD_ID,
+  boardSelectionActive:false,
   pendingEdgeJoin:null,
   placementGesture: null,
   hoveredHole: null,
@@ -168,14 +171,15 @@ export const useEditor = create<EditorState>((set, get) => ({
     const ids=state.document.kicad?.components.map(c=>c.id)??[];
     if(!ids.length)return {};
     return {selectedComponentIds:ids,selectedComponentId:null,
-      selectedWireId:null,selectedHole:null,tool:'select',notice:null};
+      selectedWireId:null,selectedHole:null,boardSelectionActive:false,
+      tool:'select',notice:null};
   }),
   toggleComponentSelection:(id)=>set(state=>{
     if(!state.document.kicad?.components.some(c=>c.id===id))return {};
     if(state.placementGesture)return {notice:'Finish the active drag before modifying selection.'};
     const current=state.selectedComponentIds;
     const ids=current.includes(id)?current.filter(item=>item!==id):[...current,id];
-    return {selectedComponentIds:ids,
+    return {selectedComponentIds:ids,boardSelectionActive:false,
       // Group selection never exposes a single-component movement gizmo.
       selectedComponentId:ids.length===1?ids[0]:null,
       selectedWireId:null,selectedHole:null,tool:'select' as const,
@@ -187,6 +191,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     if (!state.document.kicad?.components.some(component => component.id === id)) return {};
     return {
       selectedComponentId:id,selectedComponentIds:[id],
+      boardSelectionActive:false,
       selectedBoardId:state.document.placements?.find(p=>p.componentId===id)?.boardId??
         state.document.componentBoardAssignments?.[id]??state.selectedBoardId,
       selectedWireId:null,selectedHole:null,
@@ -215,6 +220,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     ? {notice:'Press Space to finish moving the current component first.'}
     : state.activeWireId ? {} : {
         selectedComponentId:null,selectedComponentIds:[],selectedWireId:null,selectedHole:null,
+        boardSelectionActive:false,
         placementGesture:null,tool:state.tool==='move'?'select':state.tool,
       }),
   beginPlacementGesture: (componentId, source) => {
@@ -590,7 +596,8 @@ export const useEditor = create<EditorState>((set, get) => ({
   clickBoardEdge:(id,edge)=>{
     const state=get();
     if(!state.pendingEdgeJoin){
-      set({pendingEdgeJoin:{boardId:id,edge},selectedBoardId:id});
+      set({pendingEdgeJoin:{boardId:id,edge},selectedBoardId:id,
+        boardSelectionActive:true});
       return;
     }
     const first=state.pendingEdgeJoin;
@@ -620,7 +627,8 @@ export const useEditor = create<EditorState>((set, get) => ({
     const updated=boards.map(board=>board.id===targetId?{...board,joinedTo:undefined}:board);
     set({...pushDocument(state,{...state.document,
       boardInstances:reflowFloatingBoards(updated)}),
-      pendingEdgeJoin:null,selectedBoardId:targetId,notice:null});
+      pendingEdgeJoin:null,selectedBoardId:targetId,
+      boardSelectionActive:true,notice:null});
   },
   cancelBoardJoin:()=>set({pendingEdgeJoin:null}),
   setNotice: (notice) => set({ notice }),
@@ -701,12 +709,14 @@ export const useEditor = create<EditorState>((set, get) => ({
       activeWireId: state.tool === 'wire' ? id : null,
     };
   }),
+  deselectBoard:()=>set({boardSelectionActive:false,pendingEdgeJoin:null}),
   selectBoard: (id=PRIMARY_BOARD_ID) => set((state) =>
     state.tool==='move'&&state.selectedComponentId
       ? {notice:'Press Space to finish moving the current component first.'}
     : state.activeWireId
       ? { notice: 'Press Space to finish the current wire before selecting the board.' }
-    : { selectedBoardId:id,pendingEdgeJoin:null,selectedWireId:null, selectedComponentId:null,
+    : { selectedBoardId:id,boardSelectionActive:true,
+        pendingEdgeJoin:null,selectedWireId:null, selectedComponentId:null,
       selectedComponentIds:[], selectedHole:null,
         activeWireId:null,tool:state.tool==='move'?'select':state.tool }),
   resumeWire: (id) => set((state) => {
@@ -761,7 +771,8 @@ export const useEditor = create<EditorState>((set, get) => ({
     history: [], future: [], selectedComponentId: null, selectedComponentIds:[], selectedWireId: null, placementGesture: null,
     autoPlacementIssues:[],
     activeWireId: null, wireHandleDragging:false, selectedHole: null, hoveredHole: null,
-    selectedBoardId:assemblyBoards(document)[0].id,pendingEdgeJoin:null,
+    selectedBoardId:assemblyBoards(document)[0].id,
+    boardSelectionActive:false,pendingEdgeJoin:null,
     shortcutOpen: false, tool: 'select', notice: null,
   }),
   undo: () => set((state) => {
