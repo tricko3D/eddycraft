@@ -967,6 +967,8 @@ export function App() {
   const [componentMenu, setComponentMenu] = useState<ComponentMenuTarget | null>(null);
   const [pendingUnplaceId,setPendingUnplaceId]=useState<string|null>(null);
   const [boardLibraryOpen,setBoardLibraryOpen]=useState(false);
+  const [boardLibraryTargetId,setBoardLibraryTargetId]=useState<string|null>(null);
+  const [placeAllOpen,setPlaceAllOpen]=useState(false);
   const [browserFocus, setBrowserFocus] = useState<{ id: string; revision: number } | null>(null);
   const boardProjectorRef = useRef<BoardProjector | null>(null);
   const browserDragRef = useRef<{
@@ -1118,7 +1120,7 @@ export function App() {
         useEditor.getState().setDocument(createDocument());
         // Switch away from any previously loaded KiCad schematic immediately.
         setActiveTab('assembly');
-        setBoardLibraryOpen(true);
+        setBoardLibraryOpen(false);
       } else if (await openAssembly()) {
         setActiveTab('assembly');
       }
@@ -1296,8 +1298,8 @@ export function App() {
       case 'save': void runNative(saveAssembly); break;
       case 'new': void requestDocumentAction('new'); break;
       case 'import-kicad': void importSelectedKiCad(); break;
-      case 'board-library': setBoardLibraryOpen(true); break;
-      case 'place-all': state.placeAll(); break;
+      case 'board-library': setBoardLibraryTargetId(null);setBoardLibraryOpen(true); break;
+      case 'place-all': setPlaceAllOpen(true); break;
       case 'resolve-footprints':
         if (state.document.kicad?.missingFootprints?.length) setRepairDialogOpen(true);
         else setNotice('There are no unresolved footprints in this assembly.');
@@ -1335,9 +1337,10 @@ export function App() {
         if (event.key==='Escape') setPendingUnplaceId(null);
         return;
       }
-      if (modelSettingsOpen || modelPreviewId || repairDialogOpen || appLogOpen || boardLibraryOpen) {
+      if (modelSettingsOpen || modelPreviewId || repairDialogOpen || appLogOpen || boardLibraryOpen || placeAllOpen) {
         if (event.key === 'Escape') {
-          if (boardLibraryOpen) setBoardLibraryOpen(false);
+          if (placeAllOpen) setPlaceAllOpen(false);
+          else if (boardLibraryOpen) setBoardLibraryOpen(false);
           else if (appLogOpen) setAppLogOpen(false);
           else if (modelPreviewId) setModelPreviewId(null);
           else if (repairDialogOpen) setRepairDialogOpen(false);
@@ -1410,7 +1413,7 @@ export function App() {
     window.addEventListener('keydown', onKeyboard);
     return () => window.removeEventListener('keydown', onKeyboard);
   }, [paletteOpen, runCommand, modelSettingsOpen, modelPreviewId,
-    repairDialogOpen, appLogOpen, boardLibraryOpen, componentMenu, contextMenu, pendingUnplaceId]);
+    repairDialogOpen, appLogOpen, boardLibraryOpen, placeAllOpen, componentMenu, contextMenu, pendingUnplaceId]);
 
   const browserStyle = useMemo(() => ({ width: browserWidth }), [browserWidth]);
   const inspectorStyle = useMemo(() => ({ width: inspectorWidth }), [inspectorWidth]);
@@ -1426,6 +1429,7 @@ export function App() {
           <>
             <div className="browser-column" style={browserStyle}>
               <ProjectTree showBoard={showBoard} onToggleBoard={() => toggleLayer('board')}
+                onAddBoard={()=>{setBoardLibraryTargetId(null);setBoardLibraryOpen(true);}}
                 onClose={() => setBrowserOpen(false)}
                 focusComponent={browserFocus}
                 onStartComponentDrag={beginBrowserDrag}
@@ -1514,7 +1518,7 @@ export function App() {
           <>
             <ResizeGrip direction="right" onResize={setInspectorWidth} />
             <div className="inspector-column" style={inspectorStyle}>
-              <Inspector />
+              <Inspector onChangeBoard={id=>{setBoardLibraryTargetId(id);setBoardLibraryOpen(true);}}/>
             </div>
           </>
         )}
@@ -1547,9 +1551,21 @@ export function App() {
           setActiveTab('assembly');
         }
       }}/>
-      {boardLibraryOpen && <BoardLibraryDialog current={project.board}
+      {boardLibraryOpen && <BoardLibraryDialog
+        mode={boardLibraryTargetId?'change':'add'}
+        current={assemblyBoards(project).find(b=>b.id===boardLibraryTargetId)?.definition??
+          assemblyBoards(project)[0].definition}
         onClose={()=>setBoardLibraryOpen(false)}
-        onApply={board=>useEditor.getState().changeBoard(board)}/>}
+        onApply={board=>{
+          if(boardLibraryTargetId)return useEditor.getState().setBoardType(boardLibraryTargetId,board);
+          useEditor.getState().addBoard(board);return true;
+        }}/>}
+      {placeAllOpen && <PlaceAllDialog document={project}
+        onClose={()=>setPlaceAllOpen(false)}
+        onPlace={options=>{
+          useEditor.getState().placeAll(options);
+          setPlaceAllOpen(false);
+        }}/>}
       {appLogOpen && <ApplicationLogDialog onClose={() => setAppLogOpen(false)} />}
       {pendingUnplaceId && (() => {
         const component=project.kicad?.components.find(c=>c.id===pendingUnplaceId);
