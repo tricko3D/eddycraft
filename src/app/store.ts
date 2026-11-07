@@ -369,6 +369,10 @@ export const useEditor = create<EditorState>((set, get) => ({
     const current=state.document;
     // Wires rely on drilled-hole references: do not silently move or destroy
     // a connection when the replacement substrate has fewer holes.
+    if(current.wires.length &&
+      (board.columns!==current.board.columns||board.rows!==current.board.rows||
+        board.pitchMm!==current.board.pitchMm||board.thicknessMm!==current.board.thicknessMm))
+      return false;
     if(current.wires.some(w=>
       !boardHasHole(board,w.start.hole.column,w.start.hole.row) ||
       w.throughHoles?.some(j=>!boardHasHole(board,j.hole.column,j.hole.row)))) return false;
