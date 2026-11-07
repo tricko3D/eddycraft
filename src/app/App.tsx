@@ -523,7 +523,7 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
             <button type="button" className="tree-add-board" title="Add board"
               aria-label="Add board" onClick={onAddBoard}><Plus size={14}/></button>
           </div>
-          {expanded.boards && boards.map((item,index)=>matches(item.name+' '+item.definition.label)&&(
+          {expanded.boards && boards.map((item)=>matches(item.name+' '+item.definition.label)&&(
             <div key={item.id} className={boardSelectionActive&&selectedBoardId===item.id&&
               !selectedComponentId&&!selectedComponentIds.length&&!selectedWireId
               ? 'tree-line depth-2 selected':'tree-line depth-2'}>
@@ -735,7 +735,7 @@ function Inspector({onChangeBoard,onRotateBoard}:{
                   value={placement?.boardId??document.componentBoardAssignments?.[component.id]??boards[0].id}
                   disabled={Boolean(placement)}
                   onChange={value=>assignComponentBoard(component.id,value)}
-                  options={boards.map((item,index)=>({
+                  options={boards.map((item)=>({
                     value:item.id,label:`${item.name} · ${item.definition.label}`,
                   }))}/>
               </label>
@@ -780,10 +780,6 @@ function Inspector({onChangeBoard,onRotateBoard}:{
               <PropertyRow label="Start" value="Board hole" />
               <PropertyRow label="End" value="Open" />
             </PropertySection>
-            <div className="inspector-actions">
-              <button className="primary-action" onClick={() => resumeWire(wire.id)}><Cable size={14} /> Continue wire</button>
-              <button className="secondary-action" onClick={() => deleteWire(wire.id)}><Trash2 size={14} /> Delete</button>
-            </div>
           </>
         ) : selectedHole && holeCoordinates ? (
           <>

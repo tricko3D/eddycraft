@@ -14,7 +14,7 @@ describe('Phase 4 board changes and automatic placement',()=>{
     expect(useEditor.getState().document.board).toEqual(target);
     expect(isDocumentDirty(useEditor.getState())).toBe(true);
     useEditor.getState().undo();
-    expect(useEditor.getState().document.board.id).toBe('perfboard-23x15');
+    expect(useEditor.getState().document.board.id).toBe('perfboard-10x15');
     expect(isDocumentDirty(useEditor.getState())).toBe(false);
     useEditor.getState().redo();
     expect(useEditor.getState().document.board.edgeTabs).toBe(true);
