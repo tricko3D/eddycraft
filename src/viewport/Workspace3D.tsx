@@ -6,6 +6,7 @@ import { BoardsScene } from './BoardsScene';
 import { Wires } from './Wires';
 import { prioritizeEditorIntersections } from './gizmos/viewport-picking';
 import { PlacedComponents } from './PlacedComponents';
+import {ViewportErrorBoundary} from './ViewportErrorBoundary';
 import { useEditor } from '../app/store';
 import { boardFaceFromCameraY, type BoardProjection } from '../domain/placement-validation';
 import {assemblyBoards} from '../domain/document';
@@ -183,6 +184,7 @@ export function Workspace3D({ visibility, displayStyle, cameraCommand, navigatio
   },[onProjector]);
   return (
     <div className="cad-canvas">
+      <ViewportErrorBoundary>
       <Canvas
         events={state=>({...fiberEvents(state),
           filter:hits=>prioritizeEditorIntersections(hits),
@@ -197,6 +199,7 @@ export function Workspace3D({ visibility, displayStyle, cameraCommand, navigatio
           cameraCommand={cameraCommand} navigationInput={navigationInput} onComponentMenu={onComponentMenu}
           onProjector={handleProjector} />
       </Canvas>
+      </ViewportErrorBoundary>
     </div>
   );
 }
