@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Line } from '@react-three/drei';
-import { useThree, type ThreeEvent } from '@react-three/fiber';
+import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useEditor } from '../app/store';
 import type {
@@ -104,6 +104,10 @@ export function PlacementGizmos({componentId,placement,board,footprint,layout}:{
 }) {
   const {gl,camera,controls}=useThree();
   const dragRef=useRef<Drag|null>(null);
+  const ringVisual=useRef<THREE.Group>(null);
+  const arrowsVisual=useRef<THREE.Group>(null);
+  const flipVisual=useRef<THREE.Group>(null);
+  const scaleRef=useRef(1);
   const [hovered,setHovered]=useState<Handle|null>(null);
   const gesture=useEditor(state=>state.placementGesture);
   const active=gesture?.componentId===componentId ? gesture.candidate : null;
@@ -119,6 +123,25 @@ export function PlacementGizmos({componentId,placement,board,footprint,layout}:{
   const markerAngle=-currentYaw*RAD;
   const ringActive=hovered==='rotate' || gesture?.source==='rotate';
   const atCardinalStop=gesture?.source==='rotate';
+  // Keep manipulators prominent in screen-space as the viewport zooms out.
+  // This never scales the placed part or changes movement in millimetres.
+  useFrame(()=>{
+    const pivot=new THREE.Vector3(x,ringY,z);
+    const cameraDistance=camera.position.distanceTo(pivot);
+    const height=Math.max(1,gl.domElement.clientHeight);
+    const worldPerPixel=camera instanceof THREE.PerspectiveCamera
+      ?2*cameraDistance*Math.tan(THREE.MathUtils.degToRad(camera.fov)*.5)/
+        Math.max(.01,camera.zoom)/height
+      :camera instanceof THREE.OrthographicCamera
+        ?(camera.top-camera.bottom)/Math.max(.01,camera.zoom)/height
+        :cameraDistance*.001;
+    const scale=THREE.MathUtils.clamp(
+      56*worldPerPixel/Math.max(1,radius),.82,5.2);
+    scaleRef.current=scale;
+    ringVisual.current?.scale.setScalar(scale);
+    arrowsVisual.current?.scale.setScalar(scale);
+    flipVisual.current?.scale.setScalar(scale);
+  });
 
   useEffect(()=>()=> {
     dragRef.current?.detach();
@@ -158,8 +181,9 @@ export function PlacementGizmos({componentId,placement,board,footprint,layout}:{
         (projectedCenter.y-point.y)*viewport.height/2,
       ] as const;
     };
-    const projectedX=localScreen(x+radius,z);
-    const projectedZ=localScreen(x,z+radius);
+    const visibleRadius=radius*scaleRef.current;
+    const projectedX=localScreen(x+visibleRadius,z);
+    const projectedZ=localScreen(x,z+visibleRadius);
     const pointerRingAngle=(px:number,py:number)=>
       angleFromProjectedRingPointer(
         px,py,ringScreenX,ringScreenY,projectedX,projectedZ)
@@ -243,7 +267,7 @@ export function PlacementGizmos({componentId,placement,board,footprint,layout}:{
   };
   return <>
     {/* Ring follows model center in all three dimensions. */}
-    <group position={[x,ringY,z]}>
+    <group ref={ringVisual} position={[x,ringY,z]}>
       <mesh rotation={[-Math.PI/2,0,0]} renderOrder={22}
         userData={{action:'Rotate component around Y'}}
         onPointerDown={event=>begin('rotate',event)}
@@ -280,7 +304,7 @@ export function PlacementGizmos({componentId,placement,board,footprint,layout}:{
     </group>
 
     {/* X/Z axis arrows remain at the base, not the middle or top. */}
-    <group position={[baseX,baseY,baseZ]}>
+    <group ref={arrowsVisual} position={[baseX,baseY,baseZ]}>
       <Line points={[[-radius*0.65,0,0],[radius*0.65,0,0]]}
         color={X_COLOR} lineWidth={1.6}/>
       <Line points={[[0,0,-radius*0.65],[0,0,radius*0.65]]}
@@ -295,7 +319,7 @@ export function PlacementGizmos({componentId,placement,board,footprint,layout}:{
 
     {/* Current mounting normal is muted, the opposite normal is green.
         Top-mounted: faded up and green down. Bottom-mounted: the reverse. */}
-    <group position={[topX,topY,topZ]}
+    <group ref={flipVisual} position={[topX,topY,topZ]}
       userData={{action:'Flip component to other board face'}}
       onPointerDown={event=>event.stopPropagation()}
       onPointerOver={event=>{
