@@ -25,6 +25,7 @@ export interface PlaceAllResult {
 export function planPlaceAll(
   document:ProjectDocument,options:PlaceAllOptions={},
   models:Record<string,ModelRecord>={},
+  selectedIds?:readonly string[],
 ):PlaceAllResult {
   const components=document.kicad?.components??[];
   const placements=[...(document.placements??[])];
@@ -62,7 +63,9 @@ export function planPlaceAll(
     });
     holesByBoard.set(instance.id,holes.slice(0,Math.min(800,holes.length)));
   }
-  const pending=components.filter(c=>!already.has(c.id)).sort((a,b)=>{
+  const included=selectedIds?new Set(selectedIds):null;
+  const pending=components.filter(c=>!already.has(c.id)&&
+    (!included||included.has(c.id))).sort((a,b)=>{
     const f=placementFootprint(document,a.id),g=placementFootprint(document,b.id);
     const area=(p:typeof f)=>p?
       Math.abs((p.boundsMm[2]-p.boundsMm[0])*(p.boundsMm[3]-p.boundsMm[1])):0;
