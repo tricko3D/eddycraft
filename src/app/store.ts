@@ -421,6 +421,8 @@ export const useEditor = create<EditorState>((set, get) => ({
   changeBoard: (board) => {
     const state=get();
     const current=state.document;
+    if(assemblyBoards(current).some(item=>item.joinedTo?.boardId===assemblyBoards(current)[0].id))
+      return false;
     // Wires rely on drilled-hole references: do not silently move or destroy
     // a connection when the replacement substrate has fewer holes.
     if(current.wires.length &&
@@ -449,6 +451,10 @@ export const useEditor = create<EditorState>((set, get) => ({
   },
   addBoard:(definition)=>{
     const state=get();
+    if(assemblyBoards(state.document).length>=32){
+      set({notice:'An assembly supports a maximum of 32 boards.'});
+      return;
+    }
     const next=createAdditionalBoard(state.document,definition);
     const boardInstances=[...assemblyBoards(state.document),next];
     set({...pushDocument(state,{...state.document,boardInstances}),
@@ -460,6 +466,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     const current=assemblyBoards(state.document);
     const target=current.find(item=>item.id===id);
     if(!target)return false;
+    if(target.joinedTo||current.some(item=>item.joinedTo?.boardId===id))return false;
     if(id===PRIMARY_BOARD_ID||id===current[0].id)return state.changeBoard(definition);
     // Secondary board substitutions must not invalidate a placed component's
     // local anchor without review; reject shrinking such occupied boards.
