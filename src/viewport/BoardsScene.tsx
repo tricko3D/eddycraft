@@ -33,7 +33,7 @@ function BoardEdgeHandle({position,joining,selected,dimmed,onClick}:{
 }) {
   const shape=useMemo(puzzleOutline,[]);
   useEffect(()=>()=>{document.body.style.cursor='';},[]);
-  const opacity=dimmed?0.35:1;
+  const opacity=dimmed?0.6:1;
   return <group position={position} scale={[1.5,1.5,1.5]}
     onPointerOver={event=>{event.stopPropagation();document.body.style.cursor='pointer';}}
     onPointerOut={event=>{event.stopPropagation();document.body.style.cursor='';}}
