@@ -148,3 +148,51 @@ Courtyard intersections remain a conservative additional signal even when
 meshes do not touch. No native Tauri build or Vitest execution is available
 in this integration environment; new synthetic geometry regression cases
 must be run before PR acceptance.
+
+
+### Phase 4 usability refinements: Problems, selection and Place All
+
+- Component geometry conflicts now appear in Problems with ERROR severity,
+  using the same combination of courtyard/drilled-hole candidates and
+  accelerated 3D mesh intersections as the pulsing red collision overlay.
+  Equivalent placement-overlap warnings are suppressed to avoid duplicate
+  entries. Wire/body intersections are **not** diagnosed or highlighted,
+  because intentional wire routing under components remains supported.
+- The Problems drawer derives messages from the current undoable project
+  snapshot. Undo/redo and unplacing clear old transient Place All attempts.
+  Dismiss one row or all visible rows in the current session. Dismissal resets
+  after a document revision or model-state change, so actual problems can
+  reappear. Dismissal does not mutate projects or persist on disk.
+- Ctrl+A/Cmd+A selects all imported KiCad components, including currently
+  unplaced ones. Tree highlights and 3D selection outlines reflect the
+  selection. Text controls and open modal dialogs retain their normal input
+  handling.
+- The unplace confirmation has a **Don't ask this again** checkbox inline
+  with the footer buttons. It is intentionally in-memory and resets at app
+  restart; all unplace entry points share the preference.
+- The Place All command moved from the assembly toolbar to a compact action
+  beside Components in the browser tree. First placement fits the largest
+  supported through-hole components before smaller ones. Candidates must
+  satisfy drilled-hole alignment, footprint clearance and, when GLBs are
+  available, BVH model collision checks. Candidates are scored and tested
+  conservatively. This is bounded heuristic packing, NOT a provably optimal
+  or complete bin-packing solver.
+- If no candidate passes, the component is staged off-board in an orderly
+  row to the right of the complete multi-board assembly, with enough space
+  based on footprint size and actual transformed 3D model bounds when
+  available. It is stored as an undoable staged component with a live
+  capacity/problem diagnostic. A larger board is recommended for actual
+  capacity failures; unsupported through-hole pad layouts are distinguished.
+- Once every imported component already has a placement, Place All offers an
+  explicit re-place warning and second confirmation. One undoable action
+  clears existing component placements and arranges them anew, while keeping
+  every existing physical wire exactly where it was. Such wires may no
+  longer contact the newly arranged component leads; electrical connectivity
+  is NOT asserted. The default first-run operation does not move existing
+  manual or locked placements.
+
+**Verification outstanding:** Source and tests are committed, but no
+TypeScript/Vitest or native Windows/macOS acceptance run was possible here.
+The placement search bounds, BVH cost and exact CAD fit require testing with
+the user's real KiCad board and models. Wire collision visualization is
+deliberately unchanged.
