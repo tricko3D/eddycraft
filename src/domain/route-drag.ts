@@ -1,6 +1,6 @@
 import {assemblyBoards, type BoardDefinition, type BoardHole, type BoardInstance,
   type ProjectDocument, type ThroughHoleJoint, type WirePath } from './document';
-import {boardAtWorldXZ, worldToBoardXZ} from './geometry/board-frames';
+import {boardAtWorldXZ,boardHoleWorld,drilledHoleAtLocalXZ,worldToBoardXZ} from './geometry/board-frames';
 import {boardPhysicalSize} from './board-assembly';
 import {
   add, dot, minimumWireCenterHeight, samePoint, scaled, subtract,
@@ -135,6 +135,32 @@ function assemblyThroughHoles(wire: WirePath, points: readonly Vec3[], project: 
   return joints;
 }
 
+/** When advancing across a physical join, the first hole on the destination
+ * board is not generally a whole number of source-board pitches away. The
+ * finger rail and edge clearance create a variable-length crossing step.
+ * Snap only in the destination's drilled-cell footprint, and only along a
+ * physical board-to-board join, never snap arbitrary free-space wire bends. */
+function snapCrossBoardRoute(
+  start:Vec3,endpoint:Vec3,direction:Vec3,wire:WirePath,project:ProjectDocument,
+):Vec3 {
+  if(Math.abs(direction[1])>0.5)return endpoint;
+  const boards=assemblyBoards(project);
+  const source=boardAtWorldXZ(project,start[0],start[2])??
+    boards.find(board=>board.id===(wire.start.boardId??boards[0].id))??boards[0];
+  const dest=boardAtWorldXZ(project,endpoint[0],endpoint[2]);
+  if(!dest||dest.id===source.id)return endpoint;
+  if(dest.joinedTo?.boardId!==source.id && source.joinedTo?.boardId!==dest.id)
+    return endpoint;
+  const [lx,lz]=worldToBoardXZ(dest,endpoint[0],endpoint[2]);
+  const hole=drilledHoleAtLocalXZ(dest.definition,lx,lz);
+  if(!hole)return endpoint;
+  const [wx,,wz]=boardHoleWorld(dest,hole);
+  if(Math.hypot(wx-endpoint[0],wz-endpoint[2])>dest.definition.pitchMm*0.72)
+    return endpoint;
+  if((wx-start[0])*direction[0]+(wz-start[2])*direction[2]<EPS)return endpoint;
+  return [round(wx),endpoint[1],round(wz)];
+}
+
 /**
  * Rebuild a complete wire from the original drag-start snapshot, using the
  * displacement along a world/board axis. Every pointer move calls this function
@@ -191,7 +217,9 @@ export function dragWireRoute(
     // axis. Retraction consumes the opposing tail first; any remaining distance
     // continues as a new leg, even across a bend in the same mouse gesture.
     const end = points[points.length - 1];
-    const target = cleanPoint(add(end, scaled(direction, remaining)));
+    const raw=cleanPoint(add(end,scaled(direction,remaining)));
+    const target='schemaVersion' in board
+      ? snapCrossBoardRoute(end,raw,direction,wire,board):raw;
     if (points.length === 1) {
       points.push(target);
     } else {

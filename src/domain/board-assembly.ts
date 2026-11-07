@@ -113,6 +113,14 @@ function localEdge(def:BoardDefinition,edge:BoardEdge):[number,number] {
   if(edge==='east')return [w/2,0];
   return [-w/2,0];
 }
+/** A joined edge's center is not necessarily a drilled-hole lane. Boards
+ * with odd/even grid counts can differ by half a pitch along the edge. */
+function centeredEdgeHoleLane(def:BoardDefinition,edge:BoardEdge,turns:number):[number,number] {
+  const alongRows=edge==='east'||edge==='west';
+  const count=alongRows?def.rows:def.columns;
+  const distance=(Math.floor((count-1)/2)-(count-1)/2)*def.pitchMm;
+  return rotateBoardVector(alongRows?0:distance,alongRows?distance:0,turns);
+}
 function edgeNormal(edge:BoardEdge):[number,number] {
   return edge==='north'?[0,-1]:edge==='south'?[0,1]:
     edge==='east'?[1,0]:[-1,0];
@@ -153,9 +161,19 @@ export function alignJoinedBoard(
   }
   const local=localEdge(target.definition,targetEdge);
   const [ox,oz]=rotateBoardVector(...local,turns);
+  // Match the nearest *drilled* lanes, not just the outlines. The normal
+  // clearance already includes the physical solder-finger rail on each edge.
+  const tangent:[number,number]=[-src.normal[1],src.normal[0]];
+  const sourceLane=centeredEdgeHoleLane(source.definition,sourceEdge,
+    source.rotationQuarterTurns);
+  const targetLane=centeredEdgeHoleLane(target.definition,targetEdge,turns);
+  const tangentOffset=(sourceLane[0]-targetLane[0])*tangent[0]+
+    (sourceLane[1]-targetLane[1])*tangent[1];
   const next:BoardInstance={...target,rotationQuarterTurns:turns,
-    positionMm:[src.center[0]+src.normal[0]*BOARD_JOIN_GAP_MM-ox,
-      src.center[1]+src.normal[1]*BOARD_JOIN_GAP_MM-oz],
+    positionMm:[src.center[0]+src.normal[0]*BOARD_JOIN_GAP_MM-ox+
+      tangentOffset*tangent[0],
+      src.center[1]+src.normal[1]*BOARD_JOIN_GAP_MM-oz+
+      tangentOffset*tangent[1]],
     joinedTo:{boardId:sourceId,ownEdge:targetEdge,otherEdge:sourceEdge}};
   if(boards.some(board=>board.id!==targetId&&boardsOverlap(next,board)))return null;
   return boards.map(board=>board.id===targetId?next:board);

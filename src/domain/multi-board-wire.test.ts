@@ -1,4 +1,6 @@
 import {describe,expect,it} from 'vitest';
+import {alignJoinedBoard,createAdditionalBoard} from './board-assembly';
+import {PERFBOARD_PRESETS} from './perfboard-library';
 import {createDocument, isProjectDocument, type BoardDefinition, type WirePath} from './document';
 import {boardHoleWorld} from './geometry/board-frames';
 import {dragWireRoute,isPhysicalWireEdit,routeThroughHoles} from './route-drag';
@@ -62,6 +64,28 @@ describe('assembly-world wire ownership',()=>{
     expect(isPhysicalWireEdit(initial,{...initial,points:[
       [0,0.06,0],[NaN,1.08,0],
     ]},p)).toBe(false);
+  });
+  it('compensates the solder-finger margin between joined board hole grids',()=>{
+    const p=createDocument();
+    const first=p.boardInstances![0];
+    const second=createAdditionalBoard(p,{...PERFBOARD_PRESETS[1],edgeTabs:true});
+    p.boardInstances=alignJoinedBoard([first,second],first.id,'east',second.id,'west')!;
+    const sourceHole={column:first.definition.columns-1,
+      row:Math.floor((first.definition.rows-1)/2)};
+    const destHole={column:0,row:Math.floor((second.definition.rows-1)/2)};
+    const [sx,,sz]=boardHoleWorld(p.boardInstances[0],sourceHole);
+    const [dx,,dz]=boardHoleWorld(p.boardInstances[1],destHole);
+    expect(sz).toBeCloseTo(dz);
+    const wire:WirePath={...originWire(),
+      start:{kind:'boardHole',hole:sourceHole},
+      points:[[sx,0.06,sz],[sx,1.08,sz]]};
+    const steps=Math.round((dx-sx)/first.definition.pitchMm);
+    const across=dragWireRoute(wire,[1,0,0],steps,p);
+    expect(across?.points.at(-1)?.[0]).toBeCloseTo(dx,5);
+    expect(across?.points.at(-1)?.[2]).toBeCloseTo(dz,5);
+    const through=across&&dragWireRoute(across,[0,-1,0],6,p);
+    expect(through?.throughHoles?.[0]?.boardId).toBe(second.id);
+    expect(through?.throughHoles?.[0]?.hole).toEqual(destHole);
   });
   it('does not permit crossing a rotated board away from a drilled hole',()=>{
     const p=scene();
