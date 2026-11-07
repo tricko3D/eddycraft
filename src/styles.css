@@ -1145,3 +1145,18 @@ button svg { flex: 0 0 auto; }
 .shortcut-key {padding:7px 10px;text-align:left;}
 .shortcut-bar button {justify-content:flex-start;padding:8px 11px;}
 .shortcut-empty {padding:8px 11px;color:var(--muted);}
+
+/* React/R3F viewport failure isolation. The rest of the editor stays mounted. */
+.viewport-recovery {height:100%;min-height:260px;display:flex;flex-direction:column;
+  align-items:flex-start;justify-content:center;gap:12px;padding:32px;
+  background:#f6f8fc;color:#29354b;}
+.viewport-recovery strong {font-size:17px;}
+.viewport-recovery p {max-width:480px;margin:0;line-height:1.5;font-size:13px;color:#5b697c;}
+.viewport-recovery details {max-width:100%;font-size:12px;color:#6a7688;}
+.viewport-recovery details pre {white-space:pre-wrap;overflow-wrap:anywhere;
+  max-width:540px;max-height:130px;overflow:auto;padding:8px 12px;
+  border:1px solid #d7dee8;border-radius:7px;background:#fff;}
+.viewport-recovery button {padding:10px 15px;border-radius:7px;background:#2e6ecb;
+  border:1px solid #235bb0;color:#fff;font-weight:600;cursor:pointer;}
+.viewport-recovery button:hover {background:#235bb0;}
+.viewport-recovery button:focus-visible {outline:3px solid #85aff3;outline-offset:3px;}
