@@ -1,4 +1,4 @@
-import type { BoardDefinition } from './document';
+import type { BoardDefinition, BoardEdge } from './document';
 
 /** Pad-per-hole through-hole prototyping boards. Dimension labels are nominal
  * market names: sellers' edge margins vary, so geometry is hole-grid-driven. */
@@ -26,6 +26,7 @@ export const PERFBOARD_MAX_HOLES = 100;
 export function makeCustomBoard(input:{
   columns:number;rows:number; pitchMm:number; thicknessMm:number;
   holeDiameterMm:number; padDiameterMm:number; edgeTabs:boolean;
+  fingerEdges?:BoardEdge[];
 }):BoardDefinition {
   const {columns,rows,pitchMm,thicknessMm,holeDiameterMm,padDiameterMm,edgeTabs}=input;
   if(!Number.isInteger(columns)||!Number.isInteger(rows)||columns<2||rows<2||
@@ -40,6 +41,7 @@ export function makeCustomBoard(input:{
     id:'custom',label:`Custom ${columns} × ${rows}`,
     columns,rows,pitchMm,thicknessMm,
     holeRadiusMm:holeDiameterMm/2,padOuterRadiusMm:padDiameterMm/2,edgeTabs,
+    fingerEdges:input.fingerEdges,
   };
 }
 export function boardSizeMm(board:BoardDefinition):[number,number] {
