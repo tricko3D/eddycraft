@@ -1,7 +1,7 @@
 import type {ProjectDocument} from './document';
 import {validatePlacement,isStagedOffBoard} from './placement-validation';
 import {boardHasHole} from './perfboard-library';
-import type {ModelRecord} from '../viewport/model-assets';
+type ModelSummary={status:'preparing'|'ready'|'partial'|'missing'|'failed';errors:string[]};
 import type {PlaceAllIssue} from './place-all';
 
 export type DiagnosticSeverity='error'|'warning';
@@ -10,7 +10,7 @@ export interface Diagnostic {
   componentId?:string;wireId?:string;
 }
 export function collectDiagnostics(
-  doc:ProjectDocument,models:Record<string,ModelRecord>={},
+  doc:ProjectDocument,models:Record<string,ModelSummary>={},
   autoPlacementIssues:PlaceAllIssue[]=[],
 ):Diagnostic[] {
   const all:Diagnostic[]=[];
