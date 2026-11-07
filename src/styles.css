@@ -1053,3 +1053,41 @@ button svg { flex: 0 0 auto; }
   color:#74592e;font-size:12px;line-height:1.5;}
 .place-all-replace-warning strong {font-weight:600;}
 .place-all-replace-warning p {margin:8px 0 0;}
+
+/* Four independent finger-contact sides. No contact is drawn at a corner. */
+.finger-edge-picker {display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+  padding:9px 11px;border:1px solid #dce5ef;border-radius:5px;
+  color:#4e6074;font-size:11px;}
+.finger-edge-picker>span {min-width:135px;}
+.finger-edge-picker small {color:#8a99aa;max-width:220px;line-height:1.4;}
+.finger-edge-diagram {position:relative;flex:none;width:100px;height:100px;}
+.finger-edge-board {position:absolute;inset:23px;border:1px solid #8ba2b9;
+  background:#e8f1f1;border-radius:3px;}
+.finger-edge-toggle {position:absolute;display:flex;justify-content:space-evenly;
+  align-items:center;padding:2px;border:1px solid #8da7bf;
+  background:#f5f7fb;border-radius:3px;cursor:pointer;color:#4b759b;}
+.finger-edge-toggle span {display:block;width:7px;height:7px;flex:none;
+  border:1px solid currentColor;border-radius:1px;}
+.finger-edge-toggle.active {border-color:#2375bd;color:#fff;background:#2978bf;}
+.finger-edge-toggle:disabled {opacity:.28;cursor:default;}
+.finger-edge-toggle:focus-visible {outline:2px solid #4d96e7;outline-offset:2px;}
+.finger-edge-north,.finger-edge-south {height:18px;width:54px;left:23px;}
+.finger-edge-north {top:1px;} .finger-edge-south {bottom:1px;}
+.finger-edge-east,.finger-edge-west {height:54px;width:18px;top:23px;flex-direction:column;}
+.finger-edge-east {right:1px;} .finger-edge-west {left:1px;}
+
+/* Schematic selector must not inherit the toolbar's 29px icon-button grid.
+   It owns a stable width and the chevron sits beside, not under, the text. */
+.schematic-toolbar button.cad-select.schematic-sheet-select {
+  display:inline-flex;align-items:center;justify-content:space-between;
+  flex:0 1 240px;width:240px;max-width:min(45vw,240px);min-width:116px;
+  height:29px;padding:4px 8px;background:#fff;color:#344356;
+  border:1px solid #ced9e6;border-radius:4px;white-space:nowrap;
+  font-size:11px;}
+.schematic-toolbar button.cad-select.schematic-sheet-select>span {
+  display:block;flex:1 1 auto;min-width:0;overflow:hidden;
+  white-space:nowrap;text-overflow:ellipsis;text-align:left;}
+.schematic-toolbar button.cad-select.schematic-sheet-select>svg {flex:none;}
+.schematic-toolbar button.cad-select.schematic-sheet-select:hover {
+  background:#f7faff;border-color:#a2bddd;}
+.unplace-confirm-dialog .unplace-session-choice {margin-right:auto;flex:none;}
