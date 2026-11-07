@@ -16,6 +16,7 @@ import {decideEditorCommand,modeFromSession,type EditorCommand} from '../editor/
 import {componentBoardOwner,normalizeBoardOwnership} from '../domain/document/board-ownership';
 import {canMoveSelection} from '../editor/selection-policy';
 import {boardHoleWorld} from '../domain/geometry/board-frames';
+import {preservesWiredBoards} from '../domain/wire-board-invariants';
 
 export type ActiveTool = 'select' | 'wire' | 'move';
 export type EditMode = 'board-join' | 'wire' | 'move';
@@ -719,13 +720,19 @@ export const useEditor = create<EditorState>((set, get) => ({
       return false;
     // Wires rely on drilled-hole references: do not silently move or destroy
     // a connection when the replacement substrate has fewer holes.
-    if(current.wires.length &&
+    const primaryId=assemblyBoards(current)[0].id;
+    const primaryWires=current.wires.filter(w=>
+      (w.start.boardId??primaryId)===primaryId ||
+      w.throughHoles?.some(j=>(j.boardId??primaryId)===primaryId));
+    if(primaryWires.length &&
       (board.columns!==current.board.columns||board.rows!==current.board.rows||
-        board.pitchMm!==current.board.pitchMm||board.thicknessMm!==current.board.thicknessMm))
-      return false;
-    if(current.wires.some(w=>
-      !boardHasHole(board,w.start.hole.column,w.start.hole.row) ||
-      w.throughHoles?.some(j=>!boardHasHole(board,j.hole.column,j.hole.row)))) return false;
+        board.pitchMm!==current.board.pitchMm||board.thicknessMm!==current.board.thicknessMm||
+        board.holeRadiusMm!==current.board.holeRadiusMm))return false;
+    if(primaryWires.some(w=>
+      ((w.start.boardId??primaryId)===primaryId &&
+        !boardHasHole(board,w.start.hole.column,w.start.hole.row)) ||
+      w.throughHoles?.some(j=>(j.boardId??primaryId)===primaryId &&
+        !boardHasHole(board,j.hole.column,j.hole.row))))return false;
     const placements=(current.placements??[]).map(p=>{
       if(p.boardId&&p.boardId!==PRIMARY_BOARD_ID)return p;
       if(boardHasHole(board,p.anchorHole.column,p.anchorHole.row)) return p;
@@ -735,9 +742,10 @@ export const useEditor = create<EditorState>((set, get) => ({
         anchorHole:{column:Math.max(0,Math.min(board.columns-1,p.anchorHole.column)),
           row:Math.max(0,Math.min(board.rows-1,p.anchorHole.row))}};
     });
-    const updatedBoards=assemblyBoards(current).map((item,index)=>
-      index===0?{...item,definition:board}:item);
-    set({...pushDocument(state,{...current,board,boardInstances:reflowFloatingBoards(updatedBoards),placements}),
+    const updatedBoards=reflowFloatingBoards(assemblyBoards(current).map((item,index)=>
+      index===0?{...item,definition:board}:item));
+    if(!preservesWiredBoards(current,updatedBoards))return false;
+    set({...pushDocument(state,{...current,board,boardInstances:updatedBoards,placements}),
       autoPlacementIssues:[],placementGesture:null,wireHandleDragging:false,activeWireId:null,
       selectedHole:null,hoveredHole:null,tool:'select',
       notice:'Board changed. Review placed components and existing wiring for physical fit.'});
@@ -773,8 +781,13 @@ export const useEditor = create<EditorState>((set, get) => ({
     // local anchor without review; reject shrinking such occupied boards.
     if((state.document.placements??[]).some(p=>p.boardId===id&&
       !boardHasHole(definition,p.anchorHole.column,p.anchorHole.row)))return false;
-    const updated=current.map(item=>item.id===id?{...item,definition,joinedTo:undefined}:item);
-    set({...pushDocument(state,{...state.document,boardInstances:reflowFloatingBoards(updated)}),
+    const updated=reflowFloatingBoards(current.map(item=>
+      item.id===id?{...item,definition,joinedTo:undefined}:item));
+    if(!preservesWiredBoards(state.document,updated)){
+      set({notice:'Cannot change a board while soldered wiring would move or become invalid.'});
+      return false;
+    }
+    set({...pushDocument(state,{...state.document,boardInstances:updated}),
       pendingEdgeJoin:null,notice:null});
     return true;
   },
@@ -786,14 +799,13 @@ export const useEditor = create<EditorState>((set, get) => ({
     const items=assemblyBoards(state.document);
     const target=items.find(item=>item.id===id);
     if(!target)return false;
-    // Embedded wire points are absolute in V1; never rotate such a board.
-    if(id===items[0].id&&(state.document.wires.length||
-       (state.document.placements??[]).some(p=>!p.boardId||p.boardId===id)))return false;
-    if((state.document.placements??[]).some(p=>p.boardId===id)||
+    // Placed components and soldered wires must not be transformed independently.
+    if((state.document.placements??[]).some(p=>(p.boardId??items[0].id)===id)||
       target.joinedTo||items.some(item=>item.joinedTo?.boardId===id))return false;
-    const updated=items.map(item=>item.id===id?{...item,
-      rotationQuarterTurns:((item.rotationQuarterTurns+1)%4) as 0|1|2|3}:item);
-    set({...pushDocument(state,{...state.document,boardInstances:reflowFloatingBoards(updated)}),pendingEdgeJoin:null});
+    const updated=reflowFloatingBoards(items.map(item=>item.id===id?{...item,
+      rotationQuarterTurns:((item.rotationQuarterTurns+1)%4) as 0|1|2|3}:item));
+    if(!preservesWiredBoards(state.document,updated))return false;
+    set({...pushDocument(state,{...state.document,boardInstances:updated}),pendingEdgeJoin:null});
     return true;
   },
   clickBoardEdge:(id,edge)=>{
@@ -823,7 +835,13 @@ export const useEditor = create<EditorState>((set, get) => ({
       set({pendingEdgeJoin:null,notice:'Cannot join these edges: board overlap, an existing join, or unsupported alignment.'});
       return;
     }
-    set({...pushDocument(state,{...state.document,boardInstances:reflowFloatingBoards(updated)}),
+    const layout=reflowFloatingBoards(updated);
+    if(!preservesWiredBoards(state.document,layout)){
+      set({pendingEdgeJoin:null,
+        notice:'Cannot join boards while soldered wiring would need to move.'});
+      return;
+    }
+    set({...pushDocument(state,{...state.document,boardInstances:layout}),
       selectedBoardId:id,pendingEdgeJoin:null,notice:null});
   },
   detachBoard:(targetId)=>{
@@ -834,9 +852,15 @@ export const useEditor = create<EditorState>((set, get) => ({
     const boards=assemblyBoards(state.document);
     const attached=boards.find(board=>board.id===targetId);
     if(!attached?.joinedTo)return;
-    const updated=boards.map(board=>board.id===targetId?{...board,joinedTo:undefined}:board);
+    const updated=reflowFloatingBoards(boards.map(board=>
+      board.id===targetId?{...board,joinedTo:undefined}:board));
+    if(!preservesWiredBoards(state.document,updated)){
+      set({pendingEdgeJoin:null,
+        notice:'Cannot separate boards while soldered wiring would need to move.'});
+      return;
+    }
     set({...pushDocument(state,{...state.document,
-      boardInstances:reflowFloatingBoards(updated)}),
+      boardInstances:updated}),
       pendingEdgeJoin:null,selectedBoardId:targetId,
       editSession:state.editSession??newEditSession(state,'board-join'),
       boardSelectionActive:true,notice:null});
