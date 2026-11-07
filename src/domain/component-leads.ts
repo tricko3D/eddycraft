@@ -2,7 +2,8 @@ import {
   holePosition, type BoardDefinition, type BoardHole,
   type ComponentPlacement, type PhysicalFootprint,
 } from './document';
-import { componentFrame, padWorldPositionForPad } from './physical-placement';
+import { padWorldPositionForPad } from './physical-placement';
+import { drilledHoleAtLocalXZ } from './geometry/board-frames';
 
 /** A small bend in a compliant through-hole lead is physically plausible.
  * This is deliberately below half a perfboard pitch, so an attachment cannot
@@ -22,14 +23,6 @@ export interface ComponentLeadAttachment {
   leadRadiusMm: number;
 }
 
-function closestHole(board: BoardDefinition, x: number, z: number): BoardHole | null {
-  if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
-  const column=Math.round(x/board.pitchMm+(board.columns-1)/2);
-  const row=Math.round(z/board.pitchMm+(board.rows-1)/2);
-  return column>=0 && row>=0 && column<board.columns && row<board.rows
-    ? {column,row} : null;
-}
-
 /** Visual/physical hole assignment for numbered through-hole leads.
  * An off-board component is staged, not soldered. Non-plated holes and SMD
  * pads never become electrical joints. Each pad instance stays distinct,
@@ -41,12 +34,6 @@ export function componentLeadAttachments(
   placement: ComponentPlacement,
   footprint: PhysicalFootprint,
 ): ComponentLeadAttachment[] {
-  const frame=componentFrame(board,placement,footprint);
-  const halfW=(board.columns+1)*board.pitchMm/2;
-  const halfD=(board.rows+1)*board.pitchMm/2;
-  if (Math.abs(frame.position[0])>halfW || Math.abs(frame.position[2])>halfD)
-    return [];
-
   const attachments:ComponentLeadAttachment[]=[];
   const maximumBend=Math.min(MAX_LEAD_BEND_MM,Math.max(0,board.pitchMm/2-0.1));
   for (let index=0;index<footprint.pads.length;index++) {
@@ -55,7 +42,7 @@ export function componentLeadAttachments(
     // should never be automatically presented as soldered connections.
     if (pad.kind!=='thru_hole' || !pad.drillMm) continue;
     const padWorld=padWorldPositionForPad(board,placement,footprint,pad);
-    const nearest=closestHole(board,padWorld[0],padWorld[2]);
+    const nearest=drilledHoleAtLocalXZ(board,padWorld[0],padWorld[2]);
     if (!nearest) continue;
     const holeWorld=holePosition(board,nearest);
     const offsetMm=Math.hypot(

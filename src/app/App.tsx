@@ -38,7 +38,7 @@ import {
 } from './assembly-view-settings';
 import { WindowChrome } from './WindowChrome';
 import type { BoardProjector, CameraCommand, ViewPreset } from '../viewport/Workspace3D';
-import { snapComponent, isStagedOffBoard } from '../domain/placement-validation';
+import { isStagedOffBoard } from '../domain/placement-validation';
 import {componentPlacementAtBoardXZ} from '../domain/component-board-transfer';
 import {rotateBoardVector} from '../domain/board-assembly';
 import {
@@ -1071,14 +1071,10 @@ export function App() {
       // obsolete local hole coordinates from the previous board.
       const baseline=original??previous;
       const candidate=projected && instance
-        ?baseline
-          ?componentPlacementAtBoardXZ(state.document,baseline,instance.id,
+        ?componentPlacementAtBoardXZ(state.document,baseline??drag.id,instance.id,
             projected.x,projected.z,projected.side)
-          :snapComponent(instance.definition,drag.id,projected.x,projected.z,
-            projected.side,0)
         :null;
-      if(candidate&&instance)candidate.boardId=instance.id;
-      state.updatePlacementGesture(candidate);
+            state.updatePlacementGesture(candidate);
     };
     const pointerUp=(event:PointerEvent)=>{
       const drag=browserDragRef.current;
@@ -1093,14 +1089,10 @@ export function App() {
         const instance=assemblyBoards(state.document).find(board=>board.id===projected.boardId);
         const baseline=original??current;
         const candidate=instance
-          ?baseline
-            ?componentPlacementAtBoardXZ(state.document,baseline,instance.id,
+          ?componentPlacementAtBoardXZ(state.document,baseline??drag.id,instance.id,
               projected.x,projected.z,projected.side)
-            :snapComponent(instance.definition,drag.id,projected.x,projected.z,
-              projected.side,0)
           :null;
-        if(candidate&&instance)candidate.boardId=instance.id;
-        state.updatePlacementGesture(candidate);
+                state.updatePlacementGesture(candidate);
       } else state.updatePlacementGesture(null);
       if (event.type==='pointercancel') state.cancelPlacementGesture();
       else state.commitPlacementGesture();
