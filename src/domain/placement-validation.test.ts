@@ -150,7 +150,7 @@ describe('footprint-based placement and snapping',()=>{
   it('keeps physically separate unnumbered mounting holes distinct',()=>{
     const p=setup();
     p.kicad!.footprints!['Custom:DIP4']={
-      ...DIP,
+      ...DIP,anchorPad:'',
       pads:[
         {...DIP.pads[0],number:'',atMm:[-1.27,-1.27]},
         {...DIP.pads[0],number:'',atMm:[1.27,-1.27]},

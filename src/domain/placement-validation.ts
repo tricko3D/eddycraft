@@ -59,8 +59,14 @@ export function snapComponent(
   const nearest = nearestBoardHole(board,x,z);
   const halfW=(board.columns+1)*board.pitchMm/2;
   const halfD=(board.rows+1)*board.pitchMm/2;
-  if (Math.abs(x)<=halfW && Math.abs(z)<=halfD && nearest) {
-    return {componentId,anchorHole:nearest,side,rotationQuarterTurns};
+  if (Math.abs(x)<=halfW && Math.abs(z)<=halfD) {
+    const hole={
+      column:Math.max(0,Math.min(board.columns-1,
+        Math.round(x/board.pitchMm+(board.columns-1)/2))),
+      row:Math.max(0,Math.min(board.rows-1,
+        Math.round(z/board.pitchMm+(board.rows-1)/2))),
+    };
+    return {componentId,anchorHole:hole,side,rotationQuarterTurns};
   }
   // A legacy hole address is kept for compatibility but the exact position
   // is authoritative for off-board staged components.

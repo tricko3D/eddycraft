@@ -289,7 +289,7 @@ describe('editor document commands', () => {
     useEditor.getState().placeSelectedComponent({ column: 2, row: 3 });
     let state = useEditor.getState();
     expect(state.document.placements).toEqual([{
-      componentId: 'uuid-a', anchorHole: { column: 2, row: 3 },
+      componentId: 'uuid-a', boardId:'board-primary', anchorHole: { column: 2, row: 3 },
       rotationQuarterTurns: 0, side: 'top',
     }]);
     expect(state.document.wires).toHaveLength(0);
@@ -540,7 +540,7 @@ describe('editor document commands', () => {
     expect(useEditor.getState().tool).toBe('move');
     useEditor.getState().selectComponent('B');
     expect(useEditor.getState().selectedComponentId).toBe('A');
-    expect(useEditor.getState().notice).toContain('Press Space');
+    expect(useEditor.getState().notice).toContain('Accept or discard Move mode');
     expect(useEditor.getState().beginPlacementGesture('B','browser')).toBe(false);
     expect(useEditor.getState().selectedComponentId).toBe('A');
     useEditor.getState().selectBoard();
