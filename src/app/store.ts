@@ -8,7 +8,7 @@ import { axisFor, type ExtrusionDirection } from '../domain/geometry';
 import { validatePlacement, type PlacementValidation } from '../domain/placement-validation';
 import {boardHasHole} from '../domain/perfboard-library';
 import {planPlaceAll,type PlaceAllIssue,type PlaceAllOptions} from '../domain/place-all';
-import {createAdditionalBoard,alignJoinedBoard} from '../domain/board-assembly';
+import {createAdditionalBoard,alignJoinedBoard,reflowFloatingBoards} from '../domain/board-assembly';
 import { dragWireRoute } from '../domain/route-drag';
 
 export type ActiveTool = 'select' | 'wire' | 'move';
@@ -443,7 +443,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     });
     const updatedBoards=assemblyBoards(current).map((item,index)=>
       index===0?{...item,definition:board}:item);
-    set({...pushDocument(state,{...current,board,boardInstances:updatedBoards,placements}),
+    set({...pushDocument(state,{...current,board,boardInstances:reflowFloatingBoards(updatedBoards),placements}),
       autoPlacementIssues:[],placementGesture:null,wireHandleDragging:false,activeWireId:null,
       selectedHole:null,hoveredHole:null,tool:'select',
       notice:'Board changed. Review placed components and existing wiring for physical fit.'});
@@ -473,7 +473,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     if((state.document.placements??[]).some(p=>p.boardId===id&&
       !boardHasHole(definition,p.anchorHole.column,p.anchorHole.row)))return false;
     const updated=current.map(item=>item.id===id?{...item,definition,joinedTo:undefined}:item);
-    set({...pushDocument(state,{...state.document,boardInstances:updated}),
+    set({...pushDocument(state,{...state.document,boardInstances:reflowFloatingBoards(updated)}),
       pendingEdgeJoin:null,notice:null});
     return true;
   },
@@ -489,7 +489,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       target.joinedTo||items.some(item=>item.joinedTo?.boardId===id))return false;
     const updated=items.map(item=>item.id===id?{...item,
       rotationQuarterTurns:((item.rotationQuarterTurns+1)%4) as 0|1|2|3}:item);
-    set({...pushDocument(state,{...state.document,boardInstances:updated}),pendingEdgeJoin:null});
+    set({...pushDocument(state,{...state.document,boardInstances:reflowFloatingBoards(updated)}),pendingEdgeJoin:null});
     return true;
   },
   clickBoardEdge:(id,edge)=>{
@@ -514,7 +514,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       set({pendingEdgeJoin:null,notice:'Cannot join these edges: board overlap, an existing join, or unsupported alignment.'});
       return;
     }
-    set({...pushDocument(state,{...state.document,boardInstances:updated}),
+    set({...pushDocument(state,{...state.document,boardInstances:reflowFloatingBoards(updated)}),
       selectedBoardId:id,pendingEdgeJoin:null,notice:null});
   },
   cancelBoardJoin:()=>set({pendingEdgeJoin:null}),
