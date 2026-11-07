@@ -300,3 +300,23 @@ Read this file before modifying any code. The repository owner delegates technic
 - Re-place All requires explicit warning/confirmation after all parts have
   placements. Preserve the original wires, warn that physical connections
   may be broken, and push one undoable document edit.
+
+
+## Phase 4 final UI acceptance notes
+
+- A physical board's selected solder-finger sides are saved in
+  `fingerEdges`. With no explicit selection, use only the two **short ends**,
+  never both long rails by default; no corner contacts. Preserve presets
+  and validate the side list during project deserialization.
+- Joined-board detach handles are real 3D geometry, revealed only by an
+  explicit board click and visually struck through with red. A first pending
+  join dims other candidates without disabling them.
+- Gizmo screen size is a presentation property tied to camera projection;
+  drag distances, snap increments and persisted positions remain millimetres.
+- Ctrl/Cmd+A must survive right-click on a selection member. The bulk
+  context menu offers only Unplace selected. Backspace/Delete are also
+  bulk actions; locked components remain unchanged, and one undo restores
+  all removable placements. Session-only suppression of the confirmation
+  must be visible in the dialog footer.
+- Do not style custom sheet selectors with the schematic toolbar's icon
+  button rule. Keep labels ellipsized and the chevron visible on one row.
