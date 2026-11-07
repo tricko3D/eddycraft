@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {assemblyBoards,createDocument,holePosition,type ComponentPlacement,
-  type PhysicalFootprint, type ProjectDocument} from '../document';
+  type PhysicalFootprint} from '../document';
 import {createAdditionalBoard} from '../board-assembly';
 import {PERFBOARD_PRESETS} from '../perfboard-library';
 import {boardToWorldXZ,drilledHoleAtLocalXZ} from './board-frames';
