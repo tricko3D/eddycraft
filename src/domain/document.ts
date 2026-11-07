@@ -13,6 +13,22 @@ export interface BoardDefinition {
   edgeTabs?: boolean;
 }
 
+export type BoardEdge='north'|'south'|'east'|'west';
+export interface BoardInstance {
+  id:string;
+  definition:BoardDefinition;
+  /** Board center in assembly world X/Z, always in millimetres. */
+  positionMm:[number,number];
+  rotationQuarterTurns:0|1|2|3;
+  /** Optional edge-to-edge mechanical association, not electrical connectivity. */
+  joinedTo?:{boardId:string;ownEdge:BoardEdge;otherEdge:BoardEdge};
+}
+export const PRIMARY_BOARD_ID='board-primary';
+export function assemblyBoards(project:ProjectDocument):BoardInstance[] {
+  return project.boardInstances?.length ? project.boardInstances
+    : [{id:PRIMARY_BOARD_ID,definition:project.board,positionMm:[0,0],rotationQuarterTurns:0}];
+}
+
 export interface BoardHole {
   column: number;
   row: number;
@@ -153,6 +169,8 @@ export interface ProjectDocument {
   id: string;
   name: string;
   board: BoardDefinition;
+  /** Multiple physical board instances. The first mirrors legacy board. */
+  boardInstances?:BoardInstance[];
   wires: WirePath[];
   /** Optional for existing 0.1 projects saved before physical placement. */
   placements?: ComponentPlacement[];
@@ -178,6 +196,7 @@ export function createDocument(): ProjectDocument {
     id: crypto.randomUUID(),
     name: 'Untitled assembly',
     board: { ...DEFAULT_BOARD },
+    boardInstances:[{id:PRIMARY_BOARD_ID,definition:{...DEFAULT_BOARD},positionMm:[0,0],rotationQuarterTurns:0}],
     wires: [],
     placements: [],
   };
@@ -239,6 +258,31 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
     || b.padOuterRadiusMm <= b.holeRadiusMm
     || b.holeRadiusMm >= b.pitchMm / 2
     || (b.edgeTabs !== undefined && typeof b.edgeTabs !== 'boolean')) return false;
+  if(candidate.boardInstances!==undefined){
+    if(!Array.isArray(candidate.boardInstances)||!candidate.boardInstances.length||
+      candidate.boardInstances.length>32||
+      new Set(candidate.boardInstances.map(item=>item?.id)).size!==candidate.boardInstances.length||
+      !candidate.boardInstances.every(item=>{
+        if(!item||typeof item.id!=='string'||!item.id.length||
+          !finiteTuple(item.positionMm,2)||
+          !Number.isInteger(item.rotationQuarterTurns)||
+          item.rotationQuarterTurns<0||item.rotationQuarterTurns>3) return false;
+        const def=item.definition;
+        if(!def||typeof def.id!=='string'||typeof def.label!=='string'||
+          !Number.isInteger(def.columns)||!Number.isInteger(def.rows)||
+          def.columns<2||def.rows<2||def.columns>100||def.rows>100||
+          !Number.isFinite(def.pitchMm)||def.pitchMm<=0||
+          !Number.isFinite(def.thicknessMm)||def.thicknessMm<=0||
+          !Number.isFinite(def.holeRadiusMm)||def.holeRadiusMm<=0||
+          !Number.isFinite(def.padOuterRadiusMm)||def.padOuterRadiusMm<=def.holeRadiusMm||
+          def.holeRadiusMm>=def.pitchMm/2||
+          (def.edgeTabs!==undefined&&typeof def.edgeTabs!=='boolean'))return false;
+        return item.joinedTo===undefined||
+          (typeof item.joinedTo.boardId==='string'&&item.joinedTo.boardId!==item.id&&
+            ['north','south','east','west'].includes(item.joinedTo.ownEdge)&&
+            ['north','south','east','west'].includes(item.joinedTo.otherEdge));
+      })) return false;
+  }
   if (candidate.placements !== undefined) {
     if (!Array.isArray(candidate.placements)
       || !candidate.placements.every(placement =>
