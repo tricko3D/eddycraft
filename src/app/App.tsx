@@ -1231,6 +1231,7 @@ export function App() {
         setNotice(null);
         break;
       case 'model':
+        setModelPreviewInitialTab('model');
         setModelPreviewId(id);
         break;
       case 'lock':
@@ -1324,7 +1325,10 @@ export function App() {
       case 'navigation-mouse': setNavigationPreference('mouse'); break;
       case 'navigation-trackpad': setNavigationPreference('trackpad'); break;
       case 'view-3d-model':
-        if (state.selectedComponentId) setModelPreviewId(state.selectedComponentId);
+        if (state.selectedComponentId) {
+          setModelPreviewInitialTab('model');
+          setModelPreviewId(state.selectedComponentId);
+        }
         break;
       case 'undo': state.undo(); break;
       case 'redo': state.redo(); break;
