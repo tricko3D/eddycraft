@@ -102,3 +102,22 @@ a second browser-placement gesture cannot replace the move target. Pressing
 Space after releasing a drag explicitly finishes Move and restores selection.
 The store refuses to finish an ongoing pointer gesture until released,
 preserving the existing commit/cancel semantics. Regression tests cover this.
+
+
+### Move input isolation and collision feedback (Phase 4 draft)
+
+During an active component Move, the substrate body is removed from ray
+picking, pad rings are non-interactive, all individual hole hit proxies
+unmount and pad hover/selection is cleared. The selected component's
+move arrows remain the active manipulation controls, so clicking the copper
+underneath cannot produce the old 'Press Space' toast.
+
+A symmetric collision pass marks **both** participants when imported
+footprint envelopes overlap on the same face or their physical leads share a
+drilled hole on the same board. The preview candidate is included during
+dragging. Highlighted components receive a red additive overlay that pulses
+with a stable, different phase for every colliding component, using cloned GLB
+meshes with their original geometry and transformations; model-free components
+receive a translucent fallback volume. The overlay is not pickable and does
+not change source model materials. This remains a conservative footprint/
+hole collision signal, not exact 3D mesh contact detection.
