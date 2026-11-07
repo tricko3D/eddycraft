@@ -149,6 +149,9 @@ export const useEditor = create<EditorState>((set, get) => ({
     // Wire mode owns board picking. Clear an old component selection so its
     // inspection/selection affordances cannot suggest it is still the target.
     selectedComponentId: tool==='wire'?null:get().selectedComponentId,
+    // Move owns hit-testing. Never retain a clickable/hovered copper pad.
+    selectedHole: tool==='move'?null:get().selectedHole,
+    hoveredHole: tool==='move'?null:get().hoveredHole,
     shortcutOpen:false, notice:null,
   }),
   setHoveredHole: (hole) => set({ hoveredHole: hole }),
