@@ -247,7 +247,6 @@ const menus: Record<MenuName, MenuItem[]> = {
     { title: 'Open…', id: 'open', shortcut: 'Ctrl+O' },
     { title: 'Save', id: 'save', shortcut: 'Ctrl+S' },
     { separator: true },
-    { title: 'Import KiCad…', id: 'import-kicad' },
     { title: 'Resolve missing footprints…', id: 'resolve-footprints' },
     { title: 'Export GLB…', id: 'export-glb', planned: true },
   ],
@@ -302,7 +301,6 @@ const toolsGroups: { title: string; actions: RibbonAction[] }[] = [
     ['edit-wire', 'bend-wire', 'junction'].includes(action.id)) },
   { title: 'Inspect', actions: allActions.filter(action =>
     ['measure', 'highlight-net'].includes(action.id)) },
-  { title: 'KiCad', actions: allActions.filter(action => action.id === 'import-kicad') },
 ];
 function withoutEmptySeparators(items:MenuItem[]):MenuItem[] {
   const results:MenuItem[]=[];
@@ -1112,7 +1110,6 @@ export function App() {
   const [modelPreviewId, setModelPreviewId] = useState<string | null>(null);
   const [modelPreviewInitialTab,setModelPreviewInitialTab]=useState<'model'|'footprint'>('model');
   const [repairDialogOpen, setRepairDialogOpen] = useState(false);
-  const [importBusy, setImportBusy] = useState(false);
   const importInProgress = useRef(false);
   const notice = useEditor((state) => state.notice);
   const setNotice = useEditor((state) => state.setNotice);
@@ -1324,7 +1321,7 @@ export function App() {
         filters:[{name:'KiCad Project',extensions:['kicad_pro']}]});
       if(typeof chosen!=='string')return;
       const data=await invoke<KiCadImport>('import_kicad_project',{path:chosen});
-      const basename=chosen.split(/[\\/]/).pop()?.replace(/\\.kicad_pro$/i,'') || 'Untitled';
+      const basename=chosen.split(/[\\/]/).pop()?.replace(/\.kicad_pro$/i,'') || 'Untitled';
       useEditor.getState().setDocument({...createDocument(),name:basename,kicad:data});
       useEditor.getState().selectBoard('board-primary');
       setActiveTab('assembly');
