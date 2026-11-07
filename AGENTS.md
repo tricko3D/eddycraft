@@ -272,3 +272,31 @@ Read this file before modifying any code. The repository owner delegates technic
   collision can be claimed without loaded 3D meshes.
 - Preserve symmetric red feedback with a visible minimum opacity and staggered
   phases. A malformed imported model must not throw through the React scene.
+
+
+## Problems and conservative automatic layout invariants
+
+- Do not maintain stale non-undoable Place All warnings across history
+  transitions. Staged placements carry their capacity/unsupported-pad reason
+  in the project; Problems recomputes those live from the current document.
+  Physical component collisions are errors, not warnings. Wire/component
+  intersections are intentionally not a diagnostic at this stage.
+- Problem dismissal is local to the current editor document/model revision.
+  It should clear from the drawer and counters, then legitimately reappear
+  when the underlying condition changes. Never persist dismissals to the
+  project or quietly suppress a newly introduced error.
+- Ctrl/Cmd+A multi-selects all imported components, including unplaced ones,
+  while respecting text input focus. Single-component operations must not
+  silently act on the entire multi-selection.
+- An unplace confirmation's session suppression belongs only in React app
+  memory, shared across its entry points, with a visible inline checkbox.
+- Place All belongs beside Components in the browser tree, not in the command
+  strip. Its bounded search validates pad/hole alignment, footprint
+  collision and available 3D model interference. It must not place parts
+  with detected collisions merely to maximize fitted count. Stage overflow
+  components visibly in one row outside the assembly, retaining their board
+  assignment and an undoable staging reason. Do not mistake incompatible pad
+  geometry for board capacity.
+- Re-place All requires explicit warning/confirmation after all parts have
+  placements. Preserve the original wires, warn that physical connections
+  may be broken, and push one undoable document edit.
