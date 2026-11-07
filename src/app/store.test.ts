@@ -48,7 +48,13 @@ describe('editor document commands', () => {
     useEditor.getState().startWire({column:4,row:5});
     useEditor.getState().setWireHandleDragging(true);
     useEditor.getState().finishWire();
+    // Finishing a mode must not accept it under an active pointer gesture.
+    expect(useEditor.getState().wireHandleDragging).toBe(true);
+    expect(useEditor.getState().editSession?.kind).toBe('wire');
+    useEditor.getState().setWireHandleDragging(false);
+    useEditor.getState().finishWire();
     expect(useEditor.getState().wireHandleDragging).toBe(false);
+    expect(useEditor.getState().editSession).toBeNull();
     useEditor.getState().setTool('wire');
     useEditor.getState().setWireHandleDragging(true);
     useEditor.getState().setTool('select');
