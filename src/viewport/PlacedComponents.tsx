@@ -6,7 +6,7 @@ import {assemblyBoards} from '../domain/document';
 import type {
   BoardDefinition, ComponentPlacement, KiCadComponent, PhysicalFootprint, WirePath,
 } from '../domain/document';
-import { ComponentGeometry, ComponentCollisionGlow, SelectionOutline } from './PhysicalComponent';
+import { ComponentGeometry, ComponentCollisionGlow, ComponentSelectionEdges, SelectionOutline } from './PhysicalComponent';
 import {collidingComponentIds} from '../domain/component-collisions';
 import { ComponentSolderJoints } from './ComponentSolder';
 import type { AssemblyDisplayStyle } from '../app/assembly-view-settings';
@@ -104,7 +104,10 @@ function PlacedModel({ component, footprint, placement, board, wires, tool,
           {collisionPhase!==undefined &&
             <ComponentCollisionGlow footprint={resolvedFootprint}
               record={model} phase={collisionPhase}/>}
+          {selected&&!preview&&
+            <ComponentSelectionEdges footprint={resolvedFootprint} record={model}/>}
           {interactive && (selected || (hovered && !selected && !model?.parts.length)) &&
+            (!model?.parts.length) &&
             <SelectionOutline footprint={resolvedFootprint}/>}
         </group>
       </group>
