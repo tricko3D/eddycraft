@@ -320,3 +320,26 @@ Read this file before modifying any code. The repository owner delegates technic
   must be visible in the dialog footer.
 - Do not style custom sheet selectors with the schematic toolbar's icon
   button rule. Keep labels ellipsized and the chevron visible on one row.
+
+
+## Final interaction expectations for Phase 4
+
+A board's active selection visual state is separate from its persistent ID.
+Space deselects the board and cancels a pending join in Select mode. Display
+only one detach handle, above the true shared-edge midpoint, when either
+board in the joined pair is explicitly selected. Dim only alternative edge
+handles on the same board as the pending first join.
+
+Component geometry is selectable, not a gizmo. Only visible translation
+arrows, the rotation ball and the flip marker receive grab/finger pointer
+cursors. Preserve 3D collision glow independently of selection/hover color.
+Right-clicking a selected component keeps it selected.
+
+Ctrl/Cmd clicks across the component browser, schematic and 3D models
+toggle one ID in a multi-selection, without initiating drag. Treat
+modifier-click during an idle Move state as an explicit switch into group
+selection but never lose a live pointer gesture. The context menu must offer
+Place for the unplaced subset and Unplace for the placed unlocked subset.
+The selected-only Place planner must retain the entire KiCad import while
+limiting its pending list, so pre-existing component footprints remain
+available for collision checks. Do not silently move other placements.
