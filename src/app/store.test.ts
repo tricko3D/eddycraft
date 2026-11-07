@@ -51,6 +51,11 @@ describe('editor document commands', () => {
     expect(useEditor.getState().wireHandleDragging).toBe(false);
     useEditor.getState().setWireHandleDragging(true);
     useEditor.getState().setTool('select');
+    expect(useEditor.getState().tool).toBe('wire');
+    expect(useEditor.getState().wireHandleDragging).toBe(true);
+    useEditor.getState().setWireHandleDragging(false);
+    useEditor.getState().acceptEditSession();
+    expect(useEditor.getState().tool).toBe('select');
     expect(useEditor.getState().wireHandleDragging).toBe(false);
     useEditor.getState().setWireHandleDragging(true);
     useEditor.getState().setDocument(createDocument());
@@ -118,7 +123,7 @@ describe('editor document commands', () => {
     expect(useEditor.getState().activeWireId).toBe(id);
   });
 
-  it('finishes only the wire with Space semantics, retaining the W tool for another route', () => {
+  it('finishes only the active wire while retaining W for another route', () => {
     useEditor.getState().setTool('wire');
     useEditor.getState().startWire({ column: 1, row: 1 });
     const first = useEditor.getState().activeWireId;
@@ -509,7 +514,7 @@ describe('editor document commands', () => {
     useEditor.getState().clearSelection();
     expect(useEditor.getState().selectedComponentId).toBe('U');
     expect(useEditor.getState().tool).toBe('move');
-    expect(useEditor.getState().notice).toContain('Press Space');
+    expect(useEditor.getState().notice).toContain('Accept or discard');
     useEditor.getState().finishCurrentMove();
     expect(useEditor.getState().tool).toBe('select');
     useEditor.getState().clearSelection();
