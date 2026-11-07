@@ -41,9 +41,12 @@ export function planPlaceAll(document:ProjectDocument):PlaceAllResult {
       continue;
     }
     let best:{placement:ComponentPlacement;score:number}|null=null;
+    // Hard cap protects the UI from pathological 100×100 boards; traverse
+    // center-first and consider opposite faces/orientations in the same budget.
+    const candidates=holeOrder.slice(0,Math.min(800,holeOrder.length));
     for(const side of ['top','bottom'] as const) {
       for(const turns of [0,1,2,3] as const) {
-        for(const anchorHole of holeOrder) {
+        for(const anchorHole of candidates) {
           const candidate:ComponentPlacement={
             componentId:component.id,anchorHole,rotationQuarterTurns:turns,side,
           };
