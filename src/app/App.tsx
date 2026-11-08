@@ -38,7 +38,8 @@ import { PlaceAllDialog } from './PlaceAllDialog';
 import { CadSelect } from './CadSelect';
 import { DiagnosticsStatusBar } from './DiagnosticsStatusBar';
 import {ElectricalInspector} from './ElectricalInspector';
-import {wireEndIsSoldered} from '../domain/electrical';
+import {wireEndIsSoldered,electricalNetColor} from '../domain/electrical';
+import {netsForBrowser} from '../domain/net-browser';
 import type { Diagnostic } from '../domain/diagnostics';
 import {
   loadAssemblyViewSettings, saveAssemblyViewSettings, toggleAssemblyLayer,
@@ -452,6 +453,8 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
 }) {
   const document = useEditor((state) => state.document);
   const selectedWireId = useEditor((state) => state.selectedWireId);
+  const selectedNetId = useEditor(state=>state.selectedNetId);
+  const selectNet = useEditor(state=>state.selectNet);
   const selectedBoardId=useEditor(state=>state.selectedBoardId);
   const boardSelectionActive=useEditor(state=>state.boardSelectionActive);
   const assemblySelected=useEditor(state=>state.assemblySelected);
@@ -462,8 +465,9 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
   const selectComponent = useEditor((state) => state.selectComponent);
   const browserScroll = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState({
-    boards: true, components: true, wires: true,
+    boards: true, components: true, nets: true, wires: true,
   });
+  const [expandedNets,setExpandedNets]=useState<Set<string>>(()=>new Set());
   const [filter, setFilter] = useState('');
   useEffect(() => {
     if (!focusComponent) return;
@@ -485,6 +489,14 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
   const placedIds = new Set(placements.map(placement => placement.componentId));
   const filteredComponents = (document.kicad?.components ?? [])
     .filter(component => matches(`${component.reference} ${component.value} ${component.footprint}`));
+  const nets=useMemo(()=>netsForBrowser(document),[document]);
+  const filteredNets=nets.filter(item=>
+    matches(item.id)||item.pins.some(pin=>matches(pin.reference+' '+pin.number)));
+  const toggleNet=(id:string)=>setExpandedNets(previous=>{
+    const next=new Set(previous);
+    if(next.has(id))next.delete(id);else next.add(id);
+    return next;
+  });
   const filteredWires = document.wires
     .map((wire, index) => ({ wire, index }))
     .filter(({ wire, index }) => matches(`Wire ${String(index + 1).padStart(3, '0')}`) || matches(wire.id));
@@ -598,6 +610,50 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
           })}
           {expanded.components && filteredComponents.length === 0 &&
             <div className="tree-message">No matching components</div>}
+        </div>}
+        {document.kicad && <div className="tree-section">
+          <div className="tree-line depth-1">
+            <TreeToggle open={expanded.nets} onClick={() => toggle('nets')} />
+            <GitBranch size={15}/>
+            <button className="tree-line-label" onClick={() => toggle('nets')}>Nets</button>
+            <span className="tree-count">{nets.length}</span>
+          </div>
+          {expanded.nets && filteredNets.map(net=>{
+            const open=expandedNets.has(net.id);
+            const unresolved=net.missingLinks>0||net.missingPins>0;
+            const status=net.missingLinks>0?net.missingLinks+' OPEN':
+              net.missingPins>0?net.missingPins+' MISSING':'OK';
+            const summary=net.missingLinks+' missing physical link(s), '+
+              net.missingPins+' pin(s) without physical attachment';
+            return <Fragment key={net.id}>
+              <div className={selectedNetId===net.id
+                ?'tree-line depth-2 net-entry selected':'tree-line depth-2 net-entry'}>
+                <TreeToggle open={open} onClick={()=>toggleNet(net.id)}/>
+                <span className="net-swatch"
+                  style={{backgroundColor:electricalNetColor(net.id)}}/>
+                <button type="button" className="tree-line-label" title={net.id}
+                  onClick={()=>selectNet(net.id)}>{net.id}</button>
+                <span className="net-pin-count" title={net.pins.length+' pin(s)'}>
+                  {net.pins.length}
+                </span>
+                <span className={unresolved?'net-status incomplete':'net-status complete'}
+                  title={summary}>{status}</span>
+              </div>
+              {open && net.pins.map(pin=><div
+                key={pin.componentId+':'+pin.number}
+                className="tree-line depth-3 net-pin">
+                <span className={pin.physical?'net-pin-dot':'net-pin-dot missing'}
+                  title={pin.physical?'Physical pad resolved':'No physical pad resolved'}/>
+                <button type="button" className="tree-line-label"
+                  title={pin.reference+' pin '+pin.number}
+                  onClick={()=>selectComponent(pin.componentId)}>
+                  <strong>{pin.reference}</strong> · Pin {pin.number}
+                </button>
+              </div>)}
+            </Fragment>;
+          })}
+          {expanded.nets && filteredNets.length===0 &&
+            <div className="tree-message">{nets.length?'No matching nets':'No named nets in KiCad import'}</div>}
         </div>}
         <div className="tree-section">
           <div className="tree-line depth-1">
