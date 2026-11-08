@@ -1,0 +1,53 @@
+import {describe,expect,it} from 'vitest';
+import {createDocument,type ProjectDocument} from './document';
+import {type ElectricalGraph} from './electrical';
+import {netsForBrowser} from './net-browser';
+
+function fixture():ProjectDocument{
+  const doc=createDocument();
+  doc.kicad={sourcePath:'example',schematicPath:'example',cliVersion:'10',
+    sheets:[],netCount:2,components:[
+      {id:'a',reference:'J1',value:'',footprint:'',libraryId:'',sheetPath:'/',
+        pins:{'1':'GND','2':'SIGNAL'}},
+      {id:'b',reference:'J2',value:'',footprint:'',libraryId:'',sheetPath:'/',
+        pins:{'1':'SIGNAL'}},
+      {id:'c',reference:'J3',value:'',footprint:'',libraryId:'',sheetPath:'/',
+        pins:{'1':'SIGNAL'}},
+    ]};
+  return doc;
+}
+function graph():ElectricalGraph{
+  return {pins:[
+    {id:'pad:a:0',componentId:'a',reference:'J1',padNumber:'1',
+      netId:'GND',point:[0,0,0],boardId:'board-primary'},
+    {id:'pad:a:1',componentId:'a',reference:'J1',padNumber:'2',
+      netId:'SIGNAL',point:[0,0,1],boardId:'board-primary'},
+    {id:'pad:b:0',componentId:'b',reference:'J2',padNumber:'1',
+      netId:'SIGNAL',point:[3,0,1],boardId:'board-primary'},
+  ],airwires:[{id:'a',netId:'SIGNAL',from:[0,0,1],to:[3,0,1],
+    fromPinId:'pad:a:1',toPinId:'pad:b:0'}],
+  faults:[],wireNets:{},groups:{},groupWires:{}};
+}
+
+describe('Phase 5 net browser',()=>{
+  it('lists KiCad nets before placement rather than requiring resolved airwires',()=>{
+    const nets=netsForBrowser(fixture());
+    expect(nets.map(net=>net.id)).toEqual(['GND','SIGNAL']);
+    expect(nets.find(net=>net.id==='SIGNAL')).toMatchObject({
+      missingLinks:0,missingPins:3});
+  });
+  it('uses the physical graph for separate missing-link and unmapped-pin counts',()=>{
+    const nets=netsForBrowser(fixture(),graph());
+    expect(nets.find(net=>net.id==='SIGNAL')).toMatchObject({
+      missingLinks:1,missingPins:1,pins:[
+        {reference:'J1',number:'2',physical:true},
+        {reference:'J2',number:'1',physical:true},
+        {reference:'J3',number:'1',physical:false},
+      ]});
+    expect(nets.find(net=>net.id==='GND')).toMatchObject({
+      missingLinks:0,missingPins:0});
+  });
+  it('has no empty or fabricated nets on a document without KiCad',()=>{
+    expect(netsForBrowser(createDocument())).toEqual([]);
+  });
+});
