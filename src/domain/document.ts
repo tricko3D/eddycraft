@@ -44,6 +44,9 @@ export interface BoardHole {
   row: number;
   /** Transient UI address, a saved wire keeps its owner on start.boardId. */
   boardId?: string;
+  /** Which physical copper face the pointer actually struck. Transient
+   * selection metadata, deliberately omitted from saved wire anchors. */
+  side?: 'top' | 'bottom';
 }
 
 /** A soldered conductor passes through an actual drilled board hole to the underside.
