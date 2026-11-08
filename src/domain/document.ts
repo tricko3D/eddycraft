@@ -359,7 +359,7 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
         if(!j||typeof j.id!=='string'||!j.id||
           !Array.isArray(j.wireIds)||new Set(j.wireIds).size!==j.wireIds.length||
           !j.wireIds.every(id=>typeof id==='string'&&
-            candidate.wires.some(wire=>wire?.id===id)))return false;
+            candidate.wires!.some(wire=>wire?.id===id)))return false;
         if(j.kind==='solderedTap')return j.wireIds.length>=2&&finiteTuple(j.pointMm,3);
         if(j.kind!=='solderedHole'||j.wireIds.length!==1||
           typeof j.boardId!=='string')return false;
