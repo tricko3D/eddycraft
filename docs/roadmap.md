@@ -21,6 +21,8 @@ The accepted `dev` baseline includes:
 
 ## Phase 5: Electrical intelligence
 
+> **Implementation candidate in [PR #19](https://github.com/tricko3D/protocad/pull/19).** The physical graph, explicit solder junctions, Inspector wire editing, net display, airwires and electrical Problems are implemented on the Phase 5 branch. The shared graph is document-derived, not a separate persistent netlist. This phase is **not yet owner-accepted or merged**. See [Phase 5 implementation and native acceptance](phase5-electrical-intelligence.md) for tested scope and the remaining direct-from-free-wire branch-start limitation.
+
 **Goal:** Represent the electrical meaning of the physical assembly in one authoritative graph, shared by visualization, diagnostics and later routing.
 
 ### Implement in order
