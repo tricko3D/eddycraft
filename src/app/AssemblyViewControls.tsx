@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Box, Check, ChevronDown, Eye, Scan, Layers3 } from 'lucide-react';
+import { Box, Check, ChevronDown, Eye } from 'lucide-react';
 import {
   ASSEMBLY_LAYERS, DISPLAY_STYLES,
   type AssemblyLayer, type AssemblyDisplayStyle, type AssemblyViewSettings,
@@ -24,12 +24,10 @@ const STYLES:Record<AssemblyDisplayStyle,string>={
 };
 
 /** Compact SolidWorks-like assembly display controls in the tab strip. */
-export function AssemblyViewControls({settings,onToggleLayer,onSetStyle,viewPreset,onToggleView}:{
+export function AssemblyViewControls({settings,onToggleLayer,onSetStyle}:{
   settings:AssemblyViewSettings;
   onToggleLayer:(layer:AssemblyLayer)=>void;
   onSetStyle:(style:AssemblyDisplayStyle)=>void;
-  viewPreset:'isometric'|'top'|'bottom'|'front'|'back'|'left'|'right';
-  onToggleView:()=>void;
 }) {
   const [opened,setOpened]=useState<'visibility'|'style'|null>(null);
   const root=useRef<HTMLDivElement>(null);
@@ -57,12 +55,6 @@ export function AssemblyViewControls({settings,onToggleLayer,onSetStyle,viewPres
     };
   },[opened]);
   return <div className="assembly-view-controls" ref={root}>
-    <button type="button" className="assembly-view-trigger" aria-label="Toggle isometric and top view"
-      title={viewPreset==='top'?'Switch to isometric view':'Switch to top view'}
-      onClick={onToggleView}>
-      {viewPreset==='top'?<Layers3 size={17}/>:<Scan size={17}/>}
-      <span className="assembly-view-preset-label">{viewPreset==='top'?'Iso':'Top'}</span>
-    </button>
     <div className="assembly-view-control">
       <button type="button" data-view-control="visibility"
         className={'assembly-view-trigger'+(opened==='visibility'?' open':'')}
