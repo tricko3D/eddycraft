@@ -1,4 +1,6 @@
-import type { ElectricalJunction, ProjectDocument, WirePath } from './document';
+import {assemblyBoards, type BoardHole, type ElectricalJunction,
+  type ProjectDocument, type WirePath} from './document';
+import {boardHoleWorld,drilledHoleAtLocalXZ,worldToBoardXZ} from './geometry/board-frames';
 import { subtract, type Vec3 } from './geometry';
 import { isPhysicalWireEdit, routeThroughHoles } from './route-drag';
 
@@ -104,4 +106,44 @@ export function addSolderTap(project:ProjectDocument,firstId:string,
   const junction:ElectricalJunction={id:crypto.randomUUID(),kind:'solderedTap',
     wireIds:[firstId,secondId],pointMm};
   return validJunctionOnDocument(project,junction)?junction:null;
+}
+
+
+/** Inspect actual wire endpoints that lie at a physical drilled-hole pad.
+ * Do not scan every board hole or electrically join a visual crossing.
+ * Explicit soldering a candidate becomes an undoable document junction. */
+export function candidateWireHoleTaps(project:ProjectDocument,wireId:string):
+  {boardId:string;hole:BoardHole}[]{
+  const wire=project.wires.find(w=>w.id===wireId);
+  if(!wire)return [];
+  const boards=assemblyBoards(project);
+  const primaryId=boards[0].id;
+  const occupied=new Set<string>([
+    wire.start,
+    ...(wire.throughHoles??[]),
+  ].map(contact=>{
+    const boardId=contact.boardId??primaryId;
+    return boardId+':'+contact.hole.column+':'+contact.hole.row;
+  }));
+  for(const joint of project.junctions??[])
+    if(joint.kind==='solderedHole'&&joint.wireIds[0]===wireId)
+      occupied.add(joint.boardId+':'+joint.hole.column+':'+joint.hole.row);
+  const found:{boardId:string;hole:BoardHole}[]=[];
+  for(const board of boards)for(const point of wire.points){
+    const [lx,lz]=worldToBoardXZ(board,point[0],point[2]);
+    const hole=drilledHoleAtLocalXZ(board.definition,lx,lz);
+    if(!hole)continue;
+    const [x,,z]=boardHoleWorld(board,hole);
+    if(Math.hypot(x-point[0],z-point[2])>0.06)continue;
+    if(Math.min(Math.abs(point[1]),Math.abs(point[1]+board.definition.thicknessMm))>0.4)
+      continue;
+    const key=board.id+':'+hole.column+':'+hole.row;
+    if(occupied.has(key))continue;
+    const candidate={id:'candidate',kind:'solderedHole' as const,
+      wireIds:[wireId] as [string],boardId:board.id,hole};
+    if(!validJunctionOnDocument(project,candidate))continue;
+    occupied.add(key);
+    found.push({boardId:board.id,hole});
+  }
+  return found;
 }
