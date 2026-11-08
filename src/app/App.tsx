@@ -1664,6 +1664,7 @@ export function App() {
                   }} />
                 <Shortcuts onAction={runContextAction} position={shortcutPosition}/>
               </>}
+            {activeTab==='assembly'&&!startupOpen&&<LoadingStatus/>}
             {editSession&&<div
               className="cad-mode-accept-controls"
               role="group" aria-label="Active editing mode controls">
@@ -1722,7 +1723,6 @@ export function App() {
           title="Expand properties inspector" aria-label="Expand properties inspector"
           onClick={() => setInspectorOpen(true)}><PanelRightOpen size={18} /></button>}
       </div>
-      {!startupOpen&&<LoadingStatus/>}
       <DiagnosticsStatusBar onRetryModel={id=>{
         const component=useEditor.getState().document.kicad?.components.find(c=>c.id===id);
         const source=useEditor.getState().document.kicad;
@@ -1768,8 +1768,10 @@ export function App() {
           setModelPreviewId(id);
         }}
         onPlace={(options,replaceExisting)=>{
-          useEditor.getState().placeAll(options,replaceExisting);
+          // Close the dialog first; the async planner yields to let the
+          // viewport blur overlay paint before doing collision checks.
           setPlaceAllOpen(false);
+          void useEditor.getState().placeAllAsync(options,replaceExisting);
         }}/>}
       {appLogOpen && <ApplicationLogDialog onClose={() => setAppLogOpen(false)} />}
       {pendingBulkUnplaceIds.length>0 && <ConfirmUnplaceDialog
