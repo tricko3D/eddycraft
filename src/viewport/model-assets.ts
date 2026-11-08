@@ -2,6 +2,7 @@
  * component positions, and never belongs in the serialised .protocad file. */
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { reportAppEvent } from '../app/app-logging';
+import {beginLoading} from '../app/loading-tasks';
 import { create } from 'zustand';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Group } from 'three';
@@ -91,7 +92,11 @@ export function prepareProjectModels(source: KiCadImport, selected: string | nul
     ...unique.filter(id => !preferred.has(id)),
   ];
   if (!isTauri()) return () => { if (isCurrent(myGeneration)) ++generation; };
+  const loading=unique.length?beginLoading('Preparing 3D component assets',
+    {total:unique.length,priority:2}):null;
+  let completed=0;
   void (async () => {
+    try {
     while (isCurrent(myGeneration) && pending.length > 0) {
       const id = pending.shift()!;
       useModelAssets.getState().setRecord(id, { status: 'preparing', parts: [], errors: [] });
@@ -132,9 +137,17 @@ export function prepareProjectModels(source: KiCadImport, selected: string | nul
           status: 'failed', parts: [], errors: [String(error)],
         });
       }
+      if(isCurrent(myGeneration))loading?.progress(++completed,unique.length);
+    }
+    } finally {
+      loading?.finish();
     }
   })();
-  return () => { if (isCurrent(myGeneration)) ++generation; pending = []; };
+  return () => {
+    if (isCurrent(myGeneration)) ++generation;
+    pending = [];
+    loading?.finish();
+  };
 }
 
 export function clearModelResources(): void {
@@ -151,6 +164,7 @@ export async function retryProjectModel(source:KiCadImport, footprint:string):Pr
   if(!isTauri()||retrying.has(footprint))return;
   const epoch=generation;
   retrying.add(footprint);
+  const loading=beginLoading('Loading 3D component model',{priority:5});
   useModelAssets.getState().setRecord(footprint,{status:'preparing',parts:[],errors:[]});
   try {
     let result:NativeResult|null=null;
@@ -184,5 +198,5 @@ export async function retryProjectModel(source:KiCadImport, footprint:string):Pr
     if(isCurrent(epoch))useModelAssets.getState().setRecord(footprint,{
       status:'failed',parts:[],errors:[String(error)],
     });
-  }finally{retrying.delete(footprint);}
+  }finally{retrying.delete(footprint);loading.finish();}
 }
