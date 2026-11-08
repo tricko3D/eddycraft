@@ -92,10 +92,13 @@ export function analyzeElectrical(project:ProjectDocument):ElectricalGraph{
   const pins:ElectricalPin[]=[],faults:ElectricalFault[]=[];
   const boards=assemblyBoards(project),primary=boards[0];
   const expectations:{node:string;netId:string}[]=[];
+  const reported=new Set<string>();
   const emit=(code:ElectricalFault['code'],message:string,componentId?:string,
     wireId?:string,severity:ElectricalFault['severity']='error')=>{
-    faults.push({id:code+':'+(componentId??wireId??message),
-      code,message,componentId,wireId,severity});
+    const id=[code,componentId??'',wireId??'',message].join(':');
+    if(reported.has(id))return;
+    reported.add(id);
+    faults.push({id,code,message,componentId,wireId,severity});
   };
   for(const wire of project.wires){
     const node='wire:'+wire.id;
