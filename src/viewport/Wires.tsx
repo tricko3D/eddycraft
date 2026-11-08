@@ -390,7 +390,17 @@ export function Wires({displayStyle='shaded'}:{
   const selectedId = useEditor((state) => state.selectedWireId);
   const active = wires.find(wire => wire.id === activeId);
   const electrical=useMemo(()=>electricalForProject(project),[project]);
-  const tracedGroup=selectedId?electrical.groups['wire:'+selectedId]:null;
+  const selectedNetId=useEditor(state=>state.selectedNetId);
+  const tracedGroups=new Set<string>();
+  if(selectedId){
+    const root=electrical.groups['wire:'+selectedId];
+    if(root)tracedGroups.add(root);
+  }else if(selectedNetId)for(const pin of electrical.pins){
+    if(pin.netId===selectedNetId){
+      const root=electrical.groups[pin.id];
+      if(root)tracedGroups.add(root);
+    }
+  }
   const setWireHandleDragging=useEditor(state=>state.setWireHandleDragging);
   const [preview, setPreview] = useState<WirePath | null>(null);
   const [draggingHandle, setDraggingHandle] = useState<HandleDirection | null>(null);
@@ -412,7 +422,7 @@ export function Wires({displayStyle='shaded'}:{
           originalWire={editing && renderWire !== wire ? wire : undefined}
           selected={wire.id === selectedId} editing={editing}
           netId={electrical.wireNets[wire.id]??null}
-          traced={Boolean(tracedGroup&&electrical.groups['wire:'+wire.id]===tracedGroup)}
+          traced={tracedGroups.has(electrical.groups['wire:'+wire.id])}
           displayStyle={displayStyle}/>;
       })}
       {(project.junctions??[]).filter(j=>j.kind==='solderedTap').map(j=>
