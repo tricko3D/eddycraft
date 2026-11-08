@@ -240,3 +240,30 @@ export function electricalForProject(project:ProjectDocument):ElectricalGraph{
   electricalByRevision.set(project,computed);
   return computed;
 }
+
+
+/** An explicit soldered termination is independent of KiCad net completion.
+ * A wire can be soldered to a conductor and still belong to an open net. */
+export function wireEndIsSoldered(project:ProjectDocument,wireId:string):boolean{
+  const wire=project.wires.find(item=>item.id===wireId);
+  if(!wire)return false;
+  const last=wire.points[wire.points.length-1];
+  const boards=assemblyBoards(project);
+  const touchesHole=(boardId:string,hole:BoardHole)=>{
+    const board=boards.find(item=>item.id===boardId);
+    if(!board)return false;
+    const [x,,z]=boardHoleWorld(board,hole);
+    return Math.hypot(x-last[0],z-last[2])<=0.1 &&
+      Math.min(Math.abs(last[1]),Math.abs(last[1]+board.definition.thicknessMm))<=0.4;
+  };
+  for(const joint of project.junctions??[]){
+    if(!joint.wireIds.includes(wireId)||!validElectricalJunction(project,joint))continue;
+    if(joint.kind==='solderedTap' &&
+      Math.hypot(last[0]-joint.pointMm[0],
+        last[1]-joint.pointMm[1],last[2]-joint.pointMm[2])<=0.1)return true;
+    if(joint.kind==='solderedHole'&&touchesHole(joint.boardId,joint.hole))return true;
+  }
+  for(const joint of wire.throughHoles??[])
+    if(touchesHole(joint.boardId??boards[0].id,joint.hole))return true;
+  return false;
+}
