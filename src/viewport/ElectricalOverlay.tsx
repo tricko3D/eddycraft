@@ -1,4 +1,4 @@
-import {useMemo} from 'react';
+import {useEffect,useMemo} from 'react';
 import * as THREE from 'three';
 import {useEditor} from '../app/store';
 import {electricalForProject,electricalNetColor} from '../domain/electrical';
@@ -21,6 +21,7 @@ function Airwire({from,to,color}:{from:Vec3;to:Vec3;color:string}){
     object.raycast=()=>{};
     return object;
   },[from,to,color]);
+  useEffect(()=>()=>{line.geometry.dispose();line.material.dispose();},[line]);
   return <primitive object={line} dispose={null}/>;
 }
 export function ElectricalOverlay({showAirwires}:{
@@ -32,12 +33,35 @@ export function ElectricalOverlay({showAirwires}:{
   const graph=useMemo(()=>electricalForProject(project),[project]);
   const activeGroup=selectedWireId?graph.groups['wire:'+selectedWireId]:null;
   const boards=assemblyBoards(project);
-  const highlighted=graph.pins.filter(pin=>
-    (activeGroup&&graph.groups[pin.id]===activeGroup)||
-    (!activeGroup&&selectedComponentId===pin.componentId));
+  const roots=new Set<string>();
+  if(activeGroup)roots.add(activeGroup);
+  else if(selectedComponentId)for(const pin of graph.pins)
+    if(pin.componentId===selectedComponentId)roots.add(graph.groups[pin.id]);
+  const highlighted=graph.pins.filter(pin=>roots.has(graph.groups[pin.id]));
+  const highlightedHoles=Object.entries(graph.groups).flatMap(([node,root])=>{
+    if(!roots.has(root))return [];
+    const parts=/^hole:(.+):(\d+):(\d+)$/.exec(node);
+    if(!parts)return [];
+    const board=boards.find(b=>b.id===parts[1]);
+    if(!board)return [];
+    const hole={column:Number(parts[2]),row:Number(parts[3])};
+    const [x,,z]=boardHoleWorld(board,hole);
+    const pin=graph.pins.find(p=>graph.groups[p.id]===root);
+    return [{id:node,board,x,z,color:electricalNetColor(pin?.netId??null)}];
+  });
   return <>
     {showAirwires&&graph.airwires.map(air=><Airwire key={air.id}
       from={air.from} to={air.to} color={electricalNetColor(air.netId)}/>)}
+    {highlightedHoles.map(contact=><group key={contact.id}
+      position={[contact.x,0,contact.z]} raycast={()=>null}>
+      {[0.22,-contact.board.definition.thicknessMm-0.22].map(y=>
+        <mesh key={y} rotation={[-Math.PI/2,0,0]} position={[0,y,0]}
+          raycast={()=>null}>
+          <ringGeometry args={[0.58,0.75,24]}/>
+          <meshBasicMaterial color={contact.color} side={THREE.DoubleSide}
+            transparent opacity={0.75} depthWrite={false}/>
+        </mesh>)}
+    </group>)}
     {highlighted.map(pin=>{
       const board=boards.find(b=>b.id===pin.boardId);
       const coords=board&&pin.hole?boardHoleWorld(board,pin.hole):pin.point;
