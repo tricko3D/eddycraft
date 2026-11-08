@@ -10,6 +10,9 @@ import {ViewportErrorBoundary} from './ViewportErrorBoundary';
 import {CameraNormalGizmo} from './CameraNormalGizmo';
 import {CAD_AXIS_LABELS,CAD_AXIS_COLORS} from './cad-axis-labels';
 import {beginLoading,type LoadingSession} from '../app/loading-tasks';
+import {finishProjectLoad,placedModelReadiness,
+  projectLoadAssets,projectLoadEpoch} from '../app/project-load-lifecycle';
+import {useModelAssets} from './model-assets';
 import {cameraMouseButtons,CAMERA_ORBIT} from './camera-navigation';
 import {cameraGridY,cameraUpY,reflectCameraHeight,toggleCameraViewSide,
   type CameraViewSide} from './camera-view-side';
@@ -210,8 +213,16 @@ function Scene({ visibility, displayStyle, cameraCommand, navigationInput, viewS
 
 export function Workspace3D({ visibility, displayStyle, cameraCommand, navigationInput, onComponentMenu, onProjector }: Workspace3DProps) {
   const [viewSide,setViewSide]=useState<CameraViewSide>('component');
-  const projectId=useEditor(state=>state.document.id);
-  const viewportEpoch=`${projectId}:${cameraCommand.revision}:${viewSide}`;
+  const project=useEditor(state=>state.document);
+  const models=useModelAssets(state=>state.records);
+  const activeProjectEpoch=projectLoadEpoch(project);
+  // Hold a completed loading epoch stable so completing an open does not
+  // itself remount the frame gate and flash another loading overlay.
+  const lastProjectEpoch=useRef(0);
+  if(activeProjectEpoch)lastProjectEpoch.current=activeProjectEpoch;
+  const viewportEpoch=`${project.id}:${cameraCommand.revision}:${viewSide}:${lastProjectEpoch.current}`;
+  const {done:readyModels,total:placedModels}=placedModelReadiness(project,models);
+  const [renderedEpoch,setRenderedEpoch]=useState('');
   const loadingRef=useRef<LoadingSession|null>(null);
   useEffect(()=>{
     const session=beginLoading('Preparing 3D viewport',{priority:5,blocking:true});
@@ -221,10 +232,27 @@ export function Workspace3D({ visibility, displayStyle, cameraCommand, navigatio
       if(loadingRef.current===session)loadingRef.current=null;
     };
   },[viewportEpoch]);
-  const onViewportReady=useCallback(()=>{
+  const onViewportReady=useCallback((epoch:string)=>{
+    if(epoch!==viewportEpoch)return;
     loadingRef.current?.finish();
     loadingRef.current=null;
-  },[]);
+    setRenderedEpoch(epoch);
+  },[viewportEpoch]);
+  useEffect(()=>{
+    if(!activeProjectEpoch)return;
+    projectLoadAssets(project,readyModels,placedModels);
+    if(renderedEpoch!==viewportEpoch||readyModels<placedModels)return;
+    // These two frames follow the model-store React commit. Without this
+    // fence, the loading UI can vanish before the actual scene is painted.
+    let second=0;
+    const first=requestAnimationFrame(()=>{
+      second=requestAnimationFrame(()=>finishProjectLoad(project));
+    });
+    return ()=>{
+      cancelAnimationFrame(first);
+      if(second)cancelAnimationFrame(second);
+    };
+  },[activeProjectEpoch,project,readyModels,placedModels,renderedEpoch,viewportEpoch]);
   const onToggleSide=useCallback(()=>setViewSide(toggleCameraViewSide),[]);
   const handleProjector = useCallback((fn:BoardProjector|null) => {
     onProjector?.(fn);
@@ -244,7 +272,7 @@ export function Workspace3D({ visibility, displayStyle, cameraCommand, navigatio
       >
         <Scene visibility={visibility} displayStyle={displayStyle}
           cameraCommand={cameraCommand} navigationInput={navigationInput} viewSide={viewSide}
-          onToggleSide={onToggleSide} onViewportReady={onViewportReady}
+          onToggleSide={onToggleSide} onViewportReady={()=>onViewportReady(viewportEpoch)}
           viewportEpoch={viewportEpoch}
           onComponentMenu={onComponentMenu}
           onProjector={handleProjector} />
