@@ -21,7 +21,8 @@ import {boardHoleWorld} from '../domain/geometry/board-frames';
 import {preservesWiredBoards} from '../domain/wire-board-invariants';
 import {insertWireBend,removeWireBend,translateWireSegment,
   wireJunctionsValid,addSolderTap} from '../domain/wire-editing';
-import {validElectricalJunction} from '../domain/electrical';
+import {validElectricalJunction,electricalForProject} from '../domain/electrical';
+import {isRoutableKiCadNet} from '../domain/kicad-nets';
 
 export type ActiveTool = 'select' | 'wire' | 'move';
 export type EditMode = 'board-join' | 'wire' | 'move';
@@ -72,6 +73,9 @@ interface EditorState {
   selectedWireId: string | null;
   selectedNetId: string | null;
   selectNet: (id:string)=>void;
+  setNetColor:(netId:string,color:string|null)=>boolean;
+  pinLocator:{componentId:string;padNumber:string;revision:number}|null;
+  locatePin:(componentId:string,padNumber:string)=>void;
   selectedWireSegmentIndex: number | null;
   selectedComponentId: string | null;
   selectedComponentIds:string[];
@@ -220,7 +224,7 @@ function exitEditMode() {
     placementGesture:null, wireHandleDragging:false,
     pendingEdgeJoin:null, boardSelectionActive:false, assemblySelected:false,
     selectedComponentId:null, selectedComponentIds:[],
-    activeWireId:null, selectedWireId:null, selectedNetId:null, selectedWireSegmentIndex:null,
+    activeWireId:null, selectedWireId:null, selectedNetId:null, pinLocator:null, selectedWireSegmentIndex:null,
     selectedHole:null, hoveredHole:null,
     shortcutOpen:false, notice:null,
   };
@@ -274,6 +278,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   setWireHandleDragging: (dragging) => set({wireHandleDragging: dragging}),
   selectedWireId: null,
   selectedNetId: null,
+  pinLocator:null,
   selectedWireSegmentIndex: null,
   selectedComponentId: null,
   selectedComponentIds:[],
@@ -378,10 +383,42 @@ export const useEditor = create<EditorState>((set, get) => ({
     const decision=editorDecision(state,'select-assembly');
     if(decision.kind==='reject')return {notice:decision.reason};
     if(!state.document.kicad?.components.some(c=>
-      Object.values(c.pins).includes(id)))return {};
+      Object.values(c.pins).includes(id)) || !isRoutableKiCadNet(id))return {};
     return {...selectTarget({kind:'net',id}),activeWireId:null,
       selectedWireSegmentIndex:null,tool:'select',notice:null};
   }),
+  setNetColor:(netId,color)=>{
+    const state=get();
+    if(!isRoutableKiCadNet(netId)||!state.document.kicad?.components.some(c=>
+      Object.values(c.pins).includes(netId))||
+      (color!==null&&!/^#[0-9a-f]{6}$/i.test(color)))return false;
+    const previous=state.document.netColors??{};
+    const next={...previous};
+    if(color===null)delete next[netId];
+    else next[netId]=color.toLowerCase();
+    if(JSON.stringify(next)===JSON.stringify(previous))return true;
+    set({...pushDocument(state,{...state.document,netColors:
+      Object.keys(next).length?next:undefined}),notice:null});
+    return true;
+  },
+  locatePin:(componentId,padNumber)=>{
+    const state=get();
+    const source=state.document.kicad?.components.find(c=>c.id===componentId);
+    if(!source||!isRoutableKiCadNet(source.pins[padNumber]??''))return;
+    const decision=editorDecision(state,'select-components');
+    if(decision.kind==='reject'){set({notice:decision.reason});return;}
+    const placed=state.document.placements?.some(p=>p.componentId===componentId);
+    const graph=electricalForProject(state.document);
+    const physical=graph.pins.some(pin=>pin.componentId===componentId&&
+      pin.padNumber===padNumber);
+    set({...selectTarget({kind:'components',ids:[componentId]}),
+      pinLocator:physical?{componentId,padNumber,
+        revision:(state.pinLocator?.revision??0)+1}:null,
+      tool:'select',notice:!placed?'Place '+source.reference+
+        ' before locating pin '+padNumber+'.':
+        !physical?'Physical pad '+source.reference+'.'+padNumber+
+        ' is not available in the imported footprint.':null});
+  },
   selectAssembly:()=>set(state=>{
     const decision=editorDecision(state,'select-assembly');
     if(decision.kind==='reject')return {notice:decision.reason};
@@ -1095,6 +1132,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     const state=get(),wire=state.document.wires.find(w=>w.id===id);
     if(!wire||wire.netId===netId||state.wireHandleDragging||
       (state.editSession&&state.editSession.kind!=='wire'))return false;
+    if(netId&&!isRoutableKiCadNet(netId))return false;
     if(netId&&!state.document.kicad?.components.some(c=>
       Object.values(c.pins).includes(netId)))return false;
     set({...pushDocument(state,{...state.document,
@@ -1223,7 +1261,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     document:normalized, savedSnapshot: JSON.stringify(normalized), projectPath: path,
     assemblySelected:false,history: [], future: [], selectedComponentId: null, selectedComponentIds:[], selectedWireId: null, selectedWireSegmentIndex:null, placementGesture: null,
     autoPlacementIssues:[],
-    activeWireId: null, wireHandleDragging:false, selectedNetId:null, selectedHole: null, hoveredHole: null,
+    activeWireId: null, wireHandleDragging:false, selectedNetId:null, pinLocator:null, selectedHole: null, hoveredHole: null,
     selectedBoardId:assemblyBoards(normalized)[0].id,
     boardSelectionActive:false,pendingEdgeJoin:null,
     editSession:null,shortcutOpen: false, tool: 'select', notice: null,
