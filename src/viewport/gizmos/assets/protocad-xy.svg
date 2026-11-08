@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <g id="rotate-ring" fill="none" stroke-linecap="round">
+    <circle cx="256" cy="256" r="169" stroke="#141411" stroke-width="34"/>
+    <circle cx="256" cy="256" r="169" stroke="#E5DCCD" stroke-width="25"/>
+  </g>
+  <g id="rotation-ticks" fill="#E5DCCD" stroke="#141411" stroke-width="4" stroke-linejoin="round">
+    <rect x="248" y="72" width="16" height="32" rx="2"/>
+    <rect x="248" y="408" width="16" height="32" rx="2"/>
+    <rect x="72" y="248" width="32" height="16" rx="2"/>
+    <rect x="408" y="248" width="32" height="16" rx="2"/>
+  </g>
+  <g id="axis-move" fill="#E5DCCD" stroke="#141411" stroke-width="5.5" stroke-linejoin="round" stroke-linecap="round">
+    <path id="move-z-negative" d="M256 140 L289 179 L273 179 L273 216 L239 216 L239 179 L223 179 Z"/>
+    <path id="move-z-positive" d="M256 372 L223 333 L239 333 L239 296 L273 296 L273 333 L289 333 Z"/>
+    <path id="move-x-negative" d="M140 256 L179 223 L179 239 L216 239 L216 273 L179 273 L179 289 Z"/>
+    <path id="move-x-positive" d="M372 256 L333 223 L333 239 L296 239 L296 273 L333 273 L333 289 Z"/>
+  </g>
+  <g id="move-free">
+    <rect x="229" y="229" width="54" height="54" rx="2" fill="#E5DCCD" stroke="#141411" stroke-width="6"/>
+  </g>
+</svg>
