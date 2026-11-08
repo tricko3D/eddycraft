@@ -5,6 +5,7 @@ import { padWorldPositionForPad } from './physical-placement';
 import { footprintOf } from './geometry/pad-contacts';
 import { type Vec3 } from './geometry';
 import {routeThroughHoles} from './route-drag';
+import {isRoutableKiCadNet} from './kicad-nets';
 
 export interface ElectricalPin {
   id: string; componentId: string; reference: string; padNumber: string;
@@ -127,7 +128,7 @@ export function analyzeElectrical(project:ProjectDocument):ElectricalGraph{
   for(const source of project.kicad?.components??[]){
     const placement=placed.get(source.id);
     const footprint=footprintOf(project,source.id);
-    const connected=Object.entries(source.pins).filter(([,net])=>Boolean(net));
+    const connected=Object.entries(source.pins).filter(([,net])=>isRoutableKiCadNet(net));
     for(const [,net] of connected)knownNets.add(net);
     if(!connected.length)continue;
     if(!placement||!footprint){
@@ -143,7 +144,7 @@ export function analyzeElectrical(project:ProjectDocument):ElectricalGraph{
     const matched=new Set<string>();
     footprint.pads.forEach((pad,index)=>{
       const netId=source.pins[pad.number];
-      if(!netId)return;
+      if(!netId || !isRoutableKiCadNet(netId))return;
       matched.add(pad.number);
       const [lx,ly,lz]=padWorldPositionForPad(board.definition,placement,footprint,pad);
       const [x,z]=boardToWorldXZ(board,lx,lz);
