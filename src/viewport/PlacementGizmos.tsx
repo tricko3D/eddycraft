@@ -14,7 +14,7 @@ import {
 import type { GizmoLayout } from './component-gizmo-layout';
 import {startPointerDrag,type PointerDragSession} from '../input/pointer-controller';
 import {GIZMO_PIXELS} from './gizmos/gizmo-theme';
-import {PlanarComponentControls,ComponentFlipControl,type PlanarHandle,type PlanarAction} from './gizmos/PlanarComponentControls';
+import {PlanarComponentControls,type PlanarHandle,type PlanarAction} from './gizmos/PlanarComponentControls';
 import {gizmoScreenScale} from './gizmos/screen-size';
 export {GIZMO_THICKNESS} from './gizmos/gizmo-theme';
 
@@ -23,8 +23,8 @@ type Drag = PointerDragSession;
 const DEG = 180 / Math.PI;
 const RAD = Math.PI / 180;
 
-/** Component gizmo: all planar move and rotate elements share exactly one
- * board-face world Y. Only the side-flip marker extends along world Y. */
+/** Component gizmo: planar move and rotate controls share exactly one
+ * board-face world Y. Flipping is a contextual S-menu action, not a 3D handle. */
 export function PlacementGizmos({componentId,placement,board,boardInstance,footprint,layout,groupMode=false}:{
   componentId:string;
   placement:ComponentPlacement;
@@ -203,17 +203,10 @@ export function PlacementGizmos({componentId,placement,board,boardInstance,footp
 
   const hover=(handle:Handle|null)=>{
     setHovered(handle);
-    document.body.style.cursor=handle?(handle==='flip'?'pointer':'grab'):'';
+    document.body.style.cursor=handle?'grab':'';
   };
   return <group ref={ringVisual} position={[x,planeY,z]}>
     <PlanarComponentControls radius={radius} markerAngle={markerAngle}
       hovered={hovered} onBegin={begin} onHover={hover}/>
-    <ComponentFlipControl radius={radius}
-      toBottom={placement.side==='top'} hovered={hovered==='flip'}
-      onHover={hover}
-      onFlip={()=>{
-        if(groupMode)useEditor.getState().flipSelectedGroup();
-        else useEditor.getState().flipSelectedComponent();
-      }}/>
   </group>;
 }
