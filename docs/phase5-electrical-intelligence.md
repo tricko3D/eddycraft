@@ -33,6 +33,17 @@ KiCad net names use stable hashed colors; unassigned conductors retain a neutral
 physical status until a unique net is established. A net contradiction reports
 an electrical short rather than assigning an arbitrary color.
 
+Virtual footprints now render for staged components outside a board's drilled
+outline, including previews, using the same footprint frame as placed models;
+their visibility is independent of showing the actual component geometry.
+The Assembly tab also provides a one-click Top/Isometric view switch with a
+stable plan-view camera orientation. Show/Hide has independent Copper and
+Solder layers: Copper affects visible rings, edge fingers and metallic rims
+while preserving the drilled substrate and pointer hit targets; Solder
+affects component fillets and wire terminals/taps without changing the
+electrical graph or hiding wires/leads. Both layers default to visible and
+old local view preferences are upgraded with these defaults.
+
 The footprint display on either face uses thicker high-contrast contours,
 dark-bordered pad outlines and larger pin/net labels to remain legible over
 dense copper holes at normal zoom. Both existing independent footprint
