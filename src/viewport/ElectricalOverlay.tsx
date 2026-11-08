@@ -2,23 +2,39 @@ import {useMemo,useRef,useState} from 'react';
 import {useFrame} from '@react-three/fiber';
 import {Line} from '@react-three/drei';
 import * as THREE from 'three';
+import type {Line2} from 'three/examples/jsm/lines/Line2.js';
+import type {LineSegments2} from 'three/examples/jsm/lines/LineSegments2.js';
+import type {LineMaterial} from 'three/examples/jsm/lines/LineMaterial.js';
 import {useEditor} from '../app/store';
 import {electricalForProject,projectNetColor} from '../domain/electrical';
 import {assemblyBoards} from '../domain/document';
 import {boardHoleWorld} from '../domain/geometry/board-frames';
 import type {Vec3} from '../domain/geometry';
 
-/** Screen-space debug airwires stay legible regardless of zoom, camera side
- * or board occlusion. They are read-only graphics and never intercept picking. */
-function Airwire({from,to,selected}:{from:Vec3;to:Vec3;selected:boolean}){
-  return <Line
-    points={[from,to]}
-    color={selected?'#ff0033':'#ed0030'}
-    lineWidth={selected?4:3}
-    depthTest={false} depthWrite={false}
-    renderOrder={500}
+/** Read-only overlay lines are visible through boards and never pickable.
+ * Unselected connections are solid red; the selected net gets a bright orange
+ * marching-dash pattern whose offset advances without rebuilding geometry. */
+function AnimatedAirwire({from,to}:{from:Vec3;to:Vec3}){
+  const line=useRef<Line2|LineSegments2>(null);
+  useFrame(({clock})=>{
+    if(line.current){
+      // Drei Line uses Three's wide-line LineMaterial, which exposes dashOffset.
+      const material=line.current.material as LineMaterial;
+      material.dashOffset=-(clock.elapsedTime*3.5);
+    }
+  });
+  return <Line ref={line} points={[from,to]}
+    color="#ff9900" lineWidth={4}
+    dashed dashSize={1.6} gapSize={1.3} dashScale={1}
+    depthTest={false} depthWrite={false} renderOrder={510}
     raycast={()=>{}}
   />;
+}
+function Airwire({from,to,selected}:{from:Vec3;to:Vec3;selected:boolean}){
+  return selected?<AnimatedAirwire from={from} to={to}/>:
+    <Line points={[from,to]} color="#ed0030" lineWidth={3}
+      depthTest={false} depthWrite={false} renderOrder={500}
+      raycast={()=>{}}/>;
 }
 /** A temporary, non-pickable dual-face locator for a selected physical pin.
  * The ring and centre glow are deliberately drawn through component meshes. */
