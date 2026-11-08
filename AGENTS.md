@@ -28,10 +28,14 @@ Read this file before modifying any code. The repository owner delegates technic
   as the compass turns: counteract its parent GizmoHelper quaternion every
   frame. It is a plain green rectangular **3D box mesh** and a black
   perpendicular 3D arrow made from shaft and cone meshes (not a 2D sprite).
-  Give this assembly only a **slight** fixed perspective tilt (roughly 20°
-  from straight-on), with thin, near-black outlines on all visible box edges.
-  Clicking reverses the arrow along the plate normal (up/down) and changes the
-  camera's view normal; the board itself stays in the same orientation.
+  The plate geometry must lie in its own **local XZ plane**, with the
+  perpendicular black cylinder+cone pointing along **local Y**. Do not put
+  the plate on XY with the arrow along Z: from a front-facing HUD view that
+  projects as a black dot rather than an upright shaft. Set
+  `HUD_BOARD_PITCH_DEG` in `CameraNormalGizmo.tsx` (initially 42°) to adjust
+  the fixed perspective angle, with thin black outlines on all visible box
+  edges. The plate stays screen-stationary, while clicking reverses only the
+  arrow's normal (up/down) and the camera's view normal.
   Avoid text, textures, or labels on the plate.
   The compass uses CAD-facing axis labels X/Y/Z with Z upward, even though
   Three.js internal axes remain X/Y/Z with Y upward. Map world X -> CAD X,
