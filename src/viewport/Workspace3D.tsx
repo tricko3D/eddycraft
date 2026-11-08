@@ -1,12 +1,13 @@
 import { useCallback, useEffect } from 'react';
 import { Canvas, events as fiberEvents, useThree } from '@react-three/fiber';
-import { GizmoHelper, GizmoViewport, TrackballControls } from '@react-three/drei';
+import { GizmoHelper, GizmoViewport, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { BoardsScene } from './BoardsScene';
 import { Wires } from './Wires';
 import { prioritizeEditorIntersections } from './gizmos/viewport-picking';
 import { PlacedComponents } from './PlacedComponents';
 import {ViewportErrorBoundary} from './ViewportErrorBoundary';
+import {cameraMouseButtons,CAMERA_ORBIT} from './camera-navigation';
 import { useEditor } from '../app/store';
 import type {BoardProjection} from '../domain/placement-validation';
 import {projectRayToBoard} from '../domain/geometry/board-projector';
@@ -124,29 +125,15 @@ function Scene({ visibility, displayStyle, cameraCommand, navigationInput, onCom
           showFootprintComponentSide={visibility.footprintComponentSide}
           showFootprintSolderSide={visibility.footprintSolderSide}
           onComponentMenu={onComponentMenu}/>}
-      <TrackballControls
+      <OrbitControls
         enabled={!manipulating && !wireHandleDragging}
         makeDefault
-        target={[0, 0, 0]}
-        mouseButtons={navigationInput === 'mouse'
-          ? {
-              // Original desktop mouse mapping.
-              LEFT: -1 as THREE.MOUSE,
-              MIDDLE: THREE.MOUSE.ROTATE,
-              RIGHT: THREE.MOUSE.PAN,
-            }
-          : {
-              // Works on MacBook and Windows precision trackpads.
-              LEFT: THREE.MOUSE.ROTATE,
-              MIDDLE: THREE.MOUSE.DOLLY,
-              RIGHT: THREE.MOUSE.PAN,
-            }}
+        target={[0,0,0]}
+        mouseButtons={cameraMouseButtons(navigationInput)}
         zoomSpeed={-1}
         minDistance={12}
         maxDistance={260}
-        staticMoving={false}
-        dynamicDampingFactor={0.14}
-        rotateSpeed={1.25}
+        {...CAMERA_ORBIT}
       />
       <CameraController command={cameraCommand} />
       <BoardProjectionBridge onProjector={onProjector}/>
