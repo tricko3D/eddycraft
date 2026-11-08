@@ -864,6 +864,7 @@ button svg { flex: 0 0 auto; }
 .assembly-view-trigger {display:flex;align-items:center;gap:3px;height:29px;min-width:44px;
   justify-content:center;padding:0 7px;background:transparent;border:1px solid transparent;
   border-radius:4px;color:#627080;cursor:pointer;}
+.assembly-view-preset-label {font-size:10px;font-weight:700;letter-spacing:.1px;}
 .assembly-view-trigger:hover,.assembly-view-trigger.open {color:#235fca;background:#e6edf9;
   border-color:#d2e0f5;}
 .assembly-view-trigger:focus-visible,.assembly-view-dropdown button:focus-visible {
