@@ -97,6 +97,35 @@ describe('editor document commands', () => {
     expect(useEditor.getState().wireHandleDragging).toBe(false);
   });
 
+  it('starts wires on the physically nearest picked copper side',()=>{
+    const editor=useEditor.getState();
+    const board=editor.document.board;
+    editor.setTool('wire');
+    editor.startWire({column:7,row:7,side:'bottom'});
+    const underside=useEditor.getState().document.wires[0];
+    expect(underside.points[0][1]).toBeCloseTo(-board.thicknessMm-.06);
+    expect(underside.points[1][1]).toBeLessThan(underside.points[0][1]);
+    // Face choice is transient and is intentionally not serialized in the
+    // wire's permanent drilled-hole address.
+    expect(underside.start.hole).toEqual({column:7,row:7});
+    editor.finishCurrentWire();
+    editor.startWire({column:8,row:7,side:'top'});
+    const top=useEditor.getState().document.wires[1];
+    expect(top.points[0][1]).toBeCloseTo(.06);
+    expect(top.points[1][1]).toBeGreaterThan(top.points[0][1]);
+    expect(top.start.hole).toEqual({column:8,row:7});
+  });
+
+  it('retains a bottom-face selection when switching from select to wire',()=>{
+    const editor=useEditor.getState();
+    const board=editor.document.board;
+    editor.startWire({column:3,row:4,side:'bottom'});
+    expect(useEditor.getState().selectedHole?.side).toBe('bottom');
+    editor.setTool('wire');
+    const created=useEditor.getState().document.wires[0];
+    expect(created.points[0][1]).toBeCloseTo(-board.thicknessMm-.06);
+  });
+
   it('starts wiring through a mounted component without activating its selection',()=>{
     const imported:KiCadImport={
       sourcePath:'board.kicad_pro',schematicPath:'board.kicad_sch',
