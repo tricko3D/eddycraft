@@ -56,13 +56,13 @@ describe('3D viewport visibility and shading preferences',()=>{
     expect(partial.style).toBe('wireframe');
     expect(partial.visibility).toEqual({
       footprintComponentSide:false,footprintSolderSide:false,
-      components:true,wires:true,board:true,grid:true,
+      components:true,wires:true,airwires:true,board:true,grid:true,
     });
     expect(parseAssemblyViewSettings({
       style:'shaded',visibility:{footprints:false},
     }).visibility).toEqual({
       footprintComponentSide:false,footprintSolderSide:false,
-      components:true,wires:true,board:true,grid:true,
+      components:true,wires:true,airwires:true,board:true,grid:true,
     });
     // The old single Footprints preference migrates onto the solder side.
     const migrated=parseAssemblyViewSettings({
