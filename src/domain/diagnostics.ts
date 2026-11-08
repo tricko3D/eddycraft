@@ -2,7 +2,7 @@ import {assemblyBoards,type ProjectDocument} from './document';
 import {boardCollisionPairs} from './board-assembly';
 import {validatePlacement,isStagedOffBoard} from './placement-validation';
 import {boardHasHole} from './perfboard-library';
-import {analyzeElectrical} from './electrical';
+import {electricalForProject} from './electrical';
 import type {PlaceAllIssue} from './place-all';
 import {componentCollisionPairs} from './component-collisions';
 import type {ModelRecord} from '../viewport/model-assets';
@@ -96,7 +96,7 @@ export function collectDiagnostics(
   }
   // Electrical topology is a distinct, document-derived diagnostic source.
   // A physical collision warning can never certify a net as connected.
-  for(const fault of analyzeElectrical(doc).faults) {
+  for(const fault of electricalForProject(doc).faults) {
     all.push({id:'Electrical:'+fault.id,severity:fault.severity,
       source:'Electrical '+fault.code,message:fault.message,
       componentId:fault.componentId,wireId:fault.wireId});
