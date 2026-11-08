@@ -69,6 +69,53 @@ describe('Phase 5 editor integration and persisted solder joints',()=>{
     useEditor.getState().setDocument(createDocument());
     expect(useEditor.getState().selectedNetId).toBeNull();
   });
+  it('persists custom net colours through undo/redo without editing the imported KiCad source',()=>{
+    const {doc}=setup();
+    doc.kicad={sourcePath:'test',schematicPath:'test',cliVersion:'10',
+      sheets:[],netCount:1,components:[{
+        id:'pin-a',reference:'J1',value:'',footprint:'T:One',
+        libraryId:'Test',sheetPath:'/',pins:{'1':'SIGNAL','2':'unconnected-(J1-Pin_2)'},
+      }]};
+    useEditor.getState().setDocument(doc);
+    expect(useEditor.getState().setNetColor('SIGNAL','#FFAA00')).toBe(true);
+    expect(useEditor.getState().document.netColors?.SIGNAL).toBe('#ffaa00');
+    expect(useEditor.getState().document.kicad).toEqual(doc.kicad);
+    expect(isProjectDocument(JSON.parse(JSON.stringify(useEditor.getState().document)))).toBe(true);
+    expect(useEditor.getState().setNetColor('unconnected-(J1-Pin_2)','#123456')).toBe(false);
+    expect(useEditor.getState().setNetColor('SIGNAL','red')).toBe(false);
+    useEditor.getState().undo();
+    expect(useEditor.getState().document.netColors?.SIGNAL).toBeUndefined();
+    useEditor.getState().redo();
+    expect(useEditor.getState().document.netColors?.SIGNAL).toBe('#ffaa00');
+    expect(useEditor.getState().setNetColor('SIGNAL',null)).toBe(true);
+    expect(useEditor.getState().document.netColors).toBeUndefined();
+  });
+  it('locates a placed pad transiently and renews the locator on repeated clicks',()=>{
+    const {doc}=setup();
+    doc.kicad={sourcePath:'test',schematicPath:'test',cliVersion:'10',
+      sheets:[],netCount:1,footprints:{'T:One':{
+        id:'T:One',anchorPad:'1',boundsMm:[-.6,-.6,.6,.6],
+        graphics:[],models:[],pads:[{number:'1',kind:'thru_hole',
+          shape:'circle',atMm:[0,0],rotationDeg:0,sizeMm:[1,1],
+          drillMm:[.7,.7],layers:['*.Cu']}],
+      }},components:[{id:'pin-a',reference:'J1',value:'',
+        footprint:'T:One',libraryId:'Test',sheetPath:'/',
+        pins:{'1':'SIGNAL','2':'unconnected-(J1-Pin_2)'}}]};
+    doc.placements=[{componentId:'pin-a',
+      anchorHole:{column:5,row:5},side:'top',rotationQuarterTurns:0}];
+    useEditor.getState().setDocument(doc);
+    useEditor.getState().locatePin('pin-a','1');
+    expect(useEditor.getState().selectedComponentId).toBe('pin-a');
+    expect(useEditor.getState().pinLocator).toMatchObject({
+      componentId:'pin-a',padNumber:'1',revision:1});
+    expect(isDocumentDirty(useEditor.getState())).toBe(false);
+    useEditor.getState().locatePin('pin-a','1');
+    expect(useEditor.getState().pinLocator?.revision).toBe(2);
+    useEditor.getState().locatePin('pin-a','2');
+    expect(useEditor.getState().pinLocator?.revision).toBe(2);
+    useEditor.getState().setDocument(createDocument());
+    expect(useEditor.getState().pinLocator).toBeNull();
+  });
   it('removes dependent physical joints when a conductor is deleted',()=>{
     const {board}=setup();
     expect(useEditor.getState().addWireHoleTap('physical-wire',board.id,
