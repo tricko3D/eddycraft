@@ -13,7 +13,14 @@ const SHAFT_LENGTH=25;
 const TIP_LENGTH=11;
 const TIP_RADIUS=6;
 const SHAFT_RADIUS=2.7;
-const HUD_TILT=new THREE.Euler(-0.34,0.08,-0.015);
+/** HUD board's visible incline. Fine-tune this one variable (degrees):
+ * 0° is edge-on, 90° faces the camera. A value around 42° keeps the board
+ * visibly three-dimensional and the perpendicular arrow visibly upright.
+ */
+export const HUD_BOARD_PITCH_DEG=42;
+const HUD_TILT=new THREE.Euler(
+  THREE.MathUtils.degToRad(HUD_BOARD_PITCH_DEG),0.08,0,
+);
 
 export function CameraNormalGizmo({side,onToggle}:{
   side:CameraViewSide;onToggle:()=>void;
@@ -24,7 +31,7 @@ export function CameraNormalGizmo({side,onToggle}:{
   const inverse=useMemo(()=>new THREE.Quaternion(),[]);
   const fixedOffset=useMemo(()=>new THREE.Vector3(-90,0,0),[]);
   const edgeSource=useMemo(()=>new THREE.BoxGeometry(
-    BOARD_WIDTH,BOARD_HEIGHT,BOARD_THICKNESS),[]);
+    BOARD_WIDTH,BOARD_THICKNESS,BOARD_HEIGHT),[]);
   useFrame(()=>{
     const target=root.current;
     if(!target?.parent)return;
@@ -55,7 +62,7 @@ export function CameraNormalGizmo({side,onToggle}:{
     <group rotation={HUD_TILT}>
       {/* The rectangle is one solid mesh, not a screen-space sprite. */}
       <mesh>
-        <boxGeometry args={[BOARD_WIDTH,BOARD_HEIGHT,BOARD_THICKNESS]}/>
+        <boxGeometry args={[BOARD_WIDTH,BOARD_THICKNESS,BOARD_HEIGHT]}/>
         <meshBasicMaterial color={hovered?'#32a779':'#268b62'}
           toneMapped={false}/>
       </mesh>
@@ -64,19 +71,21 @@ export function CameraNormalGizmo({side,onToggle}:{
         <edgesGeometry args={[edgeSource,1]}/>
         <lineBasicMaterial color="#101411" toneMapped={false}/>
       </lineSegments>
-      {/* Cylinder and cone are actual 3D meshes along the board normal.
-          Reversing the whole arrow makes its tip project below the board
-          in solder-up mode, without rotating the green board itself. */}
-      <group rotation={[0,side==='component'?0:Math.PI,0]}>
-        <mesh position={[0,0,BOARD_THICKNESS/2+SHAFT_LENGTH/2]}
-          rotation={[Math.PI/2,0,0]}>
+      {/* Board lies in its local XZ plane. The arrow stands perpendicular,
+          along local +Y, not toward the camera along +Z. This produces the
+          upright silhouette the previous version lacked. */}
+      <group rotation={[0,0,side==='component'?0:Math.PI]}>
+        <mesh position={[0,BOARD_THICKNESS/2+SHAFT_LENGTH/2,0]}
+          renderOrder={5}>
           <cylinderGeometry args={[SHAFT_RADIUS,SHAFT_RADIUS,SHAFT_LENGTH,16]}/>
-          <meshBasicMaterial color="#111512" toneMapped={false}/>
+          <meshBasicMaterial color="#111512" depthTest={false}
+            toneMapped={false}/>
         </mesh>
-        <mesh position={[0,0,BOARD_THICKNESS/2+SHAFT_LENGTH+TIP_LENGTH/2]}
-          rotation={[Math.PI/2,0,0]}>
+        <mesh position={[0,BOARD_THICKNESS/2+SHAFT_LENGTH+TIP_LENGTH/2,0]}
+          renderOrder={6}>
           <coneGeometry args={[TIP_RADIUS,TIP_LENGTH,20]}/>
-          <meshBasicMaterial color="#111512" toneMapped={false}/>
+          <meshBasicMaterial color="#111512" depthTest={false}
+            toneMapped={false}/>
         </mesh>
       </group>
     </group>
