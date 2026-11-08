@@ -191,12 +191,13 @@ function Scene({ visibility, displayStyle, cameraCommand, navigationInput, viewS
       <directionalLight position={[-25, 18, -15]} intensity={0.8} />
       {visibility.grid && <gridHelper args={[250, 100, '#d5d9e1', '#e0e4ea']}
         position={[0,cameraGridY(viewSide),0]} />}
-      {visibility.board && <BoardsScene displayStyle={displayStyle}/>}
-      {visibility.wires && <Wires displayStyle={displayStyle}/>}
+      {visibility.board && <BoardsScene displayStyle={displayStyle} showCopper={visibility.copper}/>}
+      {visibility.wires && <Wires displayStyle={displayStyle} showSolder={visibility.solder}/>}
       <ElectricalOverlay showAirwires={visibility.airwires}/>
       {(visibility.components || visibility.footprintComponentSide ||
         visibility.footprintSolderSide) && <PlacedComponents
           displayStyle={displayStyle} showComponents={visibility.components}
+          showSolder={visibility.solder}
           showFootprintComponentSide={visibility.footprintComponentSide}
           showFootprintSolderSide={visibility.footprintSolderSide}
           onComponentMenu={onComponentMenu}/>}
