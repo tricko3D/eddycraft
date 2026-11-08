@@ -94,12 +94,13 @@ function SolderFillet({ site, board, displayStyle }: {
 }
 
 export function ComponentSolderJoints({board,placement,footprint,solderedSites,
-  displayStyle='shaded'}:{
+  displayStyle='shaded',showSolder=true}:{
   board:BoardDefinition;
   placement:ComponentPlacement;
   footprint:PhysicalFootprint;
   solderedSites:ReadonlySet<string>;
   displayStyle?:AssemblyDisplayStyle;
+  showSolder?:boolean;
 }) {
   const attachments=useMemo(()=>componentLeadAttachments(board,placement,footprint),
     [board,placement,footprint]);
@@ -116,7 +117,7 @@ export function ComponentSolderJoints({board,placement,footprint,solderedSites,
       return <group key={site.padIndex}>
         <BentComponentLead site={site} board={board}
           side={placement.side} displayStyle={displayStyle}/>
-        {first && !solderFromWires.has(key) &&
+        {showSolder && first && !solderFromWires.has(key) &&
           <SolderFillet site={site} board={board} displayStyle={displayStyle}/>}
       </group>;
     })}
