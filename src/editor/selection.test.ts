@@ -8,6 +8,7 @@ describe('exclusive editor selection',()=>{
       {kind:'components',ids:['A']} as const,
       {kind:'components',ids:['B','C','B']} as const,
       {kind:'wire',id:'wire1'} as const,
+      {kind:'net',id:'GND'} as const,
       {kind:'hole',hole:{column:2,row:3,boardId:'secondary'}} as const,
       {kind:'board'} as const,
       {kind:'assembly'} as const,
@@ -17,7 +18,8 @@ describe('exclusive editor selection',()=>{
       const resolved=selectionTarget(snapshot);
       expect(resolved.kind).toBe(target.kind);
       const flags=[snapshot.selectedComponentIds.length>0,
-        snapshot.selectedWireId!==null,snapshot.selectedHole!==null,
+        snapshot.selectedWireId!==null,snapshot.selectedNetId!==null,
+        snapshot.selectedHole!==null,
         snapshot.boardSelectionActive,snapshot.assemblySelected];
       expect(flags.filter(Boolean)).toHaveLength(target.kind==='none'?0:1);
     }
