@@ -39,6 +39,22 @@ shows its pin count and remaining missing physical links or unresolved pad
 locations. Expanding a net lists component pin references, and selecting a
 net highlights the corresponding graph-connected physical pads and wires.
 Net selection is transient and does not dirty the saved assembly.
+Generated KiCad `unconnected-(...)` NC names are deliberately excluded
+from routable nets, missing-connection reports and the browser without rewriting
+the original KiCad source. Named genuine single-pin nets are still shown.
+
+Clicking a net opens its Properties panel with pin and unresolved-link counts,
+physical wire and short statistics, and a per-assembly editable display colour.
+Overrides are validated hexadecimal colours, stored in optional
+`ProjectDocument.netColors`, and fully undoable. Airwires remain red instead
+of inheriting the individual net colour.
+
+Clicking a specific net pin locates that pad on the 3D assembly with a temporary
+four-second pulsing glow ring and core, drawn through geometry from the
+appropriate physical board face (both faces for through-hole pads). The effect
+is non-pickable and does not enter saved project data. For unplaced components
+or missing footprint pad geometry, the Inspector selects the component but the
+application reports that the physical pin cannot be located.
 
 Airwires are vivid, screen-width red debugging lines rendered without depth
 occlusion on either side of the boards, independent of the net-specific colors
