@@ -1,7 +1,7 @@
 import {useMemo} from 'react';
 import * as THREE from 'three';
 import {useEditor} from '../app/store';
-import {analyzeElectrical,electricalNetColor} from '../domain/electrical';
+import {electricalForProject,electricalNetColor} from '../domain/electrical';
 import {assemblyBoards} from '../domain/document';
 import {boardHoleWorld} from '../domain/geometry/board-frames';
 import type {Vec3} from '../domain/geometry';
@@ -29,7 +29,7 @@ export function ElectricalOverlay({showAirwires}:{
   const project=useEditor(s=>s.document);
   const selectedWireId=useEditor(s=>s.selectedWireId);
   const selectedComponentId=useEditor(s=>s.selectedComponentId);
-  const graph=useMemo(()=>analyzeElectrical(project),[project]);
+  const graph=useMemo(()=>electricalForProject(project),[project]);
   const activeGroup=selectedWireId?graph.groups['wire:'+selectedWireId]:null;
   const boards=assemblyBoards(project);
   const highlighted=graph.pins.filter(pin=>
