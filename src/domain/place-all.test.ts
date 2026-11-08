@@ -3,7 +3,7 @@ import {createDocument,assemblyBoards,type PhysicalFootprint} from './document';
 import {createAdditionalBoard} from './board-assembly';
 import {PERFBOARD_PRESETS,makeCustomBoard} from './perfboard-library';
 import {isStagedOffBoard} from './placement-validation';
-import {planPlaceAll} from './place-all';
+import {planPlaceAll,planPlaceAllSteps} from './place-all';
 
 const footprint:PhysicalFootprint={id:'Test:DIP',pads:[
   {number:'1',kind:'thru_hole',shape:'circle',atMm:[0,0],rotationDeg:0,sizeMm:[1.5,1.5],drillMm:[.8,.8],layers:['*.Cu']},
@@ -17,6 +17,22 @@ function project(){
   return doc;
 }
 describe('Place All',()=>{
+  it('time-slices the same deterministic placement plan and reports real progress',()=>{
+    const doc=project();
+    const expected=planPlaceAll(doc);
+    const iterator=planPlaceAllSteps(doc);
+    const progress:{completed:number;total:number;reference:string}[]=[];
+    let step=iterator.next();
+    while(!step.done){
+      progress.push(step.value);
+      step=iterator.next();
+    }
+    expect(step.value).toEqual(expected);
+    expect(progress.length).toBeGreaterThan(0);
+    expect(progress.at(-1)).toMatchObject({completed:2,total:2});
+    expect(doc.placements).toEqual([]);
+  });
+
   it('does not move manual components and handles already placed parts',()=>{
     const doc=project();
     doc.placements=[{componentId:'U1',anchorHole:{column:1,row:1},rotationQuarterTurns:0,side:'top',locked:true}];

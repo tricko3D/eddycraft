@@ -87,3 +87,47 @@ jobs:
           name: protocad-windows
           path: src-tauri/target/release/bundle/nsis/*
           if-no-files-found: error
+
+  # macOS packaging must use the macOS override. The shared Windows bundle
+  # configuration intentionally only produces NSIS installers.
+  native-macos:
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name == 'run-native') }}
+    runs-on: macos-15
+    env:
+      npm_config_cache: ${{ github.workspace }}/.npm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Restore npm package downloads
+        uses: actions/cache@v4
+        with:
+          path: .npm
+          key: ${{ runner.os }}-npm-downloads-${{ hashFiles('package.json') }}
+          restore-keys: |
+            ${{ runner.os }}-npm-downloads-
+      - name: Restore compiled Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          shared-key: protocad-macos
+          cache-on-failure: true
+      - name: Install dependencies
+        run: npm install --prefer-offline --no-audit --no-fund
+      - name: Generate macOS app icons
+        run: npx tauri icon src-tauri/icon.svg
+      - name: Frontend bundle
+        run: npm run build
+      - name: Rust unit tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+      - name: macOS Tauri bundle
+        run: npm run tauri:build -- --config src-tauri/tauri.ci.conf.json --config src-tauri/tauri.macos.conf.json
+      - name: Attach macOS disk image
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: protocad-macos
+          path: src-tauri/target/release/bundle/dmg/*.dmg
+          if-no-files-found: error

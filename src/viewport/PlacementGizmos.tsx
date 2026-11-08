@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Line } from '@react-three/drei';
+import { useEffect, useRef, useState } from 'react';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useEditor } from '../app/store';
@@ -14,84 +13,18 @@ import {
 } from '../domain/gizmo-movement';
 import type { GizmoLayout } from './component-gizmo-layout';
 import {startPointerDrag,type PointerDragSession} from '../input/pointer-controller';
-import {AxisHandleVisual} from './gizmos/AxisHandleVisual';
-import {GIZMO_PIXELS,GIZMO_THICKNESS} from './gizmos/gizmo-theme';
-import {GIZMO_PICK_DATA} from './gizmos/viewport-picking';
+import {GIZMO_PIXELS} from './gizmos/gizmo-theme';
+import {PlanarComponentControls,type PlanarHandle,type PlanarAction} from './gizmos/PlanarComponentControls';
 import {gizmoScreenScale} from './gizmos/screen-size';
 export {GIZMO_THICKNESS} from './gizmos/gizmo-theme';
 
-type Handle = 'x+' | 'x-' | 'z+' | 'z-' | 'rotate' | 'flip';
+type Handle = PlanarHandle;
 type Drag = PointerDragSession;
-const X_COLOR = '#ff383f';
-const Z_COLOR = '#1677ff';
-const ROTATE_COLOR = '#ffb300';
-const FLIP_COLOR = '#00cb8a';
 const DEG = 180 / Math.PI;
 const RAD = Math.PI / 180;
-const UP = new THREE.Vector3(0,1,0);
-const ARROWS: {
-  id: Handle; axis:'x'|'z'; direction:[number,number,number]; color:string;
-}[] = [
-  {id:'x+',axis:'x',direction:[1,0,0],color:X_COLOR},
-  {id:'x-',axis:'x',direction:[-1,0,0],color:X_COLOR},
-  {id:'z+',axis:'z',direction:[0,0,1],color:Z_COLOR},
-  {id:'z-',axis:'z',direction:[0,0,-1],color:Z_COLOR},
-];
 
-function ArrowHandle({color,direction,distance,active,onHover,onPointerDown}:{
-  color:string;
-  direction:[number,number,number];
-  distance:number;
-  active:boolean;
-  onHover:(hovered:boolean)=>void;
-  onPointerDown:(event:ThreeEvent<PointerEvent>)=>void;
-}) {
-  const unit=useMemo(()=>new THREE.Vector3(...direction),[direction]);
-  const quaternion=useMemo(
-    ()=>new THREE.Quaternion().setFromUnitVectors(UP,unit),[unit]);
-  const length=5.8;
-  return <group
-    onPointerDown={onPointerDown}
-    onPointerOver={event=>{
-      event.stopPropagation();onHover(true);document.body.style.cursor='grab';
-    }}
-    onPointerOut={event=>{
-      event.stopPropagation();onHover(false);document.body.style.cursor='';
-    }}
-    onClick={event=>event.stopPropagation()}>
-    <group position={unit.clone().multiplyScalar(distance)} quaternion={quaternion}>
-      <AxisHandleVisual color={color} shaftLength={length}
-        shaftCenterY={length/2} headCenterY={length+0.8}
-        shaftRadius={(active?0.24:0.17)*GIZMO_THICKNESS}
-        headRadius={(active?0.63:0.5)*GIZMO_THICKNESS}
-        headHeight={1.75} hitRadius={1.35} hitLength={length+1.7}/>
-    </group>
-  </group>;
-}
-
-function FlipArrow({up,active}:{
-  up:boolean; active:boolean;
-}) {
-  const color=active?FLIP_COLOR:'#38e0c2';
-  const opacity=active?1:0.58;
-  return <group position={[up?-0.85:0.85,0,0]}
-    rotation={up?[0,0,0]:[Math.PI,0,0]}>
-    <mesh position={[0,0.2,0]} renderOrder={28} raycast={()=>null}>
-      <cylinderGeometry args={[0.19*GIZMO_THICKNESS,0.19*GIZMO_THICKNESS,1.5,12]}/>
-      <meshBasicMaterial color={color} transparent opacity={opacity}
-        depthTest={false} depthWrite={false} toneMapped={false}/>
-    </mesh>
-    <mesh position={[0,1.15,0]} renderOrder={28} raycast={()=>null}>
-      <coneGeometry args={[0.55*GIZMO_THICKNESS,0.85,16]}/>
-      <meshBasicMaterial color={color} transparent opacity={opacity}
-        depthTest={false} depthWrite={false} toneMapped={false}/>
-    </mesh>
-  </group>;
-}
-
-/** Like the wire gizmo: actual 3D handles and no floating HTML button bar.
- * Rotation occupies the component's midheight, movement its base, and the
- * current/target side indicator is above the top of the model. */
+/** Component gizmo: planar move and rotate controls share exactly one
+ * board-face world Y. Flipping is a contextual S-menu action, not a 3D handle. */
 export function PlacementGizmos({componentId,placement,board,boardInstance,footprint,layout,groupMode=false}:{
   componentId:string;
   placement:ComponentPlacement;
@@ -104,29 +37,25 @@ export function PlacementGizmos({componentId,placement,board,boardInstance,footp
   const {gl,camera,controls}=useThree();
   const dragRef=useRef<Drag|null>(null);
   const ringVisual=useRef<THREE.Group>(null);
-  const rotationHandleVisual=useRef<THREE.Group>(null);
-  const arrowsVisual=useRef<THREE.Group>(null);
-  const flipVisual=useRef<THREE.Group>(null);
   const scaleRef=useRef(1);
   const [hovered,setHovered]=useState<Handle|null>(null);
   const gesture=useEditor(state=>state.placementGesture);
   const active=gesture?.componentId===componentId ? gesture.candidate : null;
   const frame=componentFrame(board,placement,footprint);
-  const [x,ringY,z]=layout.center;
+  const [x,planeY,z]=layout.center;
   const [baseX,baseY,baseZ]=layout.base;
-  const [topX,topY,topZ]=layout.top;
   const radius=layout.radius*1.16;
-  const currentYaw=active?.rotationDeg ?? (active?.rotationQuarterTurns!==undefined
-    ? active.rotationQuarterTurns*90
-    : placement.rotationDeg ?? placement.rotationQuarterTurns*90);
+  const currentYaw=(groupMode?0:(active?.rotationDeg ??
+    (active?.rotationQuarterTurns!==undefined
+      ? active.rotationQuarterTurns*90
+      : placement.rotationDeg ?? placement.rotationQuarterTurns*90)))+
+    (groupMode?0:boardInstance.rotationQuarterTurns*90);
   // World Y rotation and X/Z polar angles have opposite signs.
   const markerAngle=-currentYaw*RAD;
-  const ringActive=hovered==='rotate' || gesture?.source==='rotate';
-  const atCardinalStop=gesture?.source==='rotate';
   // Keep manipulators prominent in screen-space as the viewport zooms out.
   // This never scales the placed part or changes movement in millimetres.
   useFrame(()=>{
-    const pivot=new THREE.Vector3(x,ringY,z);
+    const pivot=new THREE.Vector3(x,planeY,z);
     const cameraDistance=camera.position.distanceTo(pivot);
     const height=Math.max(1,gl.domElement.clientHeight);
     const worldPerPixel=camera instanceof THREE.PerspectiveCamera
@@ -136,12 +65,8 @@ export function PlacementGizmos({componentId,placement,board,boardInstance,footp
         ?(camera.top-camera.bottom)/Math.max(.01,camera.zoom)/height
         :cameraDistance*.001;
     const ringScale=gizmoScreenScale(worldPerPixel,radius,GIZMO_PIXELS.component);
-    const handleScale=gizmoScreenScale(worldPerPixel,8,GIZMO_PIXELS.component);
     scaleRef.current=ringScale;
     ringVisual.current?.scale.setScalar(ringScale);
-    arrowsVisual.current?.scale.setScalar(handleScale);
-    flipVisual.current?.scale.setScalar(handleScale);
-    rotationHandleVisual.current?.scale.setScalar(handleScale/ringScale);
   });
 
   useEffect(()=>()=> {
@@ -150,7 +75,7 @@ export function PlacementGizmos({componentId,placement,board,boardInstance,footp
     document.body.style.cursor='';
   },[]);
 
-  const begin=(mode:'x'|'z'|'rotate',event:ThreeEvent<PointerEvent>)=>{
+  const begin=(mode:PlanarAction,event:ThreeEvent<PointerEvent>)=>{
     if(event.button!==0 || placement.locked) return;
     event.stopPropagation();
     event.nativeEvent.preventDefault();
@@ -161,14 +86,15 @@ export function PlacementGizmos({componentId,placement,board,boardInstance,footp
       mode==='rotate'?'rotate':'move')) return;
 
     const startX=event.clientX,startY=event.clientY;
-    const yawAtStart=placement.rotationDeg ?? placement.rotationQuarterTurns*90;
+    const yawAtStart=(placement.rotationDeg ?? placement.rotationQuarterTurns*90)+
+      boardInstance.rotationQuarterTurns*90;
     camera.updateMatrixWorld();
     const viewport=gl.domElement.getBoundingClientRect();
-    const projectedCenter=new THREE.Vector3(x,ringY,z).project(camera);
+    const projectedCenter=new THREE.Vector3(x,planeY,z).project(camera);
     const ringScreenX=viewport.left+(projectedCenter.x+1)*viewport.width/2;
     const ringScreenY=viewport.top+(1-projectedCenter.y)*viewport.height/2;
     const localScreen=(wx:number,wz:number)=>{
-      const point=new THREE.Vector3(wx,ringY,wz).project(camera);
+      const point=new THREE.Vector3(wx,planeY,wz).project(camera);
       return [
         (point.x-projectedCenter.x)*viewport.width/2,
         (projectedCenter.y-point.y)*viewport.height/2,
@@ -196,6 +122,18 @@ export function PlacementGizmos({componentId,placement,board,boardInstance,footp
       ?screen(baseX+board.pitchMm,baseZ)
       :screen(baseX,baseZ+board.pitchMm);
     const screenStep=[to[0]-from[0],to[1]-from[1]] as const;
+    // Free movement follows the true board plane, even at oblique camera angles.
+    const plane=new THREE.Plane(new THREE.Vector3(0,1,0),-planeY);
+    const ray=new THREE.Raycaster();
+    const pointerOnPlane=(clientX:number,clientY:number)=>{
+      const ndc=new THREE.Vector2(
+        (clientX-viewport.left)/viewport.width*2-1,
+        1-(clientY-viewport.top)/viewport.height*2,
+      );
+      ray.setFromCamera(ndc,camera);
+      return ray.ray.intersectPlane(plane,new THREE.Vector3());
+    };
+    const startWorld=mode==='free'?pointerOnPlane(startX,startY):null;
 
     const onMove=(native:PointerEvent)=>{
       if(native.pointerId!==event.pointerId) return;
@@ -211,7 +149,8 @@ export function PlacementGizmos({componentId,placement,board,boardInstance,footp
         if(next===null) return;
         if(previousAngle!==null) accumulated+=shortestAngleDelta(next,previousAngle);
         previousAngle=next;
-        const quarterTurn=snapYawQuarterTurn(yawAtStart-accumulated*DEG);
+        const quarterTurn=snapYawQuarterTurn(
+          yawAtStart-accumulated*DEG-boardInstance.rotationQuarterTurns*90);
         if(groupMode){
           const delta=Math.round((-accumulated*DEG)/90);
           state.updateGroupGesture({kind:'rotate',quarterTurns:delta});
@@ -225,23 +164,26 @@ export function PlacementGizmos({componentId,placement,board,boardInstance,footp
           rotationDeg:undefined,
         });
       } else {
-        const motion=[native.clientX-startX,native.clientY-startY] as const;
-        const offset=projectedAxisOffsetMm(motion,screenStep,board.pitchMm);
-        if(offset===null) return;
-        const targetX=frame.position[0]+(mode==='x'?offset:0);
-        const targetZ=frame.position[2]+(mode==='z'?offset:0);
-        // Travel along the original board's local axes, but detect board
-        // transfer in assembly world coordinates, preserving world rotation.
-        if(groupMode){
-          const delta=boardToWorldXZ(boardInstance,
-            mode==='x'?offset:0,mode==='z'?offset:0);
-          const origin=boardToWorldXZ(boardInstance,0,0);
-          state.updateGroupGesture({kind:'translate',
-            dx:delta[0]-origin[0],dz:delta[1]-origin[1]});
+        let dx=0,dz=0;
+        if(mode==='free'){
+          const now=pointerOnPlane(native.clientX,native.clientY);
+          if(!startWorld||!now)return;
+          dx=now.x-startWorld.x;
+          dz=now.z-startWorld.z;
         }else{
-          const [worldX,worldZ]=boardToWorldXZ(boardInstance,targetX,targetZ);
+          const motion=[native.clientX-startX,native.clientY-startY] as const;
+          const offset=projectedAxisOffsetMm(motion,screenStep,board.pitchMm);
+          if(offset===null)return;
+          dx=mode==='x'?offset:0;
+          dz=mode==='z'?offset:0;
+        }
+        if(groupMode){
+          state.updateGroupGesture({kind:'translate',dx,dz});
+        }else{
+          const [anchorX,anchorZ]=boardToWorldXZ(boardInstance,
+            frame.position[0],frame.position[2]);
           const candidate=componentPlacementAtWorldXZ(
-            state.document,placement,worldX,worldZ);
+            state.document,placement,anchorX+dx,anchorZ+dz);
           if(candidate)state.updatePlacementGesture(candidate);
         }
       }
@@ -259,85 +201,12 @@ export function PlacementGizmos({componentId,placement,board,boardInstance,footp
     });
   };
 
-  const hover=(handle:Handle,value:boolean)=>{
-    setHovered(value?handle:null);
-    document.body.style.cursor=value?'grab':'';
+  const hover=(handle:Handle|null)=>{
+    setHovered(handle);
+    document.body.style.cursor=handle?'grab':'';
   };
-  return <>
-    {/* Ring follows model center in all three dimensions. */}
-    <group ref={ringVisual} position={[x,ringY,z]}>
-      <mesh rotation={[-Math.PI/2,0,0]} renderOrder={22}
-        raycast={()=>null}>
-        <torusGeometry args={[radius,(ringActive?0.35:0.23)*GIZMO_THICKNESS,12,96]}/>
-        <meshBasicMaterial color={ringActive && atCardinalStop ? '#1af29b'
-            : ringActive ? '#ffd11a' : ROTATE_COLOR}
-          transparent opacity={0.94} depthTest={false} depthWrite={false}
-          toneMapped={false}/>
-      </mesh>
-      {/* One grabbable ball, whose angle follows actual component yaw live. */}
-      <group ref={rotationHandleVisual}
-        position={[Math.cos(markerAngle)*radius,0,Math.sin(markerAngle)*radius]}
-        userData={{action:'Drag to rotate'}}
-        onPointerDown={event=>begin('rotate',event)}
-        onPointerOver={event=>{event.stopPropagation();hover('rotate',true);}}
-        onPointerOut={event=>{event.stopPropagation();hover('rotate',false);}}
-        onClick={event=>event.stopPropagation()}>
-        <mesh renderOrder={25} raycast={()=>null}>
-          <sphereGeometry args={[1.25*GIZMO_THICKNESS,20,16]}/>
-          <meshStandardMaterial color={ringActive && atCardinalStop ? '#17ffa6'
-              : ringActive ? '#fff032' : ROTATE_COLOR}
-            metalness={0.32} roughness={0.3} depthTest={false} depthWrite={false}/>
-        </mesh>
-        {/* Raycast target is larger than the decorative ball: useful on a
-            dense Retina trackpad screen without making the ball look huge. */}
-        <mesh userData={GIZMO_PICK_DATA}>
-          <sphereGeometry args={[Math.max(2.65,1.25*GIZMO_THICKNESS+0.75),16,12]}/>
-          <meshBasicMaterial transparent opacity={0}
-            depthTest={false} depthWrite={false}/>
-        </mesh>
-      </group>
-    </group>
-
-    {/* X/Z axis arrows remain at the base, not the middle or top. */}
-    <group ref={arrowsVisual} position={[baseX,baseY,baseZ]}>
-      <Line points={[[-radius*0.65,0,0],[radius*0.65,0,0]]}
-        color={X_COLOR} lineWidth={1.6*GIZMO_THICKNESS}/>
-      <Line points={[[0,0,-radius*0.65],[0,0,radius*0.65]]}
-        color={Z_COLOR} lineWidth={1.6*GIZMO_THICKNESS}/>
-      {ARROWS.map(arrow=><ArrowHandle key={arrow.id}
-        direction={arrow.direction} color={arrow.color}
-        distance={8*0.68}
-        active={hovered===arrow.id}
-        onHover={on=>hover(arrow.id,on)}
-        onPointerDown={event=>begin(arrow.axis,event)}/>)}
-    </group>
-
-    {/* Current mounting normal is muted, the opposite normal is green.
-        Top-mounted: faded up and green down. Bottom-mounted: the reverse. */}
-    <group ref={flipVisual} position={[topX,topY,topZ]}>
-      {/* Only the actual manipulation marker has a finger cursor; the
-          containing component and its rotation ring are not pick targets. */}
-      <group raycast={()=>null}>
-        <FlipArrow up active={placement.side==='bottom'}/>
-        <FlipArrow up={false} active={placement.side==='top'}/>
-      </group>
-      <mesh userData={{...GIZMO_PICK_DATA,action:'Flip component to other board face'}}
-        onPointerDown={event=>event.stopPropagation()}
-        onPointerOver={event=>{
-          event.stopPropagation();setHovered('flip');
-          document.body.style.cursor='pointer';
-        }}
-        onPointerOut={event=>{
-          event.stopPropagation();setHovered(null);document.body.style.cursor='';
-        }}
-        onClick={event=>{
-          event.stopPropagation();
-          if(groupMode)useEditor.getState().flipSelectedGroup();
-          else useEditor.getState().flipSelectedComponent();
-        }}>
-        <sphereGeometry args={[2.0,14,12]}/>
-        <meshBasicMaterial transparent opacity={0} depthWrite={false} depthTest={false}/>
-      </mesh>
-    </group>
-  </>;
+  return <group ref={ringVisual} position={[x,planeY,z]}>
+    <PlanarComponentControls radius={radius} markerAngle={markerAngle}
+      hovered={hovered} onBegin={begin} onHover={hover}/>
+  </group>;
 }

@@ -10,9 +10,9 @@ const METERS_TO_MM = 1000;
 const modelBoundsCache = new WeakMap<ModelRecord,WeakMap<PhysicalFootprint,THREE.Box3>>();
 
 export interface GizmoLayout {
-  /** Rotation ring goes through the visible body's vertical center. */
+  /** Planar ring and movement handles share this board-face height. */
   center: [number,number,number];
-  /** X/Z arrows belong at the component's physical base. */
+  /** Identical board-face plane to center, never a separate height. */
   base: [number,number,number];
   /** Flip controls sit beyond the top surface, on the outer side. */
   top: [number,number,number];
@@ -82,13 +82,14 @@ export function componentGizmoLayout(
   const c=Math.cos(frame.rotationY),s=Math.sin(frame.rotationY);
   const x=frame.position[0]+localX*c+localZ*s;
   const z=frame.position[2]-localX*s+localZ*c;
-  const middleY=frame.position[1]+frame.normal*midpoint.y;
-  const bottomY=frame.position[1]+frame.normal*Math.max(0,bounds.min.y+0.15);
+  // Both controls lie in the exact board-face plane, not at model midpoint
+  // and base. No mesh thickness and no artificially introduced Y offset.
+  const planeY=frame.position[1];
   const topY=frame.position[1]+frame.normal*(Math.max(0,bounds.max.y)+3);
   const radius=Math.max(3.5,Math.min(12,Math.min(extent.x,extent.z)*0.46+1.6));
   return {
-    center:[x,middleY,z],
-    base:[x,bottomY,z],
+    center:[x,planeY,z],
+    base:[x,planeY,z],
     top:[x,topY,z],
     radius,
   };

@@ -178,6 +178,74 @@ button svg { flex: 0 0 auto; }
 .viewport-wrap { flex: 1; min-height: 0; position: relative; overflow: hidden; background: #f1f3f6; }
 .cad-canvas { position: absolute; inset: 0; }
 .cad-canvas canvas { display: block; width: 100%; height: 100%; outline: none; }
+/* Loading belongs to the 3D viewport. Foreground operations blur the
+ * rendered scene, while background model conversion never blocks editing. */
+.viewport-loading-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 18;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: rgba(242,245,249,.54);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  pointer-events: auto;
+  cursor: progress;
+}
+.viewport-loading-corner {
+  position: absolute;
+  bottom: 18px;
+  left: 18px;
+  z-index: 12;
+  max-width: min(360px,calc(100% - 36px));
+  pointer-events: none;
+}
+.viewport-loading-panel {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 240px;
+  max-width: min(370px,calc(100% - 32px));
+  padding: 15px 18px;
+  color: #293747;
+  background: rgba(251,251,250,.96);
+  border: 1px solid #c9d2dd;
+  border-radius: 9px;
+  box-shadow: 0 9px 30px rgba(29,43,61,.13);
+}
+.viewport-loading-corner .viewport-loading-panel {
+  padding: 9px 12px;
+  border-radius: 6px;
+  min-width: 190px;
+}
+.viewport-loading-panel .cad-loading-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  gap: 5px;
+}
+.viewport-loading-panel .cad-loading-body strong {
+  font-size: 12px;
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.viewport-loading-panel .cad-loading-body span {
+  font-size: 11px;
+  color: #6a7788;
+}
+.cad-loading-spinner {
+  flex: 0 0 auto;
+  color: #476f9e;
+  animation: cad-loading-spin 900ms linear infinite;
+}
+@keyframes cad-loading-spin { to { transform:rotate(360deg); } }
+.cad-loading-track {height:4px;border-radius:2px;background:#e1e7ed;overflow:hidden;}
+.cad-loading-track > div {height:100%;background:#4e7cbb;transition:width 100ms linear;}
+.cad-loading-more {flex:none;font-size:10px;color:#718093;}
 .viewport-hud {
   position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
   height: 35px; display: flex; align-items: center; gap: 5px;
@@ -1110,3 +1178,69 @@ button svg { flex: 0 0 auto; }
   border-color:#df6a6a;}
 .cad-mode-accept-controls button:disabled {opacity:.42;cursor:default;}
 .cad-mode-accept-controls button:focus-visible {outline:2px solid #3385d5;outline-offset:2px;}
+
+/* Startup is an application gate, not a dismissible modal. */
+.startup-gate {position:fixed;top:39px;right:0;bottom:0;left:0;z-index:2000;display:grid;place-items:center;
+  background:rgba(28,38,54,.59);backdrop-filter:blur(5px);padding:24px;}
+.startup-dialog {width:min(500px,100%);border-radius:14px;
+  background:#fff;border:1px solid #dae1e9;padding:30px;
+  box-shadow:0 25px 90px rgba(13,21,34,.3);text-align:center;}
+.startup-emblem {width:54px;height:54px;margin:0 auto 15px;
+  display:grid;place-items:center;background:#e8f0ff;color:#2968cb;border-radius:15px;}
+.startup-dialog h1 {font-size:23px;letter-spacing:-.6px;margin:0 0 8px;}
+.startup-dialog p {font-size:13px;color:var(--muted);margin:0 0 22px;}
+.startup-choices {display:grid;gap:12px;}
+.startup-choices button {display:flex;align-items:center;gap:16px;text-align:left;
+  background:#fbfcfe;border:1px solid #dce3ed;border-radius:10px;padding:17px;
+  color:#355b8e;min-height:85px;}
+.startup-choices button:hover:not(:disabled) {border-color:#7b9ed2;background:#f2f7ff;}
+.startup-choices button span {display:grid;gap:5px;}
+.startup-choices button strong {font-size:14px;color:#263448;}
+.startup-choices button small {font-size:12px;line-height:1.4;color:#637189;}
+.startup-dialog .startup-error {color:#b42333;background:#fff1f2;
+  border-radius:6px;padding:9px;margin:14px 0 0;overflow-wrap:anywhere;}
+.startup-dialog .startup-status {margin:14px 0 0;}
+
+.tree-root.selected {background:#e7efff;color:#2355a3;border-radius:4px;}
+.tree-root .tree-line-label {flex:1;text-align:left;min-width:0;}
+.tree-root .tree-line-label strong {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+
+/* Context-sensitive S menu follows the last pointer rather than canvas center. */
+.shortcut-scrim {position:fixed;inset:0;z-index:90;background:transparent;}
+.shortcut-bar {position:fixed;top:auto;left:auto;transform:none;z-index:91;
+  display:flex;flex-direction:column;align-items:stretch;min-width:185px;
+  max-width:250px;max-height:min(330px,70vh);overflow-y:auto;}
+.shortcut-key {padding:7px 10px;text-align:left;}
+.shortcut-bar button {justify-content:flex-start;padding:8px 11px;}
+.shortcut-divider {height:1px;flex:0 0 1px;margin:4px 8px;background:var(--edge-soft);}
+.shortcut-empty {padding:8px 11px;color:var(--muted);}
+
+/* React/R3F viewport failure isolation. The rest of the editor stays mounted. */
+.viewport-recovery {height:100%;min-height:260px;display:flex;flex-direction:column;
+  align-items:flex-start;justify-content:center;gap:12px;padding:32px;
+  background:#f6f8fc;color:#29354b;}
+.viewport-recovery strong {font-size:17px;}
+.viewport-recovery p {max-width:480px;margin:0;line-height:1.5;font-size:13px;color:#5b697c;}
+.viewport-recovery details {max-width:100%;font-size:12px;color:#6a7688;}
+.viewport-recovery details pre {white-space:pre-wrap;overflow-wrap:anywhere;
+  max-width:540px;max-height:130px;overflow:auto;padding:8px 12px;
+  border:1px solid #d7dee8;border-radius:7px;background:#fff;}
+.viewport-recovery button {padding:10px 15px;border-radius:7px;background:#2e6ecb;
+  border:1px solid #235bb0;color:#fff;font-weight:600;cursor:pointer;}
+.viewport-recovery button:hover {background:#235bb0;}
+.viewport-recovery button:focus-visible {outline:3px solid #85aff3;outline-offset:3px;}
+
+/* Header is still a native window chrome before a project is chosen. */
+.startup-active .work-area,.startup-active .command-strip,
+.startup-active .cad-statusbar {visibility:hidden;pointer-events:none;}
+.startup-active .app-header {position:relative;z-index:2001;}
+
+/* In the component browser, lock is the leading clickable status, if set. */
+button.component-lock-icon {flex:none;background:transparent;border:0;padding:0 2px;
+  min-width:20px;min-height:23px;cursor:pointer;color:#6f7988;border-radius:4px;}
+button.component-lock-icon:hover {background:#e1ebf7;color:#215bbb;}
+button.component-lock-icon:focus-visible {outline:2px solid #3478e8;outline-offset:1px;}
+
+/* Borderless native window edges remain available for resize during startup. */
+.startup-gate {pointer-events:none;}
+.startup-gate .startup-dialog {pointer-events:auto;}

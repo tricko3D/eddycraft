@@ -1,4 +1,4 @@
-import type { BoardHole, WirePath } from './document';
+import {assemblyBoards, type BoardHole, type BoardInstance, type ProjectDocument, type WirePath} from './document';
 
 /**
  * Holes physically occupied by solder.
@@ -13,5 +13,20 @@ export function solderedHoleSites(wire: WirePath): BoardHole[] {
   for (const hole of [wire.start.hole, ...(wire.throughHoles ?? []).map(joint => joint.hole)]) {
     sites.set(`${hole.column}:${hole.row}`, hole);
   }
+  return [...sites.values()];
+}
+
+/** Board-specific solder sites; (column,row) is not globally unique. */
+export function solderedBoardSites(project: ProjectDocument, wire: WirePath):
+  {board: BoardInstance; hole: BoardHole}[] {
+  const boards = assemblyBoards(project);
+  const primary = boards[0];
+  const sites = new Map<string, {board: BoardInstance; hole: BoardHole}>();
+  const add = (id: string | undefined, hole: BoardHole) => {
+    const board = boards.find(item => item.id === (id ?? primary.id));
+    if (board) sites.set(`${board.id}:${hole.column}:${hole.row}`, {board, hole});
+  };
+  add(wire.start.boardId, wire.start.hole);
+  for (const joint of wire.throughHoles ?? []) add(joint.boardId, joint.hole);
   return [...sites.values()];
 }

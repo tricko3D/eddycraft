@@ -13,7 +13,7 @@ export function macBuildPlan(platform = process.platform) {
     ['npm', ['run', 'doctor']],
     ['npm', ['run', 'tauri:icon']],
     ['npm', ['run', 'test:local']],
-    ['npm', ['run', 'tauri:build']],
+    ['npm', ['run', 'tauri:build', '--', '--config', 'src-tauri/tauri.macos.conf.json']],
   ];
 }
 

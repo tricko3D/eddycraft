@@ -7,9 +7,12 @@
  */
 export type EditorModeKind = 'idle' | 'component-move' | 'wire-edit' | 'board-join';
 export type EditorCommand =
-  | 'select-components' | 'begin-browser-drag' | 'enter-move'
+  | 'select-components' | 'select-board' | 'select-assembly'
+  | 'select-wire' | 'select-hole' | 'clear-selection'
+  | 'place-selected' | 'change-lock' | 'assign-board' | 'rename' | 'modify-board'
+  | 'transform-selected' | 'begin-browser-drag' | 'enter-move'
   | 'enter-wire' | 'enter-board-join' | 'place-all' | 'unplace'
-  | 'accept' | 'discard';
+  | 'accept' | 'discard' | 'undo' | 'redo' | 'delete-wire' | 'finish-current-wire';
 
 export interface ModeContext {
   mode: EditorModeKind;
@@ -45,12 +48,30 @@ export function decideEditorCommand(context: ModeContext, command: EditorCommand
   if (dragging)
     return {kind:'reject',reason:activeDrag};
 
+  // History is independent of the editing mode, but never of a live gesture.
+  if (command==='undo'||command==='redo') return {kind:'allow'};
+  if (command==='delete-wire'||command==='finish-current-wire')
+    return mode==='idle'||mode==='wire-edit'
+      ? {kind:'allow'}:{kind:'reject',reason:lockedMode};
+
   if (command === 'select-components')
     return mode === 'idle' || mode === 'component-move'
       ? {kind:'allow'} : {kind:'reject',reason:lockedMode};
-
-  if (command === 'begin-browser-drag')
+  if (command === 'select-hole' || command === 'select-wire')
+    return mode === 'idle' || mode === 'wire-edit'
+      ? {kind:'allow'} : {kind:'reject',reason:lockedMode};
+  if (command === 'select-board' || command === 'select-assembly' ||
+      command === 'clear-selection')
     return mode === 'idle'
+      ? {kind:'allow'} : {kind:'reject',reason:lockedMode};
+
+  if (command === 'begin-browser-drag' || command==='place-selected' ||
+      command==='change-lock' || command==='assign-board' ||
+      command==='rename' || command==='modify-board')
+    return mode==='idle'
+      ? {kind:'allow'} : {kind:'reject',reason:lockedMode};
+  if(command==='transform-selected')
+    return mode==='idle'||mode==='component-move'
       ? {kind:'allow'} : {kind:'reject',reason:lockedMode};
 
   if (command === 'unplace' || command === 'place-all') {

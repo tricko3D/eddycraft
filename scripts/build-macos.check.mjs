@@ -7,7 +7,7 @@ test('builds on macOS with checks, desktop icons and native installer bundles',(
     ['npm',['run','doctor']],
     ['npm',['run','tauri:icon']],
     ['npm',['run','test:local']],
-    ['npm',['run','tauri:build']],
+    ['npm',['run','tauri:build','--','--config','src-tauri/tauri.macos.conf.json']],
   ]);
   assert.equal(macBuildPlan('win32'),null);
 });

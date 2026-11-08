@@ -2,7 +2,7 @@ import {useEffect,useMemo} from 'react';
 import * as THREE from 'three';
 import {Board} from './Board';
 import {useEditor} from '../app/store';
-import {assemblyBoards,PRIMARY_BOARD_ID,type BoardEdge,type BoardInstance} from '../domain/document';
+import {assemblyBoards,type BoardEdge,type BoardInstance} from '../domain/document';
 import {BOARD_EDGE_SIDES,boardPhysicalSize,boardWorldEdge} from '../domain/board-assembly';
 import type {AssemblyDisplayStyle} from '../app/assembly-view-settings';
 
@@ -90,8 +90,7 @@ function inSameGroup(boards:BoardInstance[],a:string,b:string):boolean {
   return seen.has(b);
 }
 
-/** Multiple true 3D substrates. Only the primary grid supports wire edits
- * until routing data can address individual board instances. */
+/** Every board exposes its drilled grid and physical identity. */
 export function BoardsScene({displayStyle}:{displayStyle:AssemblyDisplayStyle}) {
   const document=useEditor(s=>s.document);
   const selected=useEditor(s=>s.selectedBoardId);
@@ -106,7 +105,7 @@ export function BoardsScene({displayStyle}:{displayStyle:AssemblyDisplayStyle}) 
   const detach=useEditor(s=>s.detachBoard);
   const boards=assemblyBoards(document);
   return <group>
-    {boards.map((instance,index)=>{
+    {boards.map((instance)=>{
       const [width,depth]=boardPhysicalSize(instance.definition);
       const edges:Record<BoardEdge,[number,number,number]>={
         north:[0,.65,-depth/2-3.5],
@@ -114,14 +113,13 @@ export function BoardsScene({displayStyle}:{displayStyle:AssemblyDisplayStyle}) 
         east:[width/2+3.5,.65,0],
         west:[-width/2-3.5,.65,0],
       };
-      const isPrimary=index===0||instance.id===PRIMARY_BOARD_ID;
       const hasJoinTarget=boards.some(other=>other.id!==instance.id&&
         !inSameGroup(boards,instance.id,other.id));
       return <group key={instance.id}
         position={[instance.positionMm[0],0,instance.positionMm[1]]}
         rotation={[0,instance.rotationQuarterTurns*Math.PI/2,0]}>
-        <Board definition={instance.definition} displayStyle={displayStyle}
-          interactive={isPrimary&&editSession?.kind!=='board-join'}
+        <Board definition={instance.definition} boardId={instance.id} displayStyle={displayStyle}
+          interactive={editSession?.kind!=='board-join'}
           onSelect={()=>select(instance.id)}/>
         {boardSelectionActive&&selected===instance.id&&<lineSegments
           position={[0,-instance.definition.thicknessMm/2,0]} raycast={()=>null}>

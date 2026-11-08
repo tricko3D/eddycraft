@@ -9,6 +9,29 @@ describe('editor document commands', () => {
     useEditor.getState().setDocument(createDocument());
   });
 
+  it('switches between physical selection targets atomically',()=>{
+    const doc=createDocument();
+    doc.kicad={sourcePath:'board.kicad_pro',schematicPath:'board.kicad_sch',
+      cliVersion:'10',netCount:0,sheets:[],
+      components:[{id:'U1',reference:'U1',value:'Part',
+        footprint:'Test:Part',libraryId:'Test:Part',sheetPath:'/',pins:{}}]};
+    useEditor.getState().setDocument(doc);
+    useEditor.getState().selectBoard();
+    expect(useEditor.getState().boardSelectionActive).toBe(true);
+    useEditor.getState().selectComponent('U1');
+    expect(useEditor.getState().boardSelectionActive).toBe(false);
+    useEditor.getState().startWire({column:2,row:4});
+    const selection=useEditor.getState();
+    expect(selection.selectedHole).toEqual({column:2,row:4});
+    expect(selection.selectedComponentIds).toEqual([]);
+    expect(selection.boardSelectionActive).toBe(false);
+    useEditor.getState().selectAssembly();
+    expect(useEditor.getState().assemblySelected).toBe(true);
+    expect(useEditor.getState().selectedHole).toBeNull();
+    useEditor.getState().clearSelection();
+    expect(useEditor.getState().assemblySelected).toBe(false);
+  });
+
   it('selects a board hole without drawing in select mode', () => {
     useEditor.getState().startWire({ column: 2, row: 4 });
     expect(useEditor.getState().selectedHole).toEqual({ column: 2, row: 4 });
@@ -43,12 +66,23 @@ describe('editor document commands', () => {
     useEditor.getState().setWireHandleDragging(false);
     expect(useEditor.getState().wireHandleDragging).toBe(false);
     useEditor.getState().setWireHandleDragging(true);
+    const activeBeforeFinish=useEditor.getState().activeWireId;
     useEditor.getState().finishCurrentWire();
-    expect(useEditor.getState().wireHandleDragging).toBe(false);
+    expect(useEditor.getState().wireHandleDragging).toBe(true);
+    expect(useEditor.getState().activeWireId).toBe(activeBeforeFinish);
+    useEditor.getState().setWireHandleDragging(false);
+    useEditor.getState().finishCurrentWire();
+    expect(useEditor.getState().activeWireId).toBeNull();
     useEditor.getState().startWire({column:4,row:5});
     useEditor.getState().setWireHandleDragging(true);
     useEditor.getState().finishWire();
+    // Finishing a mode must not accept it under an active pointer gesture.
+    expect(useEditor.getState().wireHandleDragging).toBe(true);
+    expect(useEditor.getState().editSession?.kind).toBe('wire');
+    useEditor.getState().setWireHandleDragging(false);
+    useEditor.getState().finishWire();
     expect(useEditor.getState().wireHandleDragging).toBe(false);
+    expect(useEditor.getState().editSession).toBeNull();
     useEditor.getState().setTool('wire');
     useEditor.getState().setWireHandleDragging(true);
     useEditor.getState().setTool('select');
@@ -61,6 +95,35 @@ describe('editor document commands', () => {
     useEditor.getState().setWireHandleDragging(true);
     useEditor.getState().setDocument(createDocument());
     expect(useEditor.getState().wireHandleDragging).toBe(false);
+  });
+
+  it('starts wires on the physically nearest picked copper side',()=>{
+    const editor=useEditor.getState();
+    const board=editor.document.board;
+    editor.setTool('wire');
+    editor.startWire({column:7,row:7,side:'bottom'});
+    const underside=useEditor.getState().document.wires[0];
+    expect(underside.points[0][1]).toBeCloseTo(-board.thicknessMm-.06);
+    expect(underside.points[1][1]).toBeLessThan(underside.points[0][1]);
+    // Face choice is transient and is intentionally not serialized in the
+    // wire's permanent drilled-hole address.
+    expect(underside.start.hole).toEqual({column:7,row:7});
+    editor.finishCurrentWire();
+    editor.startWire({column:8,row:7,side:'top'});
+    const top=useEditor.getState().document.wires[1];
+    expect(top.points[0][1]).toBeCloseTo(.06);
+    expect(top.points[1][1]).toBeGreaterThan(top.points[0][1]);
+    expect(top.start.hole).toEqual({column:8,row:7});
+  });
+
+  it('retains a bottom-face selection when switching from select to wire',()=>{
+    const editor=useEditor.getState();
+    const board=editor.document.board;
+    editor.startWire({column:3,row:4,side:'bottom'});
+    expect(useEditor.getState().selectedHole?.side).toBe('bottom');
+    editor.setTool('wire');
+    const created=useEditor.getState().document.wires[0];
+    expect(created.points[0][1]).toBeCloseTo(-board.thicknessMm-.06);
   });
 
   it('starts wiring through a mounted component without activating its selection',()=>{
@@ -105,7 +168,8 @@ describe('editor document commands', () => {
     expect(useEditor.getState().document.wires[0].points).toHaveLength(3);
     useEditor.getState().finishWire();
     expect(useEditor.getState().activeWireId).toBeNull();
-    useEditor.getState().resumeWire(id);
+    useEditor.getState().selectWire(id);
+    useEditor.getState().setTool('wire');
     expect(useEditor.getState().activeWireId).toBe(id);
     useEditor.getState().deleteWire(id);
     expect(useEditor.getState().document.wires).toHaveLength(0);
@@ -146,7 +210,7 @@ describe('editor document commands', () => {
     const editing = useEditor.getState().activeWireId;
     const firstId = useEditor.getState().document.wires[0].id;
     useEditor.getState().selectWire(firstId);
-    useEditor.getState().resumeWire(firstId);
+    useEditor.getState().setTool('wire');
     useEditor.getState().selectBoard();
     expect(useEditor.getState().activeWireId).toBe(editing);
     expect(useEditor.getState().selectedWireId).toBe(editing);
@@ -178,6 +242,19 @@ describe('editor document commands', () => {
     expect(useEditor.getState().document.wires[0].throughHoles).toBeUndefined();
     useEditor.getState().redo();
     expect(useEditor.getState().document.wires[0].throughHoles).toHaveLength(1);
+  });
+
+  it('rejects forged wire previews without altering document history',()=>{
+    useEditor.getState().setTool('wire');
+    useEditor.getState().startWire({column:11,row:7});
+    const before=useEditor.getState().document;
+    const wire=before.wires[0];
+    const history=useEditor.getState().history.length;
+    const movedStart={...wire,points:[[999,0.06,0],[999,1.08,0]] as
+      [number,number,number][]};
+    expect(useEditor.getState().commitWireDrag(movedStart)).toBe(false);
+    expect(useEditor.getState().document).toBe(before);
+    expect(useEditor.getState().history).toHaveLength(history);
   });
 
   it('tracks modifications to all project fields, not just the wire count', () => {
@@ -390,6 +467,7 @@ describe('editor document commands', () => {
     useEditor.getState().placeSelectedComponent({column:4,row:5});
     const base=useEditor.getState().document;
     const count=useEditor.getState().history.length;
+    useEditor.getState().setTool('move');
     expect(useEditor.getState().beginPlacementGesture('rotate','rotate')).toBe(true);
     const movement=[12.5,38.75,45,79.25,118.5,134.5,180,225,268];
     for(const angle of movement) {
@@ -453,6 +531,28 @@ describe('editor document commands', () => {
     expect(useEditor.getState().document.placements).toEqual([]);
   });
 
+  it('cannot create a phantom Move mode by starting gizmo gestures from Select',()=>{
+    const doc=createDocument();
+    doc.kicad={sourcePath:'test',schematicPath:'test',cliVersion:'10',netCount:0,sheets:[],
+      components:[{id:'A',reference:'A',value:'Part',footprint:'Test:Part',
+        libraryId:'Test:Part',sheetPath:'/',pins:{}}]};
+    doc.placements=[{componentId:'A',anchorHole:{column:6,row:6},
+      rotationQuarterTurns:0,side:'top'}];
+    useEditor.getState().setDocument(doc);
+    useEditor.getState().selectComponent('A');
+    expect(useEditor.getState().beginPlacementGesture('A','move')).toBe(false);
+    expect(useEditor.getState().beginPlacementGesture('A','rotate')).toBe(false);
+    expect(useEditor.getState().editSession).toBeNull();
+    expect(useEditor.getState().placementGesture).toBeNull();
+    expect(useEditor.getState().tool).toBe('select');
+    useEditor.getState().setTool('move');
+    expect(useEditor.getState().beginPlacementGesture('A','move')).toBe(true);
+    useEditor.getState().cancelPlacementGesture();
+    expect(useEditor.getState().tool).toBe('move');
+    expect(useEditor.getState().editSession?.kind).toBe('move');
+    useEditor.getState().discardEditSession();
+  });
+
   it('commits one history entry after multiple gizmo move updates',()=>{
     const imported: KiCadImport={
       sourcePath:'test.kicad_pro',schematicPath:'test.kicad_sch',cliVersion:'10',
@@ -465,6 +565,7 @@ describe('editor document commands', () => {
     useEditor.getState().placeSelectedComponent({column:2,row:3});
     const before=useEditor.getState().history.length;
     const original=useEditor.getState().document.placements![0];
+    useEditor.getState().setTool('move');
     expect(useEditor.getState().beginPlacementGesture('part','move')).toBe(true);
     for (let column=4;column<=13;column++) {
       useEditor.getState().updatePlacementGesture({
@@ -622,4 +723,37 @@ describe('editor document commands', () => {
     useEditor.getState().undo();
     expect(useEditor.getState().document.name).toBe(initial);
   });
+  it('creates a wire on a rotated secondary board in world coordinates and persists ownership',()=>{
+    const doc=createDocument();
+    const secondary={id:'board-secondary',name:'Second board',definition:{...doc.board},
+      positionMm:[200,15] as [number,number],rotationQuarterTurns:1 as const};
+    doc.boardInstances=[...doc.boardInstances!,secondary];
+    useEditor.getState().setDocument(doc);
+    useEditor.getState().setTool('wire');
+    useEditor.getState().startWire({column:18,row:27,boardId:secondary.id});
+    const state=useEditor.getState();
+    expect(state.document.wires).toHaveLength(1);
+    const wire=state.document.wires[0];
+    expect(wire.start).toEqual({kind:'boardHole',boardId:'board-secondary',
+      hole:{column:18,row:27}});
+    expect(wire.points[0]).toEqual([200,0.06,12.46]);
+    expect(isProjectDocument(JSON.parse(JSON.stringify(state.document)))).toBe(true);
+    useEditor.getState().undo();
+    expect(useEditor.getState().document.wires).toHaveLength(0);
+    useEditor.getState().redo();
+    expect(useEditor.getState().document.wires[0].start.boardId).toBe('board-secondary');
+  });
+
+  it('does not allow creating a secondary-board wire from a nonexistent grid hole',()=>{
+    const doc=createDocument();
+    doc.boardInstances=[...doc.boardInstances!,{id:'board-secondary',name:'Small',
+      definition:{...doc.board,columns:5,rows:5,outlineWidthMm:undefined,
+        outlineDepthMm:undefined},positionMm:[200,0],rotationQuarterTurns:0}];
+    useEditor.getState().setDocument(doc);
+    useEditor.getState().setTool('wire');
+    useEditor.getState().startWire({column:18,row:27,boardId:'board-secondary'});
+    expect(useEditor.getState().document.wires).toHaveLength(0);
+    expect(useEditor.getState().notice).toContain('not on an available board');
+  });
+
 });

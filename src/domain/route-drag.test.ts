@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_BOARD, type WirePath } from './document';
 import { dragWireRoute, routeThroughHoles } from './route-drag';
 
+// Route geometry is independent from the user's default starter board dimensions.
+const WIRE_TEST_BOARD={...DEFAULT_BOARD,id:'wire-test-grid',columns:23,rows:15};
 function starter(): WirePath {
   return {
     id: 'wire-1', netId: null, diameterMm: 0.54,
@@ -11,7 +13,7 @@ function starter(): WirePath {
   };
 }
 function edit(wire: WirePath, axis: readonly [number, number, number], steps: number) {
-  const next = dragWireRoute(wire, axis, steps, DEFAULT_BOARD);
+  const next = dragWireRoute(wire, axis, steps, WIRE_TEST_BOARD);
   expect(next).not.toBeNull();
   return next!;
 }

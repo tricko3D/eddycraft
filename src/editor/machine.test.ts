@@ -23,6 +23,20 @@ describe('one mode decision point for migrated editor commands',()=>{
     expect(decideEditorCommand(context,'place-all')).toEqual({kind:'accept-first'});
     expect(decideEditorCommand(context,'unplace')).toEqual({kind:'accept-first'});
   });
+  it('resolves all selection targets through the same mode policy',()=>{
+    const actions=['select-components','select-wire','select-hole',
+      'select-board','select-assembly','clear-selection'] as const;
+    for(const mode of ['idle','component-move','wire-edit','board-join'] as EditorModeKind[]){
+      for(const command of actions){
+        const allowed=mode==='idle' ||
+          (mode==='component-move' && command==='select-components') ||
+          (mode==='wire-edit' && (command==='select-wire'||command==='select-hole'));
+        expect(decideEditorCommand({mode,dragging:false},command).kind).toBe(
+          allowed?'allow':'reject');
+        expect(decideEditorCommand({mode,dragging:true},command).kind).toBe('reject');
+      }
+    }
+  });
   it('permits ordinary selection without entering any transaction',()=>{
     for(const mode of ['idle','component-move'] as const)
       expect(decideEditorCommand({mode,dragging:false},'select-components'))
@@ -38,6 +52,31 @@ describe('one mode decision point for migrated editor commands',()=>{
     expect(decideEditorCommand({mode:'idle',dragging:false},'begin-browser-drag'))
       .toEqual({kind:'allow'});
     expect(decideEditorCommand({mode:'component-move',dragging:false},'begin-browser-drag')
+      .kind).toBe('reject');
+  });
+  it('uses one decision for wire operations and history in all modes',()=>{
+    for(const mode of ['idle','component-move','wire-edit','board-join'] as EditorModeKind[]){
+      expect(decideEditorCommand({mode,dragging:false},'undo')).toEqual({kind:'allow'});
+      expect(decideEditorCommand({mode,dragging:false},'redo')).toEqual({kind:'allow'});
+      for(const action of ['delete-wire','finish-current-wire'] as const){
+        const decision=decideEditorCommand({mode,dragging:false},action);
+        expect(decision.kind).toBe(mode==='idle'||mode==='wire-edit'?'allow':'reject');
+      }
+      for(const action of ['undo','redo','delete-wire','finish-current-wire'] as const)
+        expect(decideEditorCommand({mode,dragging:true},action).kind).toBe('reject');
+    }
+  });
+  it('prevents structural mutations, lock changes and legacy placement while editing',()=>{
+    for(const action of ['place-selected','change-lock','assign-board',
+      'rename','modify-board'] as const){
+      expect(decideEditorCommand({mode:'idle',dragging:false},action).kind).toBe('allow');
+      for(const mode of ['component-move','wire-edit','board-join'] as const)
+        expect(decideEditorCommand({mode,dragging:false},action).kind).toBe('reject');
+      expect(decideEditorCommand({mode:'idle',dragging:true},action).kind).toBe('reject');
+    }
+    expect(decideEditorCommand({mode:'component-move',dragging:false},'transform-selected')
+      .kind).toBe('allow');
+    expect(decideEditorCommand({mode:'wire-edit',dragging:false},'transform-selected')
       .kind).toBe('reject');
   });
   it('blocks implicit mode switches, but accepts explicit matching modes',()=>{

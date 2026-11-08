@@ -19,6 +19,7 @@ interface SchematicViewerProps {
   source: KiCadImport;
   selectedComponentId: string | null;
   selectedComponentIds?:readonly string[];
+  interactionLocked?:boolean;
   focusRequest: SchematicFocusRequest | null;
   onSelectComponent: (id: string,additive:boolean) => void;
   onComponentContextMenu?: (id: string, x: number, y: number) => void;
@@ -30,7 +31,7 @@ interface SchematicViewerProps {
  */
 export function SchematicViewer({
   source, selectedComponentId, selectedComponentIds=[], focusRequest,
-  onSelectComponent, onComponentContextMenu,
+  onSelectComponent, onComponentContextMenu, interactionLocked=false,
 }: SchematicViewerProps) {
   const [page, setPage] = useState(0);
   const [camera, setCamera] = useState<SchematicCamera>({ scale: 1, x: 0, y: 0 });
@@ -50,6 +51,11 @@ export function SchematicViewer({
     startY: number;
     moved: boolean;
   } | null>(null);
+  useEffect(()=>{
+    if(!interactionLocked)return;
+    setSheetMenu(null);
+    setHoveredId(null);
+  },[interactionLocked]);
   const previousSize = useRef({ width: 0, height: 0 });
   const [imageDimensions, setImageDimensions] = useState({ width: 0, height: 0 });
 
@@ -202,7 +208,8 @@ export function SchematicViewer({
           <Maximize2 size={15} />
         </button>
         <span className="schematic-readonly">
-          {sheet.locations?.length ? 'Click a symbol to select' :
+          {interactionLocked?'Editing mode active · Schematic navigation only' :
+            sheet.locations?.length ? 'Click a symbol to select' :
             'Read only · Reimport for component mapping'}
         </span>
       </div>
@@ -210,6 +217,7 @@ export function SchematicViewer({
         style={{ cursor: pointer.current ? 'grabbing' : hoveredId ? 'pointer' : 'grab' }}
         onContextMenu={event=>{
           event.preventDefault();
+          if(interactionLocked)return;
           const hit=hitAt(event.clientX,event.clientY);
           if(hit && onComponentContextMenu) {
             setSheetMenu(null);
@@ -250,7 +258,7 @@ export function SchematicViewer({
           const active = pointer.current;
           if (!active || active.id !== event.pointerId) return;
           pointer.current = null;
-          if (!active.moved && event.button === 0) {
+          if (!interactionLocked && !active.moved && event.button === 0) {
             const hit = hitAt(event.clientX, event.clientY);
             if (hit) onSelectComponent(hit.componentId,event.ctrlKey||event.metaKey);
           }
