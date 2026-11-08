@@ -84,7 +84,7 @@ function SideAwareOrbitControls({side,navigationInput,enabled}:{
   return <OrbitControls key={side} ref={orbitRef}
     enabled={enabled}
     makeDefault
-    target={target.current.toArray()}
+    target={[target.current.x,target.current.y,target.current.z]}
     onChange={()=>{if(orbitRef.current)target.current.copy(orbitRef.current.target);}}
     mouseButtons={cameraMouseButtons(navigationInput)}
     zoomSpeed={-1}
