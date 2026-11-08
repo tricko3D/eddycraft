@@ -1,10 +1,12 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
+import type {ThreeEvent} from '@react-three/fiber';
 import * as THREE from 'three';
 import { useEditor } from '../app/store';
 import { holePosition, type BoardDefinition, type BoardHole } from '../domain/document';
 import type { AssemblyDisplayStyle } from '../app/assembly-view-settings';
 import { FEATURE_EDGE_MATERIAL, featureEdgesFor } from './display-material';
 import {boardPhysicalSize,boardMountingHoles,boardSolderFingers,MOUNTING_HOLE_RADIUS_MM} from '../domain/board-assembly';
+import {padPickY,padHaloY,type PadFace} from './board-pad-picking';
 
 const TOP_PAD_Y = 0.045;
 
@@ -200,72 +202,93 @@ function MountingHoleRims({board,displayStyle}:{board:BoardDefinition;displaySty
 }
 
 function HoleHitTargets({ board, boardId }: { board: BoardDefinition; boardId:string }) {
-  const ref = useRef<THREE.InstancedMesh>(null);
-  const count = board.columns * board.rows;
-  const selected = useEditor((s) => s.selectedHole);
-  const hovered = useEditor((s) => s.hoveredHole);
-  const setHovered = useEditor((s) => s.setHoveredHole);
+  const top=useRef<THREE.InstancedMesh>(null);
+  const bottom=useRef<THREE.InstancedMesh>(null);
+  const count=board.columns*board.rows;
+  const selected=useEditor(s=>s.selectedHole);
+  const hovered=useEditor(s=>s.hoveredHole);
+  const setHovered=useEditor(s=>s.setHoveredHole);
   const primaryId=useEditor(s=>s.document.boardInstances?.[0]?.id??'board-primary');
   const owns=(hole:BoardHole|null)=>Boolean(hole&&(hole.boardId??primaryId)===boardId);
-  const startWire = useEditor((s) => s.startWire);
-  const activeWireId = useEditor((s) => s.activeWireId);
+  const startWire=useEditor(s=>s.startWire);
+  const activeWireId=useEditor(s=>s.activeWireId);
   const moving=useEditor(s=>s.tool==='move'&&Boolean(s.selectedComponentId));
 
-  useLayoutEffect(() => {
-    const dummy = new THREE.Object3D();
-    for (let i = 0; i < count; i += 1) {
-      const [x, , z] = holePosition(board, {
-        column: i % board.columns, row: Math.floor(i / board.columns),
+  useLayoutEffect(()=>{
+    const dummy=new THREE.Object3D();
+    for(let i=0;i<count;i++){
+      const [x,,z]=holePosition(board,{
+        column:i%board.columns,row:Math.floor(i/board.columns),
       });
-      dummy.position.set(x, 0.05, z);
+      dummy.position.set(x,padPickY(board,'top'),z);
       dummy.updateMatrix();
-      ref.current?.setMatrixAt(i, dummy.matrix);
+      top.current?.setMatrixAt(i,dummy.matrix);
+      dummy.position.y=padPickY(board,'bottom');
+      dummy.updateMatrix();
+      bottom.current?.setMatrixAt(i,dummy.matrix);
     }
-    if (ref.current) ref.current.instanceMatrix.needsUpdate = true;
-  }, [board, count, activeWireId]);
+    if(top.current)top.current.instanceMatrix.needsUpdate=true;
+    if(bottom.current)bottom.current.instanceMatrix.needsUpdate=true;
+  },[board,count]);
 
-  const makeHole = (index: number): BoardHole => ({
-    column: index % board.columns,
-    row: Math.floor(index / board.columns),
+  const makeHole=(index:number,side:PadFace):BoardHole=>({
+    column:index%board.columns,
+    row:Math.floor(index/board.columns),
     ...(boardId===primaryId?{}:{boardId}),
+    side,
   });
 
-  return (
-    <>
-      {!activeWireId && !moving && <instancedMesh
-        ref={ref}
-        args={[undefined, undefined, count]}
-        onPointerOver={(event) => {
-          event.stopPropagation();
-          if (event.instanceId !== undefined && !activeWireId) setHovered(makeHole(event.instanceId));
-          document.body.style.cursor = activeWireId ? 'default' : 'crosshair';
-        }}
-        onPointerOut={() => {
-          setHovered(null);
-          document.body.style.cursor = '';
-        }}
-        onClick={(event) => {
-          event.stopPropagation();
-          if (event.instanceId !== undefined && !activeWireId) startWire(makeHole(event.instanceId));
-        }}
-      >
-        <cylinderGeometry args={[board.holeRadiusMm + 0.18, board.holeRadiusMm + 0.18, 0.2, 12]} />
-        <meshBasicMaterial transparent opacity={0.001} depthWrite={false} />
-      </instancedMesh>}
-      {!moving && owns(selected) && <HoleHalo board={board} hole={selected!} color="#3475e8" />}
-      {!moving && owns(hovered) && !activeWireId && <HoleHalo board={board} hole={hovered!} color="#79a7e9" />}
-    </>
-  );
+  const onHover=(side:PadFace)=>(event:ThreeEvent<PointerEvent>)=>{
+    event.stopPropagation();
+    // Both copper faces are selectable. R3F sorts the two independent
+    // mesh hits by actual camera-ray distance: the near face wins.
+    if(event.instanceId!==undefined&&!activeWireId)
+      setHovered(makeHole(event.instanceId,side));
+    document.body.style.cursor=activeWireId?'default':'crosshair';
+  };
+  const onClick=(side:PadFace)=>(event:ThreeEvent<MouseEvent>)=>{
+    event.stopPropagation();
+    if(event.instanceId!==undefined&&!activeWireId)
+      startWire(makeHole(event.instanceId,side));
+  };
+
+  return <>
+    {!activeWireId&&!moving&&<>
+      <instancedMesh ref={top} args={[undefined,undefined,count]}
+        onPointerOver={onHover('top')}
+        onPointerOut={()=>{setHovered(null);document.body.style.cursor='';}}
+        onClick={onClick('top')}>
+        <cylinderGeometry args={[board.holeRadiusMm+.18,
+          board.holeRadiusMm+.18,.2,12]}/>
+        <meshBasicMaterial transparent opacity={.001} depthWrite={false}/>
+      </instancedMesh>
+      <instancedMesh ref={bottom} args={[undefined,undefined,count]}
+        onPointerOver={onHover('bottom')}
+        onPointerOut={()=>{setHovered(null);document.body.style.cursor='';}}
+        onClick={onClick('bottom')}>
+        <cylinderGeometry args={[board.holeRadiusMm+.18,
+          board.holeRadiusMm+.18,.2,12]}/>
+        <meshBasicMaterial transparent opacity={.001} depthWrite={false}/>
+      </instancedMesh>
+    </>}
+    {!moving&&owns(selected)&&<HoleHalo board={board} hole={selected!}
+      color="#3475e8"/>}
+    {!moving&&owns(hovered)&&!activeWireId&&<HoleHalo board={board}
+      hole={hovered!} color="#79a7e9"/>}
+  </>;
 }
 
-function HoleHalo({ board, hole, color }: {
-  board: BoardDefinition; hole: BoardHole; color: string;
+function HoleHalo({board,hole,color}:{
+  board:BoardDefinition;hole:BoardHole;color:string;
 }) {
-  const [x, , z] = holePosition(board, hole);
+  const [x,,z]=holePosition(board,hole);
   return (
-    <mesh position={[x, 0.17, z]} rotation={[-Math.PI / 2, 0, 0]}>
-      <ringGeometry args={[board.padOuterRadiusMm + 0.09, board.padOuterRadiusMm + 0.34, 30]} />
-      <meshBasicMaterial color={color} side={THREE.DoubleSide} depthTest={false} />
+    <mesh position={[x,padHaloY(board,hole.side??'top'),z]}
+      rotation={[-Math.PI/2,0,0]} raycast={()=>null}>
+      <ringGeometry args={[board.padOuterRadiusMm+.09,
+        board.padOuterRadiusMm+.34,30]}/>
+      <meshBasicMaterial color={color} side={THREE.DoubleSide}
+        depthTest depthWrite={false}/>
     </mesh>
   );
 }
