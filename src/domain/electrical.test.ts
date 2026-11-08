@@ -153,6 +153,14 @@ describe('Phase 5 physical net graph',()=>{
     expect(graph.groups['pad:pin-a:0']).toBe(graph.groups['pad:pin-b:0']);
     expect(isProjectDocument(JSON.parse(JSON.stringify(doc)))).toBe(true);
   });
+  it('treats generated NC pins as deliberately unused instead of unresolved routes',()=>{
+    const doc=fixture();
+    doc.kicad!.components[2].pins['1']='unconnected-(J3-Pin_1)';
+    const graph=analyzeElectrical(doc);
+    expect(graph.pins).toHaveLength(2);
+    expect(graph.airwires).toHaveLength(1);
+    expect(graph.faults.some(f=>f.message.includes('J3'))).toBe(false);
+  });
   it('gives equal net names stable colors and keeps unassigned neutral',()=>{
     expect(electricalNetColor('SIGNAL')).toBe(electricalNetColor('SIGNAL'));
     expect(electricalNetColor('SIGNAL')).not.toBe(electricalNetColor('GND'));
