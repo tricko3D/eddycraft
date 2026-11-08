@@ -14,12 +14,14 @@ const TIP_LENGTH=11;
 const TIP_RADIUS=6;
 const SHAFT_RADIUS=2.7;
 /** Fixed mesh angle. 0° is edge-on; 90° faces the viewer. */
-export const HUD_BOARD_PITCH_DEG=25;
+export const HUD_BOARD_PITCH_DEG=0;
 const HUD_RIGHT_PX=158;
 const HUD_BOTTOM_PX=68;
-const HUD_CAMERA_DISTANCE=40;
+// Keep the interactive 3D HUD close to the camera so the scene cannot
+// occlude it, while its own board, shaft and tip use real depth testing.
+const HUD_CAMERA_DISTANCE=1;
 const HUD_TILT=new THREE.Euler(
-  THREE.MathUtils.degToRad(HUD_BOARD_PITCH_DEG),0.08,0,
+  THREE.MathUtils.degToRad(HUD_BOARD_PITCH_DEG),0,0,
 );
 
 export function CameraNormalGizmo({side,onToggle}:{
@@ -78,12 +80,13 @@ export function CameraNormalGizmo({side,onToggle}:{
       <mesh renderOrder={1000}>
         <boxGeometry args={[BOARD_WIDTH,BOARD_THICKNESS,BOARD_HEIGHT]}/>
         <meshBasicMaterial color={hovered?'#32a779':'#268b62'}
-          depthTest={false} depthWrite={false} toneMapped={false}/>
+          depthTest depthWrite polygonOffset polygonOffsetFactor={1}
+          polygonOffsetUnits={1} toneMapped={false}/>
       </mesh>
       {/* True black CAD-style silhouette on all twelve box edges. */}
       <lineSegments raycast={()=>null} renderOrder={1001}>
         <edgesGeometry args={[edgeSource,1]}/>
-        <lineBasicMaterial color="#101411" depthTest={false}
+        <lineBasicMaterial color="#101411" depthTest
           depthWrite={false} toneMapped={false}/>
       </lineSegments>
       {/* Board lies in its local XZ plane. The arrow stands perpendicular,
@@ -93,13 +96,13 @@ export function CameraNormalGizmo({side,onToggle}:{
         <mesh position={[0,BOARD_THICKNESS/2+SHAFT_LENGTH/2,0]}
           renderOrder={1002}>
           <cylinderGeometry args={[SHAFT_RADIUS,SHAFT_RADIUS,SHAFT_LENGTH,16]}/>
-          <meshBasicMaterial color="#111512" depthTest={false}
-            depthWrite={false} toneMapped={false}/>
+          <meshBasicMaterial color="#111512" depthTest depthWrite
+            toneMapped={false}/>
         </mesh>
         <mesh position={[0,BOARD_THICKNESS/2+SHAFT_LENGTH+TIP_LENGTH/2,0]}
           renderOrder={1003}>
           <coneGeometry args={[TIP_RADIUS,TIP_LENGTH,20]}/>
-          <meshBasicMaterial color="#111512" depthTest={false}
+          <meshBasicMaterial color="#111512" depthTest depthWrite
             toneMapped={false}/>
         </mesh>
       </group>
