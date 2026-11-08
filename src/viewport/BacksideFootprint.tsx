@@ -77,11 +77,11 @@ export function renderFootprintLegendCanvas(legend:BacksideFootprintLegend):HTML
     if(!label.text) continue;
     const [x,y]=xy(label.x,label.z);
     const fontPx=Math.max(9,label.fontMm*density);
-    ctx.font=`${label.role==='reference'||label.role==='number'?'bold ':''}${fontPx}px Arial, Helvetica, sans-serif`;
+    ctx.font=`bold ${fontPx}px Arial, Helvetica, sans-serif`;
     ctx.textAlign=label.align;
     ctx.textBaseline='middle';
     ctx.globalAlpha=1;
-    ctx.lineWidth=Math.max(2.3,0.19*density);
+    ctx.lineWidth=Math.max(2.6,0.22*density);
     ctx.strokeStyle='rgba(8,42,50,0.98)';
     ctx.strokeText(label.text,x,y);
     ctx.fillStyle=COLOR[label.role];
@@ -96,7 +96,7 @@ function legendTexture(legend:BacksideFootprintLegend):THREE.CanvasTexture {
   texture.colorSpace=THREE.SRGBColorSpace;
   texture.minFilter=THREE.LinearMipmapLinearFilter;
   texture.magFilter=THREE.LinearFilter;
-  texture.anisotropy=4;
+  texture.anisotropy=16;
   return texture;
 }
 
@@ -140,11 +140,15 @@ export function BacksideFootprint({
       {/* Screen-width contour stays readable when zoomed out over large boards.
           The source path remains the exact imported KiCad outline. */}
       {(showSolderSide || showComponentSide) && legend.outlines.map((outline,index)=>{
-        const onFace=(y:number)=><Line
-          key={index+':'+y}
-          points={outline.points.map(([x,z])=>[x,y,z] as [number,number,number])}
-          color="#f1faff" lineWidth={3} depthTest depthWrite={false}
-          renderOrder={5} raycast={()=>{}} />;
+        const onFace=(y:number)=>{
+          const points=outline.points.map(([x,z])=>[x,y,z] as [number,number,number]);
+          return <group key={index+':'+y}>
+            <Line points={points} color="#123442" lineWidth={7}
+              depthTest depthWrite={false} renderOrder={4} raycast={()=>{}}/>
+            <Line points={points} color="#f6fcff" lineWidth={3.8}
+              depthTest depthWrite={false} renderOrder={5} raycast={()=>{}}/>
+          </group>;
+        };
         return <group key={index}>
           {showSolderSide&&onFace(solderY+0.006)}
           {showComponentSide&&onFace(componentY+0.006)}
