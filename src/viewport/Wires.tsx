@@ -8,6 +8,7 @@ import { dragWireRoute } from '../domain/route-drag';
 import { routeSegments, wireDiameter } from '../domain/wire-route';
 import { previewWirePieces } from '../domain/wire-render';
 import { solderedBoardSites } from '../domain/solder';
+import {analyzeElectrical,electricalNetColor} from '../domain/electrical';
 import {assemblyBoards,type ProjectDocument,type WirePath} from '../domain/document';
 import {boardHoleWorld,boardAtWorldXZ} from '../domain/geometry/board-frames';
 import type { AssemblyDisplayStyle } from '../app/assembly-view-settings';
@@ -164,17 +165,20 @@ function SolderedTerminations({wire,project,displayStyle}:{
   );
 }
 
-function WireMesh({ wire, originalWire, selected, editing, project, displayStyle }: {
+function WireMesh({ wire, originalWire, selected, editing, project, displayStyle, netId, traced }: {
   wire: WirePath;
   originalWire?: WirePath;
   selected: boolean;
   editing: boolean;
   project: ProjectDocument;
   displayStyle:AssemblyDisplayStyle;
+  netId:string|null;
+  traced:boolean;
 }) {
   const selectWire = useEditor((s) => s.selectWire);
+  const selectedSegment=useEditor(s=>s.selectedWireSegmentIndex);
   const diameter = wireDiameter(wire);
-  const color = selected ? '#3278FF' : '#FE7439';
+  const color = netId?electricalNetColor(netId):'#FE7439';
   return (
     <group>
       {(originalWire
@@ -182,9 +186,10 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
         : routeSegments(wire).map(({ from, to }) => ({ from, to, construction: false }))
       ).map((piece, index) => (
         <WireSegment key={index} start={piece.from} end={piece.to}
-          radius={diameter / 2} color={color} construction={piece.construction}
+          radius={diameter / 2 + (selected&&selectedSegment===index?0.065:traced?0.025:0)}
+          color={color} construction={piece.construction}
           displayStyle={displayStyle}
-          onClick={() => { if (!editing) selectWire(wire.id); }} />
+          onClick={() => { if (!editing) selectWire(wire.id,index); }} />
       ))}
       <SolderedTerminations wire={wire} project={project}
         displayStyle={displayStyle}/>
@@ -384,6 +389,8 @@ export function Wires({displayStyle='shaded'}:{
   const activeId = useEditor((state) => state.activeWireId);
   const selectedId = useEditor((state) => state.selectedWireId);
   const active = wires.find(wire => wire.id === activeId);
+  const electrical=useMemo(()=>analyzeElectrical(project),[project]);
+  const tracedGroup=selectedId?electrical.groups['wire:'+selectedId]:null;
   const setWireHandleDragging=useEditor(state=>state.setWireHandleDragging);
   const [preview, setPreview] = useState<WirePath | null>(null);
   const [draggingHandle, setDraggingHandle] = useState<HandleDirection | null>(null);
@@ -404,8 +411,16 @@ export function Wires({displayStyle='shaded'}:{
         return <WireMesh key={wire.id} wire={renderWire} project={project}
           originalWire={editing && renderWire !== wire ? wire : undefined}
           selected={wire.id === selectedId} editing={editing}
+          netId={electrical.wireNets[wire.id]??null}
+          traced={Boolean(tracedGroup&&electrical.groups['wire:'+wire.id]===tracedGroup)}
           displayStyle={displayStyle}/>;
       })}
+      {(project.junctions??[]).filter(j=>j.kind==='solderedTap').map(j=>
+        <mesh key={j.id} position={j.kind==='solderedTap'?j.pointMm:[0,0,0]}
+          raycast={()=>null}>
+          <sphereGeometry args={[0.35,14,10]}/>
+          <WireSurfaceMaterial displayStyle={displayStyle} color="#CACED6" metal/>
+        </mesh>)}
       {active && (
         <group key={active.id}>
           {ARROWS.map((direction) =>
