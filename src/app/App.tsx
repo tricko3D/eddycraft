@@ -1722,7 +1722,7 @@ export function App() {
           title="Expand properties inspector" aria-label="Expand properties inspector"
           onClick={() => setInspectorOpen(true)}><PanelRightOpen size={18} /></button>}
       </div>
-      <LoadingStatus/>
+      {!startupOpen&&<LoadingStatus/>}
       <DiagnosticsStatusBar onRetryModel={id=>{
         const component=useEditor.getState().document.kicad?.components.find(c=>c.id===id);
         const source=useEditor.getState().document.kicad;
