@@ -4,6 +4,7 @@ import { componentLeadAttachments } from './component-leads';
 import { padWorldPositionForPad } from './physical-placement';
 import { footprintOf } from './geometry/pad-contacts';
 import { type Vec3 } from './geometry';
+import {routeThroughHoles} from './route-drag';
 
 export interface ElectricalPin {
   id: string; componentId: string; reference: string; padNumber: string;
@@ -100,8 +101,19 @@ export function analyzeElectrical(project:ProjectDocument):ElectricalGraph{
     const node='wire:'+wire.id;
     dsu.add(node);
     if(wire.netId)expectations.push({node,netId:wire.netId});
+    const verifiedThroughHoles=routeThroughHoles(wire,project);
+    // Persisted legacy transition metadata is advisory until geometry proves
+    // a conductor really crosses the substrate at the exact drilled hole.
+    const verified=new Set(verifiedThroughHoles.map(j=>
+      holeElectricalKey(j.boardId??primary.id,j.hole)));
+    for(const joint of wire.throughHoles??[]){
+      const key=holeElectricalKey(joint.boardId??primary.id,joint.hole);
+      if(!verified.has(key))emit('invalid-junction',
+        'Wire '+wire.id.slice(0,8)+': a stored through-hole joint does not match the physical route.',
+        undefined,wire.id);
+    }
     const contacts=[{boardId:wire.start.boardId??primary.id,hole:wire.start.hole},
-      ...(wire.throughHoles??[]).map(joint=>({
+      ...verifiedThroughHoles.map(joint=>({
         boardId:joint.boardId??primary.id,hole:joint.hole,
       }))];
     for(const contact of contacts)if(boards.some(b=>b.id===contact.boardId))
@@ -263,7 +275,7 @@ export function wireEndIsSoldered(project:ProjectDocument,wireId:string):boolean
         last[1]-joint.pointMm[1],last[2]-joint.pointMm[2])<=0.1)return true;
     if(joint.kind==='solderedHole'&&touchesHole(joint.boardId,joint.hole))return true;
   }
-  for(const joint of wire.throughHoles??[])
+  for(const joint of routeThroughHoles(wire,project))
     if(touchesHole(joint.boardId??boards[0].id,joint.hole))return true;
   return false;
 }
