@@ -172,9 +172,9 @@ function ViewportReady({onReady}:{onReady:()=>void}) {
 }
 
 function Scene({ visibility, displayStyle, cameraCommand, navigationInput, viewSide,
-  onToggleSide, onViewportReady, onComponentMenu, onProjector }:
+  onToggleSide, onViewportReady, viewportEpoch, onComponentMenu, onProjector }:
   Workspace3DProps & {viewSide:CameraViewSide;onToggleSide:()=>void;
-    onViewportReady:()=>void}) {
+    onViewportReady:()=>void;viewportEpoch:string}) {
   const manipulating = useEditor(state => Boolean(state.placementGesture));
   const wireHandleDragging=useEditor(state=>state.wireHandleDragging);
   return (
@@ -202,13 +202,15 @@ function Scene({ visibility, displayStyle, cameraCommand, navigationInput, viewS
         <GizmoViewport axisColors={['#d66b62', '#5ca46f', '#5b8ce1']} labelColor="#ffffff" />
         <CameraNormalGizmo side={viewSide} onToggle={onToggleSide}/>
       </GizmoHelper>
-      <ViewportReady onReady={onViewportReady}/>
+      <ViewportReady key={viewportEpoch} onReady={onViewportReady}/>
     </>
   );
 }
 
 export function Workspace3D({ visibility, displayStyle, cameraCommand, navigationInput, onComponentMenu, onProjector }: Workspace3DProps) {
   const [viewSide,setViewSide]=useState<CameraViewSide>('component');
+  const projectId=useEditor(state=>state.document.id);
+  const viewportEpoch=`${projectId}:${cameraCommand.revision}:${viewSide}`;
   const loadingRef=useRef<LoadingSession|null>(null);
   useEffect(()=>{
     const session=beginLoading('Preparing 3D viewport',{priority:5});
@@ -217,7 +219,7 @@ export function Workspace3D({ visibility, displayStyle, cameraCommand, navigatio
       session.finish();
       if(loadingRef.current===session)loadingRef.current=null;
     };
-  },[]);
+  },[viewportEpoch]);
   const onViewportReady=useCallback(()=>{
     loadingRef.current?.finish();
     loadingRef.current=null;
@@ -242,6 +244,7 @@ export function Workspace3D({ visibility, displayStyle, cameraCommand, navigatio
         <Scene visibility={visibility} displayStyle={displayStyle}
           cameraCommand={cameraCommand} navigationInput={navigationInput} viewSide={viewSide}
           onToggleSide={onToggleSide} onViewportReady={onViewportReady}
+          viewportEpoch={viewportEpoch}
           onComponentMenu={onComponentMenu}
           onProjector={handleProjector} />
       </Canvas>
