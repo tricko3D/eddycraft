@@ -945,7 +945,8 @@ function Shortcuts({onAction,position}:{
     : undefined;
   const target=selectionTarget(state);
   const selection:ActionContext['selection']=
-    target.kind==='components'?(target.ids.length>1?'components':'component'):target.kind;
+    target.kind==='components'?(target.ids.length>1?'components':'component'):
+    target.kind==='net'?'none':target.kind;
   const actions=contextActions({
     mode:modeFromSession(state.editSession),selection,
     placed:single!==undefined,locked:Boolean(single?.locked),
