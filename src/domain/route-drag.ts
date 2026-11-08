@@ -1,4 +1,7 @@
-import type { BoardDefinition, BoardHole, ThroughHoleJoint, WirePath } from './document';
+import {assemblyBoards, type BoardDefinition, type BoardHole, type BoardInstance,
+  type ProjectDocument, type ThroughHoleJoint, type WirePath } from './document';
+import {boardAtWorldXZ,boardHoleWorld,drilledHoleAtLocalXZ,worldToBoardXZ} from './geometry/board-frames';
+import {boardPhysicalSize} from './board-assembly';
 import {
   add, dot, minimumWireCenterHeight, samePoint, scaled, subtract,
   type Vec3,
@@ -18,7 +21,9 @@ function nearestHole(board: BoardDefinition, x: number, z: number): BoardHole | 
   if (column < 0 || column >= board.columns || row < 0 || row >= board.rows) return null;
   const hx = (column - (board.columns - 1) / 2) * board.pitchMm;
   const hz = (row - (board.rows - 1) / 2) * board.pitchMm;
-  return Math.hypot(x - hx, z - hz) <= 1e-4 ? { column, row } : null;
+  return Math.hypot(x - hx, z - hz) <= 1e-4 ? {
+    column:column===0?0:column,row:row===0?0:row,
+  } : null;
 }
 
 function routeIsPhysical(points: readonly Vec3[], board: BoardDefinition, diameterMm: number): boolean {
@@ -67,6 +72,110 @@ function detectSolderedThroughHoles(
 }
 
 /**
+ * A wire route is stored in assembly-world coordinates. Each board is tested
+ * in its own local frame, so joined and quarter-turned substrates do not
+ * inherit the primary board's drill grid.
+ */
+function intersectSubstrate(a: Vec3, b: Vec3, board: BoardInstance, clearance: number): boolean {
+  const [ax, az] = worldToBoardXZ(board, a[0], a[2]);
+  const [bx, bz] = worldToBoardXZ(board, b[0], b[2]);
+  const [width, depth] = boardPhysicalSize(board.definition);
+  let low = 0;
+  let high = 1;
+  const clip = (start: number, end: number, min: number, max: number) => {
+    const delta = end - start;
+    if (Math.abs(delta) < EPS) return start >= min - EPS && start <= max + EPS;
+    const t0 = (min - start) / delta;
+    const t1 = (max - start) / delta;
+    low = Math.max(low, Math.min(t0, t1));
+    high = Math.min(high, Math.max(t0, t1));
+    return low <= high + EPS;
+  };
+  return clip(ax, bx, -width / 2, width / 2)
+    && clip(az, bz, -depth / 2, depth / 2)
+    && clip(a[1], b[1], -board.definition.thicknessMm - clearance, clearance);
+}
+
+function routeIsPhysicalAssembly(points: readonly Vec3[], project: ProjectDocument, diameter: number): boolean {
+  const boards = assemblyBoards(project);
+  const clearance = minimumWireCenterHeight(diameter);
+  for (let i = 1; i < points.length; i++) {
+    const from = points[i - 1];
+    const to = points[i];
+    if (samePoint(from, to)) return false;
+    for (const board of boards) {
+      if (!intersectSubstrate(from, to, board, clearance)) continue;
+      if (Math.hypot(from[0] - to[0], from[2] - to[2]) > EPS) return false;
+      const [x, z] = worldToBoardXZ(board, from[0], from[2]);
+      if (!nearestHole(board.definition, x, z) ||
+        diameter > board.definition.holeRadiusMm * 2 - 0.04) return false;
+    }
+  }
+  return true;
+}
+
+function assemblyThroughHoles(wire: WirePath, points: readonly Vec3[], project: ProjectDocument):
+  ThroughHoleJoint[] {
+  const joints: ThroughHoleJoint[] = [];
+  for (const board of assemblyBoards(project)) {
+    const diameter = wireDiameter(wire);
+    if (diameter > board.definition.holeRadiusMm * 2 - 0.04) continue;
+    const bottom = -board.definition.thicknessMm - minimumWireCenterHeight(diameter);
+    for (let i = 1; i < points.length; i++) {
+      const from = points[i - 1];
+      const to = points[i];
+      if (Math.hypot(from[0] - to[0], from[2] - to[2]) > 1e-4) continue;
+      if (Math.max(from[1], to[1]) < -EPS || Math.min(from[1], to[1]) > bottom + EPS) continue;
+      const [x, z] = worldToBoardXZ(board, from[0], from[2]);
+      const hole = nearestHole(board.definition, x, z);
+      if (!hole) continue;
+      const id = `${wire.id}:through:${board.id}:${hole.column}:${hole.row}:bottom`;
+      if (!joints.some(joint => joint.id === id))
+        joints.push({id, kind:'solderedThroughHole', boardId:board.id, hole, side:'bottom'});
+    }
+  }
+  return joints;
+}
+
+/** When advancing across a physical join, the first hole on the destination
+ * board is not generally a whole number of source-board pitches away. The
+ * finger rail and edge clearance create a variable-length crossing step.
+ * Snap only in the destination's drilled-cell footprint, and only along a
+ * physical board-to-board join, never snap arbitrary free-space wire bends. */
+function snapCrossBoardRoute(
+  start:Vec3,endpoint:Vec3,direction:Vec3,wire:WirePath,project:ProjectDocument,
+):Vec3 {
+  if(Math.abs(direction[1])>0.5)return endpoint;
+  const boards=assemblyBoards(project);
+  // Entering a board's non-drilled finger margin does not mean the wire
+  // has joined its hole grid. Retain the last true drilled owner until a
+  // valid destination cell is reached, even across separate short drags.
+  const lastDrilledOwner=[...wire.points].reverse().map(point=>{
+    const board=boardAtWorldXZ(project,point[0],point[2]);
+    if(!board)return undefined;
+    const [x,z]=worldToBoardXZ(board,point[0],point[2]);
+    const hole=drilledHoleAtLocalXZ(board.definition,x,z);
+    if(!hole)return undefined;
+    const [hx,,hz]=boardHoleWorld(board,hole);
+    return Math.hypot(hx-point[0],hz-point[2])<1e-4?board:undefined;
+  }).find(Boolean);
+  const source=lastDrilledOwner ??
+    boards.find(board=>board.id===(wire.start.boardId??boards[0].id))??boards[0];
+  const dest=boardAtWorldXZ(project,endpoint[0],endpoint[2]);
+  if(!dest||dest.id===source.id)return endpoint;
+  if(dest.joinedTo?.boardId!==source.id && source.joinedTo?.boardId!==dest.id)
+    return endpoint;
+  const [lx,lz]=worldToBoardXZ(dest,endpoint[0],endpoint[2]);
+  const hole=drilledHoleAtLocalXZ(dest.definition,lx,lz);
+  if(!hole)return endpoint;
+  const [wx,,wz]=boardHoleWorld(dest,hole);
+  if(Math.hypot(wx-endpoint[0],wz-endpoint[2])>dest.definition.pitchMm*0.72)
+    return endpoint;
+  if((wx-start[0])*direction[0]+(wz-start[2])*direction[2]<EPS)return endpoint;
+  return [round(wx),endpoint[1],round(wz)];
+}
+
+/**
  * Rebuild a complete wire from the original drag-start snapshot, using the
  * displacement along a world/board axis. Every pointer move calls this function
  * with the same original route, so crossing a bend or the board does not require
@@ -80,7 +189,7 @@ export function dragWireRoute(
   wire: WirePath,
   axis: Vec3,
   signedSteps: number,
-  board: BoardDefinition,
+  board: BoardDefinition | ProjectDocument,
 ): WirePath | null {
   if (!Number.isInteger(signedSteps) || signedSteps === 0 || Math.abs(signedSteps) > 10000) return null;
   if (wire.points.length < 2) return null;
@@ -89,7 +198,11 @@ export function dragWireRoute(
   if (!Number.isFinite(magnitude) || magnitude < EPS) return null;
   const unit = scaled(axis, 1 / magnitude);
   const direction = signedSteps < 0 ? scaled(unit, -1) : unit;
-  const step = Math.abs(unit[1]) > 0.5 ? wireDiameter(wire) : board.pitchMm;
+  const owner = 'schemaVersion' in board ?
+    (boardAtWorldXZ(board, wire.points.at(-1)![0], wire.points.at(-1)![2]) ??
+      assemblyBoards(board).find(item => item.id === wire.start.boardId) ?? assemblyBoards(board)[0]) : null;
+  const step = Math.abs(unit[1]) > 0.5 ? wireDiameter(wire) :
+    (owner?.definition.pitchMm ?? ('schemaVersion' in board ? board.board.pitchMm : board.pitchMm));
   let remaining = Math.abs(signedSteps) * step;
   const points: Vec3[] = wire.points.map(point => [...point] as Vec3);
 
@@ -118,7 +231,9 @@ export function dragWireRoute(
     // axis. Retraction consumes the opposing tail first; any remaining distance
     // continues as a new leg, even across a bend in the same mouse gesture.
     const end = points[points.length - 1];
-    const target = cleanPoint(add(end, scaled(direction, remaining)));
+    const raw=cleanPoint(add(end,scaled(direction,remaining)));
+    const target='schemaVersion' in board
+      ? snapCrossBoardRoute(end,raw,direction,wire,board):raw;
     if (points.length === 1) {
       points.push(target);
     } else {
@@ -132,7 +247,10 @@ export function dragWireRoute(
   }
 
   if (points.length < 2) return null;
-  if (!routeIsPhysical(points, board, wireDiameter(wire))) return null;
+  const valid = 'schemaVersion' in board
+    ? routeIsPhysicalAssembly(points, board, wireDiameter(wire))
+    : routeIsPhysical(points, board, wireDiameter(wire));
+  if (!valid) return null;
   if (points.length === wire.points.length &&
     points.every((point, i) => samePoint(point, wire.points[i]))) return null;
 
@@ -150,11 +268,38 @@ export function dragWireRoute(
   }
 
   const result: WirePath = { ...wire, points, heading };
-  result.throughHoles = detectSolderedThroughHoles(result, points, board);
+  result.throughHoles = 'schemaVersion' in board
+    ? assemblyThroughHoles(result, points, board)
+    : detectSolderedThroughHoles(result, points, board);
   return result;
 }
 
 /** Does a proposed route physically pass through a drilled board hole? */
-export function routeThroughHoles(wire: WirePath, board: BoardDefinition): ThroughHoleJoint[] {
-  return detectSolderedThroughHoles(wire, wire.points, board);
+export function routeThroughHoles(wire: WirePath, board: BoardDefinition | ProjectDocument): ThroughHoleJoint[] {
+  return 'schemaVersion' in board
+    ? assemblyThroughHoles(wire, wire.points, board)
+    : detectSolderedThroughHoles(wire, wire.points, board);
+}
+
+/** A pointer preview is untrusted transient geometry until committed.
+ * It may change only the editable route geometry, never its electrical net,
+ * starting anchor, ownership, or wire diameter. */
+export function isPhysicalWireEdit(
+  current:WirePath,next:WirePath,project:ProjectDocument,
+):boolean {
+  if(current.id!==next.id||current.netId!==next.netId||
+     wireDiameter(current)!==wireDiameter(next)||
+     current.start.kind!==next.start.kind||
+     current.start.boardId!==next.start.boardId||
+     current.start.hole.column!==next.start.hole.column||
+     current.start.hole.row!==next.start.hole.row||
+     current.end.kind!==next.end.kind)return false;
+  if(!Array.isArray(next.points)||next.points.length<2||
+     next.points.some(p=>p.length!==3||!p.every(Number.isFinite))||
+     !Array.isArray(next.heading)||next.heading.length!==2||
+     !next.heading.every(Number.isFinite))return false;
+  if(!samePoint(current.points[0],next.points[0]))return false;
+  if(next.points.length===current.points.length&&
+    next.points.every((point,index)=>samePoint(point,current.points[index])))return false;
+  return routeIsPhysicalAssembly(next.points,project,wireDiameter(current));
 }

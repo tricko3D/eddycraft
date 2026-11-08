@@ -1,5 +1,5 @@
 import { assemblyBoards, type BoardDefinition, type BoardHole,
-  type BoardInstance, type ProjectDocument } from '../document';
+  type BoardInstance, type ProjectDocument, holePosition } from '../document';
 import { boardPhysicalSize, rotateBoardVector } from '../board-assembly';
 
 /** The sole assembly-world <-> board-local X/Z conversion (millimetres). */
@@ -53,4 +53,11 @@ export function nearestClampedHole(board: BoardDefinition, x: number, z: number)
     row: Math.max(0, Math.min(board.rows - 1,
       Math.round(z / board.pitchMm + (board.rows - 1) / 2))),
   };
+}
+
+/** Hole coordinates always originate in the owning board's local grid. */
+export function boardHoleWorld(board: BoardInstance, hole: BoardHole): [number, number, number] {
+  const [x, y, z] = holePosition(board.definition, hole);
+  const [wx, wz] = boardToWorldXZ(board, x, z);
+  return [wx, y, wz];
 }

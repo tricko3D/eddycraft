@@ -54,6 +54,28 @@ describe('exclusive CAD edit modes with Accept / Discard',()=>{
     expect(useEditor.getState().tool).toBe('select');
     expect(useEditor.getState().editSession).toBeNull();
   });
+  it('applies S-menu face flipping within Move so Discard reverts and Accept keeps it',()=>{
+    const doc=createDocument();
+    doc.kicad={sourcePath:'t',schematicPath:'t',cliVersion:'10',sheets:[],netCount:0,
+      components:[{id:'A',reference:'A',value:'Part',footprint:'Test:Part',
+        libraryId:'Test:Part',sheetPath:'/',pins:{}}]};
+    doc.placements=[{componentId:'A',anchorHole:{column:6,row:6},
+      rotationQuarterTurns:0,side:'top'}];
+    useEditor.getState().setDocument(doc);
+    useEditor.getState().selectComponent('A');
+    useEditor.getState().setTool('move');
+    useEditor.getState().flipSelectedComponent();
+    expect(useEditor.getState().document.placements?.[0].side).toBe('bottom');
+    expect(useEditor.getState().editSession?.kind).toBe('move');
+    useEditor.getState().discardEditSession();
+    expect(useEditor.getState().document.placements?.[0].side).toBe('top');
+    useEditor.getState().selectComponent('A');
+    useEditor.getState().setTool('move');
+    useEditor.getState().flipSelectedComponent();
+    useEditor.getState().acceptEditSession();
+    expect(useEditor.getState().document.placements?.[0].side).toBe('bottom');
+    expect(useEditor.getState().editSession).toBeNull();
+  });
   it('moves, rotates and flips a selection rigidly, then discards the whole session',()=>{
     const doc=createDocument();
     doc.kicad={sourcePath:'t',schematicPath:'t',cliVersion:'10',sheets:[],netCount:0,
@@ -92,4 +114,154 @@ describe('exclusive CAD edit modes with Accept / Discard',()=>{
     expect(useEditor.getState().document).toEqual(doc);
     expect(useEditor.getState().selectedComponentIds).toEqual([]);
   });
+});
+
+describe('edit-session completion and history safety',()=>{
+  it('treats a standalone group flip as one command without entering a phantom Move mode',()=>{
+    const doc=createDocument();
+    doc.kicad={sourcePath:'test',schematicPath:'test',cliVersion:'10',netCount:0,sheets:[],
+      components:['A','B'].map(id=>({
+        id,reference:id,value:'Part',footprint:'Test:Part',
+        libraryId:'Test:Part',sheetPath:'/',pins:{},
+      }))};
+    doc.placements=['A','B'].map((id,i)=>({
+      componentId:id,anchorHole:{column:6+i*2,row:6},
+      rotationQuarterTurns:0 as const,side:'top' as const,
+    }));
+    useEditor.getState().setDocument(doc);
+    useEditor.getState().selectComponent('A');
+    useEditor.getState().toggleComponentSelection('B');
+    expect(useEditor.getState().flipSelectedGroup()).toBe(true);
+    expect(useEditor.getState().document.placements?.every(p=>p.side==='bottom')).toBe(true);
+    expect(useEditor.getState().tool).toBe('select');
+    expect(useEditor.getState().editSession).toBeNull();
+    useEditor.getState().undo();
+    expect(useEditor.getState().document.placements).toEqual(doc.placements);
+  });
+
+  it('accepts Move before confirmed Unplace, while leaving an explicit undo trail',()=>{
+    const doc=createDocument();
+    doc.kicad={sourcePath:'test',schematicPath:'test',cliVersion:'10',netCount:0,sheets:[],
+      components:[{id:'A',reference:'A',value:'Part',footprint:'Test:Part',
+        libraryId:'Test:Part',sheetPath:'/',pins:{}}]};
+    doc.placements=[{componentId:'A',anchorHole:{column:6,row:6},
+      rotationQuarterTurns:0,side:'top'}];
+    useEditor.getState().setDocument(doc);
+    useEditor.getState().selectComponent('A');
+    useEditor.getState().setTool('move');
+    expect(useEditor.getState().editSession?.kind).toBe('move');
+    expect(useEditor.getState().unplaceComponents(['A'])).toBe(1);
+    expect(useEditor.getState().editSession).toBeNull();
+    expect(useEditor.getState().document.placements).toEqual([]);
+    useEditor.getState().undo();
+    expect(useEditor.getState().document.placements).toEqual(doc.placements);
+  });
+
+  it('does not exit Move mode for an unplace request with no removable component',()=>{
+    const doc=createDocument();
+    doc.kicad={sourcePath:'test',schematicPath:'test',cliVersion:'10',netCount:0,sheets:[],
+      components:['A','B'].map(id=>({id,reference:id,value:'Part',footprint:'Test:Part',
+        libraryId:'Test:Part',sheetPath:'/',pins:{}}))};
+    doc.placements=[
+      {componentId:'A',anchorHole:{column:6,row:6},side:'top',rotationQuarterTurns:0},
+      {componentId:'B',anchorHole:{column:8,row:6},side:'top',rotationQuarterTurns:0,locked:true},
+    ];
+    useEditor.getState().setDocument(doc);
+    useEditor.getState().selectComponent('A');
+    useEditor.getState().setTool('move');
+    const checkpoint=useEditor.getState().editSession;
+    const history=useEditor.getState().history.length;
+    expect(useEditor.getState().unplaceComponents(['B'])).toBe(0);
+    expect(useEditor.getState().editSession).toBe(checkpoint);
+    expect(useEditor.getState().history).toHaveLength(history);
+    expect(useEditor.getState().tool).toBe('move');
+    useEditor.getState().discardEditSession();
+  });
+
+  it('never changes history during a component gesture or wire-handle drag',()=>{
+    const doc=createDocument();
+    doc.kicad={sourcePath:'test',schematicPath:'test',cliVersion:'10',netCount:0,sheets:[],
+      components:[{id:'A',reference:'A',value:'Part',footprint:'Test:Part',
+        libraryId:'Test:Part',sheetPath:'/',pins:{}}]};
+    doc.placements=[{componentId:'A',anchorHole:{column:6,row:6},
+      rotationQuarterTurns:0,side:'top'}];
+    useEditor.getState().setDocument(doc);
+    useEditor.getState().renameProject('After');
+    useEditor.getState().selectComponent('A');
+    useEditor.getState().setTool('move');
+    expect(useEditor.getState().beginPlacementGesture('A','move')).toBe(true);
+    const before=useEditor.getState().history.length;
+    useEditor.getState().undo();
+    expect(useEditor.getState().history).toHaveLength(before);
+    expect(useEditor.getState().document.name).toBe('After');
+    expect(useEditor.getState().placementGesture).not.toBeNull();
+    useEditor.getState().cancelPlacementGesture();
+    useEditor.getState().acceptEditSession();
+    useEditor.getState().setTool('wire');
+    useEditor.getState().setWireHandleDragging(true);
+    useEditor.getState().undo();
+    expect(useEditor.getState().document.name).toBe('After');
+    expect(useEditor.getState().wireHandleDragging).toBe(true);
+    useEditor.getState().setWireHandleDragging(false);
+    useEditor.getState().acceptEditSession();
+  });
+});
+
+describe('strict mode invariants for structural and lock changes',()=>{
+  it('rejects locking a component during Move rather than stranding a select tool with Move session',()=>{
+    const doc=createDocument();
+    doc.kicad={sourcePath:'test',schematicPath:'test',cliVersion:'10',netCount:0,sheets:[],
+      components:[{id:'A',reference:'A',value:'Part',footprint:'Test:Part',
+        libraryId:'Test:Part',sheetPath:'/',pins:{}}]};
+    doc.placements=[{componentId:'A',anchorHole:{column:6,row:6},
+      rotationQuarterTurns:0,side:'top'}];
+    useEditor.getState().setDocument(doc);
+    useEditor.getState().selectComponent('A');
+    useEditor.getState().setTool('move');
+    const baseline=useEditor.getState().document;
+    useEditor.getState().setSelectedPlacementLocked(true);
+    expect(useEditor.getState().document).toBe(baseline);
+    expect(useEditor.getState().editSession?.kind).toBe('move');
+    expect(useEditor.getState().tool).toBe('move');
+    useEditor.getState().acceptEditSession();
+    useEditor.getState().selectComponent('A');
+    useEditor.getState().setSelectedPlacementLocked(true);
+    expect(useEditor.getState().document.placements?.[0].locked).toBe(true);
+  });
+  it('does not let board commands or renames alter a live pointer gesture',()=>{
+    const doc=createDocument();
+    useEditor.getState().setDocument(doc);
+    useEditor.getState().setTool('wire');
+    const baseline=useEditor.getState().document;
+    useEditor.getState().renameProject('Wrong name');
+    useEditor.getState().addBoard(PERFBOARD_PRESETS[0]);
+    expect(useEditor.getState().document).toBe(baseline);
+    expect(useEditor.getState().document.name).toBe(doc.name);
+    useEditor.getState().acceptEditSession();
+  });
+});
+
+describe('Wire mode uses the selected target',()=>{
+ it('accepts a selected wire and opens a real editing session immediately',()=>{
+  useEditor.getState().setTool('wire');
+  useEditor.getState().startWire({column:5,row:5});
+  const id=useEditor.getState().activeWireId!;
+  useEditor.getState().acceptEditSession();
+  useEditor.getState().selectWire(id);
+  expect(useEditor.getState().editSession).toBeNull();
+  useEditor.getState().setTool('wire');
+  expect(useEditor.getState().activeWireId).toBe(id);
+  expect(useEditor.getState().editSession?.kind).toBe('wire');
+  useEditor.getState().discardEditSession();
+  expect(useEditor.getState().tool).toBe('select');
+ });
+ it('turns a selected hole into a new wire when W is activated',()=>{
+  useEditor.getState().startWire({column:5,row:5});
+  expect(useEditor.getState().document.wires).toHaveLength(0);
+  useEditor.getState().setTool('wire');
+  expect(useEditor.getState().editSession?.kind).toBe('wire');
+  expect(useEditor.getState().document.wires).toHaveLength(1);
+  useEditor.getState().discardEditSession();
+  expect(useEditor.getState().document.wires).toHaveLength(0);
+ });
 });

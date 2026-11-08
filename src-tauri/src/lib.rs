@@ -42,6 +42,16 @@ fn app_health() -> &'static str {
     "ProtoCad native backend ready"
 }
 
+#[tauri::command]
+fn open_proto_devtools(app: tauri::AppHandle) -> Result<(), String> {
+    use tauri::Manager;
+    let window = app.get_webview_window("main")
+        .ok_or_else(|| "Main window is unavailable".to_string())?;
+    // Enabled for local bundled test builds via tauri's devtools feature.
+    window.open_devtools();
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -54,6 +64,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_health,
+            open_proto_devtools,
             input_devices::detect_pointing_devices,
             save_project,
             load_project,

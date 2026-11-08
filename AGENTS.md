@@ -5,6 +5,79 @@ Read this file before modifying any code. The repository owner delegates technic
 ## Product invariants
 
 - Windows desktop, not a browser-hosted product. Tauri 2 / React / Three.js.
+- Viewport navigation uses immediate, non-inertial OrbitControls as in the
+  original CAD interaction: middle drag orbits, right drag pans, regardless of
+  auto mouse/trackpad detection; trackpad mode additionally allows primary drag
+  to orbit. Camera may orbit over and under the board, with polar range 0..180
+  degrees and unrestricted azimuth. Never replace the input model with kinetic
+  TrackballControls to remove polar limits; never enable camera damping/drift.
+- The bottom-right 3D viewport has a **view-only normal toggle** beside the
+  orientation widget: Component up (+Y camera pole) or Solder up (-Y camera
+  pole). Switching sides reflects the camera position over the *current orbit
+  target*, preserving pan and zoom distance, with no change to board poses,
+  component placements, physical normals or editing history. The reference
+  grid moves from underneath the board to above its component face when
+  Solder up is selected. OrbitControls caches its up quaternion at creation:
+  unmount the old controls, change the camera up axis, and construct new
+  controls only after that change, so both sides have the same 0..180 degree
+  vertical orbit range and the original immediate CAD controls. The toggle is
+  transient viewport state, not serialized into the project. Render the
+  normal-selection control as a **clickable 3D instrument within GizmoHelper's
+  HUD scene**, spatially associated with the orientation axes, not an HTML
+  button over the canvas. The plate stays screen-aligned and position-fixed
+  while the compass turns. It must be a **direct Scene child**, not a child
+  of GizmoHelper's rotating scene. Use the main camera's world quaternion,
+  CSS pixel viewport dimensions and camera FOV to anchor the mesh at a fixed
+  bottom-right pixel position, so orbiting, panning and zooming never cause
+  positional or orientation drift. It is a plain green rectangular **3D box mesh** and a black
+  perpendicular 3D arrow made from shaft and cone meshes (not a 2D sprite).
+  The plate geometry must lie in its own **local XZ plane**, with the
+  perpendicular black cylinder+cone pointing along **local Y**. Do not put
+  the plate on XY with the arrow along Z: from a front-facing HUD view that
+  projects as a black dot rather than an upright shaft. Set
+  `HUD_BOARD_PITCH_DEG` in `CameraNormalGizmo.tsx` (fixed at 0°) to keep
+  the plate edge-on and the arrow upright. The camera-anchored HUD must use
+  real depth testing and depth writes between the black shaft/cone and green
+  board, so an arrow pointing behind the board is properly occluded instead
+  of drawing through its surface. Preserve the near-camera HUD position,
+  avoiding occlusion by the unrelated main 3D assembly. Keep thin black
+  outlines on all visible box edges. The plate stays screen-stationary,
+  while clicking reverses only the arrow's normal (up/down) and the
+  camera's view normal.
+  Avoid text, textures, or labels on the plate.
+  The compass uses CAD-facing axis labels X/Y/Z with Z upward, even though
+  Three.js internal axes remain X/Y/Z with Y upward. Map world X -> CAD X,
+  world Z -> CAD Y, world Y -> CAD Z. Display the same mapping in the
+  properties inspector without changing any serialized coordinates.
+- Loading feedback is managed by one transient concurrency-safe registry in
+  `src/app/loading-tasks.ts`. Track native KiCad import and project open as
+  indeterminate tasks, native model preparation as completed/total footprints,
+  selected/placed component models by their actual record readiness, and
+  viewport canvas (re)mount/reset until its first rendered frames. The
+  loading status lives **inside the viewport**, not in a separate fixed app
+  footer. Foreground operations such as Place All and viewport resets blur
+  the viewport with a centered loading card. Model conversion in the
+  background uses a small nonblocking indicator inside the viewport, so long
+  KiCad model conversions do not prevent editing. A startup import can use
+  its existing dialog. Do not invent progress for an operation with no counts.
+  **Project open and KiCad import are single architectural operations**,
+  not just native file read tasks. The task starts after file selection,
+  presents before document hydration, then transfers via
+  `project-load-lifecycle.ts` to the viewport. The same task persists through
+  the first rendered frames and terminal readiness of all *placed* model
+  resources; unrelated background model conversions do not block project open.
+  The scene coordinator checks current document object identity, not the
+  reused saved project ID, so stale callbacks never finish a newer load.
+  It also schedules final rendered frames after model readiness before
+  releasing the blur. The startup dialog uses the same loading registry.
+  A task's owner must finish it on failure, cancellation or cleanup.
+  Place All is time-sliced across candidate checks with
+  `planPlaceAllSteps` / `planPlaceAllAsync`, and must yield the UI frame
+  before processing so the blur and progress paint instead of freezing.
+  Both synchronous and asynchronous flows use the same planner and the
+  same atomic document update for correct undo, validation, and collision
+  behavior.
+
 - The sole physical editing viewport is 3D. A read-only KiCad schematic viewer is planned.
 - SolidWorks-inspired left project tree, configurable inverted wheel zoom, rectangular S shortcut bar, W wiring tool. **Never overwrite mouse navigation for trackpads:** Mouse mode preserves middle-mouse orbit/right-button pan. Trackpad mode uses primary-button orbit/right-button pan. Settings has Auto, Mouse and Trackpad choices persisted across sessions. Auto uses Rust native device enumeration (Apple HID/Windows PnP) with a mouse-first mixed-device rule and a manual override, because WebView events cannot reliably identify which device produced an individual synthesized click.
 - Wires are defined by structured geometry, never by Three.js mesh objects.
@@ -43,6 +116,20 @@ Read this file before modifying any code. The repository owner delegates technic
 - A currently active wire cannot be replaced by clicking another hole or selecting another wire. Space finishes the current route and stays in Wire mode, Escape exits Wire mode.
 - Every arrow is bidirectional. Dragging against an existing aligned segment retracts it first, then can continue through a bend and extend in either signed axis direction within the same drag. Mid-drag reversal always rebuilds from the original wire snapshot.
 - Preserve ordered bend vertices. Rendering must derive meshes from path segments; later segment dragging should recalculate neighbouring segments and preserve connected bends.
+
+- Pad and hole picking is **always view-side and ray-distance based**: the
+  physical top and bottom copper pads each have their own instanced hit
+  targets, at their actual respective substrate Y surfaces. Never reuse
+  the top-face hit targets for underside clicks or impose a constant
+  top-face priority. The closest actual ray intersection wins, regardless
+  of camera-normal mode. Hover/selection halos render on the face actually
+  selected and do not themselves intercept pointer picking.
+- A clicked underside hole is a transient selection annotated with
+  `side:'bottom'`, so wiring from underneath starts below that board's
+  physical lower surface, including its specific thickness on multi-board
+  assemblies. Front-side clicks and legacy unannotated addresses start
+  above the component face. Only drilled-hole columns/rows and board
+  ownership persist in saved wire anchors, never the transient picked side.
 
 - A wire may pass through the board only at a drilled hole wide enough for the wire. Continuing a downward drag through to the bottom creates a physical soldered-through-hole joint on the underside pad. It does not imply KiCad net connectivity.
 
@@ -92,17 +179,35 @@ Read this file before modifying any code. The repository owner delegates technic
 - Hovering a 3D component highlights the actual model. Clicking selects
   it and activates Move with its handles, unless the part is locked. Clicking
   empty workspace deselects. The Select and Move ribbon tools remain distinct.
-  Rotation is by a **single draggable ball** on a horizontal ring around the
-  Y axis at the component body's vertical midpoint. Dragging **only**
-  produces 0°, 90°, 180° and 270° rotations, jumping at 45° thresholds,
-  never intermediate free yaw. Persist quarter-turns via
-  `rotationQuarterTurns` and clear any prior free-yaw override. Historical
-  documents with optional `rotationDeg` remain readable.
-- Gizmos use actual transformed model bounds, cached for fluid editing.
-  The rotation ring is centered vertically and horizontally around the model.
-  X/Z translation arrows are at its base. The flip handle is ABOVE its top,
-  with the current normal softly shaded and the opposite normal green.
-  There is no free Y translation or pitch/roll.
+- Component manipulation uses ONE **board-aligned, zero-thickness planar XY
+  gizmo**: four arrow silhouettes for constrained world X/Z motion, a square
+  center for free movement across the board, and a flat rotation annulus with a
+  rectangular grab knob. All planar controls are real world geometry with camera
+  perspective, not screen-space overlays, extrusions or 3D CAD handles. Their
+  world Y coordinates must be identical, matching the owning board face.
+- **Flip is an S-menu action, not a viewport control.** During Move mode,
+  the S menu shows "Flip to Solder Side" when the selected component is on
+  the component face, or "Flip to Component Side" when on the solder face.
+  A group spanning both faces shows "Flip to Opposite Sides". Follow the Flip
+  command with a visible separator and the existing Accept and Discard
+  actions. Hide Flip when there is no movable selection. The flip operation
+  must use the editor's existing single/group state transitions and remain
+  reversible via Discard of the Move session.
+- All planar controls use flat warm ivory #E5DCCD with near-black #141411
+  edges; hovering an individual arrow, center square or rotation ring/knob
+  changes only that control's fill to a lighter warm hue, without glow,
+  lighting gradients, or altering the model. Keep independent hit proxies
+  distinct from visible zero-thickness shapes. Component gizmo screen size is
+  112px (2x prior 56px); wire gizmo stays 29px.
+- Rotation uses 90-degree detents only (0/90/180/270, snapping at 45-degree
+  thresholds), and the knob follows the component's yaw. Persist quarter-turns
+  via `rotationQuarterTurns` and clear prior free-yaw override; historical
+  documents with optional `rotationDeg` remain readable. Free and axis
+  movement share the editor placement gesture, snapping, undo and validation
+  policies; no free Y translation or pitch/roll.
+- Component gizmo horizontal origin follows cached transformed visible model
+  bounds instead of always using footprint pad 1; the rendering plane comes
+  from the owning board face and must not move with model height.
 - **No forced placement from outside the perfboard.** Anywhere over the
   board substrate, components snap to the closest drilled hole. Outside its
   outline, X/Z placement stays fully free with NO attraction back toward the
@@ -331,8 +436,8 @@ board in the joined pair is explicitly selected. Dim only alternative edge
 handles on the same board as the pending first join.
 
 Component geometry is selectable, not a gizmo. Only visible translation
-arrows, the rotation ball and the flip marker receive grab/finger pointer
-cursors. Preserve 3D collision glow independently of selection/hover color.
+arrows, square free-move target and rectangular rotation knob/ring receive
+grab pointer cursors; face flip is available through the S menu. Preserve 3D collision glow independently of selection/hover color.
 Right-clicking a selected component keeps it selected.
 
 Ctrl/Cmd clicks across the component browser, schematic and 3D models
@@ -345,11 +450,13 @@ limiting its pending list, so pre-existing component footprints remain
 available for collision checks. Do not silently move other placements.
 
 
-## Gizmo thickness and ownership transfer
+## Gizmo appearance and ownership transfer
 
-- To adjust visual handle thickness, edit ONLY
-  `GIZMO_THICKNESS` in `src/viewport/PlacementGizmos.tsx`. Keep hit proxies
-  and all persisted physical measurements independent of that multiplier.
+- Component manipulator silhouettes and the warm monochrome palette live in
+  `src/viewport/gizmos/PlanarComponentControls.tsx`; their SVG references
+  contain only the XY artwork. Screen dimensions live in
+  `src/viewport/gizmos/gizmo-theme.ts`. Keep hit proxies and persisted
+  physical measurements independent of those presentation values.
 - On dragging between boards, convert from the source board local X/Z into
   common assembly world X/Z, select the board whose physical outline
   contains the target, and transform into that board's local X/Z and

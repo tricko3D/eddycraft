@@ -32,14 +32,16 @@ describe('component gizmo geometry',()=>{
     expect(layout.radius).toBeLessThanOrEqual(14);
     expect(layout.radius).toBeGreaterThan(3);
   });
-  it('places ring halfway up the model, translation arrows at its base and flip above',()=>{
+  it('keeps ring and translation coplanar on each board face, with flip extending out',()=>{
     const layout=componentGizmoLayout(board,placement,footprint,record);
-    expect(layout.center[1]).toBeGreaterThan(layout.base[1]);
+    expect(layout.center[1]).toBeCloseTo(layout.base[1]);
+    expect(layout.center[1]).toBe(0);
     expect(layout.top[1]).toBeGreaterThan(layout.center[1]);
     const underside=componentGizmoLayout(board,{
       ...placement,side:'bottom',
     },footprint,record);
-    expect(underside.center[1]).toBeLessThan(underside.base[1]);
+    expect(underside.center[1]).toBeCloseTo(underside.base[1]);
+    expect(underside.center[1]).toBeCloseTo(-board.thicknessMm);
     expect(underside.top[1]).toBeLessThan(underside.center[1]);
   });
   it('keeps the ring centered after quarter-turn board rotation',()=>{

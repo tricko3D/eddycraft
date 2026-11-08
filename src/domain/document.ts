@@ -1,4 +1,5 @@
 import { DEFAULT_WIRE_DIAMETER_MM, type Heading, type Vec3 } from './geometry';
+import {PERFBOARD_PRESETS} from './perfboard-library';
 
 export interface BoardDefinition {
   id: string;
@@ -23,6 +24,8 @@ export interface BoardDefinition {
 export type BoardEdge='north'|'south'|'east'|'west';
 export interface BoardInstance {
   id:string;
+  /** The editable board-instance name, independent of the physical preset. */
+  name:string;
   definition:BoardDefinition;
   /** Board center in assembly world X/Z, always in millimetres. */
   positionMm:[number,number];
@@ -33,12 +36,17 @@ export interface BoardInstance {
 export const PRIMARY_BOARD_ID='board-primary';
 export function assemblyBoards(project:ProjectDocument):BoardInstance[] {
   return project.boardInstances?.length ? project.boardInstances
-    : [{id:PRIMARY_BOARD_ID,definition:project.board,positionMm:[0,0],rotationQuarterTurns:0}];
+    : [{id:PRIMARY_BOARD_ID,name:'Board 1',definition:project.board,positionMm:[0,0],rotationQuarterTurns:0}];
 }
 
 export interface BoardHole {
   column: number;
   row: number;
+  /** Transient UI address, a saved wire keeps its owner on start.boardId. */
+  boardId?: string;
+  /** Which physical copper face the pointer actually struck. Transient
+   * selection metadata, deliberately omitted from saved wire anchors. */
+  side?: 'top' | 'bottom';
 }
 
 /** A soldered conductor passes through an actual drilled board hole to the underside.
@@ -50,6 +58,8 @@ export interface ThroughHoleJoint {
   kind: 'solderedThroughHole';
   hole: BoardHole;
   side: 'bottom';
+  /** The physical substrate containing this solder joint. Legacy: primary. */
+  boardId?: string;
 }
 
 export interface WirePath {
@@ -61,7 +71,8 @@ export interface WirePath {
   throughHoles?: ThroughHoleJoint[];
   points: Vec3[];
   heading: Heading;
-  start: { kind: 'boardHole'; hole: BoardHole };
+  /** All points are in assembly-world millimetres, including legacy primary wires. */
+  start: { kind: 'boardHole'; hole: BoardHole; boardId?: string };
   end: { kind: 'open' };
 }
 
@@ -195,16 +206,8 @@ export interface ProjectDocument {
 
 export const DEFAULT_WIRE_DIAMETER = DEFAULT_WIRE_DIAMETER_MM;
 
-export const DEFAULT_BOARD: BoardDefinition = {
-  id: 'perfboard-23x15',
-  label: 'Perfboard 23 × 15',
-  columns: 23,
-  rows: 15,
-  pitchMm: 2.54,
-  thicknessMm: 1.6,
-  holeRadiusMm: 0.52,
-  padOuterRadiusMm: 0.95,
-};
+/** One preset source, never a second copy of board dimensions. */
+export const DEFAULT_BOARD: BoardDefinition = {...PERFBOARD_PRESETS[3]};
 
 export function createDocument(): ProjectDocument {
   return {
@@ -212,7 +215,7 @@ export function createDocument(): ProjectDocument {
     id: crypto.randomUUID(),
     name: 'Untitled assembly',
     board: { ...DEFAULT_BOARD },
-    boardInstances:[{id:PRIMARY_BOARD_ID,definition:{...DEFAULT_BOARD},positionMm:[0,0],rotationQuarterTurns:0}],
+    boardInstances:[{id:PRIMARY_BOARD_ID,name:'Board 1',definition:{...DEFAULT_BOARD},positionMm:[0,0],rotationQuarterTurns:0}],
     componentBoardAssignments:{},
     wires: [],
     placements: [],
@@ -289,6 +292,7 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
       new Set(candidate.boardInstances.map(item=>item?.id)).size!==candidate.boardInstances.length||
       !candidate.boardInstances.every(item=>{
         if(!item||typeof item.id!=='string'||!item.id.length||
+          typeof item.name!=='string'||!item.name.trim()||item.name.length>96||
           !finiteTuple(item.positionMm,2)||
           !Number.isInteger(item.rotationQuarterTurns)||
           item.rotationQuarterTurns<0||item.rotationQuarterTurns>3) return false;
@@ -315,6 +319,23 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
             ['north','south','east','west'].includes(item.joinedTo.ownEdge)&&
             ['north','south','east','west'].includes(item.joinedTo.otherEdge));
       })) return false;
+  }
+  // A joined board has one real parent, and every chain must terminate.
+  // Reject dangling references or cycles before they enter the editor; tree
+  // traversals and board reflow depend on this invariant.
+  if(candidate.boardInstances){
+    const byId=new Map(candidate.boardInstances.map(board=>[board.id,board]));
+    for(const board of candidate.boardInstances){
+      let current:BoardInstance|undefined=board;
+      const visited=new Set<string>();
+      while(current){
+        if(visited.has(current.id))return false;
+        visited.add(current.id);
+        if(!current.joinedTo)break;
+        current=byId.get(current.joinedTo.boardId);
+        if(!current)return false;
+      }
+    }
   }
   if(candidate.componentBoardAssignments!==undefined){
     if(!candidate.componentBoardAssignments||
@@ -397,6 +418,8 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
               .every(n => typeof n === 'number' && Number.isFinite(n))
             && loc.width > 0 && loc.height > 0))))) return false;
   }
+  if(new Set(candidate.wires.map(wire=>wire?.id)).size!==candidate.wires.length)
+    return false;
   return candidate.wires.every((wire) =>
     wire && typeof wire.id === 'string'
     && (wire.diameterMm === undefined || (typeof wire.diameterMm === 'number'
@@ -406,8 +429,9 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
         joint && typeof joint.id === 'string' && joint.kind === 'solderedThroughHole'
         && joint.side === 'bottom' && Number.isInteger(joint.hole?.row)
         && Number.isInteger(joint.hole?.column)
-        && joint.hole.row >= 0 && joint.hole.row < b.rows
-        && joint.hole.column >= 0 && joint.hole.column < b.columns)))
+        && (joint.boardId === undefined || candidate.boardInstances?.some(board => board.id === joint.boardId))
+        && joint.hole.row >= 0 && joint.hole.row < (candidate.boardInstances?.find(board => board.id === joint.boardId)?.definition.rows ?? b.rows)
+        && joint.hole.column >= 0 && joint.hole.column < (candidate.boardInstances?.find(board => board.id === joint.boardId)?.definition.columns ?? b.columns))))
     && (wire.netId === null || typeof wire.netId === 'string')
     && Array.isArray(wire.points) && wire.points.length >= 2
     && wire.points.every((p) => Array.isArray(p) && p.length === 3
@@ -415,8 +439,13 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
     && Array.isArray(wire.heading) && wire.heading.length === 2
     && wire.heading.every((n) => typeof n === 'number' && Number.isFinite(n))
     && wire.start?.kind === 'boardHole'
+    && (wire.start.boardId === undefined || candidate.boardInstances?.some(board => board.id === wire.start.boardId))
     && Number.isInteger(wire.start.hole?.column)
     && Number.isInteger(wire.start.hole?.row)
+    && wire.start.hole.column >= 0
+    && wire.start.hole.row >= 0
+    && wire.start.hole.column < (candidate.boardInstances?.find(board => board.id === wire.start.boardId)?.definition.columns ?? b.columns)
+    && wire.start.hole.row < (candidate.boardInstances?.find(board => board.id === wire.start.boardId)?.definition.rows ?? b.rows)
     && wire.end?.kind === 'open'
   );
 }

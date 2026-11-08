@@ -8,13 +8,29 @@ import {boardToWorldXZ,componentPlacementAtWorldXZ} from '../domain/component-bo
 
 describe('Phase 4 board changes and automatic placement',()=>{
   beforeEach(()=>useEditor.getState().setDocument(createDocument()));
+  it('preserves physical board selection through undo/redo until that board is removed',()=>{
+    const doc=createDocument();
+    useEditor.getState().setDocument(doc);
+    useEditor.getState().addBoard(PERFBOARD_PRESETS[0]);
+    const second=assemblyBoards(useEditor.getState().document)[1];
+    useEditor.getState().selectBoard(second.id);
+    useEditor.getState().renameProject('Version 2');
+    useEditor.getState().undo();
+    expect(useEditor.getState().selectedBoardId).toBe(second.id);
+    useEditor.getState().redo();
+    expect(useEditor.getState().selectedBoardId).toBe(second.id);
+    useEditor.getState().undo(); // Undo rename.
+    useEditor.getState().undo(); // Undo Add Board.
+    expect(useEditor.getState().selectedBoardId).toBe(assemblyBoards(doc)[0].id);
+  });
+
   it('changes board in one undoable edit and saves its edge-tab setting',()=>{
     const target={...PERFBOARD_PRESETS[1],edgeTabs:true};
     expect(useEditor.getState().changeBoard(target)).toBe(true);
     expect(useEditor.getState().document.board).toEqual(target);
     expect(isDocumentDirty(useEditor.getState())).toBe(true);
     useEditor.getState().undo();
-    expect(useEditor.getState().document.board.id).toBe('perfboard-23x15');
+    expect(useEditor.getState().document.board.id).toBe('perfboard-10x15');
     expect(isDocumentDirty(useEditor.getState())).toBe(false);
     useEditor.getState().redo();
     expect(useEditor.getState().document.board.edgeTabs).toBe(true);
@@ -175,6 +191,41 @@ describe('Phase 4 board changes and automatic placement',()=>{
     useEditor.getState().undo();
     expect(useEditor.getState().document.placements?.[0]).toEqual(original);
     expect(useEditor.getState().document.componentBoardAssignments?.U1).toBe(originalBoard.id);
+  });
+
+  it('does not rotate, replace or reflow a wired secondary substrate',()=>{
+    const doc=createDocument();
+    const secondary=createAdditionalBoard(doc,PERFBOARD_PRESETS[0]);
+    doc.boardInstances=[assemblyBoards(doc)[0],secondary];
+    useEditor.getState().setDocument(doc);
+    useEditor.getState().setTool('wire');
+    useEditor.getState().startWire({column:4,row:5,boardId:secondary.id});
+    expect(useEditor.getState().document.wires[0].start.boardId).toBe(secondary.id);
+    useEditor.getState().finishWire();
+    const baseline=useEditor.getState().document;
+    expect(useEditor.getState().rotateBoard(secondary.id)).toBe(false);
+    expect(useEditor.getState().setBoardType(secondary.id,PERFBOARD_PRESETS[1])).toBe(false);
+    // Turning the unwired primary would also reflow the wired secondary.
+    expect(useEditor.getState().rotateBoard(baseline.boardInstances![0].id)).toBe(false);
+    // Resizing the primary changes the secondary's floating position.
+    expect(useEditor.getState().changeBoard(PERFBOARD_PRESETS[1])).toBe(false);
+    expect(useEditor.getState().document).toBe(baseline);
+  });
+  it('never joins a wired secondary board by shifting its saved wire anchor',()=>{
+    const doc=createDocument();
+    const secondary=createAdditionalBoard(doc,PERFBOARD_PRESETS[0]);
+    doc.boardInstances=[assemblyBoards(doc)[0],secondary];
+    useEditor.getState().setDocument(doc);
+    useEditor.getState().setTool('wire');
+    useEditor.getState().startWire({column:4,row:5,boardId:secondary.id});
+    useEditor.getState().finishWire();
+    const prior=useEditor.getState().document;
+    useEditor.getState().clickBoardEdge(doc.boardInstances![0].id,'east');
+    useEditor.getState().clickBoardEdge(secondary.id,'west');
+    expect(useEditor.getState().document).toBe(prior);
+    expect(assemblyBoards(useEditor.getState().document)[1].joinedTo).toBeUndefined();
+    expect(useEditor.getState().notice).toContain('soldered wiring');
+    useEditor.getState().discardEditSession();
   });
 
 });

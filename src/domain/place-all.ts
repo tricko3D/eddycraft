@@ -22,11 +22,20 @@ export interface PlaceAllResult {
  * and reject both 2D courtyard collisions and genuine converted 3D model
  * intersections. If no candidate fits, stage the part in one ordered row to
  * the right of the entire assembly. Nothing is allowed to overlap silently. */
-export function planPlaceAll(
+/** Incremental planning shares one algorithm with the synchronous API.
+ * Yield only at safe, immutable candidate boundaries; no intermediate
+ * placement reaches the editor document until the full plan is valid.
+ */
+export interface PlaceAllProgress {
+  completed:number;
+  total:number;
+  reference:string;
+}
+export function* planPlaceAllSteps(
   document:ProjectDocument,options:PlaceAllOptions={},
   models:Record<string,ModelRecord>={},
   selectedIds?:readonly string[],
-):PlaceAllResult {
+):Generator<PlaceAllProgress,PlaceAllResult,void> {
   const components=document.kicad?.components??[];
   const placements=[...(document.placements??[])];
   const already=new Set(placements.map(p=>p.componentId));
@@ -71,6 +80,9 @@ export function planPlaceAll(
       Math.abs((p.boundsMm[2]-p.boundsMm[0])*(p.boundsMm[3]-p.boundsMm[1])):0;
     return area(g)-area(f)||a.reference.localeCompare(b.reference);
   });
+  let completed=0;
+  let inspected=0;
+  let budgetStart=performance.now();
   for(const component of pending){
     const footprint=placementFootprint(document,component.id)??models[component.footprint]?.footprint;
     const assignment=options[component.id]??{
@@ -81,6 +93,8 @@ export function planPlaceAll(
     if(!instance){
       issues.push({componentId:component.id,reference:component.reference,
         reason:'Assigned board no longer exists'});
+      yield {completed:++completed,total:pending.length,reference:component.reference};
+      budgetStart=performance.now();
       continue;
     }
     const board=instance.definition;
@@ -93,6 +107,12 @@ export function planPlaceAll(
           (p.boardId??primary.id)===instance.id)};
       for(const turns of [0,1,2,3] as const){
         for(const anchorHole of holesByBoard.get(instance.id)??[]){
+          // Time-slice expensive hole and collision testing, avoiding the
+          // apparent multi-second freeze when Place All is clicked.
+          if(++inspected%32===0 && performance.now()-budgetStart>=12){
+            yield {completed,total:pending.length,reference:component.reference};
+            budgetStart=performance.now();
+          }
           const candidate:ComponentPlacement={
             componentId:component.id,boardId:instance.id,
             anchorHole,rotationQuarterTurns:turns,side:assignment.side,
@@ -130,6 +150,10 @@ export function planPlaceAll(
     // BVH queries are expensive. Examine the best spatial candidates, not
     // every one of thousands of valid holes in an interactive command.
     for(const option of optionsForPart.slice(0,Math.min(120,optionsForPart.length))){
+      if(++inspected%4===0 && performance.now()-budgetStart>=12){
+        yield {completed,total:pending.length,reference:component.reference};
+        budgetStart=performance.now();
+      }
       const candidate=option.placement;
       if(!Object.keys(models).length){
         fittedCandidate=candidate;break;
@@ -142,6 +166,8 @@ export function planPlaceAll(
     if(fittedCandidate){
       placements.push(fittedCandidate);
       fitted++;
+      yield {completed:++completed,total:pending.length,reference:component.reference};
+      budgetStart=performance.now();
       continue;
     }
     if(!footprint){
@@ -149,6 +175,8 @@ export function planPlaceAll(
       // missing geometry, rather than fabricate a visible physical component.
       issues.push({componentId:component.id,reference:component.reference,
         reason:'KiCad footprint geometry unavailable; cannot stage a model reliably'});
+      yield {completed:++completed,total:pending.length,reference:component.reference};
+      budgetStart=performance.now();
       continue;
     }
     const anchorHole={column:Math.floor(board.columns/2),row:Math.floor(board.rows/2)};
@@ -175,6 +203,43 @@ export function planPlaceAll(
     placements.push({...preliminary,freePositionMm:[x,z],stagedByPlaceAll:true,
       stagingReason:canPhysicallyFit?'capacity':'unsupported-pads'});
     staged++;
+    yield {completed:++completed,total:pending.length,reference:component.reference};
+    budgetStart=performance.now();
   }
   return {placements,placed:fitted+staged,fitted,staged,unplaced:issues};
+}
+
+/** Synchronous compatibility for tests and non-UI integrations.
+ * Both paths execute the exact same placement and collision rules. */
+export function planPlaceAll(
+  document:ProjectDocument,options:PlaceAllOptions={},
+  models:Record<string,ModelRecord>={},
+  selectedIds?:readonly string[],
+):PlaceAllResult {
+  const steps=planPlaceAllSteps(document,options,models,selectedIds);
+  let step=steps.next();
+  while(!step.done)step=steps.next();
+  return step.value;
+}
+
+/** UI-safe variant. Yield between bounded batches, including a frame
+ * before the first batch so the blurred viewport indicator can paint. */
+export async function planPlaceAllAsync(
+  document:ProjectDocument,options:PlaceAllOptions={},
+  models:Record<string,ModelRecord>={},
+  onProgress?:(progress:PlaceAllProgress)=>void,
+  isCancelled?:()=>boolean,
+):Promise<PlaceAllResult|null> {
+  const steps=planPlaceAllSteps(document,options,models);
+  // A frame followed by a macrotask allows React to commit the loading UI
+  // before CPU-intensive placement planning begins.
+  await new Promise<void>(resolve=>requestAnimationFrame(
+    ()=>setTimeout(resolve,0)));
+  while(true){
+    if(isCancelled?.())return null;
+    const step=steps.next();
+    if(step.done)return step.value;
+    onProgress?.(step.value);
+    await new Promise<void>(resolve=>setTimeout(resolve,0));
+  }
 }

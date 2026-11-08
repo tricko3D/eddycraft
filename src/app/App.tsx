@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {requestSafeClose} from './window-close';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { message, open, save } from '@tauri-apps/plugin-dialog';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -21,13 +22,18 @@ import { ModelPreviewModal } from './ModelPreviewModal';
 import { ApplicationLogDialog } from './ApplicationLogDialog';
 import { ComponentContextMenu, MultiComponentContextMenu, type ComponentMenuAction, type ComponentMenuTarget } from './ComponentActions';
 import { ConfirmUnplaceDialog } from './ConfirmUnplaceDialog';
-import { commandAvailable, type CommandContext } from './command-availability';
+import { commandAvailable } from './command-availability';
+import {useCommandContext} from './use-command-context';
 import { reportAppEvent } from './app-logging';
+import {beginLoading} from './loading-tasks';
+import {allowLoadingPaint,handOffProjectLoad,cancelProjectLoad} from './project-load-lifecycle';
+import {LoadingStatus} from './LoadingStatus';
 import { MissingFootprintDialog, type FootprintRepairResult } from './MissingFootprintDialog';
 import { prepareProjectModels, prioritizeFootprint, clearModelResources, retryProjectModel } from '../viewport/model-assets';
 import { Workspace3D } from '../viewport/Workspace3D';
 import { AssemblyViewControls } from './AssemblyViewControls';
 import { BoardLibraryDialog } from './BoardLibraryDialog';
+import { StartupDialog } from './StartupDialog';
 import { PlaceAllDialog } from './PlaceAllDialog';
 import { CadSelect } from './CadSelect';
 import { DiagnosticsStatusBar } from './DiagnosticsStatusBar';
@@ -41,8 +47,12 @@ import type { BoardProjector, CameraCommand, ViewPreset } from '../viewport/Work
 import { isStagedOffBoard } from '../domain/placement-validation';
 import {componentPlacementAtBoardXZ} from '../domain/component-board-transfer';
 import {decideEditorCommand,modeFromSession} from '../editor/machine';
+import {contextActions,type ActionContext} from '../editor/context-actions';
+import {canMoveSelection} from '../editor/selection-policy';
+import {selectionTarget} from '../editor/selection';
 import {startPointerDrag,type PointerDragSession} from '../input/pointer-controller';
 import {rotateBoardVector} from '../domain/board-assembly';
+import {boardHoleWorld} from '../domain/geometry/board-frames';
 import {
   loadNavigationPreference, resolveNavigationInput, storeNavigationPreference,
   type NavigationInput, type NavigationPreference, type PointingDevices,
@@ -55,7 +65,7 @@ type CommandId =
   | 'view-isometric' | 'view-top' | 'view-bottom' | 'view-front' | 'view-left' | 'view-right'
   | 'toggle-grid' | 'toggle-browser' | 'toggle-inspector'
   | 'navigation-auto' | 'navigation-mouse' | 'navigation-trackpad'
-  | 'help' | 'manage-models' | 'application-log' | 'resolve-footprints' | 'view-3d-model' | 'import-kicad' | 'move-component'
+  | 'help' | 'manage-models' | 'application-log' | 'resolve-footprints' | 'view-3d-model' | 'move-component'
   | 'edit-wire' | 'bend-wire' | 'junction' | 'measure' | 'highlight-net' | 'export-glb'
   | 'board-library' | 'place-all' | 'select-all-components';
 
@@ -131,8 +141,7 @@ const ribbon: Record<RibbonTab, RibbonGroup[]> = {
       { id: 'save', label: 'Save', icon: SaveIcon },
     ] },
 
-    { title: 'Integration · planned', actions: [
-      { id: 'import-kicad', label: 'Import KiCad', icon: CircuitBoard, help: 'Read-only schematic import' },
+    { title: 'Export · planned', actions: [
       { id: 'export-glb', label: 'Export GLB', icon: Box, disabled: true },
     ] },
     { title: 'About', actions: [
@@ -191,11 +200,27 @@ async function openAssembly(): Promise<boolean> {
     filters: [{ name: 'ProtoCad assembly', extensions: ['protocad'] }],
   });
   if (typeof path !== 'string') return false;
-  const contents = await invoke<string>('load_project', { path });
-  const value: unknown = JSON.parse(contents);
-  if (!isProjectDocument(value)) throw new Error('Not a supported ProtoCad assembly.');
-  useEditor.getState().setDocument(value, path);
-  return true;
+  const loading=beginLoading('Opening ProtoCAD assembly',{priority:25,blocking:true});
+  let transferred=false;
+  try {
+    const contents=await invoke<string>('load_project',{path});
+    const value:unknown=JSON.parse(contents);
+    if(!isProjectDocument(value))
+      throw new Error('Not a supported ProtoCad assembly.');
+    if(!value.kicad?.sourcePath)
+      throw new Error('This assembly has no KiCad project. ProtoCAD requires a linked KiCad source.');
+    // Native file completion does not mean that the 3D scene is ready.
+    // Show loading *before* the synchronous document hydration begins,
+    // then transfer ownership to the shared scene/model coordinator.
+    loading.setLabel('Preparing project geometry');
+    await allowLoadingPaint();
+    useEditor.getState().setDocument(value,path);
+    handOffProjectLoad(useEditor.getState().document,loading);
+    transferred=true;
+    return true;
+  } finally {
+    if(!transferred)cancelProjectLoad(loading);
+  }
 }
 
 /**
@@ -245,7 +270,6 @@ const menus: Record<MenuName, MenuItem[]> = {
     { title: 'Open…', id: 'open', shortcut: 'Ctrl+O' },
     { title: 'Save', id: 'save', shortcut: 'Ctrl+S' },
     { separator: true },
-    { title: 'Import KiCad…', id: 'import-kicad' },
     { title: 'Resolve missing footprints…', id: 'resolve-footprints' },
     { title: 'Export GLB…', id: 'export-glb', planned: true },
   ],
@@ -300,7 +324,6 @@ const toolsGroups: { title: string; actions: RibbonAction[] }[] = [
     ['edit-wire', 'bend-wire', 'junction'].includes(action.id)) },
   { title: 'Inspect', actions: allActions.filter(action =>
     ['measure', 'highlight-net'].includes(action.id)) },
-  { title: 'KiCad', actions: allActions.filter(action => action.id === 'import-kicad') },
 ];
 function withoutEmptySeparators(items:MenuItem[]):MenuItem[] {
   const results:MenuItem[]=[];
@@ -313,33 +336,17 @@ function withoutEmptySeparators(items:MenuItem[]):MenuItem[] {
   return results;
 }
 
-function Header({ onCommand, showGrid, browserOpen, inspectorOpen, navigationPreference, navigationInput }: {
+function Header({ onCommand, showGrid, browserOpen, inspectorOpen, navigationPreference, navigationInput, startup }: {
   onCommand: (id: CommandId) => void;
   showGrid: boolean;
   browserOpen: boolean;
   inspectorOpen: boolean;
   navigationPreference: NavigationPreference;
   navigationInput: NavigationInput;
+  startup:boolean;
 }) {
   const name = useEditor(state => state.document.name);
-  const history = useEditor(state => state.history.length);
-  const future = useEditor(state => state.future.length);
-  const selectedWireId = useEditor(state => state.selectedWireId);
-  const activeWireId = useEditor(state => state.activeWireId);
-  const selectedComponentId=useEditor(state=>state.selectedComponentId);
-  const placedComponent=useEditor(state=>(state.document.placements??[])
-    .some(p=>state.selectedComponentIds.includes(p.componentId)&&!p.locked));
-  const lockedPlacement=useEditor(state=>(state.document.placements??[])
-    .filter(p=>state.selectedComponentIds.includes(p.componentId))
-    .every(p=>Boolean(p.locked)));
-  const hasMissingFootprints=useEditor(state=>Boolean(state.document.kicad?.missingFootprints?.length));
-  const editorMode=useEditor(state=>modeFromSession(state.editSession));
-  const dragging=useEditor(state=>Boolean(state.placementGesture||state.wireHandleDragging));
-  const availability:CommandContext={
-    history,future,selectedWireId,activeWireId,selectedComponentId,
-    placedComponent,lockedPlacement,hasMissingFootprints,
-    editorMode,dragging,
-  };
+  const availability=useCommandContext();
   const [opened, setOpened] = useState<MenuName | null>(null);
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -364,8 +371,8 @@ function Header({ onCommand, showGrid, browserOpen, inspectorOpen, navigationPre
   return (
     <header className="app-header">
       <Brand />
-      <span className="header-divider" />
-      <nav className="cad-menubar" aria-label="Application menu" ref={ref}>
+      {!startup && <span className="header-divider" />}
+      {!startup && <nav className="cad-menubar" aria-label="Application menu" ref={ref}>
         {menuNames.map(name => (
           <div className="cad-menu-root" key={name}>
             <button className={opened === name ? 'cad-menu-trigger open' : 'cad-menu-trigger'}
@@ -392,31 +399,14 @@ function Header({ onCommand, showGrid, browserOpen, inspectorOpen, navigationPre
             </div>}
           </div>
         ))}
-      </nav>
-      <WindowChrome projectName={name} />
+      </nav>}
+      <WindowChrome projectName={name} showDocument={!startup} />
     </header>
   );
 }
 function CommandStrip({ onCommand }: { onCommand: (id: CommandId) => void }) {
   const tool = useEditor(state => state.tool);
-  const selectedWireId = useEditor(state => state.selectedWireId);
-  const activeWireId = useEditor(state => state.activeWireId);
-  const selectedComponentId = useEditor(state => state.selectedComponentId);
-  const placedComponent = useEditor(state => !!state.document.placements?.some(p =>
-    state.selectedComponentIds.includes(p.componentId)&&!p.locked));
-  const lockedPlacement=useEditor(state=>(state.document.placements??[])
-    .filter(p=>state.selectedComponentIds.includes(p.componentId))
-    .every(p=>Boolean(p.locked)));
-  const history=useEditor(state=>state.history.length);
-  const future=useEditor(state=>state.future.length);
-  const hasMissingFootprints=useEditor(state=>Boolean(state.document.kicad?.missingFootprints?.length));
-  const editorMode=useEditor(state=>modeFromSession(state.editSession));
-  const dragging=useEditor(state=>Boolean(state.placementGesture||state.wireHandleDragging));
-  const availability:CommandContext={
-    history,future,selectedWireId,activeWireId,selectedComponentId,
-    placedComponent,lockedPlacement,hasMissingFootprints,
-    editorMode,dragging,
-  };
+  const availability=useCommandContext();
   const visibleGroups=toolsGroups.map(group=>({
     ...group,actions:group.actions.filter(action=>
       !action.disabled && commandAvailable(action.id,availability)),
@@ -462,6 +452,7 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
   const selectedWireId = useEditor((state) => state.selectedWireId);
   const selectedBoardId=useEditor(state=>state.selectedBoardId);
   const boardSelectionActive=useEditor(state=>state.boardSelectionActive);
+  const assemblySelected=useEditor(state=>state.assemblySelected);
   const selectWire = useEditor((state) => state.selectWire);
   const selectBoard = useEditor((state) => state.selectBoard);
   const selectedComponentId = useEditor((state) => state.selectedComponentId);
@@ -507,7 +498,12 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
         {filter && <button title="Clear filter" onClick={() => setFilter('')}><X size={12} /></button>}
       </div>
       <div className="browser-scroll" ref={browserScroll}>
-        <div className="tree-root"><Box size={15} /><strong title={document.name}>{document.name}</strong></div>
+        <div className={assemblySelected?'tree-root selected':'tree-root'}>
+          <Box size={15}/><button type="button" className="tree-line-label"
+            onClick={()=>useEditor.getState().selectAssembly()} title={document.name}>
+            <strong>{document.name}</strong>
+          </button>
+        </div>
         <div className="tree-section">
           <div className="tree-line depth-1">
             <TreeToggle open={expanded.boards} onClick={() => toggle('boards')} />
@@ -517,13 +513,13 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
             <button type="button" className="tree-add-board" title="Add board"
               aria-label="Add board" onClick={onAddBoard}><Plus size={14}/></button>
           </div>
-          {expanded.boards && boards.map((item,index)=>matches(item.definition.label)&&(
+          {expanded.boards && boards.map((item)=>matches(item.name+' '+item.definition.label)&&(
             <div key={item.id} className={boardSelectionActive&&selectedBoardId===item.id&&
               !selectedComponentId&&!selectedComponentIds.length&&!selectedWireId
               ? 'tree-line depth-2 selected':'tree-line depth-2'}>
               <span className="tree-indent"/><CircuitBoard size={14}/>
               <button className="tree-line-label" title={item.definition.label}
-                onClick={()=>selectBoard(item.id)}>Board {index+1}: {item.definition.label}</button>
+                onClick={()=>selectBoard(item.id)}>{item.name}</button>
               <button className="tree-eye" onClick={onToggleBoard}
                 title={showBoard?'Hide boards':'Show boards'} aria-label="Toggle board visibility">
                 {showBoard?<Eye size={14}/>:<EyeOff size={14}/>}
@@ -575,6 +571,15 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
                 onComponentMenu(component.id, event.clientX, event.clientY);
               }}>
               <span className="tree-indent"/>
+              {placement?.locked && <button type="button" className="component-lock-icon"
+                title="Unlock this component" aria-label={`Unlock ${component.reference}`}
+                onPointerDown={event=>event.stopPropagation()}
+                onClick={event=>{
+                  event.stopPropagation();
+                  const state=useEditor.getState();
+                  state.selectComponent(component.id);
+                  useEditor.getState().setSelectedPlacementLocked(false);
+                }}><Lock size={12}/></button>}
               <span className={placed ? staged
                   ? 'component-placement-status staged' : 'component-placement-status placed'
                   : 'component-placement-status'}
@@ -583,8 +588,6 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
                 {staged ? <CircleDot size={14}/> :
                   placed ? <CircleCheck size={14}/> : <CircleDashed size={14}/>}
               </span>
-              {placement?.locked && <span className="component-lock-icon"
-                title="Placement locked" aria-label="Placement locked"><Lock size={12}/></span>}
               <button className="tree-line-label"
                 title={component.footprint || component.value}>
                 <strong>{component.reference}</strong> · {component.value || 'No value'}
@@ -662,6 +665,20 @@ function ProjectNameEditor({ name }: { name: string }) {
   );
 }
 
+function BoardNameEditor({id,name}:{id:string;name:string}){
+  const rename=useEditor(state=>state.renameBoard);
+  const [value,setValue]=useState(name);
+  useEffect(()=>setValue(name),[name,id]);
+  return <form className="project-name-form" onSubmit={e=>{
+    e.preventDefault();rename(id,value);
+    (e.currentTarget.querySelector('input') as HTMLInputElement|null)?.blur();
+  }}>
+    <input aria-label="Board name" maxLength={96} value={value}
+      onChange={e=>setValue(e.target.value)}
+      onBlur={()=>{if(value.trim())rename(id,value);else setValue(name);}}/>
+    <button type="submit" title="Apply board name"><Check size={14}/></button>
+  </form>;
+}
 function Inspector({onChangeBoard,onRotateBoard}:{
   onChangeBoard:(boardId:string)=>void;
   onRotateBoard:(boardId:string)=>void;
@@ -671,16 +688,19 @@ function Inspector({onChangeBoard,onRotateBoard}:{
   const selectedHole = useEditor((state) => state.selectedHole);
   const selectedComponentId = useEditor((state) => state.selectedComponentId);
   const selectedBoardId = useEditor((state) => state.selectedBoardId);
+  const boardSelectionActive=useEditor(state=>state.boardSelectionActive);
   const assignComponentBoard=useEditor(state=>state.assignComponentBoard);
-  const resumeWire = useEditor((state) => state.resumeWire);
-  const deleteWire = useEditor((state) => state.deleteWire);
   const wire = document.wires.find((item) => item.id === selectedWireId);
   const component = document.kicad?.components.find(item => item.id === selectedComponentId);
   const placement = document.placements?.find(item => item.componentId === selectedComponentId);
   const boards=assemblyBoards(document);
   const activeBoard=boards.find(item=>item.id===selectedBoardId)??boards[0];
   const board = activeBoard.definition;
-  const holeCoordinates = selectedHole ? holePosition(board, selectedHole) : null;
+  const holeBoard=boards.find(item=>item.id===(selectedHole?.boardId??boards[0].id))??boards[0];
+  const holeCoordinates = selectedHole &&
+    selectedHole.column>=0 && selectedHole.column<holeBoard.definition.columns &&
+    selectedHole.row>=0 && selectedHole.row<holeBoard.definition.rows
+      ? boardHoleWorld(holeBoard,selectedHole) : null;
   const end = wire?.points[wire.points.length - 1];
 
   return (
@@ -690,13 +710,13 @@ function Inspector({onChangeBoard,onRotateBoard}:{
       </div>
       <div className="inspector-scroll">
         <div className="inspector-selection">
-          {component ? <Box size={19} /> : wire ? <Cable size={19} /> : selectedHole ? <Grid2X2 size={19} /> : <CircuitBoard size={19} />}
+          {component ? <Box size={19} /> : wire ? <Cable size={19} /> : selectedHole ? <Grid2X2 size={19} /> : boardSelectionActive?<CircuitBoard size={19}/>:<Box size={19}/>}
           <div>
             <strong>{component ? `${component.reference} · ${component.value}` :
               wire ? `Wire ${String(document.wires.indexOf(wire) + 1).padStart(3, '0')}` :
-              selectedHole ? `Hole ${selectedHole.column + 1}, ${selectedHole.row + 1}` : board.label}</strong>
+              selectedHole ? `Hole ${selectedHole.column + 1}, ${selectedHole.row + 1}` : boardSelectionActive?activeBoard.name:document.name}</strong>
             <small>{component ? 'KiCad component' : wire ? 'Open conductor' :
-              selectedHole ? 'Board hole' : 'Perfboard substrate'}</small>
+              selectedHole ? 'Board hole' : boardSelectionActive?'Perfboard instance':'Assembly'}</small>
           </div>
         </div>
         {component ? (
@@ -713,15 +733,15 @@ function Inspector({onChangeBoard,onRotateBoard}:{
                   value={placement?.boardId??document.componentBoardAssignments?.[component.id]??boards[0].id}
                   disabled={Boolean(placement)}
                   onChange={value=>assignComponentBoard(component.id,value)}
-                  options={boards.map((item,index)=>({
-                    value:item.id,label:`Board ${index+1}: ${item.definition.label}`,
+                  options={boards.map((item)=>({
+                    value:item.id,label:`${item.name} · ${item.definition.label}`,
                   }))}/>
               </label>
               {placement&&<p className="property-note">Unplace this component to change its board.</p>}
             </PropertySection>
             {placement && <PropertySection title="Physical placement">
               {placement.freePositionMm
-                ? <PropertyRow label="Free position" value={`X ${formatMm(placement.freePositionMm[0])} · Z ${formatMm(placement.freePositionMm[1])} mm`} mono />
+                ? <PropertyRow label="Free position" value={`X ${formatMm(placement.freePositionMm[0])} · Y ${formatMm(placement.freePositionMm[1])} mm`} mono />
                 : <PropertyRow label="Anchor hole" value={`C${placement.anchorHole.column + 1} · R${placement.anchorHole.row + 1}`} mono />}
               <PropertyRow label="Rotation" value={`${(placement.rotationDeg ??
                   placement.rotationQuarterTurns*90).toFixed(1)}°`} mono />
@@ -758,31 +778,29 @@ function Inspector({onChangeBoard,onRotateBoard}:{
               <PropertyRow label="Start" value="Board hole" />
               <PropertyRow label="End" value="Open" />
             </PropertySection>
-            <div className="inspector-actions">
-              <button className="primary-action" onClick={() => resumeWire(wire.id)}><Cable size={14} /> Continue wire</button>
-              <button className="secondary-action" onClick={() => deleteWire(wire.id)}><Trash2 size={14} /> Delete</button>
-            </div>
           </>
         ) : selectedHole && holeCoordinates ? (
           <>
             <PropertySection title="Hole">
               <PropertyRow label="Column" value={String(selectedHole.column + 1)} mono />
               <PropertyRow label="Row" value={String(selectedHole.row + 1)} mono />
-              <PropertyRow label="Pitch" value={`${formatMm(board.pitchMm)} mm`} mono />
-              <PropertyRow label="Drill Ø" value={`${formatMm(board.holeRadiusMm * 2)} mm`} mono />
+              <PropertyRow label="Board" value={holeBoard.name} />
+              <PropertyRow label="Pitch" value={`${formatMm(holeBoard.definition.pitchMm)} mm`} mono />
+              <PropertyRow label="Drill Ø" value={`${formatMm(holeBoard.definition.holeRadiusMm * 2)} mm`} mono />
             </PropertySection>
             <PropertySection title="World coordinates">
               <PropertyRow label="X" value={`${formatMm(holeCoordinates[0])} mm`} mono />
-              <PropertyRow label="Y" value={`${formatMm(holeCoordinates[1])} mm`} mono />
-              <PropertyRow label="Z" value={`${formatMm(holeCoordinates[2])} mm`} mono />
+              <PropertyRow label="Y" value={`${formatMm(holeCoordinates[2])} mm`} mono />
+              <PropertyRow label="Z" value={`${formatMm(holeCoordinates[1])} mm`} mono />
             </PropertySection>
 
           </>
-        ) : (
+        ) : boardSelectionActive ? (
           <>
-            <PropertySection title="Assembly">
-              <div className="property-control-label">Project name</div>
-              <ProjectNameEditor name={document.name} />
+            <PropertySection title="Board">
+              <div className="property-control-label">Board name</div>
+              <BoardNameEditor id={activeBoard.id} name={activeBoard.name}/>
+              <PropertyRow label="Board type" value={board.label}/>
             </PropertySection>
             <PropertySection title="Board geometry">
               <div className="inspector-board-actions">
@@ -797,8 +815,14 @@ function Inspector({onChangeBoard,onRotateBoard}:{
               <PropertyRow label="Depth" value={`${formatMm((board.rows + 1) * board.pitchMm)} mm`} mono />
               <PropertyRow label="Thickness" value={`${formatMm(board.thicknessMm)} mm`} mono />
             </PropertySection>
-
           </>
+        ) : (
+          <PropertySection title="Assembly">
+            <div className="property-control-label">Assembly name</div>
+            <ProjectNameEditor name={document.name}/>
+            <PropertyRow label="Boards" value={String(boards.length)}/>
+            <PropertyRow label="KiCad source" value={document.kicad?.sourcePath??'Not linked'} mono/>
+          </PropertySection>
         )}
       </div>
     </aside>
@@ -846,20 +870,46 @@ function ResizeGrip({ direction, onResize }: {
 
 
 
-function Shortcuts({ onCommand }: { onCommand: (command: CommandId) => void }) {
-  const open = useEditor((state) => state.shortcutOpen);
-  const active = useEditor((state) => state.activeWireId);
-  const selected = useEditor((state) => state.selectedWireId);
-  if (!open) return null;
-  return (
-    <div className="shortcut-bar" role="menu" aria-label="Contextual S shortcut bar">
-      <div className="shortcut-key">S</div>
-      <button onClick={() => onCommand('select')}><MousePointer2 size={17} /> Select</button>
-      <button onClick={() => onCommand('wire')}><Cable size={17} /> Wiring</button>
-      {active && <button onClick={() => onCommand('finish-wire')}><Check size={17} /> Finish · Space</button>}
-      {selected && <button onClick={() => onCommand('delete-wire')}><Trash2 size={17} /> Delete</button>}
+function Shortcuts({onAction,position}:{
+  onAction:(id:string)=>void;position:{x:number;y:number};
+}){
+  const state=useEditor();
+  if(!state.shortcutOpen)return null;
+  const ids=state.selectedComponentIds;
+  const placements=state.document.placements??[];
+  const single=ids.length===1?placements.find(p=>p.componentId===ids[0]):undefined;
+  const selectedPlacements=placements.filter(p=>ids.includes(p.componentId));
+  const sides=selectedPlacements.map(p=>p.side);
+  const side=selectedPlacements.length===ids.length && sides.length
+    ? sides.every(s=>s==='top')?'top':sides.every(s=>s==='bottom')?'bottom':'mixed'
+    : undefined;
+  const target=selectionTarget(state);
+  const selection:ActionContext['selection']=
+    target.kind==='components'?(target.ids.length>1?'components':'component'):target.kind;
+  const actions=contextActions({
+    mode:modeFromSession(state.editSession),selection,
+    placed:single!==undefined,locked:Boolean(single?.locked),
+    movable:canMoveSelection(ids,placements),side,
+    linked:Boolean(state.document.kicad),
+  });
+  const x=Math.max(8,Math.min(position.x,window.innerWidth-270));
+  const y=Math.max(8,Math.min(position.y,window.innerHeight-300));
+  return <>
+    <div className="shortcut-scrim"
+      onPointerDown={()=>state.setShortcutOpen(false)}/>
+    <div className="shortcut-bar" role="menu" aria-label="Contextual S actions"
+      style={{left:x,top:y}}>
+      <div className="shortcut-key">S · Actions</div>
+      {actions.map(action=><Fragment key={action.id}>
+        {action.separatorBefore && <div className="shortcut-divider" role="separator"/>}
+        <button type="button" role="menuitem"
+          onClick={()=>{onAction(action.id);state.setShortcutOpen(false);}}>
+          {action.label}
+        </button>
+      </Fragment>)}
+      {!actions.length&&<span className="shortcut-empty">No actions available</span>}
     </div>
-  );
+  </>;
 }
 
 function CommandPalette({ query, onQuery, onClose, onCommand }: {
@@ -868,24 +918,7 @@ function CommandPalette({ query, onQuery, onClose, onCommand }: {
   onCommand: (command: CommandId) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
-  const selectedComponentId=useEditor(state=>state.selectedComponentId);
-  const selectedWireId=useEditor(state=>state.selectedWireId);
-  const activeWireId=useEditor(state=>state.activeWireId);
-  const history=useEditor(state=>state.history.length);
-  const future=useEditor(state=>state.future.length);
-  const placedComponent=useEditor(state=>(state.document.placements??[])
-    .some(p=>state.selectedComponentIds.includes(p.componentId)&&!p.locked));
-  const lockedPlacement=useEditor(state=>(state.document.placements??[])
-    .filter(p=>state.selectedComponentIds.includes(p.componentId))
-    .every(p=>Boolean(p.locked)));
-  const hasMissingFootprints=useEditor(state=>Boolean(state.document.kicad?.missingFootprints?.length));
-  const editorMode=useEditor(state=>modeFromSession(state.editSession));
-  const dragging=useEditor(state=>Boolean(state.placementGesture||state.wireHandleDragging));
-  const availability:CommandContext={
-    history,future,selectedWireId,activeWireId,selectedComponentId,
-    placedComponent,lockedPlacement,hasMissingFootprints,
-    editorMode,dragging,
-  };
+  const availability=useCommandContext();
   useEffect(() => { input.current?.focus(); }, []);
   const items = allActions.filter((action) =>
     !action.disabled && commandAvailable(action.id,availability)
@@ -925,7 +958,6 @@ function ContextMenu({ menu, onClose, onCommand }: {
   onClose: () => void;
   onCommand: (command: CommandId) => void;
 }) {
-  const resume = useEditor((state) => state.resumeWire);
   const select = useEditor((state) => state.selectWire);
   return (
     <div className="context-scrim" onClick={onClose} onContextMenu={(event) => { event.preventDefault(); onClose(); }}>
@@ -933,7 +965,6 @@ function ContextMenu({ menu, onClose, onCommand }: {
         style={{ left: Math.max(8, Math.min(menu.x, window.innerWidth - 200)), top: Math.max(8, Math.min(menu.y, window.innerHeight - 150)) }}
         onClick={(event) => event.stopPropagation()}>
         <button onClick={() => { select(menu.id); onClose(); }}><MousePointer2 size={15} /> Select wire</button>
-        <button onClick={() => { resume(menu.id); onClose(); }}><Cable size={15} /> Continue routing</button>
         <div className="context-divider" />
         <button className="danger" onClick={() => { select(menu.id); onCommand('delete-wire'); onClose(); }}><Trash2 size={15} /> Delete wire</button>
       </div>
@@ -942,6 +973,18 @@ function ContextMenu({ menu, onClose, onCommand }: {
 }
 
 export function App() {
+  const lastPointer=useRef({x:window.innerWidth/2,y:window.innerHeight/2});
+  const [shortcutPosition,setShortcutPosition]=useState(lastPointer.current);
+  useEffect(()=>{
+    const onPointer=(event:PointerEvent)=>{
+      lastPointer.current={x:event.clientX,y:event.clientY};
+    };
+    window.addEventListener('pointermove',onPointer,{passive:true});
+    return ()=>window.removeEventListener('pointermove',onPointer);
+  },[]);
+  const [startupOpen,setStartupOpen]=useState(true);
+  const [startupBusy,setStartupBusy]=useState(false);
+  const [startupError,setStartupError]=useState<string|null>(null);
   const [browserOpen, setBrowserOpen] = useState(() => window.innerWidth >= 780);
   const [inspectorOpen, setInspectorOpen] = useState(() => window.innerWidth >= 1150);
   const [browserWidth, setBrowserWidth] = useState(265);
@@ -1104,7 +1147,6 @@ export function App() {
   const [modelPreviewId, setModelPreviewId] = useState<string | null>(null);
   const [modelPreviewInitialTab,setModelPreviewInitialTab]=useState<'model'|'footprint'>('model');
   const [repairDialogOpen, setRepairDialogOpen] = useState(false);
-  const [importBusy, setImportBusy] = useState(false);
   const importInProgress = useRef(false);
   const notice = useEditor((state) => state.notice);
   const setNotice = useEditor((state) => state.setNotice);
@@ -1143,7 +1185,6 @@ export function App() {
   const observedDocument = useRef(project);
   const documentChangeInProgress = useRef(false);
   const closingInProgress = useRef(false);
-  const allowWindowClose = useRef(false);
 
   const runNative = useCallback(async (action: () => Promise<boolean>) => {
     try { return await action(); }
@@ -1176,12 +1217,11 @@ export function App() {
     try {
       if (!await confirmReplacingModifiedDocument()) return;
       if (action === 'new') {
-        useEditor.getState().setDocument(createDocument());
-        // Switch away from any previously loaded KiCad schematic immediately.
-        setActiveTab('assembly');
-        setBoardLibraryOpen(false);
+        setStartupError(null);
+        setStartupOpen(true);
       } else if (await openAssembly()) {
         setActiveTab('assembly');
+        setStartupOpen(false);
       }
     } catch (error) {
       reportAppEvent('ERROR', 'project-open-new', error);
@@ -1198,25 +1238,18 @@ export function App() {
     let unlisten: (() => void) | null = null;
     const appWindow = getCurrentWindow();
     void appWindow.onCloseRequested((event) => {
-      if (allowWindowClose.current) return;
-      if (!isDocumentDirty(useEditor.getState())) return;
-      event.preventDefault();
-      if (closingInProgress.current || documentChangeInProgress.current) return;
-      closingInProgress.current = true;
-      void (async () => {
-        try {
-          if (await confirmReplacingModifiedDocument()) {
-            allowWindowClose.current = true;
-            await appWindow.close();
-          }
-        } catch (error) {
-          allowWindowClose.current = false;
-          reportAppEvent('ERROR', 'window-close', error);
-          setNotice(error instanceof Error ? error.message : String(error));
-        } finally {
-          closingInProgress.current = false;
-        }
-      })();
+      const action=requestSafeClose(event,{
+        dirty:isDocumentDirty(useEditor.getState()),
+        busy:closingInProgress.current||documentChangeInProgress.current,
+        confirm:confirmReplacingModifiedDocument,
+        destroy:()=>appWindow.destroy(),
+      });
+      if(!action)return;
+      closingInProgress.current=true;
+      void action.catch(error=>{
+        reportAppEvent('ERROR','window-close',error);
+        setNotice(error instanceof Error?error.message:String(error));
+      }).finally(()=>{closingInProgress.current=false;});
     }).then((cleanup) => {
       if (disposed) cleanup();
       else unlisten = cleanup;
@@ -1257,11 +1290,11 @@ export function App() {
         }
         setActiveTab('assembly');
         setAssemblyView(view=>({...view,visibility:{...view.visibility,board:true}}));
-        const [x,z]=placement.freePositionMm
-          ?? (([hx,,hz])=>[hx,hz] as [number,number])(
-            holePosition(state.document.board,placement.anchorHole));
         const instances=assemblyBoards(state.document);
         const owner=instances.find(b=>b.id===(placement.boardId??instances[0].id))??instances[0];
+        const [x,z]=placement.freePositionMm
+          ?? (([hx,,hz])=>[hx,hz] as [number,number])(
+            holePosition(owner.definition,placement.anchorHole));
         const [worldX,worldZ]=rotateBoardVector(x,z,owner.rotationQuarterTurns);
         const focus: [number, number, number] = [
           owner.positionMm[0]+worldX,
@@ -1302,45 +1335,62 @@ export function App() {
     }
   }, [locateComponent, setNotice,requestUnplace]);
 
-  const importSelectedKiCad = useCallback(async () => {
-    if (!isTauri()) {
-      setNotice('KiCad import requires the ProtoCad desktop application.');
-      return;
-    }
-    if (importInProgress.current || documentChangeInProgress.current) return;
-    try {
-      const chosen = await open({
-        title: 'Select KiCad project or root schematic', multiple: false, directory: false,
-        filters: [{ name: 'KiCad project', extensions: ['kicad_pro', 'kicad_sch'] }],
-      });
-      if (typeof chosen === 'string') await importChosenKiCad(chosen);
-    } catch (error) {
-      reportAppEvent('ERROR', 'kicad-file-selector', error);
-      setNotice(String(error));
-    }
-  }, [setNotice]);
 
-  const importChosenKiCad = async (chosen: string) => {
-    if (importInProgress.current) return;
-    importInProgress.current = true;
-    setImportBusy(true);
-    try {
-      const data = await invoke<KiCadImport>('import_kicad_project', { path: chosen });
-      useEditor.getState().importKiCad(data);
-      setActiveTab('schematic');
-      const mapped = new Set(data.sheets.flatMap(sheet =>
-        (sheet.locations ?? []).map(loc => loc.componentId))).size;
-      setSchematicFocus(null);
-      setNotice(`Imported ${data.components.length} components and ${data.sheets.length} sheets; ${mapped} mapped components`);
-      setRepairDialogOpen(Boolean(data.missingFootprints?.length));
-    } catch (error) {
-      reportAppEvent('ERROR', 'kicad-import', error);
-      setNotice(error instanceof Error ? error.message : String(error));
-    } finally {
-      setImportBusy(false);
-      importInProgress.current = false;
+  /** A new assembly is only created AFTER a KiCad import succeeds.
+   * Cancelled pickers and failed imports leave the startup gate open. */
+  const startNewProject=useCallback(async()=>{
+    if(importInProgress.current||documentChangeInProgress.current||startupBusy)return;
+    setStartupError(null);
+    setStartupBusy(true);
+    importInProgress.current=true;
+    try{
+      if(!isTauri())throw new Error('Project creation requires the ProtoCAD desktop application.');
+      const chosen=await open({title:'Select a KiCad project',
+        multiple:false,directory:false,
+        filters:[{name:'KiCad Project',extensions:['kicad_pro']}]});
+      if(typeof chosen!=='string')return;
+      const loading=beginLoading('Importing KiCad project',{priority:25,blocking:true});
+      let transferred=false;
+      try {
+        const data=await invoke<KiCadImport>('import_kicad_project',{path:chosen});
+        const basename=chosen.split(/[\\/]/).pop()?.replace(/\.kicad_pro$/i,'') || 'Untitled';
+        loading.setLabel('Preparing project geometry');
+        await allowLoadingPaint();
+        useEditor.getState().setDocument({...createDocument(),name:basename,kicad:data});
+        handOffProjectLoad(useEditor.getState().document,loading);
+        transferred=true;
+        useEditor.getState().selectBoard('board-primary');
+        setActiveTab('assembly');
+        setSchematicFocus(null);
+        setBoardLibraryOpen(false);
+        setRepairDialogOpen(Boolean(data.missingFootprints?.length));
+        setStartupOpen(false);
+        setNotice(null);
+      } finally {
+        if(!transferred)cancelProjectLoad(loading);
+      }
+    }catch(error){
+      reportAppEvent('ERROR','new-project-kicad',error);
+      setStartupError(error instanceof Error?error.message:String(error));
+    }finally{
+      setStartupBusy(false);
+      importInProgress.current=false;
     }
-  };
+  },[startupBusy,setNotice]);
+  const startExistingProject=useCallback(async()=>{
+    if(startupBusy)return;
+    setStartupBusy(true);
+    setStartupError(null);
+    try{
+      if(await openAssembly()){
+        setActiveTab('assembly');
+        setStartupOpen(false);
+      }
+    }catch(error){
+      reportAppEvent('ERROR','open-project-startup',error);
+      setStartupError(error instanceof Error?error.message:String(error));
+    }finally{setStartupBusy(false);}
+  },[startupBusy]);
 
   const runCommand = useCallback((command: CommandId) => {
     const state = useEditor.getState();
@@ -1351,8 +1401,7 @@ export function App() {
         break;
       case 'wire': state.setTool('wire'); break;
       case 'move-component':
-        if (state.document.placements?.some(placement=>
-          state.selectedComponentIds.includes(placement.componentId) && !placement.locked)) {
+        if (canMoveSelection(state.selectedComponentIds,state.document.placements??[])) {
           state.setTool('move');setActiveTab('assembly');
         }
         break;
@@ -1369,7 +1418,6 @@ export function App() {
       case 'open': void requestDocumentAction('open'); break;
       case 'save': void runNative(saveAssembly); break;
       case 'new': void requestDocumentAction('new'); break;
-      case 'import-kicad': void importSelectedKiCad(); break;
       case 'board-library': setBoardLibraryTargetId(null);setBoardLibraryOpen(true); break;
       case 'place-all': openPlaceAll(); break;
       case 'select-all-components': state.selectAllComponents();setActiveTab('assembly');break;
@@ -1405,10 +1453,45 @@ export function App() {
       default: break; // Planned commands remain disabled in the UI.
     }
     state.setShortcutOpen(false);
-  }, [runNative, requestDocumentAction, importSelectedKiCad, toggleLayer,requestUnplace,requestBulkUnplace,openPlaceAll]);
+  }, [runNative, requestDocumentAction, toggleLayer,requestUnplace,requestBulkUnplace,openPlaceAll]);
+
+  const runContextAction=useCallback((id:string)=>{
+    const state=useEditor.getState();
+    if(id==='accept-edit'){state.acceptEditSession();return;}
+    if(id==='discard-edit'){state.discardEditSession();return;}
+    if(id==='toggle-lock'){
+      const p=state.document.placements?.find(x=>x.componentId===state.selectedComponentId);
+      if(p)state.setSelectedPlacementLocked(!p.locked);
+      return;
+    }
+    if(id==='place-selected'){state.placeComponents(state.selectedComponentIds);return;}
+    if(id==='flip-selected'){
+      if(state.selectedComponentIds.length>1)state.flipSelectedGroup();
+      else if(state.selectedComponentIds.length===1)state.flipSelectedComponent();
+      return;
+    }
+    if(id==='group-flip'){state.flipSelectedGroup();return;}
+    if(id==='rotate-board'){
+      if(!state.rotateBoard(state.selectedBoardId))
+        state.setNotice('Cannot rotate an occupied or joined board.');
+      return;
+    }
+    if(id==='rename-assembly'||id==='rename-board'){
+      if(id==='rename-assembly')state.selectAssembly();
+      setInspectorOpen(true);
+      window.requestAnimationFrame(()=>{
+        document.querySelector<HTMLInputElement>(
+          id==='rename-assembly'?'[aria-label="Project name"]':'[aria-label="Board name"]'
+        )?.focus();
+      });
+      return;
+    }
+    runCommand(id as CommandId);
+  },[runCommand]);
 
   useEffect(() => {
     function onKeyboard(event: KeyboardEvent) {
+      if(startupOpen) return; // The startup gate cannot be dismissed by keyboard.
       if (pendingUnplaceId||pendingBulkUnplaceIds.length) {
         if (event.key==='Escape'){
           setPendingUnplaceId(null);
@@ -1484,7 +1567,11 @@ export function App() {
         event.preventDefault(); runCommand('new');
       } else if (!event.ctrlKey && !event.metaKey && !event.altKey) {
         if (key === 'w') runCommand('wire');
-        if (key === 's') useEditor.getState().setShortcutOpen(!useEditor.getState().shortcutOpen);
+        if (key === 's') {
+          event.preventDefault();
+          setShortcutPosition({...lastPointer.current});
+          useEditor.getState().setShortcutOpen(!useEditor.getState().shortcutOpen);
+        }
         if (event.key === 'Delete' || event.key === 'Backspace') {
           const state=useEditor.getState();
           if(state.selectedComponentIds.length>1){
@@ -1505,16 +1592,20 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyboard);
   }, [paletteOpen, runCommand, modelSettingsOpen, modelPreviewId,
     repairDialogOpen, appLogOpen, boardLibraryOpen, placeAllOpen, componentMenu, contextMenu,
-    pendingUnplaceId,pendingBulkUnplaceIds,requestUnplace,requestBulkUnplace]);
+    pendingUnplaceId,pendingBulkUnplaceIds,requestUnplace,requestBulkUnplace,startupOpen]);
 
   const browserStyle = useMemo(() => ({ width: browserWidth }), [browserWidth]);
   const inspectorStyle = useMemo(() => ({ width: inspectorWidth }), [inspectorWidth]);
 
   return (
-    <div className="cad-app">
+    <div className={startupOpen?"cad-app startup-active":"cad-app"}>
+      {startupOpen && <StartupDialog
+        busy={startupBusy} error={startupError}
+        onNew={()=>{void startNewProject();}}
+        onOpen={()=>{void startExistingProject();}}/>}
       <Header onCommand={runCommand} showGrid={showGrid} browserOpen={browserOpen}
         inspectorOpen={inspectorOpen} navigationPreference={navigationPreference}
-        navigationInput={navigationInput} />
+        navigationInput={navigationInput} startup={startupOpen} />
       <CommandStrip onCommand={runCommand} />
       <div className="work-area">
         {browserOpen && (
@@ -1559,9 +1650,11 @@ export function App() {
           <div className="viewport-wrap">
             {activeTab === 'schematic' && kicad
               ? <SchematicViewer source={kicad} selectedComponentId={selectedComponentId}
+                  interactionLocked={Boolean(editSession)}
                   selectedComponentIds={selectedComponentIds}
                   focusRequest={schematicFocus}
                   onSelectComponent={(id,additive) => {
+                    if(useEditor.getState().editSession)return;
                     if(additive)useEditor.getState().toggleComponentSelection(id);
                     else useEditor.getState().selectComponent(id);
                     setBrowserOpen(true);
@@ -1569,6 +1662,7 @@ export function App() {
                   }}
                   onComponentContextMenu={(id,x,y)=>{
                     const editor=useEditor.getState();
+                    if(editor.editSession)return;
                     if(!(editor.selectedComponentIds.length>1&&
                       editor.selectedComponentIds.includes(id)))editor.selectComponent(id);
                     setContextMenu(null);
@@ -1583,9 +1677,10 @@ export function App() {
                     setContextMenu(null);
                     setComponentMenu({ kind: 'component', id, x, y, source: 'viewport' });
                   }} />
-                <Shortcuts onCommand={runCommand} />
+                <Shortcuts onAction={runContextAction} position={shortcutPosition}/>
               </>}
-            {editSession&&activeTab==='assembly'&&<div
+            {activeTab==='assembly'&&!startupOpen&&<LoadingStatus/>}
+            {editSession&&<div
               className="cad-mode-accept-controls"
               role="group" aria-label="Active editing mode controls">
               <span className="cad-mode-name">{editSession.kind==='board-join'
@@ -1619,9 +1714,6 @@ export function App() {
                 <div className="placement-issue">
                   +{placementGesture.validation!.warnings.length-3} other placement warnings
                 </div>}
-            </div>}
-            {importBusy && <div className="kicad-import-busy" role="status">
-              Importing KiCad schematic and component netlist…
             </div>}
             {notice && <div className="cad-toast" role="status">
               <span>{notice}</span>
@@ -1691,8 +1783,10 @@ export function App() {
           setModelPreviewId(id);
         }}
         onPlace={(options,replaceExisting)=>{
-          useEditor.getState().placeAll(options,replaceExisting);
+          // Close the dialog first; the async planner yields to let the
+          // viewport blur overlay paint before doing collision checks.
           setPlaceAllOpen(false);
+          void useEditor.getState().placeAllAsync(options,replaceExisting);
         }}/>}
       {appLogOpen && <ApplicationLogDialog onClose={() => setAppLogOpen(false)} />}
       {pendingBulkUnplaceIds.length>0 && <ConfirmUnplaceDialog
@@ -1741,7 +1835,11 @@ export function App() {
         const placement=project.placements?.find(p=>p.componentId===component.id);
         const placed=Boolean(placement);
         const locked=Boolean(placement?.locked);
-        const staged=Boolean(placement && isStagedOffBoard(project.board,placement));
+        const boardOwner=assemblyBoards(project).find(b=>
+          b.id===(placement?.boardId??assemblyBoards(project)[0].id))
+          ??assemblyBoards(project)[0];
+        const staged=Boolean(placement && isStagedOffBoard(
+          boardOwner.definition,placement));
         const mapped = kicad.sheets.some(sheet =>
           sheet.locations?.some(location => location.componentId === component.id));
         if(selectedComponentIds.length>1&&selectedComponentIds.includes(component.id)){

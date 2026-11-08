@@ -47,7 +47,7 @@ describe('directional wire extrusion', () => {
 
 describe('board document', () => {
   it('maps board holes into millimetres', () => {
-    expect(holePosition(DEFAULT_BOARD, { column: 11, row: 7 })).toEqual([0, 0, 0]);
+    expect(holePosition(DEFAULT_BOARD, { column: (DEFAULT_BOARD.columns-1)/2, row: (DEFAULT_BOARD.rows-1)/2 })).toEqual([0, 0, 0]);
     expect(() => holePosition(DEFAULT_BOARD, { column: -1, row: 0 })).toThrow();
   });
 
