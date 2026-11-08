@@ -1,5 +1,7 @@
 # Architecture
 
+> **Architecture status (8 November 2026):** The Phase 1–4 feature baseline and consolidation refactor are merged into `dev` and owner-accepted. This document includes historical, incremental design notes describing features as "pending" at the time they were written. For current delivery status and new work, use [roadmap.md](roadmap.md) and [product.md](product.md). In particular, Phase 5 physical electrical connectivity/DRC, Phase 6 source-change review, Phase 7 whole-scene export, Phase 8 autorouting and Phase 9 data infrastructure are future functionality. Existing KiCad import, multi-board editing and individual GLB conversion are implemented foundations.
+
 ## Trusted native boundary
 
 Tauri/Rust owns filesystem access, project paths and KiCad integration. The renderer receives typed snapshots and changesets. Native actions must be exposed through scoped commands and plugin permissions.

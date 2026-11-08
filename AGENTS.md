@@ -1,5 +1,7 @@
 # ProtoCad AI engineering contract
 
+> **Current status (8 November 2026):** Phases 1–4 and the architecture consolidation are merged into `dev` and owner-accepted. Do not treat legacy Phase 4 draft acceptance notes below as pending tasks. The canonical feature-delivery order is **Phase 5 electrical intelligence → Phase 6 KiCad synchronization/recovery → Phase 7 complete export/distribution → Phase 8 conventional autorouting → Phase 9 routing-data infrastructure**, followed by a separate open-source AI routing research project. See [docs/roadmap.md](docs/roadmap.md) and [docs/product.md](docs/product.md). Phase 5 connectivity/DRC and Phases 6–9 are not implemented merely because related foundations exist.
+
 Read this file before modifying any code. The repository owner delegates technical development, but ownership does not excuse untested claims.
 
 ## Product invariants
@@ -78,7 +80,7 @@ Read this file before modifying any code. The repository owner delegates technic
   same atomic document update for correct undo, validation, and collision
   behavior.
 
-- The sole physical editing viewport is 3D. A read-only KiCad schematic viewer is planned.
+- The sole physical editing viewport is 3D. The read-only KiCad schematic viewer is implemented.
 - SolidWorks-inspired left project tree, configurable inverted wheel zoom, rectangular S shortcut bar, W wiring tool. **Never overwrite mouse navigation for trackpads:** Mouse mode preserves middle-mouse orbit/right-button pan. Trackpad mode uses primary-button orbit/right-button pan. Settings has Auto, Mouse and Trackpad choices persisted across sessions. Auto uses Rust native device enumeration (Apple HID/Windows PnP) with a mouse-first mixed-device rule and a manual override, because WebView events cannot reliably identify which device produced an individual synthesized click.
 - Wires are defined by structured geometry, never by Three.js mesh objects.
 - Wire extrusion exposes six bidirectional endpoint-axis arrows (forward/backward/left/right/up/down). Dragging is constrained to axes, never freehand.
@@ -88,7 +90,7 @@ Read this file before modifying any code. The repository owner delegates technic
 - KiCad files are read-only inputs. Rust owns KiCad parsing, model/footprint mapping, source snapshotting, project diffing and filesystem watching.
 - Source edits in KiCad cannot silently delete component placements or wires in ProtoCad; show a reviewable change set.
 - No autorouter in V1. Ordinary wire extrusion already supports power buses and branches.
-- GLB export preserving mesh hierarchy and materials is a V1 goal.
+- Complete assembly GLB export preserving mesh hierarchy and materials is planned for Phase 7; individual model GLB conversion and caching already exist.
 - Coordinate units for physical data are millimetres. World axes: X and Z on board, +Y above the component face.
 
 ## Code boundaries
@@ -294,7 +296,7 @@ Read this file before modifying any code. The repository owner delegates technic
 - KiCad CLI native STEP/WRL tessellation uses validated reusable GLBs. At most two isolated conversion processes currently run in the bulk converter. Increasing parallelism requires future measurement on typical model sets and available memory.
 - Never claim model display when the viewport still renders generic placeholders. Windows CI verifies compilation, not a real KiCad runtime tessellation on the user's computer.
 
-## Phase 4 multi-board rules (unverified draft)
+## Phase 4 multi-board rules (implemented baseline, historical acceptance notes)
 
 - Persist stable `boardInstances` in projects, preserve the older `board`
   field as primary compatibility geometry. Each independent board has an
@@ -325,9 +327,9 @@ Read this file before modifying any code. The repository owner delegates technic
   Board overlap reports
   a geometric error; footprint/courtyard overlaps are conservative warnings,
   not claims of precise imported mesh interference. Keep the single app.log.
-- Phase 4 remains a **draft** until TypeScript/Vitest, native Windows/macOS
-  UI and representative real KiCad multi-sheet acceptance tests succeed.
-  Never claim passing tests when they were only added to GitHub.
+- Phase 4 is merged and owner-accepted. Preserve these multi-board invariants;
+  distinguish current feature status from future native, electrical or manufacturing
+  validation. Never claim a test passed if it was only added to the repository.
 
 
 ## Component move-session and footprint preview rules
