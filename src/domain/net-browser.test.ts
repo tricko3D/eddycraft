@@ -47,6 +47,16 @@ describe('Phase 5 net browser',()=>{
     expect(nets.find(net=>net.id==='GND')).toMatchObject({
       missingLinks:0,missingPins:0});
   });
+  it('excludes generated KiCad NC markers but retains genuine named one-pin nets',()=>{
+    const doc=fixture();
+    doc.kicad!.components[0].pins['3']='unconnected-(J1-Pin_3)';
+    doc.kicad!.components[1].pins['2']='unconnected-(J2-Pin_2)';
+    doc.kicad!.components[2].pins['7']='SINGLE_TEST';
+    const names=netsForBrowser(doc).map(net=>net.id);
+    expect(names).toEqual(['GND','SIGNAL','SINGLE_TEST']);
+    expect(netsForBrowser(doc).find(net=>net.id==='SINGLE_TEST')?.pins)
+      .toHaveLength(1);
+  });
   it('has no empty or fabricated nets on a document without KiCad',()=>{
     expect(netsForBrowser(createDocument())).toEqual([]);
   });
