@@ -178,6 +178,42 @@ button svg { flex: 0 0 auto; }
 .viewport-wrap { flex: 1; min-height: 0; position: relative; overflow: hidden; background: #f1f3f6; }
 .cad-canvas { position: absolute; inset: 0; }
 .cad-canvas canvas { display: block; width: 100%; height: 100%; outline: none; }
+/* View-only board-normal toggle. Left of the bottom-right orientation cube,
+ * and separate from R3F picking. Never changes assembly geometry. */
+.camera-normal-toggle {
+  position: absolute;
+  right: 148px;
+  bottom: 20px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  border: 1px solid #c3cad5;
+  border-radius: 5px;
+  background: #fff;
+  color: #3d4653;
+  box-shadow: 0 2px 9px #26344a16;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.camera-normal-toggle:hover {
+  border-color: #8ea9cf;
+  background: #f1f5fc;
+}
+.camera-normal-toggle[aria-pressed="true"] {
+  background: #e9eef7;
+  border-color: #7998c5;
+  color: #2e568a;
+}
+.camera-normal-toggle:focus-visible {
+  outline: 2px solid #3165a7;
+  outline-offset: 2px;
+}
+
 .viewport-hud {
   position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
   height: 35px; display: flex; align-items: center; gap: 5px;
