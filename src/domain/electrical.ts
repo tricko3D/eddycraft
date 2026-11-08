@@ -227,3 +227,16 @@ export function analyzeElectrical(project:ProjectDocument):ElectricalGraph{
   }
   return {pins,airwires,faults,wireNets,groups,groupWires};
 }
+
+
+/** Immutable ProjectDocument revisions are the cache boundary. This shared
+ * graph is reused by the viewport, inspector and Problems on the same commit.
+ * Direct test fixtures that mutate objects can call analyzeElectrical afresh. */
+const electricalByRevision=new WeakMap<ProjectDocument,ElectricalGraph>();
+export function electricalForProject(project:ProjectDocument):ElectricalGraph{
+  const prior=electricalByRevision.get(project);
+  if(prior)return prior;
+  const computed=analyzeElectrical(project);
+  electricalByRevision.set(project,computed);
+  return computed;
+}
