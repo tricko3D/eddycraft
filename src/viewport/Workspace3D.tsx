@@ -80,7 +80,7 @@ function SideAwareOrbitControls({side,topDown,navigationInput,enabled}:{
     }
     // A top-down direction is parallel to the normal Y-up vector.
     // Give plan view a stable -Z screen-up direction instead of a pole roll.
-    camera.up.set(topDown?0:0,topDown?0:cameraUpY(side),topDown?-1:0);
+    camera.up.set(0,topDown?0:cameraUpY(side),topDown?-1:0);
     camera.lookAt(target.current);
     camera.updateMatrixWorld();
     previousSide.current=side;
