@@ -46,6 +46,29 @@ describe('Phase 5 editor integration and persisted solder joints',()=>{
     useEditor.getState().undo();
     expect(useEditor.getState().document.wires[0].points).toEqual(initial);
   });
+  it('selects a KiCad net without modifying the project and clears it on other selections',()=>{
+    const {doc}=setup();
+    doc.kicad={sourcePath:'test',schematicPath:'test',cliVersion:'10',
+      sheets:[],netCount:1,components:[{
+        id:'pin-a',reference:'J1',value:'',footprint:'none',
+        libraryId:'Test',sheetPath:'/',pins:{'1':'SIGNAL'},
+      }]};
+    useEditor.getState().setDocument(doc);
+    useEditor.getState().selectNet('SIGNAL');
+    expect(useEditor.getState().selectedNetId).toBe('SIGNAL');
+    expect(useEditor.getState().selectedWireId).toBeNull();
+    expect(isDocumentDirty(useEditor.getState())).toBe(false);
+    useEditor.getState().selectWire('physical-wire');
+    expect(useEditor.getState().selectedNetId).toBeNull();
+    useEditor.getState().selectNet('SIGNAL');
+    useEditor.getState().selectComponent('pin-a');
+    expect(useEditor.getState().selectedNetId).toBeNull();
+    useEditor.getState().selectNet('not-a-net');
+    expect(useEditor.getState().selectedNetId).toBeNull();
+    useEditor.getState().selectNet('SIGNAL');
+    useEditor.getState().setDocument(createDocument());
+    expect(useEditor.getState().selectedNetId).toBeNull();
+  });
   it('removes dependent physical joints when a conductor is deleted',()=>{
     const {board}=setup();
     expect(useEditor.getState().addWireHoleTap('physical-wire',board.id,
