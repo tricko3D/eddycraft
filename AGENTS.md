@@ -101,22 +101,24 @@ Read this file before modifying any code. The repository owner delegates technic
   empty workspace deselects. The Select and Move ribbon tools remain distinct.
 - Component manipulation uses ONE **board-aligned, zero-thickness planar XY
   gizmo**: four arrow silhouettes for constrained world X/Z motion, a square
-  center for free movement across the board, a flat rotation annulus with a
-  rectangular grab knob, and a separate vertically oriented flip affordance.
-  The planar parts are real world geometry with camera perspective, not screen
-  overlays, extrusions, or 3D CAD cones and torus tubes. Their world Y
-  coordinate must be identical (the owning board's physical face, either
-  component or solder side). The flip alone points along the board normal.
+  center for free movement across the board, and a flat rotation annulus with a
+  rectangular grab knob. All planar controls are real world geometry with camera
+  perspective, not screen-space overlays, extrusions or 3D CAD handles. Their
+  world Y coordinates must be identical, matching the owning board face.
+- **Flip is an S-menu action, not a viewport control.** During Move mode,
+  the S menu shows "Flip to Solder Side" when the selected component is on
+  the component face, or "Flip to Component Side" when on the solder face.
+  A group spanning both faces shows "Flip to Opposite Sides". Follow the Flip
+  command with a visible separator and the existing Accept and Discard
+  actions. Hide Flip when there is no movable selection. The flip operation
+  must use the editor's existing single/group state transitions and remain
+  reversible via Discard of the Move session.
 - All planar controls use flat warm ivory #E5DCCD with near-black #141411
-  edges; hovering an individual arrow, center square, rotation ring/knob or
-  flip changes only that control's fill to a lighter warm hue, without glow,
-  lighting gradients, or altering the model. Keep usable pick proxies distinct
-  from zero-thickness visible shapes. Component gizmo screen size is 112px
-  (2x prior 56px); wire gizmo stays 29px.
-  The vertical flip marker is a camera-facing plane constrained to a world-Y
-  yaw billboard, so its down arrow retains the true board-normal direction.
-  An exactly overhead or underneath viewpoint cannot show the full face of
-  any strictly vertical plane without tilting it; preserve the last stable yaw.
+  edges; hovering an individual arrow, center square or rotation ring/knob
+  changes only that control's fill to a lighter warm hue, without glow,
+  lighting gradients, or altering the model. Keep independent hit proxies
+  distinct from visible zero-thickness shapes. Component gizmo screen size is
+  112px (2x prior 56px); wire gizmo stays 29px.
 - Rotation uses 90-degree detents only (0/90/180/270, snapping at 45-degree
   thresholds), and the knob follows the component's yaw. Persist quarter-turns
   via `rotationQuarterTurns` and clear prior free-yaw override; historical
@@ -354,8 +356,8 @@ board in the joined pair is explicitly selected. Dim only alternative edge
 handles on the same board as the pending first join.
 
 Component geometry is selectable, not a gizmo. Only visible translation
-arrows, the rotation ball and the flip marker receive grab/finger pointer
-cursors. Preserve 3D collision glow independently of selection/hover color.
+arrows, square free-move target and rectangular rotation knob/ring receive
+grab pointer cursors; face flip is available through the S menu. Preserve 3D collision glow independently of selection/hover color.
 Right-clicking a selected component keeps it selected.
 
 Ctrl/Cmd clicks across the component browser, schematic and 3D models
@@ -368,11 +370,13 @@ limiting its pending list, so pre-existing component footprints remain
 available for collision checks. Do not silently move other placements.
 
 
-## Gizmo thickness and ownership transfer
+## Gizmo appearance and ownership transfer
 
-- To adjust visual handle thickness, edit ONLY
-  `GIZMO_THICKNESS` in `src/viewport/PlacementGizmos.tsx`. Keep hit proxies
-  and all persisted physical measurements independent of that multiplier.
+- Component manipulator silhouettes and the warm monochrome palette live in
+  `src/viewport/gizmos/PlanarComponentControls.tsx`; their SVG references
+  contain only the XY artwork. Screen dimensions live in
+  `src/viewport/gizmos/gizmo-theme.ts`. Keep hit proxies and persisted
+  physical measurements independent of those presentation values.
 - On dragging between boards, convert from the source board local X/Z into
   common assembly world X/Z, select the board whose physical outline
   contains the target, and transform into that board's local X/Z and
