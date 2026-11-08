@@ -4,11 +4,12 @@ import { componentAcceptsPointer } from './component-interaction';
 import { componentFrame } from '../domain/physical-placement';
 import {assemblyBoards} from '../domain/document';
 import type {
-  BoardDefinition, ComponentPlacement, KiCadComponent, PhysicalFootprint, WirePath,
+  BoardDefinition, ComponentPlacement, KiCadComponent, PhysicalFootprint,
 } from '../domain/document';
 import { ComponentGeometry, ComponentCollisionGlow, ComponentSelectionEdges, SelectionOutline } from './PhysicalComponent';
 import {collidingComponentIds} from '../domain/component-collisions';
 import { ComponentSolderJoints } from './ComponentSolder';
+import {solderedBoardSites} from '../domain/solder';
 import type { AssemblyDisplayStyle } from '../app/assembly-view-settings';
 import { BacksideFootprint } from './BacksideFootprint';
 import { PlacementGizmos } from './PlacementGizmos';
@@ -18,7 +19,7 @@ import {canMoveSelection} from '../editor/selection-policy';
 import { useModelAssets,prioritizeFootprint } from './model-assets';
 import {beginLoading,type LoadingSession} from '../app/loading-tasks';
 
-function PlacedModel({ component, footprint, placement, board, wires, tool,
+function PlacedModel({ component, footprint, placement, board, solderedSites, tool,
   preview = false, warning = false, collisionPhase,
   showComponentGeometry = true,
   showFootprintComponentSide = false, showFootprintSolderSide = true,
@@ -27,7 +28,7 @@ function PlacedModel({ component, footprint, placement, board, wires, tool,
   footprint?: PhysicalFootprint;
   placement: ComponentPlacement;
   board: BoardDefinition;
-  wires: WirePath[];
+  solderedSites:ReadonlySet<string>;
   tool: ActiveTool;
   showComponentGeometry?:boolean;
   showFootprintComponentSide?:boolean;
@@ -120,7 +121,7 @@ function PlacedModel({ component, footprint, placement, board, wires, tool,
         showSolderSide={showFootprintSolderSide}/>}
     {showComponentGeometry && !preview && resolvedFootprint &&
       <ComponentSolderJoints board={board} placement={placement}
-        footprint={resolvedFootprint} wires={wires} displayStyle={displayStyle}/>}
+        footprint={resolvedFootprint} solderedSites={solderedSites} displayStyle={displayStyle}/>}
   </>;
 }
 
@@ -140,7 +141,15 @@ export function PlacedComponents({ onComponentMenu, showComponents = true,
   const modelRecords=useModelAssets(state=>state.records);
   const boardInstances=assemblyBoards(project);
   const primaryId=boardInstances[0].id;
-  const wires=useEditor(state=>state.document.wires);
+  const solderedByBoard=useMemo(()=>{
+    const sites=new Map<string,Set<string>>();
+    for(const wire of project.wires)for(const {board,hole} of solderedBoardSites(project,wire)){
+      const keys=sites.get(board.id)??new Set<string>();
+      keys.add(hole.column+':'+hole.row);
+      sites.set(board.id,keys);
+    }
+    return sites;
+  },[project]);
   const components = useEditor(state=>state.document.kicad?.components);
   const footprints = useEditor(state=>state.document.kicad?.footprints);
   const placements = useEditor(state=>state.document.placements);
@@ -246,7 +255,7 @@ export function PlacedComponents({ onComponentMenu, showComponents = true,
         <PlacedModel component={component}
           footprint={footprints?.[component.footprint]}
           placement={placement} board={instance.definition}
-          wires={instance.id===primaryId?wires:[]} tool={tool}
+          solderedSites={solderedByBoard.get(instance.id)??new Set<string>()} tool={tool}
           showComponentGeometry={showComponents}
           showFootprintComponentSide={showFootprintComponentSide}
           showFootprintSolderSide={showFootprintSolderSide}
@@ -271,7 +280,7 @@ export function PlacedComponents({ onComponentMenu, showComponents = true,
         <PlacedModel component={ghostComponent}
           footprint={footprints?.[ghostComponent.footprint]}
           placement={ghost} board={instance.definition}
-          wires={instance.id===primaryId?wires:[]} tool={tool} preview
+          solderedSites={solderedByBoard.get(instance.id)??new Set<string>()} tool={tool} preview
           showComponentGeometry={showComponents}
           showFootprintComponentSide={showFootprintComponentSide}
           showFootprintSolderSide={showFootprintSolderSide}
