@@ -7,7 +7,8 @@ import {
 import { axisFor, type ExtrusionDirection } from '../domain/geometry';
 import { validatePlacement, type PlacementValidation } from '../domain/placement-validation';
 import {boardHasHole} from '../domain/perfboard-library';
-import {planPlaceAll,type PlaceAllIssue,type PlaceAllOptions} from '../domain/place-all';
+import {planPlaceAll,planPlaceAllAsync,type PlaceAllResult,type PlaceAllIssue,type PlaceAllOptions} from '../domain/place-all';
+import {beginLoading} from './loading-tasks';
 import {useModelAssets} from '../viewport/model-assets';
 import {createAdditionalBoard,alignJoinedBoard,reflowFloatingBoards} from '../domain/board-assembly';
 import { dragWireRoute,isPhysicalWireEdit,routeThroughHoles } from '../domain/route-drag';
@@ -128,6 +129,7 @@ interface EditorState {
   changeBoard: (board:BoardDefinition) => boolean;
   autoPlacementIssues:PlaceAllIssue[];
   placeAll:(options?:PlaceAllOptions,replaceExisting?:boolean)=>void;
+  placeAllAsync:(options?:PlaceAllOptions,replaceExisting?:boolean)=>Promise<void>;
   setDocument: (document: ProjectDocument, path?: string | null) => void;
   undo: () => void;
   redo: () => void;
@@ -153,6 +155,36 @@ function editorDecision(state:EditorState,command:EditorCommand) {
     dragging:Boolean(state.placementGesture||state.wireHandleDragging),
   },command);
 }
+/** Commit a completed arrangement in exactly one history snapshot.
+ * Both synchronous callers and time-sliced UI planning use this same code. */
+function placeAllUpdate(state:EditorState,result:PlaceAllResult,
+  options:PlaceAllOptions|undefined,replaceExisting:boolean) {
+  const assignments={...state.document.componentBoardAssignments};
+  for(const [id,choice] of Object.entries(options??{}))assignments[id]=choice.boardId;
+  const changed=JSON.stringify(assignments)!==
+    JSON.stringify(state.document.componentBoardAssignments??{});
+  const needsChange=replaceExisting||result.placed>0||changed;
+  const capacity=result.placements.filter(p=>p.stagingReason==='capacity').length;
+  const incompatible=result.placements.filter(p=>p.stagingReason==='unsupported-pads').length;
+  const message=result.staged
+    ?`${result.fitted} fitted, ${result.staged} staged beside the boards.`+
+      (capacity?' Not all items fit; a larger board is recommended.':'')+
+      (incompatible?` ${incompatible} have no supported through-hole pads.`:'')
+    :`${result.fitted} components fitted on the board.`;
+  const warning=replaceExisting?
+    ' Wires were kept in place; component connections may now be broken.':'';
+  if(needsChange)
+    return {...pushDocument(state,{...state.document,
+      placements:result.placements,componentBoardAssignments:assignments}),
+      autoPlacementIssues:result.unplaced,
+      placementGesture:null,tool:'select' as const,selectedComponentId:null,
+      selectedComponentIds:[],notice:message+warning};
+  return {autoPlacementIssues:result.unplaced,
+    notice:result.unplaced.length?
+      `Could not prepare ${result.unplaced.length} components.`:
+      'All components are already placed.'};
+}
+
 function newEditSession(state:EditorState,kind:EditMode):EditSession {
   return {kind,document:state.document,history:[...state.history],future:[...state.future]};
 }
@@ -709,29 +741,31 @@ export const useEditor = create<EditorState>((set, get) => ({
     const state=get();
     const source=replaceExisting?{...state.document,placements:[]}:state.document;
     const result=planPlaceAll(source,options,useModelAssets.getState().records);
-    const assignments={...state.document.componentBoardAssignments};
-    for(const [id,choice] of Object.entries(options??{}))assignments[id]=choice.boardId;
-    const changed=JSON.stringify(assignments)!==
-      JSON.stringify(state.document.componentBoardAssignments??{});
-    const needsChange=replaceExisting||result.placed>0||changed;
-    const capacity=result.placements.filter(p=>p.stagingReason==='capacity').length;
-    const incompatible=result.placements.filter(p=>p.stagingReason==='unsupported-pads').length;
-    const message=result.staged
-      ?`${result.fitted} fitted, ${result.staged} staged beside the boards.`+
-        (capacity?' Not all items fit; a larger board is recommended.':'')+
-        (incompatible?` ${incompatible} have no supported through-hole pads.`:'')
-      :`${result.fitted} components fitted on the board.`;
-    const warning=replaceExisting?' Wires were kept in place; component connections may now be broken.':'';
-    if(needsChange){
-      set({...pushDocument(state,{...state.document,
-        placements:result.placements,componentBoardAssignments:assignments}),
-        autoPlacementIssues:result.unplaced,
-        placementGesture:null,tool:'select',selectedComponentId:null,
-        selectedComponentIds:[],notice:message+warning});
-    } else {
-      set({autoPlacementIssues:result.unplaced,
-        notice:result.unplaced.length?`Could not prepare ${result.unplaced.length} components.`:
-          'All components are already placed.'});
+    set(placeAllUpdate(state,result,options,replaceExisting));
+  },
+  placeAllAsync:async(options,replaceExisting=false)=>{
+    if(!get().prepareEditorCommand('place-all'))return;
+    const original=get();
+    const source=replaceExisting?{...original.document,placements:[]}:original.document;
+    const existing=new Set((source.placements??[]).map(p=>p.componentId));
+    const pending=source.kicad?.components.filter(c=>!existing.has(c.id)).length??0;
+    const task=beginLoading('Arranging component placements',
+      {priority:30,total:pending||undefined,blocking:true});
+    try {
+      const result=await planPlaceAllAsync(source,options,useModelAssets.getState().records,
+        progress=>task.progress(progress.completed,progress.total),
+        ()=>get().document!==original.document);
+      // User may have opened another project while planning. Never commit stale
+      // geometry or overwrite another document's undo/redo checkpoint.
+      if(!result||get().document!==original.document)return;
+      set(placeAllUpdate(get(),result,options,replaceExisting));
+      // Keep the viewport blurred while React commits the placed 3D models.
+      await new Promise<void>(resolve=>requestAnimationFrame(
+        ()=>requestAnimationFrame(()=>resolve())));
+    } catch(error){
+      set({notice:`Could not arrange components: ${String(error)}`});
+    } finally {
+      task.finish();
     }
   },
   changeBoard: (board) => {
