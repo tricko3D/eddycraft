@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {analyzeElectrical,electricalNetColor,validElectricalJunction} from './electrical';
+import {analyzeElectrical,electricalNetColor,validElectricalJunction,wireEndIsSoldered} from './electrical';
 import {assemblyBoards,createDocument,holePosition,isProjectDocument,
   type ProjectDocument,type WirePath} from './document';
 import {boardHoleWorld} from './geometry/board-frames';
@@ -53,6 +53,7 @@ describe('Phase 5 physical net graph',()=>{
   it('does not treat a wire that passes through a pin as soldered to that pin',()=>{
     const doc=fixture();
     doc.wires=[wire(doc,'w1',5,8)];
+    expect(wireEndIsSoldered(doc,'w1')).toBe(false);
     const graph=analyzeElectrical(doc);
     expect(graph.wireNets.w1).toBe('SIGNAL');
     expect(graph.airwires).toHaveLength(1);
@@ -66,6 +67,7 @@ describe('Phase 5 physical net graph',()=>{
       hole:{column:8,row:5}};
     expect(validElectricalJunction(doc,joint)).toBe(true);
     doc.junctions=[joint];
+    expect(wireEndIsSoldered(doc,'w1')).toBe(true);
     const graph=analyzeElectrical(doc);
     expect(graph.airwires).toHaveLength(0);
     expect(graph.groups['pad:pin-a:0']).toBe(graph.groups['pad:pin-b:0']);
