@@ -38,7 +38,7 @@ import { PlaceAllDialog } from './PlaceAllDialog';
 import { CadSelect } from './CadSelect';
 import { DiagnosticsStatusBar } from './DiagnosticsStatusBar';
 import {ElectricalInspector} from './ElectricalInspector';
-import {wireEndIsSoldered,electricalNetColor,projectNetColor,electricalForProject} from '../domain/electrical';
+import {wireEndIsSoldered,projectNetColor,electricalForProject} from '../domain/electrical';
 import {isRoutableKiCadNet} from '../domain/kicad-nets';
 import {netsForBrowser} from '../domain/net-browser';
 import type { Diagnostic } from '../domain/diagnostics';
