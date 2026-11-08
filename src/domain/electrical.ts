@@ -84,7 +84,20 @@ export function electricalNetColor(netId:string|null):string{
   if(!netId)return '#9A9DA5';
   let hash=2166136261;
   for(const ch of netId)hash=Math.imul(hash^ch.charCodeAt(0),16777619);
-  return 'hsl('+((hash>>>0)%360)+' 69% 48%)';
+  const hue=((hash>>>0)%360)/60;
+  const saturation=.69,lightness=.48;
+  const chroma=(1-Math.abs(2*lightness-1))*saturation;
+  const secondary=chroma*(1-Math.abs(hue%2-1));
+  const [r,g,b]=hue<1?[chroma,secondary,0]:hue<2?[secondary,chroma,0]:
+    hue<3?[0,chroma,secondary]:hue<4?[0,secondary,chroma]:
+    hue<5?[secondary,0,chroma]:[chroma,0,secondary];
+  const shift=lightness-chroma/2;
+  return '#'+[r,g,b].map(channel=>
+    Math.round((channel+shift)*255).toString(16).padStart(2,'0')).join('');
+}
+export function projectNetColor(project:ProjectDocument,netId:string|null):string{
+  return netId?(project.netColors?.[netId]??electricalNetColor(netId)):
+    electricalNetColor(null);
 }
 /** Recompute on document changes. Pads, wires and soldered holes are
  * electrical vertices; visual solder or physical proximity alone is not. */
