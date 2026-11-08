@@ -8,7 +8,7 @@ import { dragWireRoute } from '../domain/route-drag';
 import { routeSegments, wireDiameter } from '../domain/wire-route';
 import { previewWirePieces } from '../domain/wire-render';
 import { solderedBoardSites } from '../domain/solder';
-import {analyzeElectrical,electricalNetColor} from '../domain/electrical';
+import {electricalForProject,electricalNetColor} from '../domain/electrical';
 import {assemblyBoards,type ProjectDocument,type WirePath} from '../domain/document';
 import {boardHoleWorld,boardAtWorldXZ} from '../domain/geometry/board-frames';
 import type { AssemblyDisplayStyle } from '../app/assembly-view-settings';
@@ -389,7 +389,7 @@ export function Wires({displayStyle='shaded'}:{
   const activeId = useEditor((state) => state.activeWireId);
   const selectedId = useEditor((state) => state.selectedWireId);
   const active = wires.find(wire => wire.id === activeId);
-  const electrical=useMemo(()=>analyzeElectrical(project),[project]);
+  const electrical=useMemo(()=>electricalForProject(project),[project]);
   const tracedGroup=selectedId?electrical.groups['wire:'+selectedId]:null;
   const setWireHandleDragging=useEditor(state=>state.setWireHandleDragging);
   const [preview, setPreview] = useState<WirePath | null>(null);
