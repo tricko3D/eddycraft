@@ -8,6 +8,7 @@ import { prioritizeEditorIntersections } from './gizmos/viewport-picking';
 import { PlacedComponents } from './PlacedComponents';
 import {ViewportErrorBoundary} from './ViewportErrorBoundary';
 import {CameraNormalGizmo} from './CameraNormalGizmo';
+import {CAD_AXIS_LABELS,CAD_AXIS_COLORS} from './cad-axis-labels';
 import {beginLoading,type LoadingSession} from '../app/loading-tasks';
 import {cameraMouseButtons,CAMERA_ORBIT} from './camera-navigation';
 import {cameraGridY,cameraUpY,reflectCameraHeight,toggleCameraViewSide,
@@ -199,7 +200,7 @@ function Scene({ visibility, displayStyle, cameraCommand, navigationInput, viewS
       <CameraController command={cameraCommand} />
       <BoardProjectionBridge onProjector={onProjector}/>
       <GizmoHelper alignment="bottom-right" margin={[68, 68]}>
-        <GizmoViewport axisColors={['#d66b62', '#5ca46f', '#5b8ce1']} labelColor="#ffffff" />
+        <GizmoViewport axisColors={CAD_AXIS_COLORS} labels={CAD_AXIS_LABELS} labelColor="#ffffff" />
         <CameraNormalGizmo side={viewSide} onToggle={onToggleSide}/>
       </GizmoHelper>
       <ViewportReady key={viewportEpoch} onReady={onViewportReady}/>
