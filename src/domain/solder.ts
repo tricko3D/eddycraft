@@ -27,7 +27,7 @@ export function solderedBoardSites(project: ProjectDocument, wire: WirePath):
     if (board) sites.set(`${board.id}:${hole.column}:${hole.row}`, {board, hole});
   };
   add(wire.start.boardId, wire.start.hole);
-  for (const joint of wire.throughHoles ?? []) add(joint.boardId, joint.hole);
+  for (const joint of routeThroughHoles(wire,project)) add(joint.boardId, joint.hole);
   for (const junction of project.junctions ?? [])
     if (junction.kind === 'solderedHole' && junction.wireIds.includes(wire.id))
       add(junction.boardId, junction.hole);
