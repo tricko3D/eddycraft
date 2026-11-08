@@ -37,6 +37,7 @@ import { StartupDialog } from './StartupDialog';
 import { PlaceAllDialog } from './PlaceAllDialog';
 import { CadSelect } from './CadSelect';
 import { DiagnosticsStatusBar } from './DiagnosticsStatusBar';
+import {ElectricalInspector} from './ElectricalInspector';
 import type { Diagnostic } from '../domain/diagnostics';
 import {
   loadAssemblyViewSettings, saveAssemblyViewSettings, toggleAssemblyLayer,
@@ -103,10 +104,10 @@ const ribbon: Record<RibbonTab, RibbonGroup[]> = {
       { id: 'finish-wire', label: 'Finish Wire', icon: Check, help: 'Finish this wire and stay in Wire mode · Space' },
       { id: 'delete-wire', label: 'Delete Wire', icon: Trash2, help: 'Remove the selected wire · Delete' },
     ] },
-    { title: 'Editing · planned', actions: [
-      { id: 'edit-wire', label: 'Edit Segment', icon: Settings2, disabled: true },
-      { id: 'bend-wire', label: 'Add Bend', icon: Waypoints, disabled: true },
-      { id: 'junction', label: 'Solder Tap', icon: GitBranch, disabled: true },
+    { title: 'Wire editing', actions: [
+      { id: 'edit-wire', label: 'Edit Segment', icon: Settings2 },
+      { id: 'bend-wire', label: 'Add Bend', icon: Waypoints },
+      { id: 'junction', label: 'Solder Tap', icon: GitBranch },
     ] },
   ],
   Inspect: [
@@ -115,8 +116,8 @@ const ribbon: Record<RibbonTab, RibbonGroup[]> = {
       { id: 'view-3d-model', label: 'View 3D Model', icon: Box },
       { id: 'measure', label: 'Measure', icon: Ruler, disabled: true },
     ] },
-    { title: 'Electrical · requires KiCad', actions: [
-      { id: 'highlight-net', label: 'Highlight Net', icon: GitBranch, disabled: true },
+    { title: 'Electrical', actions: [
+      { id: 'highlight-net', label: 'Trace Connections', icon: GitBranch },
     ] },
   ],
   View: [
@@ -297,7 +298,7 @@ const menus: Record<MenuName, MenuItem[]> = {
     { title: 'Delete wire', id: 'delete-wire', shortcut: 'Delete' },
     { separator: true },
     { title: 'Measure', id: 'measure', planned: true },
-    { title: 'Solder junction', id: 'junction', planned: true },
+    { title: 'Solder junction', id: 'junction' },
     { separator: true },
     { title: 'Command palette', id: 'open-palette', shortcut: 'Ctrl+K' },
   ],
@@ -758,7 +759,7 @@ function Inspector({onChangeBoard,onRotateBoard}:{
         ) : wire ? (
           <>
             <PropertySection title="General">
-              <PropertyRow label="Net" value="Unassigned" />
+              <PropertyRow label="Net" value={wire.netId??"Automatic / unassigned"} />
               <PropertyRow label="Diameter" value={`${formatMm(wire.diameterMm ?? DEFAULT_WIRE_DIAMETER)} mm`} mono />
               <PropertyRow label="Status" value="Open endpoint" />
             <PropertyRow label="Through-hole joints" value={String(wire.throughHoles?.length ?? 0)} mono />
@@ -778,6 +779,7 @@ function Inspector({onChangeBoard,onRotateBoard}:{
               <PropertyRow label="Start" value="Board hole" />
               <PropertyRow label="End" value="Open" />
             </PropertySection>
+            <ElectricalInspector wireId={wire.id}/>
           </>
         ) : selectedHole && holeCoordinates ? (
           <>
@@ -1412,6 +1414,31 @@ export function App() {
           requestUnplace(state.selectedComponentId);
         break;
       case 'finish-wire': state.finishCurrentWire(); break;
+      case 'edit-wire':
+        if(state.selectedWireId){
+          setInspectorOpen(true);setActiveTab('assembly');
+          state.selectWire(state.selectedWireId,state.selectedWireSegmentIndex??0);
+        }else setNotice('Select a physical wire to edit its segments.');
+        break;
+      case 'bend-wire':
+        if(state.selectedWireId){
+          if(state.selectedWireSegmentIndex===null)
+            state.selectWire(state.selectedWireId,0);
+          useEditor.getState().insertSelectedWireBend();
+          setInspectorOpen(true);
+        }else setNotice('Select a physical wire first.');
+        break;
+      case 'junction':
+        if(state.selectedWireId){
+          setInspectorOpen(true);setActiveTab('assembly');
+          setNotice('Use Solder taps in the wire properties to select an explicit conductor crossing.');
+        }else setNotice('Select a wire to inspect available solder crossings.');
+        break;
+      case 'highlight-net':
+        if(state.selectedWireId||state.selectedComponentId){
+          setInspectorOpen(true);setActiveTab('assembly');
+        }else setNotice('Select a physical wire or placed KiCad component to trace connections.');
+        break;
       case 'delete-wire':
         if (state.selectedWireId) state.deleteWire(state.selectedWireId);
         break;
