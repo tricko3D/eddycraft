@@ -2,6 +2,7 @@ import {assemblyBoards,type ProjectDocument} from './document';
 import {boardCollisionPairs} from './board-assembly';
 import {validatePlacement,isStagedOffBoard} from './placement-validation';
 import {boardHasHole} from './perfboard-library';
+import {analyzeElectrical} from './electrical';
 import type {PlaceAllIssue} from './place-all';
 import {componentCollisionPairs} from './component-collisions';
 import type {ModelRecord} from '../viewport/model-assets';
@@ -84,9 +85,21 @@ export function collectDiagnostics(
     }
   }
   for(const wire of doc.wires) {
-    const holes=[wire.start.hole,...(wire.throughHoles??[]).map(j=>j.hole)];
-    if(holes.some(h=>!boardHasHole(doc.board,h.column,h.row)))
-      emit('error','Wiring','Wire references a hole outside the current board',undefined,wire.id);
+    const contacts=[{boardId:wire.start.boardId??boards[0].id,hole:wire.start.hole},
+      ...(wire.throughHoles??[]).map(joint=>({
+        boardId:joint.boardId??boards[0].id,hole:joint.hole,
+      }))];
+    if(contacts.some(({boardId,hole})=>{
+      const board=boards.find(item=>item.id===boardId);
+      return !board||!boardHasHole(board.definition,hole.column,hole.row);
+    }))emit('error','Wiring','Wire references a hole outside its owning board',undefined,wire.id);
+  }
+  // Electrical topology is a distinct, document-derived diagnostic source.
+  // A physical collision warning can never certify a net as connected.
+  for(const fault of analyzeElectrical(doc).faults) {
+    all.push({id:'Electrical:'+fault.id,severity:fault.severity,
+      source:'Electrical '+fault.code,message:fault.message,
+      componentId:fault.componentId,wireId:fault.wireId});
   }
   // Historical Place All attempts are transient; only current, genuinely
   // unplaced items receive an attempt warning. Staged items are represented
