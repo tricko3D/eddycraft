@@ -939,11 +939,20 @@ export const useEditor = create<EditorState>((set, get) => ({
       return {notice:'The selected hole is not on an available board.'};
     const {column,row}=hole;
     const [x,,z]=boardHoleWorld(owner,{column,row});
+    // The clicked copper face determines the initial route's actual side.
+    // The legacy/unqualified hole address still starts on the component face.
+    // Persist only hole coordinates and board ownership, not UI pick metadata.
+    const underside=hole.side==='bottom';
+    const surfaceY=underside?-owner.definition.thicknessMm:0;
+    const outward=underside?-1:1;
     const wire: WirePath = {
       id: crypto.randomUUID(),
       netId: null,
       diameterMm: DEFAULT_WIRE_DIAMETER,
-      points: [[x, 0.06, z], [x, DEFAULT_WIRE_DIAMETER * 2, z]],
+      points: [
+        [x,surfaceY+outward*.06,z],
+        [x,surfaceY+outward*DEFAULT_WIRE_DIAMETER*2,z],
+      ],
       heading: [1, 0],
       start: { kind: 'boardHole', hole:{column,row},
         ...(owner.id===boards[0].id?{}:{boardId:owner.id}) },
