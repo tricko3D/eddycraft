@@ -8,7 +8,7 @@ import { dragWireRoute } from '../domain/route-drag';
 import { routeSegments, wireDiameter } from '../domain/wire-route';
 import { previewWirePieces } from '../domain/wire-render';
 import { solderedBoardSites } from '../domain/solder';
-import {electricalForProject,electricalNetColor} from '../domain/electrical';
+import {electricalForProject,projectNetColor} from '../domain/electrical';
 import {assemblyBoards,type ProjectDocument,type WirePath} from '../domain/document';
 import {boardHoleWorld,boardAtWorldXZ} from '../domain/geometry/board-frames';
 import type { AssemblyDisplayStyle } from '../app/assembly-view-settings';
@@ -178,7 +178,7 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
   const selectWire = useEditor((s) => s.selectWire);
   const selectedSegment=useEditor(s=>s.selectedWireSegmentIndex);
   const diameter = wireDiameter(wire);
-  const color = netId?electricalNetColor(netId):'#FE7439';
+  const color = netId?projectNetColor(project,netId):'#FE7439';
   return (
     <group>
       {(originalWire
