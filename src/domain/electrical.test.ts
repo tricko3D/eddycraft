@@ -74,6 +74,27 @@ describe('Phase 5 physical net graph',()=>{
     expect(graph.wireNets.w1).toBe('SIGNAL');
     expect(isProjectDocument(JSON.parse(JSON.stringify(doc)))).toBe(true);
   });
+  it('rejects stale stored through-hole metadata unless the actual route penetrates the board',()=>{
+    const doc=fixture();
+    const incomplete=wire(doc,'w1',5,8);
+    incomplete.throughHoles=[{id:'stale',kind:'solderedThroughHole',
+      boardId:assemblyBoards(doc)[0].id,
+      hole:{column:8,row:5},side:'bottom'}];
+    doc.wires=[incomplete];
+    let graph=analyzeElectrical(doc);
+    expect(graph.faults.some(f=>f.code==='invalid-junction')).toBe(true);
+    expect(graph.airwires).toHaveLength(1);
+    expect(graph.groups['pad:pin-a:0']).not.toBe(graph.groups['pad:pin-b:0']);
+    const bottom=-doc.board.thicknessMm-.54;
+    const real={...incomplete,points:[
+      ...incomplete.points.slice(0,-1),
+      [incomplete.points[3][0],bottom,incomplete.points[3][2]] as [number,number,number],
+    ]};
+    doc.wires=[real];
+    graph=analyzeElectrical(doc);
+    expect(graph.faults.some(f=>f.code==='invalid-junction')).toBe(false);
+    expect(graph.airwires).toHaveLength(0);
+  });
   it('flags a short when a GND pin is soldered into SIGNAL wiring',()=>{
     const doc=fixture();
     doc.wires=[wire(doc,'w1',5,11)];
