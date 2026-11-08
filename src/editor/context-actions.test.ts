@@ -15,6 +15,26 @@ describe('contextual actions',()=>{
     expect(ids({selection:'wire'})).toContain('wire');
     expect(ids({selection:'hole'})).toContain('wire');
   });
+  it('places the selected component face flip above a separator and Accept/Discard',()=>{
+    const actions=contextActions({...base,mode:'component-move',selection:'component',
+      placed:true,movable:true,side:'top'});
+    expect(actions.map(a=>a.label)).toEqual(['Flip to Solder Side','Accept','Discard']);
+    expect(actions[1].separatorBefore).toBe(true);
+    expect(contextActions({...base,mode:'component-move',selection:'component',
+      placed:true,movable:true,side:'bottom'})[0].label).toBe('Flip to Component Side');
+  });
+  it('supports homogenous and mixed groups without offering flip on a locked group',()=>{
+    expect(ids({mode:'component-move',selection:'components',movable:true,side:'mixed'}))
+      .toEqual(['flip-selected','accept-edit','discard-edit']);
+    expect(contextActions({...base,mode:'component-move',selection:'components',
+      movable:true,side:'mixed'})[0].label).toBe('Flip to Opposite Sides');
+    expect(ids({mode:'component-move',selection:'components',movable:false}))
+      .toEqual(['accept-edit','discard-edit']);
+    expect(ids({mode:'component-move',selection:'component',placed:true,
+      locked:true,movable:false})).toEqual(['accept-edit','discard-edit']);
+    expect(ids({mode:'component-move',selection:'none'}))
+      .toEqual(['accept-edit','discard-edit']);
+  });
   it('exposes only completion during an active edit session',()=>{
     expect(ids({mode:'wire-edit',selection:'wire'})).toEqual(['accept-edit','discard-edit']);
   });
