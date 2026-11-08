@@ -92,17 +92,28 @@ Read this file before modifying any code. The repository owner delegates technic
 - Hovering a 3D component highlights the actual model. Clicking selects
   it and activates Move with its handles, unless the part is locked. Clicking
   empty workspace deselects. The Select and Move ribbon tools remain distinct.
-  Rotation is by a **single draggable ball** on a horizontal ring around the
-  Y axis at the component body's vertical midpoint. Dragging **only**
-  produces 0°, 90°, 180° and 270° rotations, jumping at 45° thresholds,
-  never intermediate free yaw. Persist quarter-turns via
-  `rotationQuarterTurns` and clear any prior free-yaw override. Historical
-  documents with optional `rotationDeg` remain readable.
-- Gizmos use actual transformed model bounds, cached for fluid editing.
-  The rotation ring is centered vertically and horizontally around the model.
-  X/Z translation arrows are at its base. The flip handle is ABOVE its top,
-  with the current normal softly shaded and the opposite normal green.
-  There is no free Y translation or pitch/roll.
+- Component manipulation uses ONE **board-aligned, zero-thickness planar XY
+  gizmo**: four arrow silhouettes for constrained world X/Z motion, a square
+  center for free movement across the board, a flat rotation annulus with a
+  rectangular grab knob, and a separate vertically oriented flip affordance.
+  The planar parts are real world geometry with camera perspective, not screen
+  overlays, extrusions, or 3D CAD cones and torus tubes. Their world Y
+  coordinate must be identical (the owning board's physical face, either
+  component or solder side). The flip alone points along the board normal.
+- All planar controls use flat warm ivory #E5DCCD with near-black #141411
+  edges; hovering an individual arrow, center square, rotation ring/knob or
+  flip changes only that control's fill to a lighter warm hue, without glow,
+  lighting gradients, or altering the model. Keep usable pick proxies distinct
+  from zero-thickness visible shapes and preserve uniform zoom scaling.
+- Rotation uses 90-degree detents only (0/90/180/270, snapping at 45-degree
+  thresholds), and the knob follows the component's yaw. Persist quarter-turns
+  via `rotationQuarterTurns` and clear prior free-yaw override; historical
+  documents with optional `rotationDeg` remain readable. Free and axis
+  movement share the editor placement gesture, snapping, undo and validation
+  policies; no free Y translation or pitch/roll.
+- Component gizmo horizontal origin follows cached transformed visible model
+  bounds instead of always using footprint pad 1; the rendering plane comes
+  from the owning board face and must not move with model height.
 - **No forced placement from outside the perfboard.** Anywhere over the
   board substrate, components snap to the closest drilled hole. Outside its
   outline, X/Z placement stays fully free with NO attraction back toward the
