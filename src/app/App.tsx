@@ -38,7 +38,8 @@ import { PlaceAllDialog } from './PlaceAllDialog';
 import { CadSelect } from './CadSelect';
 import { DiagnosticsStatusBar } from './DiagnosticsStatusBar';
 import {ElectricalInspector} from './ElectricalInspector';
-import {wireEndIsSoldered,electricalNetColor} from '../domain/electrical';
+import {wireEndIsSoldered,electricalNetColor,projectNetColor,electricalForProject} from '../domain/electrical';
+import {isRoutableKiCadNet} from '../domain/kicad-nets';
 import {netsForBrowser} from '../domain/net-browser';
 import type { Diagnostic } from '../domain/diagnostics';
 import {
@@ -440,11 +441,13 @@ function TreeToggle({ open, onClick }: { open: boolean; onClick: () => void }) {
 }
 
 function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
-  onStartComponentDrag, focusComponent, onClose, onAddBoard,onPlaceAll }: {
+  onStartComponentDrag, focusComponent, onClose, onAddBoard,onPlaceAll,onNetSelect,onPinLocate }: {
   showBoard: boolean;
   onToggleBoard: () => void;
   onAddBoard:()=>void;
   onPlaceAll:()=>void;
+  onNetSelect:(id:string)=>void;
+  onPinLocate:(componentId:string,padNumber:string)=>void;
   onWireMenu: (id: string, x: number, y: number) => void;
   onComponentMenu: (id: string, x: number, y: number) => void;
   onStartComponentDrag: (id:string, x:number, y:number, pointerId:number, captureTarget:Element)=>void;
@@ -454,7 +457,6 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
   const document = useEditor((state) => state.document);
   const selectedWireId = useEditor((state) => state.selectedWireId);
   const selectedNetId = useEditor(state=>state.selectedNetId);
-  const selectNet = useEditor(state=>state.selectNet);
   const selectedBoardId=useEditor(state=>state.selectedBoardId);
   const boardSelectionActive=useEditor(state=>state.boardSelectionActive);
   const assemblySelected=useEditor(state=>state.assemblySelected);
@@ -630,9 +632,9 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
                 ?'tree-line depth-2 net-entry selected':'tree-line depth-2 net-entry'}>
                 <TreeToggle open={open} onClick={()=>toggleNet(net.id)}/>
                 <span className="net-swatch"
-                  style={{backgroundColor:electricalNetColor(net.id)}}/>
+                  style={{backgroundColor:projectNetColor(document,net.id)}}/>
                 <button type="button" className="tree-line-label" title={net.id}
-                  onClick={()=>selectNet(net.id)}>{net.id}</button>
+                  onClick={()=>onNetSelect(net.id)}>{net.id}</button>
                 <span className="net-pin-count" title={net.pins.length+' pin(s)'}>
                   {net.pins.length}
                 </span>
@@ -646,7 +648,7 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
                   title={pin.physical?'Physical pad resolved':'No physical pad resolved'}/>
                 <button type="button" className="tree-line-label"
                   title={pin.reference+' pin '+pin.number}
-                  onClick={()=>selectComponent(pin.componentId)}>
+                  onClick={()=>onPinLocate(pin.componentId,pin.number)}>
                   <strong>{pin.reference}</strong> · Pin {pin.number}
                 </button>
               </div>)}
@@ -744,12 +746,18 @@ function Inspector({onChangeBoard,onRotateBoard}:{
 }) {
   const document = useEditor((state) => state.document);
   const selectedWireId = useEditor((state) => state.selectedWireId);
+  const selectedNetId = useEditor(state=>state.selectedNetId);
+  const setNetColor = useEditor(state=>state.setNetColor);
   const selectedHole = useEditor((state) => state.selectedHole);
   const selectedComponentId = useEditor((state) => state.selectedComponentId);
   const selectedBoardId = useEditor((state) => state.selectedBoardId);
   const boardSelectionActive=useEditor(state=>state.boardSelectionActive);
   const assignComponentBoard=useEditor(state=>state.assignComponentBoard);
   const wire = document.wires.find((item) => item.id === selectedWireId);
+  const netDetails=useMemo(()=>netsForBrowser(document).find(net=>net.id===selectedNetId),[document,selectedNetId]);
+  const electrical=useMemo(()=>electricalForProject(document),[document]);
+  const netPhysicalWires=selectedNetId?document.wires.filter(w=>electrical.wireNets[w.id]===selectedNetId).length:0;
+  const netFaults=selectedNetId?electrical.faults.filter(f=>f.code==='short'&&f.message.includes(selectedNetId)).length:0;
   const component = document.kicad?.components.find(item => item.id === selectedComponentId);
   const placement = document.placements?.find(item => item.componentId === selectedComponentId);
   const boards=assemblyBoards(document);
@@ -769,13 +777,13 @@ function Inspector({onChangeBoard,onRotateBoard}:{
       </div>
       <div className="inspector-scroll">
         <div className="inspector-selection">
-          {component ? <Box size={19} /> : wire ? <Cable size={19} /> : selectedHole ? <Grid2X2 size={19} /> : boardSelectionActive?<CircuitBoard size={19}/>:<Box size={19}/>}
+          {component ? <Box size={19} /> : wire ? <Cable size={19} /> : netDetails?<GitBranch size={19}/>: selectedHole ? <Grid2X2 size={19} /> : boardSelectionActive?<CircuitBoard size={19}/>:<Box size={19}/>}
           <div>
             <strong>{component ? `${component.reference} · ${component.value}` :
               wire ? `Wire ${String(document.wires.indexOf(wire) + 1).padStart(3, '0')}` :
-              selectedHole ? `Hole ${selectedHole.column + 1}, ${selectedHole.row + 1}` : boardSelectionActive?activeBoard.name:document.name}</strong>
+              netDetails ? netDetails.id : selectedHole ? `Hole ${selectedHole.column + 1}, ${selectedHole.row + 1}` : boardSelectionActive?activeBoard.name:document.name}</strong>
             <small>{component ? 'KiCad component' : wire ? 'Open conductor' :
-              selectedHole ? 'Board hole' : boardSelectionActive?'Perfboard instance':'Assembly'}</small>
+              netDetails?'KiCad electrical net': selectedHole ? 'Board hole' : boardSelectionActive?'Perfboard instance':'Assembly'}</small>
           </div>
         </div>
         {component ? (
@@ -810,7 +818,7 @@ function Inspector({onChangeBoard,onRotateBoard}:{
             <PropertySection title="Pin connections">
               {Object.entries(component.pins).length
                 ? Object.entries(component.pins).map(([pin, net]) =>
-                  <PropertyRow key={pin} label={`Pin ${pin}`} value={net || 'Unconnected'} />)
+                  <PropertyRow key={pin} label={`Pin ${pin}`} value={isRoutableKiCadNet(net)?net:'No connect (NC)'} />)
                 : <p className="property-note">No connected pins in the netlist.</p>}
             </PropertySection>
           </>
@@ -838,6 +846,40 @@ function Inspector({onChangeBoard,onRotateBoard}:{
               <PropertyRow label="End" value={wireEndIsSoldered(document,wire.id)?"Soldered":"Open"} />
             </PropertySection>
             <ElectricalInspector wireId={wire.id}/>
+          </>
+        ) : netDetails ? (
+          <>
+            <PropertySection title="Electrical net">
+              <PropertyRow label="Name" value={netDetails.id} mono/>
+              <label className="net-color-property">
+                <span>Display colour</span>
+                <input type="color" aria-label="Net display colour"
+                  value={projectNetColor(document,netDetails.id)}
+                  onChange={event=>setNetColor(netDetails.id,event.currentTarget.value)}/>
+                <span className="net-color-hex">{projectNetColor(document,netDetails.id).toUpperCase()}</span>
+              </label>
+              <button type="button" className="net-reset-color"
+                disabled={!document.netColors?.[netDetails.id]}
+                onClick={()=>setNetColor(netDetails.id,null)}>Reset default colour</button>
+              <p className="property-note">Colour is saved with this assembly and applies to the net's physical conductors and highlights. Airwires stay bright red for visibility.</p>
+            </PropertySection>
+            <PropertySection title="Connectivity">
+              <PropertyRow label="KiCad pins" value={String(netDetails.pins.length)} mono/>
+              <PropertyRow label="Physical pads resolved"
+                value={String(netDetails.pins.length-netDetails.missingPins)} mono/>
+              <PropertyRow label="Unresolved pads" value={String(netDetails.missingPins)} mono/>
+              <PropertyRow label="Missing physical links" value={String(netDetails.missingLinks)} mono/>
+              <PropertyRow label="Connected wires" value={String(netPhysicalWires)} mono/>
+              <PropertyRow label="Short circuit warnings" value={String(netFaults)} mono/>
+            </PropertySection>
+            <PropertySection title="Source pins">
+              {netDetails.pins.map(pin=><div className="net-inspector-pin"
+                key={pin.componentId+':'+pin.number}>
+                <span>{pin.reference} · {pin.number}</span>
+                <span className={pin.physical?'resolved':'unresolved'}>
+                  {pin.physical?'Pad resolved':'Pad unresolved'}</span>
+              </div>)}
+            </PropertySection>
           </>
         ) : selectedHole && holeCoordinates ? (
           <>
@@ -1700,6 +1742,18 @@ export function App() {
               <ProjectTree showBoard={showBoard} onToggleBoard={() => toggleLayer('board')}
                 onAddBoard={()=>{setBoardLibraryTargetId(null);setBoardLibraryOpen(true);}}
                 onPlaceAll={openPlaceAll}
+                onNetSelect={id=>{
+                  useEditor.getState().selectNet(id);
+                  if(useEditor.getState().selectedNetId===id){
+                    setInspectorOpen(true);
+                    setActiveTab('assembly');
+                  }
+                }}
+                onPinLocate={(componentId,padNumber)=>{
+                  useEditor.getState().locatePin(componentId,padNumber);
+                  setActiveTab('assembly');
+                  setInspectorOpen(true);
+                }}
                 onClose={() => setBrowserOpen(false)}
                 focusComponent={browserFocus}
                 onStartComponentDrag={beginBrowserDrag}
