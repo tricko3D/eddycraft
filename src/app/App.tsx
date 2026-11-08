@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {requestSafeClose} from './window-close';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { message, open, save } from '@tauri-apps/plugin-dialog';
@@ -861,16 +861,21 @@ function Shortcuts({onAction,position}:{
   const ids=state.selectedComponentIds;
   const placements=state.document.placements??[];
   const single=ids.length===1?placements.find(p=>p.componentId===ids[0]):undefined;
+  const selectedPlacements=placements.filter(p=>ids.includes(p.componentId));
+  const sides=selectedPlacements.map(p=>p.side);
+  const side=selectedPlacements.length===ids.length && sides.length
+    ? sides.every(s=>s==='top')?'top':sides.every(s=>s==='bottom')?'bottom':'mixed'
+    : undefined;
   const target=selectionTarget(state);
   const selection:ActionContext['selection']=
     target.kind==='components'?(target.ids.length>1?'components':'component'):target.kind;
   const actions=contextActions({
     mode:modeFromSession(state.editSession),selection,
     placed:single!==undefined,locked:Boolean(single?.locked),
-    movable:canMoveSelection(ids,placements),
+    movable:canMoveSelection(ids,placements),side,
     linked:Boolean(state.document.kicad),
   });
-  const x=Math.max(8,Math.min(position.x,window.innerWidth-225));
+  const x=Math.max(8,Math.min(position.x,window.innerWidth-270));
   const y=Math.max(8,Math.min(position.y,window.innerHeight-300));
   return <>
     <div className="shortcut-scrim"
@@ -878,10 +883,13 @@ function Shortcuts({onAction,position}:{
     <div className="shortcut-bar" role="menu" aria-label="Contextual S actions"
       style={{left:x,top:y}}>
       <div className="shortcut-key">S · Actions</div>
-      {actions.map(action=><button key={action.id} type="button" role="menuitem"
-        onClick={()=>{onAction(action.id);state.setShortcutOpen(false);}}>
-        {action.label}
-      </button>)}
+      {actions.map(action=><Fragment key={action.id}>
+        {action.separatorBefore && <div className="shortcut-divider" role="separator"/>}
+        <button type="button" role="menuitem"
+          onClick={()=>{onAction(action.id);state.setShortcutOpen(false);}}>
+          {action.label}
+        </button>
+      </Fragment>)}
       {!actions.length&&<span className="shortcut-empty">No actions available</span>}
     </div>
   </>;
@@ -1430,6 +1438,11 @@ export function App() {
       return;
     }
     if(id==='place-selected'){state.placeComponents(state.selectedComponentIds);return;}
+    if(id==='flip-selected'){
+      if(state.selectedComponentIds.length>1)state.flipSelectedGroup();
+      else if(state.selectedComponentIds.length===1)state.flipSelectedComponent();
+      return;
+    }
     if(id==='group-flip'){state.flipSelectedGroup();return;}
     if(id==='rotate-board'){
       if(!state.rotateBoard(state.selectedBoardId))
