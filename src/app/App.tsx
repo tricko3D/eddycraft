@@ -26,6 +26,7 @@ import { commandAvailable } from './command-availability';
 import {useCommandContext} from './use-command-context';
 import { reportAppEvent } from './app-logging';
 import {beginLoading} from './loading-tasks';
+import {allowLoadingPaint,handOffProjectLoad,cancelProjectLoad} from './project-load-lifecycle';
 import {LoadingStatus} from './LoadingStatus';
 import { MissingFootprintDialog, type FootprintRepairResult } from './MissingFootprintDialog';
 import { prepareProjectModels, prioritizeFootprint, clearModelResources, retryProjectModel } from '../viewport/model-assets';
@@ -199,7 +200,8 @@ async function openAssembly(): Promise<boolean> {
     filters: [{ name: 'ProtoCad assembly', extensions: ['protocad'] }],
   });
   if (typeof path !== 'string') return false;
-  const loading=beginLoading('Opening ProtoCAD assembly',{priority:9,blocking:true});
+  const loading=beginLoading('Opening ProtoCAD assembly',{priority:25,blocking:true});
+  let transferred=false;
   try {
     const contents=await invoke<string>('load_project',{path});
     const value:unknown=JSON.parse(contents);
@@ -207,9 +209,18 @@ async function openAssembly(): Promise<boolean> {
       throw new Error('Not a supported ProtoCad assembly.');
     if(!value.kicad?.sourcePath)
       throw new Error('This assembly has no KiCad project. ProtoCAD requires a linked KiCad source.');
+    // Native file completion does not mean that the 3D scene is ready.
+    // Show loading *before* the synchronous document hydration begins,
+    // then transfer ownership to the shared scene/model coordinator.
+    loading.setLabel('Preparing project geometry');
+    await allowLoadingPaint();
     useEditor.getState().setDocument(value,path);
+    handOffProjectLoad(useEditor.getState().document,loading);
+    transferred=true;
     return true;
-  } finally {loading.finish();}
+  } finally {
+    if(!transferred)cancelProjectLoad(loading);
+  }
 }
 
 /**
@@ -1338,22 +1349,26 @@ export function App() {
         multiple:false,directory:false,
         filters:[{name:'KiCad Project',extensions:['kicad_pro']}]});
       if(typeof chosen!=='string')return;
-      const loading=beginLoading('Importing KiCad project',{priority:10});
-      let data:KiCadImport;
+      const loading=beginLoading('Importing KiCad project',{priority:25,blocking:true});
+      let transferred=false;
       try {
-        data=await invoke<KiCadImport>('import_kicad_project',{path:chosen});
+        const data=await invoke<KiCadImport>('import_kicad_project',{path:chosen});
+        const basename=chosen.split(/[\\/]/).pop()?.replace(/\.kicad_pro$/i,'') || 'Untitled';
+        loading.setLabel('Preparing project geometry');
+        await allowLoadingPaint();
+        useEditor.getState().setDocument({...createDocument(),name:basename,kicad:data});
+        handOffProjectLoad(useEditor.getState().document,loading);
+        transferred=true;
+        useEditor.getState().selectBoard('board-primary');
+        setActiveTab('assembly');
+        setSchematicFocus(null);
+        setBoardLibraryOpen(false);
+        setRepairDialogOpen(Boolean(data.missingFootprints?.length));
+        setStartupOpen(false);
+        setNotice(null);
       } finally {
-        loading.finish();
+        if(!transferred)cancelProjectLoad(loading);
       }
-      const basename=chosen.split(/[\\/]/).pop()?.replace(/\.kicad_pro$/i,'') || 'Untitled';
-      useEditor.getState().setDocument({...createDocument(),name:basename,kicad:data});
-      useEditor.getState().selectBoard('board-primary');
-      setActiveTab('assembly');
-      setSchematicFocus(null);
-      setBoardLibraryOpen(false);
-      setRepairDialogOpen(Boolean(data.missingFootprints?.length));
-      setStartupOpen(false);
-      setNotice(null);
     }catch(error){
       reportAppEvent('ERROR','new-project-kicad',error);
       setStartupError(error instanceof Error?error.message:String(error));
