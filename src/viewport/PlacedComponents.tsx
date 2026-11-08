@@ -21,7 +21,7 @@ import {beginLoading,type LoadingSession} from '../app/loading-tasks';
 
 function PlacedModel({ component, footprint, placement, board, solderedSites, tool,
   preview = false, warning = false, collisionPhase,
-  showComponentGeometry = true,
+  showComponentGeometry = true, showSolder = true,
   showFootprintComponentSide = false, showFootprintSolderSide = true,
   displayStyle = 'shaded', onComponentMenu }: {
   component: KiCadComponent;
@@ -31,6 +31,7 @@ function PlacedModel({ component, footprint, placement, board, solderedSites, to
   solderedSites:ReadonlySet<string>;
   tool: ActiveTool;
   showComponentGeometry?:boolean;
+  showSolder?:boolean;
   showFootprintComponentSide?:boolean;
   showFootprintSolderSide?:boolean;
   displayStyle?:AssemblyDisplayStyle;
@@ -121,18 +122,20 @@ function PlacedModel({ component, footprint, placement, board, solderedSites, to
         showSolderSide={showFootprintSolderSide}/>}
     {showComponentGeometry && !preview && resolvedFootprint &&
       <ComponentSolderJoints board={board} placement={placement}
-        footprint={resolvedFootprint} solderedSites={solderedSites} displayStyle={displayStyle}/>}
+        footprint={resolvedFootprint} solderedSites={solderedSites}
+        displayStyle={displayStyle} showSolder={showSolder}/>}
   </>;
 }
 
 /** The committed placement stays unchanged until a gesture finishes. During
  * drag/rotation the selected instance is visually substituted by translucent
  * geometry, but document history and serialization remain untouched. */
-export function PlacedComponents({ onComponentMenu, showComponents = true,
+export function PlacedComponents({ onComponentMenu, showComponents = true,showSolder=true,
   showFootprintComponentSide = false, showFootprintSolderSide = true,
   displayStyle = 'shaded' }: {
   onComponentMenu?: (id: string, x: number, y: number) => void;
   showComponents?:boolean;
+  showSolder?:boolean;
   showFootprintComponentSide?:boolean;
   showFootprintSolderSide?:boolean;
   displayStyle?: AssemblyDisplayStyle;
@@ -256,7 +259,7 @@ export function PlacedComponents({ onComponentMenu, showComponents = true,
           footprint={footprints?.[component.footprint]}
           placement={placement} board={instance.definition}
           solderedSites={solderedByBoard.get(instance.id)??new Set<string>()} tool={tool}
-          showComponentGeometry={showComponents}
+          showComponentGeometry={showComponents} showSolder={showSolder}
           showFootprintComponentSide={showFootprintComponentSide}
           showFootprintSolderSide={showFootprintSolderSide}
           displayStyle={displayStyle}
@@ -281,7 +284,7 @@ export function PlacedComponents({ onComponentMenu, showComponents = true,
           footprint={footprints?.[ghostComponent.footprint]}
           placement={ghost} board={instance.definition}
           solderedSites={solderedByBoard.get(instance.id)??new Set<string>()} tool={tool} preview
-          showComponentGeometry={showComponents}
+          showComponentGeometry={showComponents} showSolder={showSolder}
           showFootprintComponentSide={showFootprintComponentSide}
           showFootprintSolderSide={showFootprintSolderSide}
           displayStyle={displayStyle}
