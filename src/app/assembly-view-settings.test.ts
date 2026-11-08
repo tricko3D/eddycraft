@@ -8,7 +8,7 @@ import {
 describe('3D viewport visibility and shading preferences',()=>{
   it('defaults footprint solder side on and component side off, with shaded rendering',()=>{
     expect(ASSEMBLY_LAYERS).toEqual([
-      'footprintComponentSide','footprintSolderSide','components','wires','airwires','board','grid',
+      'footprintComponentSide','footprintSolderSide','components','wires','airwires','board','copper','solder','grid',
     ]);
     expect(DISPLAY_STYLES).toEqual([
       'shaded','unshaded','wireframe','transparent-edges',
@@ -21,7 +21,7 @@ describe('3D viewport visibility and shading preferences',()=>{
     const both=toggleAssemblyLayer(DEFAULT_ASSEMBLY_VIEW,'footprintComponentSide');
     expect(both.visibility).toEqual({
       footprintComponentSide:true,footprintSolderSide:true,
-      components:true,wires:true,airwires:true,board:true,grid:true,
+      components:true,wires:true,airwires:true,board:true,copper:true,solder:true,grid:true,
     });
     const hiddenSolder=toggleAssemblyLayer(both,'footprintSolderSide');
     expect(hiddenSolder.visibility.footprintComponentSide).toBe(true);
@@ -36,6 +36,26 @@ describe('3D viewport visibility and shading preferences',()=>{
         if(other!==layer)
           expect(view.visibility[other]).toBe(DEFAULT_ASSEMBLY_VIEW.visibility[other]);
     }
+  });
+  it('can independently hide copper and solder without changing board or wiring visibility',()=>{
+    const hideCopper=toggleAssemblyLayer(DEFAULT_ASSEMBLY_VIEW,'copper');
+    expect(hideCopper.visibility.copper).toBe(false);
+    expect(hideCopper.visibility.solder).toBe(true);
+    expect(hideCopper.visibility.board).toBe(true);
+    expect(hideCopper.visibility.wires).toBe(true);
+    const hideSolder=toggleAssemblyLayer(hideCopper,'solder');
+    expect(hideSolder.visibility.solder).toBe(false);
+    expect(hideSolder.visibility.copper).toBe(false);
+    expect(hideSolder.visibility.wires).toBe(true);
+    expect(DEFAULT_ASSEMBLY_VIEW.visibility.copper).toBe(true);
+  });
+  it('loads saved settings predating copper and solder layers with both visible',()=>{
+    const legacy=parseAssemblyViewSettings({
+      visibility:{components:false,footprintSolderSide:true,board:true},
+    });
+    expect(legacy.visibility.components).toBe(false);
+    expect(legacy.visibility.copper).toBe(true);
+    expect(legacy.visibility.solder).toBe(true);
   });
   it('stores the selected style and hidden layers across app restarts',()=>{
     const saved={
@@ -56,13 +76,13 @@ describe('3D viewport visibility and shading preferences',()=>{
     expect(partial.style).toBe('wireframe');
     expect(partial.visibility).toEqual({
       footprintComponentSide:false,footprintSolderSide:false,
-      components:true,wires:true,airwires:true,board:true,grid:true,
+      components:true,wires:true,airwires:true,board:true,copper:true,solder:true,grid:true,
     });
     expect(parseAssemblyViewSettings({
       style:'shaded',visibility:{footprints:false},
     }).visibility).toEqual({
       footprintComponentSide:false,footprintSolderSide:false,
-      components:true,wires:true,airwires:true,board:true,grid:true,
+      components:true,wires:true,airwires:true,board:true,copper:true,solder:true,grid:true,
     });
     // The old single Footprints preference migrates onto the solder side.
     const migrated=parseAssemblyViewSettings({
