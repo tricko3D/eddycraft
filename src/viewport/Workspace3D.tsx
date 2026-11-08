@@ -120,7 +120,7 @@ function ProjectionController({projection}:{projection:CameraProjection}){
       return;
     if(!(camera instanceof THREE.PerspectiveCamera ||
          camera instanceof THREE.OrthographicCamera))return;
-    const target=(controls as {target?:THREE.Vector3}|null)?.target?.clone()
+    const target=(controls as unknown as {target?:THREE.Vector3}|null)?.target?.clone()
       ??new THREE.Vector3();
     const next=convertCameraProjection(camera,target,
       size.width/Math.max(1,size.height),projection);
