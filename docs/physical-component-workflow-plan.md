@@ -1,3 +1,5 @@
+> **Historical Phase 1–4 planning reference (8 November 2026):** Physical component placement and its Phase 4 integration have been merged into `dev` and owner-accepted. This document records original decisions and acceptance details, not current pending tasks. See [roadmap.md](roadmap.md) for new Phase 5–9 work.
+
 # Physical component workflow: implementation plan
 
 **Status:** Phases 1–2 are merged to `main` (confirmed by user). Phase 3 implementation is committed on `feature/phase-3-interactive-placement` and awaits local Windows validation. Phase 4 remains planned. A known model-height alignment issue is tracked in #9.

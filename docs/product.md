@@ -1,30 +1,56 @@
-# Product contract
+# ProtoCAD product contract
 
-ProtoCad converts a KiCad electrical project into an editable physical perfboard assembly.
+> **Current product baseline:** Phases 1–4 and the architecture consolidation are merged into `dev` and accepted by the project owner as of 8 November 2026. The canonical forward plan is [roadmap.md](roadmap.md). Historical feature plans and draft-PR checkpoints are not current work assignments.
 
-## V1 scope
+ProtoCAD is a native, 3D-first electronics prototyping CAD application. **KiCad defines the circuit; ProtoCAD defines its physical construction.** KiCad source files remain read-only.
 
-Native Windows app, left assembly/project tree, read-only KiCad schematic, reusable KiCad footprint/model transforms, a single 3D edit viewport, board placement, component placement, constrained five-direction manual wire extrusion, movable bends, explicit soldered taps, through-hole transitions, partial wires, net airwires, electrical diagnostics, source-change review, project save/load, GLB export. No automatic routing.
+## Implemented product scope
 
-## Interaction
+- New physical assembly from a KiCad project or open an existing `.protocad` project through the mandatory startup gate.
+- Read-only imported KiCad schematic sheets, symbol selection, component/pin/net metadata and footprint/model resolution.
+- 3D physical workspace with component browser and Inspector, camera controls, contextual S menu, undo/redo and project save/open.
+- Individual and grouped component placement, hole snapping, locking, rotation, flipping, both mounting faces, staging and Place All.
+- Multiple physical board instances, custom/preset board definitions, join/separate interactions and board-aware component/wire geometry.
+- Manual 3D wire extrusion, bends, through-hole transitions, partial routes, leads and physical solder visualization.
+- Model preparation and cached GLB rendering, source-backed footprint guides, physical collision warnings, Problems panel and diagnostic log.
+- View visibility/shading controls, loading-state coordination, and private recovery snapshot writing.
 
-- Middle mouse: orbit camera. Wheel: inverted zoom by default, configurable.
-- W: activate wire tool. Click a hole/pin to create an endpoint.
-- Pull gizmo arrows: forward/left/right/up/down relative to wire orientation, independent of camera.
-- S: small rectangular shortcut menu tailored to selected tool.
-- Click selects. Right click opens object-specific context menu (planned).
-- Ctrl-click bend removes bend when editing; ordinary selection uses Ctrl-click for multiselection.
-- Undo records a single completed drag as one atomic action.
-- Invalid and incomplete work stays editable and savable.
+This is a validated **feature baseline**, not a certification of physical electrical connectivity or manufacturing safety. Imported net metadata does not yet make physical wires electrically validated.
 
-## KiCad ownership
+## Current interaction contract
 
-Rust imports source files and associated metadata, tracks stable symbol identifiers, and generates change sets. User reviews changes before updating placement. KiCad schematic is never modified.
+- The 3D assembly is the only physical editing viewport; the KiCad schematic is view-only.
+- Mouse and trackpad navigation are independently configurable without changing the persisted physical document.
+- `W` enters Wiring; the endpoint exposes six bidirectional directional handles for constrained extrusion. Routes may remain incomplete and be saved.
+- Component and group moves use the shared gizmo and editing sessions. Commands and context actions derive from the active selection/mode; undoable actions are atomic.
+- `S` opens the contextual action menu. Right-click opens the target's context menu.
+- Model meshes and displayed solder/footprints are derived visual geometry, not the authoritative connection document.
+- A wire crossing another wire is **not** automatically a soldered electrical connection.
+- The app must never silently modify KiCad input files or discard a user's physical placement/wire work.
 
-## Export
+## Planned product capabilities, in delivery order
 
-GLB is the primary mesh-based scene export for Blender, preserving boards, components, insulation and solder as separate named objects/materials. OBJ is optional. Exact STEP assembly export is a later goal.
+| Phase | Feature set | New work |
+| --- | --- | --- |
+| **5** | Electrical intelligence | Physical pin/hole/wire connectivity graph; arbitrary segment and solder-tap editing; net colors/highlighting; airwires; electrical DRC. |
+| **6** | KiCad synchronization | Source watching, snapshot diffs, user-reviewed updates preserving placement/wiring, and recovery restoration UI. |
+| **7** | Export and distribution | Full-assembly GLB export with separate named geometry/materials, optional OBJ, large-scene optimization, distributable native builds. |
+| **8** | Conventional autorouting | Constraint-aware deterministic routing, multi-board paths, preview/accept/discard, partial solutions, electrical validation. |
+| **9** | Routing intelligence infrastructure | Free accounts, versioned routing events, local queue, private ingestion, transparent collection controls and training-data preparation. |
 
-## Not yet implemented
+A **separate open-source AI routing project** follows Phase 9. The AI code will be open-sourced even if the research fails. The contributed routing-event dataset will remain private, while users retain ownership of their underlying designs. ProtoCAD itself is not made open source by this research plan.
 
-The first workspace milestone demonstrates geometry and interaction, not electrical or manufacturing correctness. Document and UI must not imply otherwise.
+## Ownership and data boundaries
+
+- **KiCad owns electrical source truth.** Rust reads/imports KiCad files; physical changes are made in ProtoCAD and source changes must be reviewed before applying updates.
+- **ProtoCAD owns physical construction data.** The versioned project document holds boards, component placements, wires and explicit physical junctions. Rendering/GLB caches are derived artifacts.
+- **Connectivity has one future owner.** Phase 5 creates the authoritative physical electrical graph reused by airwires, DRC and the Phase 8 router.
+- **Research events are separate from projects.** Phase 9 event collection has explicit disclosure, scope, access and retention controls. Pseudonymous IDs do not by themselves guarantee anonymity.
+
+## Export contract
+
+Phase 7's primary output is a Blender-compatible full-scene GLB with useful object names, board/component/wire/solder separation, original dimensions/transforms and materials. OBJ is optional; STEP assembly output is a later, uncommitted goal.
+
+## Current safety boundary
+
+ProtoCAD currently supports physical construction modeling and physical intersection feedback. It does **not yet** establish complete electrical connectivity, electrical DRC or manufacturing safety. Do not describe model placement or physical collision success as proof of a buildable, electrically correct circuit.

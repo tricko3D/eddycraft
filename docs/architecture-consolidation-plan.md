@@ -1,5 +1,7 @@
 # ProtoCAD architecture consolidation
 
+> **Historical implementation plan, completed 8 November 2026.** PR #18 was merged into `dev` at `c74a636da149cb53b86a9a4fd598457794509a45`, and the resulting feature baseline was accepted by the project owner. The dated "still pending before merge" checkpoints below describe the **former draft state**, not a current backlog. Consult [roadmap.md](roadmap.md) for active Phases 5–9. Future work does not reopen the accepted Phase 4 refactor.
+
 Development base: `dev` (all pre-existing Phase 4 and RFC Gate 0-5 commits).
 Implementation branch: `refactor/architecture-consolidation`, PR #18. `main` is untouched.
 
