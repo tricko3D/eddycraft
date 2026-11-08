@@ -1786,7 +1786,11 @@ export function App() {
             <span className="document-tab-fill" />
             {activeTab === 'assembly' && <AssemblyViewControls
               settings={assemblyView} onToggleLayer={toggleLayer}
-              onSetStyle={setDisplayStyle}/>}
+              onSetStyle={setDisplayStyle} viewPreset={cameraCommand.preset}
+              onToggleView={()=>setCameraCommand(previous=>({
+                preset:previous.preset==='top'?'isometric':'top',
+                revision:previous.revision+1,
+              }))}/>}
           </div>
           <div className="viewport-wrap">
             {activeTab === 'schematic' && kicad
