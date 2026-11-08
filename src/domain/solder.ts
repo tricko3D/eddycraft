@@ -1,4 +1,5 @@
 import {assemblyBoards, type BoardHole, type BoardInstance, type ProjectDocument, type WirePath} from './document';
+import {routeThroughHoles} from './route-drag';
 
 /**
  * Holes physically occupied by solder.
