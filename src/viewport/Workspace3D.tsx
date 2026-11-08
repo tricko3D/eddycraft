@@ -64,11 +64,12 @@ const CAMERA_POSITIONS: Record<ViewPreset, readonly [number, number, number]> = 
  * The orbit target is tracked on each controls change, preserving an arbitrary
  * pan target and zoom distance when swapping the physical face considered up.
  */
-function SideAwareOrbitControls({side,navigationInput,enabled}:{
-  side:CameraViewSide;navigationInput:NavigationInput;enabled:boolean;
+function SideAwareOrbitControls({side,topDown,navigationInput,enabled}:{
+  side:CameraViewSide;topDown:boolean;navigationInput:NavigationInput;enabled:boolean;
 }) {
   const {camera,invalidate}=useThree();
-  const [preparedSide,setPreparedSide]=useState<CameraViewSide|null>(null);
+  const [preparedKey,setPreparedKey]=useState<string|null>(null);
+  const controllerKey=side+(topDown?':top':':orbit');
   const previousSide=useRef(side);
   const target=useRef(new THREE.Vector3());
   const orbitRef=useRef<ComponentRef<typeof OrbitControls>>(null);
@@ -77,17 +78,19 @@ function SideAwareOrbitControls({side,navigationInput,enabled}:{
     if(previousSide.current!==side){
       camera.position.y=reflectCameraHeight(camera.position.y,target.current.y);
     }
-    camera.up.set(0,cameraUpY(side),0);
+    // A top-down direction is parallel to the normal Y-up vector.
+    // Give plan view a stable -Z screen-up direction instead of a pole roll.
+    camera.up.set(topDown?0:0,topDown?0:cameraUpY(side),topDown?-1:0);
     camera.lookAt(target.current);
     camera.updateMatrixWorld();
     previousSide.current=side;
     // A new OrbitControls must be constructed after the up-axis changes.
-    setPreparedSide(side);
+    setPreparedKey(controllerKey);
     invalidate();
-  },[side,camera,invalidate]);
+  },[side,topDown,controllerKey,camera,invalidate]);
 
-  if(preparedSide!==side)return null;
-  return <OrbitControls key={side} ref={orbitRef}
+  if(preparedKey!==controllerKey)return null;
+  return <OrbitControls key={controllerKey} ref={orbitRef}
     enabled={enabled}
     makeDefault
     target={[target.current.x,target.current.y,target.current.z]}
@@ -201,7 +204,7 @@ function Scene({ visibility, displayStyle, cameraCommand, navigationInput, viewS
           showFootprintComponentSide={visibility.footprintComponentSide}
           showFootprintSolderSide={visibility.footprintSolderSide}
           onComponentMenu={onComponentMenu}/>}
-      <SideAwareOrbitControls side={viewSide} navigationInput={navigationInput}
+      <SideAwareOrbitControls side={viewSide} topDown={cameraCommand.preset==='top'} navigationInput={navigationInput}
         enabled={!manipulating && !wireHandleDragging}/>
       <CameraController command={cameraCommand} />
       <BoardProjectionBridge onProjector={onProjector}/>
