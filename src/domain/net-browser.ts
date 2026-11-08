@@ -1,5 +1,6 @@
 import {type ProjectDocument} from './document';
 import {electricalForProject,type ElectricalGraph} from './electrical';
+import {isRoutableKiCadNet} from './kicad-nets';
 
 export interface NetBrowserPin {
   componentId:string;
@@ -23,7 +24,7 @@ export function netsForBrowser(project:ProjectDocument,
     pin.componentId+'\0'+pin.padNumber));
   for(const source of project.kicad?.components??[]){
     for(const [number,id] of Object.entries(source.pins)){
-      if(!id)continue;
+      if(!isRoutableKiCadNet(id))continue;
       let item=byId.get(id);
       if(!item){
         item={id,pins:[],missingPins:0,missingLinks:0};
