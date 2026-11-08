@@ -39,7 +39,7 @@ import { CadSelect } from './CadSelect';
 import { DiagnosticsStatusBar } from './DiagnosticsStatusBar';
 import {ElectricalInspector} from './ElectricalInspector';
 import {wireEndIsSoldered,projectNetColor,electricalForProject} from '../domain/electrical';
-import {isRoutableKiCadNet} from '../domain/kicad-nets';
+import {isRoutableKiCadNet,displayKiCadNetName} from '../domain/kicad-nets';
 import {netsForBrowser} from '../domain/net-browser';
 import type { Diagnostic } from '../domain/diagnostics';
 import {
@@ -493,7 +493,8 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
     .filter(component => matches(`${component.reference} ${component.value} ${component.footprint}`));
   const nets=useMemo(()=>netsForBrowser(document),[document]);
   const filteredNets=nets.filter(item=>
-    matches(item.id)||item.pins.some(pin=>matches(pin.reference+' '+pin.number)));
+    (matches(item.id)||matches(displayKiCadNetName(item.id)))||
+    item.pins.some(pin=>matches(pin.reference+' '+pin.number)));
   const toggleNet=(id:string)=>setExpandedNets(previous=>{
     const next=new Set(previous);
     if(next.has(id))next.delete(id);else next.add(id);
@@ -634,7 +635,7 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
                 <span className="net-swatch"
                   style={{backgroundColor:projectNetColor(document,net.id)}}/>
                 <button type="button" className="tree-line-label" title={net.id}
-                  onClick={()=>onNetSelect(net.id)}>{net.id}</button>
+                  onClick={()=>onNetSelect(net.id)}>{displayKiCadNetName(net.id)}</button>
                 <span className="net-pin-count" title={net.pins.length+' pin(s)'}>
                   {net.pins.length}
                 </span>
@@ -781,7 +782,7 @@ function Inspector({onChangeBoard,onRotateBoard}:{
           <div>
             <strong>{component ? `${component.reference} · ${component.value}` :
               wire ? `Wire ${String(document.wires.indexOf(wire) + 1).padStart(3, '0')}` :
-              netDetails ? netDetails.id : selectedHole ? `Hole ${selectedHole.column + 1}, ${selectedHole.row + 1}` : boardSelectionActive?activeBoard.name:document.name}</strong>
+              netDetails ? displayKiCadNetName(netDetails.id) : selectedHole ? `Hole ${selectedHole.column + 1}, ${selectedHole.row + 1}` : boardSelectionActive?activeBoard.name:document.name}</strong>
             <small>{component ? 'KiCad component' : wire ? 'Open conductor' :
               netDetails?'KiCad electrical net': selectedHole ? 'Board hole' : boardSelectionActive?'Perfboard instance':'Assembly'}</small>
           </div>
@@ -818,14 +819,14 @@ function Inspector({onChangeBoard,onRotateBoard}:{
             <PropertySection title="Pin connections">
               {Object.entries(component.pins).length
                 ? Object.entries(component.pins).map(([pin, net]) =>
-                  <PropertyRow key={pin} label={`Pin ${pin}`} value={isRoutableKiCadNet(net)?net:'No connect (NC)'} />)
+                  <PropertyRow key={pin} label={`Pin ${pin}`} value={isRoutableKiCadNet(net)?displayKiCadNetName(net):'No connect (NC)'} />)
                 : <p className="property-note">No connected pins in the netlist.</p>}
             </PropertySection>
           </>
         ) : wire ? (
           <>
             <PropertySection title="General">
-              <PropertyRow label="Net" value={wire.netId??"Automatic / unassigned"} />
+              <PropertyRow label="Net" value={wire.netId?displayKiCadNetName(wire.netId):"Automatic / unassigned"} />
               <PropertyRow label="Diameter" value={`${formatMm(wire.diameterMm ?? DEFAULT_WIRE_DIAMETER)} mm`} mono />
               <PropertyRow label="Status" value={wireEndIsSoldered(document,wire.id)?"Soldered endpoint":"Open endpoint"} />
             <PropertyRow label="Through-hole joints" value={String(wire.throughHoles?.length ?? 0)} mono />
@@ -850,7 +851,7 @@ function Inspector({onChangeBoard,onRotateBoard}:{
         ) : netDetails ? (
           <>
             <PropertySection title="Electrical net">
-              <PropertyRow label="Name" value={netDetails.id} mono/>
+              <PropertyRow label="Name" value={displayKiCadNetName(netDetails.id)} mono/>
               <label className="net-color-property">
                 <span>Display colour</span>
                 <input type="color" aria-label="Net display colour"
