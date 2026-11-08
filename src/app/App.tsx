@@ -25,6 +25,8 @@ import { ConfirmUnplaceDialog } from './ConfirmUnplaceDialog';
 import { commandAvailable } from './command-availability';
 import {useCommandContext} from './use-command-context';
 import { reportAppEvent } from './app-logging';
+import {beginLoading} from './loading-tasks';
+import {LoadingStatus} from './LoadingStatus';
 import { MissingFootprintDialog, type FootprintRepairResult } from './MissingFootprintDialog';
 import { prepareProjectModels, prioritizeFootprint, clearModelResources, retryProjectModel } from '../viewport/model-assets';
 import { Workspace3D } from '../viewport/Workspace3D';
@@ -197,13 +199,17 @@ async function openAssembly(): Promise<boolean> {
     filters: [{ name: 'ProtoCad assembly', extensions: ['protocad'] }],
   });
   if (typeof path !== 'string') return false;
-  const contents = await invoke<string>('load_project', { path });
-  const value: unknown = JSON.parse(contents);
-  if (!isProjectDocument(value)) throw new Error('Not a supported ProtoCad assembly.');
-  if (!value.kicad?.sourcePath)
-    throw new Error('This assembly has no KiCad project. ProtoCAD requires a linked KiCad source.');
-  useEditor.getState().setDocument(value, path);
-  return true;
+  const loading=beginLoading('Opening ProtoCAD assembly',{priority:9});
+  try {
+    const contents=await invoke<string>('load_project',{path});
+    const value:unknown=JSON.parse(contents);
+    if(!isProjectDocument(value))
+      throw new Error('Not a supported ProtoCad assembly.');
+    if(!value.kicad?.sourcePath)
+      throw new Error('This assembly has no KiCad project. ProtoCAD requires a linked KiCad source.');
+    useEditor.getState().setDocument(value,path);
+    return true;
+  } finally {loading.finish();}
 }
 
 /**
@@ -1332,7 +1338,13 @@ export function App() {
         multiple:false,directory:false,
         filters:[{name:'KiCad Project',extensions:['kicad_pro']}]});
       if(typeof chosen!=='string')return;
-      const data=await invoke<KiCadImport>('import_kicad_project',{path:chosen});
+      const loading=beginLoading('Importing KiCad project',{priority:10});
+      let data:KiCadImport;
+      try {
+        data=await invoke<KiCadImport>('import_kicad_project',{path:chosen});
+      } finally {
+        loading.finish();
+      }
       const basename=chosen.split(/[\\/]/).pop()?.replace(/\.kicad_pro$/i,'') || 'Untitled';
       useEditor.getState().setDocument({...createDocument(),name:basename,kicad:data});
       useEditor.getState().selectBoard('board-primary');
@@ -1710,6 +1722,7 @@ export function App() {
           title="Expand properties inspector" aria-label="Expand properties inspector"
           onClick={() => setInspectorOpen(true)}><PanelRightOpen size={18} /></button>}
       </div>
+      <LoadingStatus/>
       <DiagnosticsStatusBar onRetryModel={id=>{
         const component=useEditor.getState().document.kicad?.components.find(c=>c.id===id);
         const source=useEditor.getState().document.kicad;
