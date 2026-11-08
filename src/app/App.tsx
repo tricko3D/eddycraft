@@ -199,7 +199,7 @@ async function openAssembly(): Promise<boolean> {
     filters: [{ name: 'ProtoCad assembly', extensions: ['protocad'] }],
   });
   if (typeof path !== 'string') return false;
-  const loading=beginLoading('Opening ProtoCAD assembly',{priority:9});
+  const loading=beginLoading('Opening ProtoCAD assembly',{priority:9,blocking:true});
   try {
     const contents=await invoke<string>('load_project',{path});
     const value:unknown=JSON.parse(contents);
