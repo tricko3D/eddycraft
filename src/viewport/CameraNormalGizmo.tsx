@@ -59,6 +59,12 @@ export function CameraNormalGizmo({side,onToggle}:{
       <planeGeometry args={[104,32]}/>
       <meshBasicMaterial map={texture} toneMapped={false}/>
     </mesh>
+    {/* Readable from underneath as well as from above: an actual second
+        printed face rather than a mirrored double-sided texture. */}
+    <mesh position={[0,0,-4.65]} rotation={[0,Math.PI,0]}>
+      <planeGeometry args={[104,32]}/>
+      <meshBasicMaterial map={texture} toneMapped={false}/>
+    </mesh>
     <mesh position={[-51,-16,5]}>
       <sphereGeometry args={[3,10,8]}/>
       <meshBasicMaterial color="#b29b66"/>
@@ -68,7 +74,7 @@ export function CameraNormalGizmo({side,onToggle}:{
       <meshBasicMaterial color="#b29b66"/>
     </mesh>
     {/* Actual 3D normal: the cone changes side, rather than a CSS arrow. */}
-    <group position={[0,0,8]} rotation={[0,0,side==='component'?0:Math.PI]}>
+    <group position={[58,0,8]} rotation={[0,0,side==='component'?0:Math.PI]}>
       <mesh position={[0,14,0]}>
         <cylinderGeometry args={[2,2,11,10]}/>
         <meshBasicMaterial color="#247996"/>
