@@ -163,6 +163,22 @@ button svg { flex: 0 0 auto; }
 .net-pin-dot { width:7px;height:7px;flex:0 0 7px;border-radius:50%;
   border:1px solid #4e9a75;background:#68b494; }
 .net-pin-dot.missing { border-color:#c9944f;background:#f2c47c; }
+/* Net Properties use the same compact CAD inspector treatment. */
+.net-color-property { display:flex; align-items:center; gap:8px; margin:9px 0;
+  color:#5f6e82; font-size:11px; }
+.net-color-property>span:first-child {flex:1;}
+.net-color-property input[type=color] {height:27px;width:42px;flex:0 0 42px;
+  cursor:pointer;border:1px solid #c9d3de;border-radius:4px;padding:2px;
+  background:white;}
+.net-color-hex {font:10px var(--mono);color:#5a6474;}
+.net-reset-color {border:1px solid #d1d9e4;border-radius:4px;
+  background:#fff;color:#536277;font-size:11px;padding:6px 9px;margin-bottom:6px;}
+.net-reset-color:hover:not(:disabled) {background:#f0f4fa;}
+.net-inspector-pin {display:flex;align-items:center;justify-content:space-between;
+  padding:5px 0;gap:12px;border-bottom:1px solid #eff1f4;font:10.5px var(--mono);}
+.net-inspector-pin span:first-child {color:#34455f;}
+.net-inspector-pin .resolved {color:#398567;font:10px var(--mono);}
+.net-inspector-pin .unresolved {color:#b47936;font:10px var(--mono);}
 .wire-entry { cursor: pointer; }
 .wire-marker { width: 10px; height: 10px; border-radius: 2px; flex: 0 0 auto; background: #db874c; border: 1px solid #bf6c35; }
 .wire-open { color: #b28447; font-size: 9px; letter-spacing: .3px; margin-right: 7px; }
