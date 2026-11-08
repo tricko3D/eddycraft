@@ -1,7 +1,8 @@
-import {useMemo} from 'react';
-import type {ThreeEvent} from '@react-three/fiber';
+import {useMemo,useRef} from 'react';
+import {useFrame,type ThreeEvent} from '@react-three/fiber';
 import * as THREE from 'three';
 import {GIZMO_PICK_DATA} from './viewport-picking';
+import {verticalBillboardYaw} from './flip-orientation';
 
 /**
  * Board-plane component controls. This is 2D geometry, not a thin 3D extrude:
@@ -196,9 +197,23 @@ export function ComponentFlipControl({radius,toBottom,hovered,onFlip,onHover}:{
   onFlip:()=>void;onHover:(handle:PlanarHandle|null)=>void;
 }) {
   const fill=hovered?PLANAR_GIZMO_COLORS.hover:PLANAR_GIZMO_COLORS.ivory;
-  return <group position={[radius*1.38,(toBottom?1:-1)*radius*.56,0]}
-    rotation={[0,0,toBottom?0:Math.PI]}>
-    <group scale={[radius,radius,1]}>
+  // A cylindrical billboard: turn only around the world-up board normal.
+  // This keeps the sprite's vertical arrow truly vertical while showing its
+  // flat face to the camera from any non-polar orbit azimuth.
+  const facing=useRef<THREE.Group>(null);
+  const worldPosition=useMemo(()=>new THREE.Vector3(),[]);
+  useFrame(({camera})=>{
+    const marker=facing.current;
+    if(!marker)return;
+    marker.getWorldPosition(worldPosition);
+    marker.rotation.y=verticalBillboardYaw(
+      camera.position.x,camera.position.z,
+      worldPosition.x,worldPosition.z,marker.rotation.y,
+    );
+  });
+  return <group position={[radius*1.38,(toBottom?1:-1)*radius*.56,0]}>
+    <group ref={facing}>
+      <group rotation={[0,0,toBottom?0:Math.PI]} scale={[radius,radius,1]}>
       <FlatShape shape={FLIP_ARROW} fill={fill}/>
       <group position={[0,.65,0]}><FlatShape shape={FLIP_LAYER} fill={fill}/></group>
       <group position={[0,-.86,0]}><FlatShape shape={FLIP_LAYER} fill={fill}/></group>
@@ -210,6 +225,7 @@ export function ComponentFlipControl({radius,toBottom,hovered,onFlip,onHover}:{
         <planeGeometry args={[.9,2.15]}/>
         <meshBasicMaterial transparent opacity={0} {...NO_DEPTH}/>
       </mesh>
+      </group>
     </group>
   </group>;
 }
