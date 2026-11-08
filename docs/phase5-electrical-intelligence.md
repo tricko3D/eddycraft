@@ -33,6 +33,11 @@ KiCad net names use stable hashed colors; unassigned conductors retain a neutral
 physical status until a unique net is established. A net contradiction reports
 an electrical short rather than assigning an arbitrary color.
 
+The footprint display on either face uses thicker high-contrast contours,
+dark-bordered pad outlines and larger pin/net labels to remain legible over
+dense copper holes at normal zoom. Both existing independent footprint
+visibility toggles and component visibility remain unchanged.
+
 The Assembly Browser includes a **Nets** section sourced from every named
 KiCad component-pin net, including nets with unplaced components. Each net
 shows its pin count and remaining missing physical links or unresolved pad
