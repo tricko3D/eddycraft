@@ -23,8 +23,10 @@ export function groupGizmoLayout(members:readonly GizmoLayout[]):GizmoLayout|nul
   const avg=(coordinate:0|2)=>members.reduce((sum,l)=>
     sum+l.center[coordinate],0)/members.length;
   const x=avg(0),z=avg(2);
-  const centerY=Math.max(...members.map(m=>m.center[1]));
+  // A mixed selection inherits the first member's reference board face.
+  // Ring and translation controls must stay coplanar, including in groups.
+  const centerY=members[0].center[1];
   const topY=Math.max(...members.map(m=>m.top[1]));
-  return {center:[x,centerY,z],base:[x,0.75,z],top:[x,topY+1,z],
+  return {center:[x,centerY,z],base:[x,centerY,z],top:[x,topY+1,z],
     radius:8};
 }
