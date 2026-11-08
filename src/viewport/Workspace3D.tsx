@@ -214,7 +214,7 @@ export function Workspace3D({ visibility, displayStyle, cameraCommand, navigatio
   const viewportEpoch=`${projectId}:${cameraCommand.revision}:${viewSide}`;
   const loadingRef=useRef<LoadingSession|null>(null);
   useEffect(()=>{
-    const session=beginLoading('Preparing 3D viewport',{priority:5});
+    const session=beginLoading('Preparing 3D viewport',{priority:5,blocking:true});
     loadingRef.current=session;
     return ()=>{
       session.finish();
