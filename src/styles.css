@@ -1244,3 +1244,28 @@ button.component-lock-icon:focus-visible {outline:2px solid #3478e8;outline-offs
 /* Borderless native window edges remain available for resize during startup. */
 .startup-gate {pointer-events:none;}
 .startup-gate .startup-dialog {pointer-events:auto;}
+
+
+/* Phase 5: electrical wire operations share the existing inspector language. */
+.phase5-static-heading {cursor:default;pointer-events:none;}
+.phase5-actions,.phase5-axis-grid {display:grid;gap:6px;margin:7px 0;}
+.phase5-actions {grid-template-columns:repeat(2,minmax(0,1fr));}
+.phase5-axis-grid {grid-template-columns:repeat(3,minmax(0,1fr));}
+.phase5-actions button,.phase5-axis-grid button,.phase5-junction button,
+.phase5-tap-button {font:inherit;font-size:11px;padding:6px 8px;
+  color:#345475;background:#f8fafd;border:1px solid #cbd7e6;
+  border-radius:5px;cursor:pointer;}
+.phase5-actions button:hover:not(:disabled),.phase5-axis-grid button:hover:not(:disabled),
+.phase5-junction button:hover:not(:disabled),.phase5-tap-button:hover:not(:disabled){
+  background:#e7effb;border-color:#8baed5;}
+.phase5-actions button:disabled,.phase5-axis-grid button:disabled {
+  opacity:.43;cursor:default;}
+.phase5-junction {display:flex;align-items:center;justify-content:space-between;
+  gap:8px;font-size:11px;padding:5px 0;border-bottom:1px solid #e2e8f0;}
+.phase5-tap-button {display:block;width:100%;margin:5px 0;text-align:left;}
+.inspector-board-choice select {display:block;width:100%;padding:7px 9px;
+  border:1px solid #cbd7e6;border-radius:5px;background:#fff;
+  color:#334255;font-size:11px;min-width:0;}
+.phase5-actions button:focus-visible,.phase5-axis-grid button:focus-visible,
+.phase5-junction button:focus-visible,.phase5-tap-button:focus-visible,
+.inspector-board-choice select:focus-visible {outline:2px solid #4188d6;outline-offset:2px;}
