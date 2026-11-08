@@ -147,6 +147,22 @@ button svg { flex: 0 0 auto; }
 .tree-eye { background: transparent; border: 0; width: 24px; height: 24px; display: grid; place-items: center; color: #7a8795; border-radius: 3px; margin-right: 5px; }
 .tree-eye:hover { color: #2d3745; background: #dce8fb; }
 .tree-message { padding: 5px 4px 8px 56px; color: #9ba4ae; font-size: 10.5px; font-style: italic; }
+/* Phase 5: KiCad net browser with physical completion status and pin drill-down. */
+.net-entry .tree-line-label { font:550 10.5px var(--mono); }
+.net-swatch { width:10px;height:10px;flex:0 0 10px;border-radius:3px;
+  border:1px solid #0002; }
+.net-pin-count { font:10px var(--mono); color:#8792a0; flex:0 0 auto; }
+.net-status { flex:0 0 auto; min-width:23px;text-align:right;
+  padding-right:7px; font:650 9px var(--mono);white-space:nowrap; }
+.net-status.incomplete { color:#b34c43; }
+.net-status.complete { color:#3a8064; }
+.tree-line.depth-3.net-pin { padding-left:56px;min-height:23px;
+  gap:7px;font-size:10.5px; }
+.net-pin .tree-line-label { color:#6d7786; }
+.net-pin .tree-line-label strong { color:#3f5064;font-family:var(--mono); }
+.net-pin-dot { width:7px;height:7px;flex:0 0 7px;border-radius:50%;
+  border:1px solid #4e9a75;background:#68b494; }
+.net-pin-dot.missing { border-color:#c9944f;background:#f2c47c; }
 .wire-entry { cursor: pointer; }
 .wire-marker { width: 10px; height: 10px; border-radius: 2px; flex: 0 0 auto; background: #db874c; border: 1px solid #bf6c35; }
 .wire-open { color: #b28447; font-size: 9px; letter-spacing: .3px; margin-right: 7px; }
