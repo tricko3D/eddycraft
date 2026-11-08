@@ -189,6 +189,11 @@ export interface ComponentPlacement {
   side: 'top' | 'bottom';
 }
 
+/** Explicit solder is a persisted physical act, never inferred from crossing meshes. */
+export type ElectricalJunction =
+  | { id:string; kind:'solderedTap'; wireIds:string[]; pointMm:Vec3 }
+  | { id:string; kind:'solderedHole'; wireIds:[string]; boardId:string; hole:BoardHole };
+
 export interface ProjectDocument {
   schemaVersion: 1;
   id: string;
@@ -199,6 +204,8 @@ export interface ProjectDocument {
   /** Explicit board destinations retained before components are placed. */
   componentBoardAssignments?:Record<string,string>;
   wires: WirePath[];
+  /** User-authored solder contacts. Missing on pre-Phase-5 project files. */
+  junctions?: ElectricalJunction[];
   /** Optional for existing 0.1 projects saved before physical placement. */
   placements?: ComponentPlacement[];
   kicad?: KiCadImport;
@@ -344,6 +351,25 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
       !Object.values(candidate.componentBoardAssignments).every(id=>
         typeof id==='string'&&
         (candidate.boardInstances?.some(board=>board.id===id)??id===PRIMARY_BOARD_ID)))return false;
+  }
+  if(candidate.junctions!==undefined){
+    if(!Array.isArray(candidate.junctions)||
+      new Set(candidate.junctions.map(j=>j?.id)).size!==candidate.junctions.length||
+      !candidate.junctions.every(j=>{
+        if(!j||typeof j.id!=='string'||!j.id||
+          !Array.isArray(j.wireIds)||new Set(j.wireIds).size!==j.wireIds.length||
+          !j.wireIds.every(id=>typeof id==='string'&&
+            candidate.wires.some(wire=>wire?.id===id)))return false;
+        if(j.kind==='solderedTap')return j.wireIds.length>=2&&finiteTuple(j.pointMm,3);
+        if(j.kind!=='solderedHole'||j.wireIds.length!==1||
+          typeof j.boardId!=='string')return false;
+        const board=(candidate.boardInstances??[]).find(b=>b.id===j.boardId);
+        if(!board&&j.boardId!==PRIMARY_BOARD_ID)return false;
+        const def=board?.definition??b;
+        return Number.isInteger(j.hole?.column)&&Number.isInteger(j.hole?.row)&&
+          j.hole.column>=0&&j.hole.row>=0&&
+          j.hole.column<def.columns&&j.hole.row<def.rows;
+      }))return false;
   }
   if (candidate.placements !== undefined) {
     if (!Array.isArray(candidate.placements)
