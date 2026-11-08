@@ -2,7 +2,7 @@ import {useMemo} from 'react';
 import {useEditor} from './store';
 import {electricalForProject} from '../domain/electrical';
 import {candidateWireJunctions,candidateWireHoleTaps} from '../domain/wire-editing';
-import {isRoutableKiCadNet} from '../domain/kicad-nets';
+import {isRoutableKiCadNet,displayKiCadNetName} from '../domain/kicad-nets';
 
 function nameOfWire(index:number){return 'Wire '+String(index+1).padStart(3,'0');}
 
@@ -45,11 +45,11 @@ export function ElectricalInspector({wireId}:{wireId:string}){
           <select aria-label="Wire net assignment" value={wire.netId??''}
             onChange={e=>setWireNet(wireId,e.currentTarget.value||null)}>
             <option value="">Automatic / unassigned</option>
-            {knownNets.map(net=><option key={net} value={net}>{net}</option>)}
+            {knownNets.map(net=><option key={net} value={net}>{displayKiCadNetName(net)}</option>)}
           </select>
         </label>
         <div className="property-row"><span>Physical net</span>
-          <span className="property-value">{electrical.wireNets[wireId]??'Unresolved'}</span>
+          <span className="property-value">{electrical.wireNets[wireId] ? displayKiCadNetName(electrical.wireNets[wireId]!) : 'Unresolved'}</span>
         </div>
         <div className="property-row"><span>Connected wires</span>
           <span className="property-value">{connected.length}</span>
