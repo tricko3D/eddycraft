@@ -8,7 +8,7 @@ import {
 describe('3D viewport visibility and shading preferences',()=>{
   it('defaults footprint solder side on and component side off, with shaded rendering',()=>{
     expect(ASSEMBLY_LAYERS).toEqual([
-      'footprintComponentSide','footprintSolderSide','components','wires','board','grid',
+      'footprintComponentSide','footprintSolderSide','components','wires','airwires','board','grid',
     ]);
     expect(DISPLAY_STYLES).toEqual([
       'shaded','unshaded','wireframe','transparent-edges',
@@ -21,7 +21,7 @@ describe('3D viewport visibility and shading preferences',()=>{
     const both=toggleAssemblyLayer(DEFAULT_ASSEMBLY_VIEW,'footprintComponentSide');
     expect(both.visibility).toEqual({
       footprintComponentSide:true,footprintSolderSide:true,
-      components:true,wires:true,board:true,grid:true,
+      components:true,wires:true,airwires:true,board:true,grid:true,
     });
     const hiddenSolder=toggleAssemblyLayer(both,'footprintSolderSide');
     expect(hiddenSolder.visibility.footprintComponentSide).toBe(true);
