@@ -10,6 +10,7 @@ const LABELS: Record<AssemblyLayer,string>={
   footprintSolderSide:'Footprint solder side',
   components:'Components',
   wires:'Wires',
+  airwires:'Electrical airwires',
   board:'Board',
   grid:'Grid',
 };
