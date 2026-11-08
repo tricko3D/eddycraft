@@ -13,7 +13,7 @@ import {
 } from '../domain/gizmo-movement';
 import type { GizmoLayout } from './component-gizmo-layout';
 import {startPointerDrag,type PointerDragSession} from '../input/pointer-controller';
-import {GIZMO_PIXELS,GIZMO_THICKNESS} from './gizmos/gizmo-theme';
+import {GIZMO_PIXELS} from './gizmos/gizmo-theme';
 import {PlanarComponentControls,ComponentFlipControl,type PlanarHandle,type PlanarAction} from './gizmos/PlanarComponentControls';
 import {gizmoScreenScale} from './gizmos/screen-size';
 export {GIZMO_THICKNESS} from './gizmos/gizmo-theme';
