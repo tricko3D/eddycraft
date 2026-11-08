@@ -38,6 +38,7 @@ import { PlaceAllDialog } from './PlaceAllDialog';
 import { CadSelect } from './CadSelect';
 import { DiagnosticsStatusBar } from './DiagnosticsStatusBar';
 import {ElectricalInspector} from './ElectricalInspector';
+import {wireEndIsSoldered} from '../domain/electrical';
 import type { Diagnostic } from '../domain/diagnostics';
 import {
   loadAssemblyViewSettings, saveAssemblyViewSettings, toggleAssemblyLayer,
@@ -623,7 +624,8 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
               <button className="tree-line-label" title={wire.id} onClick={() => selectWire(wire.id)}>
                 Wire {String(index + 1).padStart(3, '0')}
               </button>
-              <span className="wire-open">OPEN</span>
+              <span className="wire-open">{wireEndIsSoldered(document,wire.id)
+                ?'SOLDERED':'OPEN'}</span>
             </div>
           ))}
         </div>
@@ -761,7 +763,7 @@ function Inspector({onChangeBoard,onRotateBoard}:{
             <PropertySection title="General">
               <PropertyRow label="Net" value={wire.netId??"Automatic / unassigned"} />
               <PropertyRow label="Diameter" value={`${formatMm(wire.diameterMm ?? DEFAULT_WIRE_DIAMETER)} mm`} mono />
-              <PropertyRow label="Status" value="Open endpoint" />
+              <PropertyRow label="Status" value={wireEndIsSoldered(document,wire.id)?"Soldered endpoint":"Open endpoint"} />
             <PropertyRow label="Through-hole joints" value={String(wire.throughHoles?.length ?? 0)} mono />
               <PropertyRow label="Object ID" value={wire.id.slice(0, 8)} mono />
             </PropertySection>
@@ -777,7 +779,7 @@ function Inspector({onChangeBoard,onRotateBoard}:{
             </PropertySection>
             <PropertySection title="Termination">
               <PropertyRow label="Start" value="Board hole" />
-              <PropertyRow label="End" value="Open" />
+              <PropertyRow label="End" value={wireEndIsSoldered(document,wire.id)?"Soldered":"Open"} />
             </PropertySection>
             <ElectricalInspector wireId={wire.id}/>
           </>
