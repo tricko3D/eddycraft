@@ -1,10 +1,12 @@
 import {CircuitBoard,FolderOpen,FolderPlus} from 'lucide-react';
+import {useLoadingTasks,visibleLoadingTasks} from './loading-tasks';
 
 /** A mandatory startup gate. It has no Escape, outside-click or close action.
  * A valid project is required before the editor becomes interactive. */
 export function StartupDialog({busy,error,onNew,onOpen}:{
   busy:boolean;error:string|null;onNew:()=>void;onOpen:()=>void;
 }){
+  const current=useLoadingTasks(state=>visibleLoadingTasks(state.tasks)[0]);
   return <div className="startup-gate">
     <section className="startup-dialog" role="dialog" aria-modal="true"
       aria-labelledby="startup-title" aria-describedby="startup-description">
@@ -25,7 +27,7 @@ export function StartupDialog({busy,error,onNew,onOpen}:{
           </span>
         </button>
       </div>
-      {busy&&<p className="startup-status" role="status">Opening project…</p>}
+      {busy&&<p className="startup-status" role="status">{current?.label??'Choosing project…'}</p>}
       {error&&<p className="startup-error" role="alert">{error}</p>}
     </section>
   </div>;
