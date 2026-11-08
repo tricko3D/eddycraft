@@ -35,10 +35,15 @@ Read this file before modifying any code. The repository owner delegates technic
   perpendicular black cylinder+cone pointing along **local Y**. Do not put
   the plate on XY with the arrow along Z: from a front-facing HUD view that
   projects as a black dot rather than an upright shaft. Set
-  `HUD_BOARD_PITCH_DEG` in `CameraNormalGizmo.tsx` (fixed at 25°) to adjust
-  the fixed perspective angle, with thin black outlines on all visible box
-  edges. The plate stays screen-stationary, while clicking reverses only the
-  arrow's normal (up/down) and the camera's view normal.
+  `HUD_BOARD_PITCH_DEG` in `CameraNormalGizmo.tsx` (fixed at 0°) to keep
+  the plate edge-on and the arrow upright. The camera-anchored HUD must use
+  real depth testing and depth writes between the black shaft/cone and green
+  board, so an arrow pointing behind the board is properly occluded instead
+  of drawing through its surface. Preserve the near-camera HUD position,
+  avoiding occlusion by the unrelated main 3D assembly. Keep thin black
+  outlines on all visible box edges. The plate stays screen-stationary,
+  while clicking reverses only the arrow's normal (up/down) and the
+  camera's view normal.
   Avoid text, textures, or labels on the plate.
   The compass uses CAD-facing axis labels X/Y/Z with Z upward, even though
   Three.js internal axes remain X/Y/Z with Y upward. Map world X -> CAD X,
