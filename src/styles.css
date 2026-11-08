@@ -178,38 +178,74 @@ button svg { flex: 0 0 auto; }
 .viewport-wrap { flex: 1; min-height: 0; position: relative; overflow: hidden; background: #f1f3f6; }
 .cad-canvas { position: absolute; inset: 0; }
 .cad-canvas canvas { display: block; width: 100%; height: 100%; outline: none; }
-/* Shared, non-blocking activity indicator, independent from editor history.
- * The 3D normal control now lives inside the actual R3F orientation HUD. */
-.cad-loading-status {
-  position: fixed;
-  left: 20px;
-  bottom: 37px;
-  z-index: 130;
+/* Loading belongs to the 3D viewport. Foreground operations blur the
+ * rendered scene, while background model conversion never blocks editing. */
+.viewport-loading-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 18;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: rgba(242,245,249,.54);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  pointer-events: auto;
+  cursor: progress;
+}
+.viewport-loading-corner {
+  position: absolute;
+  bottom: 18px;
+  left: 18px;
+  z-index: 12;
+  max-width: min(360px,calc(100% - 36px));
+  pointer-events: none;
+}
+.viewport-loading-panel {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-width: 210px;
-  max-width: min(380px, calc(100vw - 40px));
+  gap: 12px;
+  min-width: 240px;
+  max-width: min(370px,calc(100% - 32px));
+  padding: 15px 18px;
+  color: #293747;
+  background: rgba(251,251,250,.96);
+  border: 1px solid #c9d2dd;
+  border-radius: 9px;
+  box-shadow: 0 9px 30px rgba(29,43,61,.13);
+}
+.viewport-loading-corner .viewport-loading-panel {
   padding: 9px 12px;
-  background: #fafaf9;
-  border: 1px solid #c5cdd6;
   border-radius: 6px;
-  color: #2d3949;
-  box-shadow: 0 4px 18px #1c253018;
-  pointer-events: none;
+  min-width: 190px;
+}
+.viewport-loading-panel .cad-loading-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  gap: 5px;
+}
+.viewport-loading-panel .cad-loading-body strong {
+  font-size: 12px;
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.viewport-loading-panel .cad-loading-body span {
   font-size: 11px;
+  color: #6a7788;
 }
 .cad-loading-spinner {
-  flex-shrink: 0;
-  color: #416b9d;
-  animation: cad-loading-spin 1s linear infinite;
+  flex: 0 0 auto;
+  color: #476f9e;
+  animation: cad-loading-spin 900ms linear infinite;
 }
-@keyframes cad-loading-spin {to {transform: rotate(360deg);}}
-.cad-loading-body {display:flex; flex-direction:column; flex:1; gap:5px; min-width:0;}
-.cad-loading-body > span {overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
-.cad-loading-track {height:3px; background:#e0e6eb; border-radius:2px; overflow:hidden;}
-.cad-loading-track > div {height:100%; background:#4b7dba; transition:width 120ms linear;}
-.cad-loading-more {font-size:10px;color:#67798c;}
+@keyframes cad-loading-spin { to { transform:rotate(360deg); } }
+.cad-loading-track {height:4px;border-radius:2px;background:#e1e7ed;overflow:hidden;}
+.cad-loading-track > div {height:100%;background:#4e7cbb;transition:width 100ms linear;}
+.cad-loading-more {flex:none;font-size:10px;color:#718093;}
 .viewport-hud {
   position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
   height: 35px; display: flex; align-items: center; gap: 5px;
