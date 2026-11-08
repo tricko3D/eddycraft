@@ -117,6 +117,20 @@ Read this file before modifying any code. The repository owner delegates technic
 - Every arrow is bidirectional. Dragging against an existing aligned segment retracts it first, then can continue through a bend and extend in either signed axis direction within the same drag. Mid-drag reversal always rebuilds from the original wire snapshot.
 - Preserve ordered bend vertices. Rendering must derive meshes from path segments; later segment dragging should recalculate neighbouring segments and preserve connected bends.
 
+- Pad and hole picking is **always view-side and ray-distance based**: the
+  physical top and bottom copper pads each have their own instanced hit
+  targets, at their actual respective substrate Y surfaces. Never reuse
+  the top-face hit targets for underside clicks or impose a constant
+  top-face priority. The closest actual ray intersection wins, regardless
+  of camera-normal mode. Hover/selection halos render on the face actually
+  selected and do not themselves intercept pointer picking.
+- A clicked underside hole is a transient selection annotated with
+  `side:'bottom'`, so wiring from underneath starts below that board's
+  physical lower surface, including its specific thickness on multi-board
+  assemblies. Front-side clicks and legacy unannotated addresses start
+  above the component face. Only drilled-hole columns/rows and board
+  ownership persist in saved wire anchors, never the transient picked side.
+
 - A wire may pass through the board only at a drilled hole wide enough for the wire. Continuing a downward drag through to the bottom creates a physical soldered-through-hole joint on the underside pad. It does not imply KiCad net connectivity.
 
 - Vertical arrows must share the active wire tip's exact X/Z axis; do not visually move them sideways. Never fade committed wire segments. Only new, uncommitted drag-preview portions get black diagonal construction hatching wrapped around their cylinders.
