@@ -1811,7 +1811,10 @@ export function App() {
                   }} />
               : <>
                 <Workspace3D visibility={assemblyView.visibility}
-                  displayStyle={assemblyView.style} cameraCommand={cameraCommand}
+                  displayStyle={assemblyView.style} projection={assemblyView.projection}
+                  onToggleProjection={()=>setAssemblyView(view=>({
+                    ...view,projection:view.projection==='perspective'?'orthographic':'perspective',
+                  }))} cameraCommand={cameraCommand}
                   navigationInput={navigationInput}
                   onProjector={updateProjector}
                   onComponentMenu={(id, x, y) => {
