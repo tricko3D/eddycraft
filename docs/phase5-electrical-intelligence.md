@@ -1,0 +1,77 @@
+# Phase 5: electrical intelligence implementation
+
+Status: **implemented for review on PR #19**, based on the accepted dev baseline.
+Not merged or marked product-owner accepted. Electrical correctness must be
+checked in representative native single-board and joined-board assemblies
+before the phase is closed.
+
+## Architecture
+
+The immutable ProjectDocument remains authoritative. The source KiCad import
+is read-only. The graph in src/domain/electrical.ts is derived once per document
+revision and shared by the viewport, Inspector and Problems. No Three.js object
+owns electrical meaning, and no parallel netlist is serialized.
+
+Nodes comprise individual KiCad footprint-pad instances, board-owned solder
+holes and physical wires. Joining boards mechanically never connects their
+copper. A wire crossing, occupying the same XYZ location, or visually passing
+over a pad does not create an electrical edge. Edges come from actual pad-to-hole
+lead attachments, the wire's soldered starting anchor and through-hole
+transitions, and explicit user-authored solder junctions. An electrical junction
+is validated against geometry before it contributes to any connection.
+
+ProjectDocument.junctions is optional to preserve earlier schema-v1 files.
+A solderedHole contact identifies its board, physical hole and wire. A
+solderedTap identifies both conductors and the exact contact position.
+These remain ordinary saved/undoable physical design edits. Invalid saved
+junction geometry is diagnosed and ignored rather than used to infer a net.
+
+## User-facing behavior
+
+Selecting a wire highlights its connected conductors, pins and soldered holes.
+KiCad net names use stable hashed colors; unassigned conductors retain a neutral
+physical status until a unique net is established. A net contradiction reports
+an electrical short rather than assigning an arbitrary color.
+
+Electrical airwires show the minimum set of straight display links between
+disconnected groups of *placed* KiCad pins. They are never saved routes and can
+be independently hidden via the Assembly visibility menu. Pins with missing
+placements, footprints or through-hole attachments are reported separately,
+since such pins do not have verified physical solder locations.
+
+A selected wire's Inspector exposes net assignment, segment selection, bend
+insertion/removal, constrained X/Y/Z segment movement and explicit solder tap
+creation/removal. The first anchored segment stays fixed. Only physically valid
+changes are committed, through-hole metadata is recalculated and already
+authored solder junctions cannot be silently detached.
+
+At a physical wire endpoint aligned with a board hole, Inspector can add a
+solderedHole contact. Where two conductor centerlines meet, Inspector can add
+an explicit solderedTap joining them. A new wire routed from a drilled hole can
+join an existing wire as a soldered branch. The wire model does not yet support
+starting a route directly from the middle of an existing free-standing
+conductor, so this alternate initiation gesture is **not** claimed.
+
+The existing Problems source continues to report physical collisions.
+Electrical DRC adds independent errors/warnings for multiple KiCad nets in one
+conductive group, disconnected net groups, invalid junctions, missing physical
+pin attachments, and unknown manual wire net assignments. DRC is derived from
+the same graph that drives visualization and airwires.
+
+## Verification and native acceptance
+
+Automated cases cover disconnected and shorted nets, non-connecting crossings,
+explicit soldered hole/tap contacts, joined-board coordinates, edit geometry,
+serializable documents, undo/redo, deletion of dependent junctions and
+persistent viewport visibility settings.
+
+Native acceptance still requires checking on the actual desktop application:
+a single-board net completed by soldering both endpoints, independent crossed
+wires only joining after a tap is authored, a deliberate SIGNAL-to-GND short,
+joined-board routes across rotations, and reopening a saved physical assembly.
+The three presentations, connected highlights, missing airwires and Problems
+must agree after each edit, undo, redo, save and reopen.
+
+Phase 6 KiCad source refresh and Phase 8 automatic routing must reuse this
+document-derived graph and must not invent electrical connectivity from
+geometric intersections or mechanical board joins.
