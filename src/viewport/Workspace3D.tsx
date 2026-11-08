@@ -1,13 +1,16 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
 import { Canvas, events as fiberEvents, useThree } from '@react-three/fiber';
 import { GizmoHelper, GizmoViewport, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
+import { ArrowUpDown } from 'lucide-react';
 import { BoardsScene } from './BoardsScene';
 import { Wires } from './Wires';
 import { prioritizeEditorIntersections } from './gizmos/viewport-picking';
 import { PlacedComponents } from './PlacedComponents';
 import {ViewportErrorBoundary} from './ViewportErrorBoundary';
 import {cameraMouseButtons,CAMERA_ORBIT} from './camera-navigation';
+import {cameraGridY,cameraUpY,reflectCameraHeight,toggleCameraViewSide,
+  type CameraViewSide} from './camera-view-side';
 import { useEditor } from '../app/store';
 import type {BoardProjection} from '../domain/placement-validation';
 import {projectRayToBoard} from '../domain/geometry/board-projector';
@@ -46,10 +49,60 @@ const CAMERA_POSITIONS: Record<ViewPreset, readonly [number, number, number]> = 
   right: [CAMERA_DISTANCE, 12, 0],
 };
 
+/**
+ * OrbitControls caches the camera-up quaternion at construction time.
+ * Unmount the old controller, switch the camera normal, then mount a fresh
+ * controller. Simply mutating camera.up on an existing OrbitControls does NOT
+ * change its underlying polar reference frame.
+ *
+ * The orbit target is tracked on each controls change, preserving an arbitrary
+ * pan target and zoom distance when swapping the physical face considered up.
+ */
+function SideAwareOrbitControls({side,navigationInput,enabled}:{
+  side:CameraViewSide;navigationInput:NavigationInput;enabled:boolean;
+}) {
+  const {camera,invalidate}=useThree();
+  const [preparedSide,setPreparedSide]=useState<CameraViewSide|null>(null);
+  const previousSide=useRef(side);
+  const target=useRef(new THREE.Vector3());
+  const orbitRef=useRef<ComponentRef<typeof OrbitControls>>(null);
+
+  useLayoutEffect(()=>{
+    if(previousSide.current!==side){
+      camera.position.y=reflectCameraHeight(camera.position.y,target.current.y);
+    }
+    camera.up.set(0,cameraUpY(side),0);
+    camera.lookAt(target.current);
+    camera.updateMatrixWorld();
+    previousSide.current=side;
+    // A new OrbitControls must be constructed after the up-axis changes.
+    setPreparedSide(side);
+    invalidate();
+  },[side,camera,invalidate]);
+
+  if(preparedSide!==side)return null;
+  return <OrbitControls key={side} ref={orbitRef}
+    enabled={enabled}
+    makeDefault
+    target={target.current.toArray()}
+    onChange={()=>{if(orbitRef.current)target.current.copy(orbitRef.current.target);}}
+    mouseButtons={cameraMouseButtons(navigationInput)}
+    zoomSpeed={-1}
+    minDistance={12}
+    maxDistance={260}
+    {...CAMERA_ORBIT}
+  />;
+}
+
 function CameraController({ command }: { command: CameraCommand }) {
   const { camera, controls, invalidate } = useThree();
+  const handledRevision=useRef<number|null>(null);
 
   useEffect(() => {
+    // Remounting OrbitControls when the normal flips must not reset the camera
+    // back to the last preset, otherwise the face toggle cannot preserve view.
+    if(handledRevision.current===command.revision)return;
+    handledRevision.current=command.revision;
     const orbit = controls as unknown as { target: THREE.Vector3; update: () => void } | null;
     const target = command.focus ? new THREE.Vector3(...command.focus) : new THREE.Vector3();
     if (command.focus) {
@@ -62,7 +115,7 @@ function CameraController({ command }: { command: CameraCommand }) {
       const [x, y, z] = CAMERA_POSITIONS[command.preset];
       camera.position.set(x, y, z);
     }
-    camera.up.set(0, 1, 0);
+    // SideAwareOrbitControls owns camera.up for the selected view normal.
     if (orbit) {
       orbit.target.copy(target);
       orbit.update();
@@ -106,7 +159,8 @@ function BoardProjectionBridge({ onProjector }: {
   return null;
 }
 
-function Scene({ visibility, displayStyle, cameraCommand, navigationInput, onComponentMenu, onProjector }: Workspace3DProps) {
+function Scene({ visibility, displayStyle, cameraCommand, navigationInput, viewSide,
+  onComponentMenu, onProjector }: Workspace3DProps & {viewSide:CameraViewSide}) {
   const manipulating = useEditor(state => Boolean(state.placementGesture));
   const wireHandleDragging=useEditor(state=>state.wireHandleDragging);
   return (
@@ -116,7 +170,8 @@ function Scene({ visibility, displayStyle, cameraCommand, navigationInput, onCom
       <hemisphereLight args={['#ffffff', '#a3a9b2', 1.0]} />
       <directionalLight position={[30, 55, 35]} intensity={2.5} />
       <directionalLight position={[-25, 18, -15]} intensity={0.8} />
-      {visibility.grid && <gridHelper args={[250, 100, '#d5d9e1', '#e0e4ea']} position={[0, -2.6, 0]} />}
+      {visibility.grid && <gridHelper args={[250, 100, '#d5d9e1', '#e0e4ea']}
+        position={[0,cameraGridY(viewSide),0]} />}
       {visibility.board && <BoardsScene displayStyle={displayStyle}/>}
       {visibility.wires && <Wires displayStyle={displayStyle}/>}
       {(visibility.components || visibility.footprintComponentSide ||
@@ -125,16 +180,8 @@ function Scene({ visibility, displayStyle, cameraCommand, navigationInput, onCom
           showFootprintComponentSide={visibility.footprintComponentSide}
           showFootprintSolderSide={visibility.footprintSolderSide}
           onComponentMenu={onComponentMenu}/>}
-      <OrbitControls
-        enabled={!manipulating && !wireHandleDragging}
-        makeDefault
-        target={[0,0,0]}
-        mouseButtons={cameraMouseButtons(navigationInput)}
-        zoomSpeed={-1}
-        minDistance={12}
-        maxDistance={260}
-        {...CAMERA_ORBIT}
-      />
+      <SideAwareOrbitControls side={viewSide} navigationInput={navigationInput}
+        enabled={!manipulating && !wireHandleDragging}/>
       <CameraController command={cameraCommand} />
       <BoardProjectionBridge onProjector={onProjector}/>
       <GizmoHelper alignment="bottom-right" margin={[68, 68]}>
@@ -145,6 +192,7 @@ function Scene({ visibility, displayStyle, cameraCommand, navigationInput, onCom
 }
 
 export function Workspace3D({ visibility, displayStyle, cameraCommand, navigationInput, onComponentMenu, onProjector }: Workspace3DProps) {
+  const [viewSide,setViewSide]=useState<CameraViewSide>('component');
   const handleProjector = useCallback((fn:BoardProjector|null) => {
     onProjector?.(fn);
   },[onProjector]);
@@ -162,10 +210,23 @@ export function Workspace3D({ visibility, displayStyle, cameraCommand, navigatio
         onCreated={({ gl }) => { gl.outputColorSpace = THREE.SRGBColorSpace; }}
       >
         <Scene visibility={visibility} displayStyle={displayStyle}
-          cameraCommand={cameraCommand} navigationInput={navigationInput} onComponentMenu={onComponentMenu}
+          cameraCommand={cameraCommand} navigationInput={navigationInput} viewSide={viewSide}
+          onComponentMenu={onComponentMenu}
           onProjector={handleProjector} />
       </Canvas>
       </ViewportErrorBoundary>
+      <button type="button" className="camera-normal-toggle"
+        aria-pressed={viewSide==='solder'}
+        aria-label={viewSide==='component'
+          ?'Switch camera up direction to solder side'
+          :'Switch camera up direction to component side'}
+        title={viewSide==='component'
+          ?'Flip view normal: solder side up'
+          :'Flip view normal: component side up'}
+        onClick={()=>setViewSide(toggleCameraViewSide)}>
+        <ArrowUpDown size={16} aria-hidden="true"/>
+        <span>{viewSide==='component'?'Component up':'Solder up'}</span>
+      </button>
     </div>
   );
 }
