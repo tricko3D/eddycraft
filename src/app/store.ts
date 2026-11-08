@@ -70,6 +70,8 @@ interface EditorState {
   wireHandleDragging: boolean;
   setWireHandleDragging: (dragging:boolean) => void;
   selectedWireId: string | null;
+  selectedNetId: string | null;
+  selectNet: (id:string)=>void;
   selectedWireSegmentIndex: number | null;
   selectedComponentId: string | null;
   selectedComponentIds:string[];
@@ -218,7 +220,7 @@ function exitEditMode() {
     placementGesture:null, wireHandleDragging:false,
     pendingEdgeJoin:null, boardSelectionActive:false, assemblySelected:false,
     selectedComponentId:null, selectedComponentIds:[],
-    activeWireId:null, selectedWireId:null, selectedWireSegmentIndex:null,
+    activeWireId:null, selectedWireId:null, selectedNetId:null, selectedWireSegmentIndex:null,
     selectedHole:null, hoveredHole:null,
     shortcutOpen:false, notice:null,
   };
@@ -271,6 +273,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   wireHandleDragging: false,
   setWireHandleDragging: (dragging) => set({wireHandleDragging: dragging}),
   selectedWireId: null,
+  selectedNetId: null,
   selectedWireSegmentIndex: null,
   selectedComponentId: null,
   selectedComponentIds:[],
@@ -303,6 +306,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     return {placementGesture:null,wireHandleDragging:false,tool,
       editSession:desired&&!state.editSession?newEditSession(state,desired):state.editSession,
       activeWireId:tool==='wire'?(state.selectedWireId??state.activeWireId):null,
+      selectedNetId:tool==='wire'?null:state.selectedNetId,
       selectedComponentId:tool==='wire'?null:state.selectedComponentId,
       selectedComponentIds:tool==='wire'?[]:state.selectedComponentIds,
       boardSelectionActive:tool==='wire'?false:state.boardSelectionActive,
@@ -370,6 +374,14 @@ export const useEditor = create<EditorState>((set, get) => ({
     }}),selectedBoardId:boardId});
     return true;
   },
+  selectNet:(id)=>set(state=>{
+    const decision=editorDecision(state,'select-assembly');
+    if(decision.kind==='reject')return {notice:decision.reason};
+    if(!state.document.kicad?.components.some(c=>
+      Object.values(c.pins).includes(id)))return {};
+    return {...selectTarget({kind:'net',id}),activeWireId:null,
+      selectedWireSegmentIndex:null,tool:'select',notice:null};
+  }),
   selectAssembly:()=>set(state=>{
     const decision=editorDecision(state,'select-assembly');
     if(decision.kind==='reject')return {notice:decision.reason};
@@ -728,7 +740,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   },
   importKiCad: (data) => set((state) => ({
     ...pushDocument(state, { ...state.document, kicad: data }),
-    selectedComponentId: null, selectedComponentIds:[], selectedWireId: null, selectedHole: null,
+    selectedComponentId: null, selectedComponentIds:[], selectedWireId: null, selectedNetId:null, selectedHole: null,
     activeWireId: null, placementGesture: null, tool: 'select', editSession:null, notice: null,
     autoPlacementIssues:[],
   })),
@@ -1211,7 +1223,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     document:normalized, savedSnapshot: JSON.stringify(normalized), projectPath: path,
     assemblySelected:false,history: [], future: [], selectedComponentId: null, selectedComponentIds:[], selectedWireId: null, selectedWireSegmentIndex:null, placementGesture: null,
     autoPlacementIssues:[],
-    activeWireId: null, wireHandleDragging:false, selectedHole: null, hoveredHole: null,
+    activeWireId: null, wireHandleDragging:false, selectedNetId:null, selectedHole: null, hoveredHole: null,
     selectedBoardId:assemblyBoards(normalized)[0].id,
     boardSelectionActive:false,pendingEdgeJoin:null,
     editSession:null,shortcutOpen: false, tool: 'select', notice: null,
