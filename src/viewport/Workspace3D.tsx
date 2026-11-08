@@ -2,6 +2,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Compone
 import { Canvas, events as fiberEvents, useThree, useFrame } from '@react-three/fiber';
 import { GizmoHelper, GizmoViewport, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
+import { Box, Scan } from 'lucide-react';
+import {convertCameraProjection,resizeOrthographicCamera,
+  type CameraProjection} from './camera-projection';
 import { BoardsScene } from './BoardsScene';
 import { Wires } from './Wires';
 import { ElectricalOverlay } from './ElectricalOverlay';
@@ -37,6 +40,8 @@ export type BoardProjector = (clientX:number,clientY:number)=>BoardProjection|nu
 interface Workspace3DProps {
   visibility: AssemblyVisibility;
   displayStyle: AssemblyDisplayStyle;
+  projection:CameraProjection;
+  onToggleProjection:()=>void;
   cameraCommand: CameraCommand;
   navigationInput: NavigationInput;
   onComponentMenu?: (id: string, x: number, y: number) => void;
@@ -64,12 +69,13 @@ const CAMERA_POSITIONS: Record<ViewPreset, readonly [number, number, number]> = 
  * The orbit target is tracked on each controls change, preserving an arbitrary
  * pan target and zoom distance when swapping the physical face considered up.
  */
-function SideAwareOrbitControls({side,topDown,navigationInput,enabled}:{
-  side:CameraViewSide;topDown:boolean;navigationInput:NavigationInput;enabled:boolean;
+function SideAwareOrbitControls({side,topDown,projection,navigationInput,enabled}:{
+  side:CameraViewSide;topDown:boolean;projection:CameraProjection;
+  navigationInput:NavigationInput;enabled:boolean;
 }) {
   const {camera,invalidate}=useThree();
   const [preparedKey,setPreparedKey]=useState<string|null>(null);
-  const controllerKey=side+(topDown?':top':':orbit');
+  const controllerKey=side+(topDown?':top':':orbit')+':'+projection;
   const previousSide=useRef(side);
   const target=useRef(new THREE.Vector3());
   const orbitRef=useRef<ComponentRef<typeof OrbitControls>>(null);
@@ -101,6 +107,32 @@ function SideAwareOrbitControls({side,topDown,navigationInput,enabled}:{
     maxDistance={260}
     {...CAMERA_ORBIT}
   />;
+}
+
+/** React Three Fiber uses the active camera for rendering and raycasts.
+ * Switch the actual projection while matching the apparent scene size at
+ * the OrbitControls target, preserving camera direction and pan focus. */
+function ProjectionController({projection}:{projection:CameraProjection}){
+  const {camera,controls,set,size,invalidate}=useThree();
+  useLayoutEffect(()=>{
+    if((projection==='perspective' && camera instanceof THREE.PerspectiveCamera) ||
+       (projection==='orthographic' && camera instanceof THREE.OrthographicCamera))
+      return;
+    if(!(camera instanceof THREE.PerspectiveCamera ||
+         camera instanceof THREE.OrthographicCamera))return;
+    const target=(controls as {target?:THREE.Vector3}|null)?.target?.clone()
+      ??new THREE.Vector3();
+    const next=convertCameraProjection(camera,target,
+      size.width/Math.max(1,size.height),projection);
+    set({camera:next});
+    invalidate();
+  },[projection,camera,controls,size.width,size.height,set,invalidate]);
+  useLayoutEffect(()=>{
+    if(!(camera instanceof THREE.OrthographicCamera))return;
+    resizeOrthographicCamera(camera,size.width/Math.max(1,size.height));
+    invalidate();
+  },[camera,size.width,size.height,invalidate]);
+  return null;
 }
 
 function CameraController({ command }: { command: CameraCommand }) {
@@ -179,7 +211,7 @@ function ViewportReady({onReady}:{onReady:()=>void}) {
   return null;
 }
 
-function Scene({ visibility, displayStyle, cameraCommand, navigationInput, viewSide,
+function Scene({ visibility, displayStyle, projection, cameraCommand, navigationInput, viewSide,
   onToggleSide, onViewportReady, viewportEpoch, onComponentMenu, onProjector }:
   Workspace3DProps & {viewSide:CameraViewSide;onToggleSide:()=>void;
     onViewportReady:()=>void;viewportEpoch:string}) {
@@ -204,7 +236,9 @@ function Scene({ visibility, displayStyle, cameraCommand, navigationInput, viewS
           showFootprintComponentSide={visibility.footprintComponentSide}
           showFootprintSolderSide={visibility.footprintSolderSide}
           onComponentMenu={onComponentMenu}/>}
-      <SideAwareOrbitControls side={viewSide} topDown={cameraCommand.preset==='top'} navigationInput={navigationInput}
+      <ProjectionController projection={projection}/>
+      <SideAwareOrbitControls side={viewSide} topDown={cameraCommand.preset==='top'}
+        projection={projection} navigationInput={navigationInput}
         enabled={!manipulating && !wireHandleDragging}/>
       <CameraController command={cameraCommand} />
       <BoardProjectionBridge onProjector={onProjector}/>
@@ -218,7 +252,8 @@ function Scene({ visibility, displayStyle, cameraCommand, navigationInput, viewS
   );
 }
 
-export function Workspace3D({ visibility, displayStyle, cameraCommand, navigationInput, onComponentMenu, onProjector }: Workspace3DProps) {
+export function Workspace3D({ visibility, displayStyle, projection, onToggleProjection,
+  cameraCommand, navigationInput, onComponentMenu, onProjector }: Workspace3DProps) {
   const [viewSide,setViewSide]=useState<CameraViewSide>('component');
   const project=useEditor(state=>state.document);
   const models=useModelAssets(state=>state.records);
@@ -278,6 +313,7 @@ export function Workspace3D({ visibility, displayStyle, cameraCommand, navigatio
         onCreated={({ gl }) => { gl.outputColorSpace = THREE.SRGBColorSpace; }}
       >
         <Scene visibility={visibility} displayStyle={displayStyle}
+          projection={projection} onToggleProjection={onToggleProjection}
           cameraCommand={cameraCommand} navigationInput={navigationInput} viewSide={viewSide}
           onToggleSide={onToggleSide} onViewportReady={()=>onViewportReady(viewportEpoch)}
           viewportEpoch={viewportEpoch}
@@ -285,7 +321,15 @@ export function Workspace3D({ visibility, displayStyle, cameraCommand, navigatio
           onProjector={handleProjector} />
       </Canvas>
       </ViewportErrorBoundary>
-
+      <button type="button" className="cad-projection-toggle"
+        aria-label="Toggle perspective and orthographic projection"
+        aria-pressed={projection==='orthographic'}
+        title={projection==='perspective'?'Switch to orthographic projection':
+          'Switch to perspective projection'}
+        onClick={onToggleProjection}>
+        {projection==='perspective'?<Box size={17}/>:<Scan size={17}/>}
+        <span>{projection==='perspective'?'Perspective':'Orthographic'}</span>
+      </button>
     </div>
   );
 }
