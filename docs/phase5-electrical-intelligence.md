@@ -58,7 +58,11 @@ application reports that the physical pin cannot be located.
 
 Airwires are vivid, screen-width red debugging lines rendered without depth
 occlusion on either side of the boards, independent of the net-specific colors
-of physical wires. They never capture pointer input.
+of physical wires. When a net is selected in the Assembly Browser, only that
+net's remaining airwires turn orange and animate as moving short dashes
+(marching ants). Other nets remain solid red, and the animation does not
+change the physical graph or create any saved document state. All airwires
+remain unpickable.
 
 Electrical airwires show the minimum set of straight display links between
 disconnected groups of *placed* KiCad pins. They are never saved routes and can
