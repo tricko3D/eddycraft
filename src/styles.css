@@ -1144,6 +1144,7 @@ button svg { flex: 0 0 auto; }
   max-width:250px;max-height:min(330px,70vh);overflow-y:auto;}
 .shortcut-key {padding:7px 10px;text-align:left;}
 .shortcut-bar button {justify-content:flex-start;padding:8px 11px;}
+.shortcut-divider {height:1px;flex:0 0 1px;margin:4px 8px;background:var(--edge-soft);}
 .shortcut-empty {padding:8px 11px;color:var(--muted);}
 
 /* React/R3F viewport failure isolation. The rest of the editor stays mounted. */
