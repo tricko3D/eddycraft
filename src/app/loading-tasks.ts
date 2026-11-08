@@ -10,6 +10,8 @@ export interface LoadingTask {
   current?:number;
   total?:number;
   priority:number;
+  /** Blur and temporarily gate the viewport for foreground operations. */
+  blocking?:boolean;
 }
 interface LoadingState {
   tasks:Record<number,LoadingTask>;
@@ -42,11 +44,12 @@ export interface LoadingSession {
   finish:()=>void;
 }
 export function beginLoading(label:string,options?:{
-  total?:number;priority?:number;
+  total?:number;priority?:number;blocking?:boolean;
 }):LoadingSession {
   const id=++nextTaskId;
   useLoadingTasks.getState().put({id,label,
-    priority:options?.priority??0,total:options?.total});
+    priority:options?.priority??0,total:options?.total,
+    blocking:options?.blocking});
   let ended=false;
   return {
     id,
