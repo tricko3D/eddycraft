@@ -213,7 +213,7 @@ function ViewportReady({onReady}:{onReady:()=>void}) {
 
 function Scene({ visibility, displayStyle, projection, cameraCommand, navigationInput, viewSide,
   onToggleSide, onViewportReady, viewportEpoch, onComponentMenu, onProjector }:
-  Workspace3DProps & {viewSide:CameraViewSide;onToggleSide:()=>void;
+  Omit<Workspace3DProps,'onToggleProjection'> & {viewSide:CameraViewSide;onToggleSide:()=>void;
     onViewportReady:()=>void;viewportEpoch:string}) {
   const manipulating = useEditor(state => Boolean(state.placementGesture));
   const wireHandleDragging=useEditor(state=>state.wireHandleDragging);
@@ -313,7 +313,7 @@ export function Workspace3D({ visibility, displayStyle, projection, onToggleProj
         onCreated={({ gl }) => { gl.outputColorSpace = THREE.SRGBColorSpace; }}
       >
         <Scene visibility={visibility} displayStyle={displayStyle}
-          projection={projection} onToggleProjection={onToggleProjection}
+          projection={projection}
           cameraCommand={cameraCommand} navigationInput={navigationInput} viewSide={viewSide}
           onToggleSide={onToggleSide} onViewportReady={()=>onViewportReady(viewportEpoch)}
           viewportEpoch={viewportEpoch}
