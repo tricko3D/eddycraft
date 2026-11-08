@@ -56,11 +56,13 @@ describe('3D viewport visibility and shading preferences',()=>{
     expect(legacy.visibility.components).toBe(false);
     expect(legacy.visibility.copper).toBe(true);
     expect(legacy.visibility.solder).toBe(true);
+    expect(legacy.projection).toBe('perspective');
   });
   it('stores the selected style and hidden layers across app restarts',()=>{
     const saved={
       visibility:{...DEFAULT_ASSEMBLY_VIEW.visibility,components:false,grid:false},
       style:'transparent-edges' as const,
+      projection:'orthographic' as const,
     };
     const store=new Map<string,string>();
     saveAssemblyViewSettings(saved,(key,value)=>store.set(key,value));
@@ -74,6 +76,7 @@ describe('3D viewport visibility and shading preferences',()=>{
       style:'wireframe',visibility:{footprintSolderSide:false,wires:'wrong',extra:false},
     });
     expect(partial.style).toBe('wireframe');
+    expect(partial.projection).toBe('perspective');
     expect(partial.visibility).toEqual({
       footprintComponentSide:false,footprintSolderSide:false,
       components:true,wires:true,airwires:true,board:true,copper:true,solder:true,grid:true,
@@ -91,6 +94,8 @@ describe('3D viewport visibility and shading preferences',()=>{
     expect(migrated.visibility.footprintSolderSide).toBe(true);
     expect(migrated.visibility.footprintComponentSide).toBe(true);
     expect(parseAssemblyViewSettings({style:'unsupported',visibility:42}).style).toBe('shaded');
+    expect(parseAssemblyViewSettings({projection:'orthographic'}).projection).toBe('orthographic');
+    expect(parseAssemblyViewSettings({projection:'wrong'}).projection).toBe('perspective');
     expect(()=>saveAssemblyViewSettings(DEFAULT_ASSEMBLY_VIEW,()=>{
       throw new Error('blocked');
     })).not.toThrow();
