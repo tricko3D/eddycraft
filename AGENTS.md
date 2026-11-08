@@ -21,7 +21,22 @@ Read this file before modifying any code. The repository owner delegates technic
   unmount the old controls, change the camera up axis, and construct new
   controls only after that change, so both sides have the same 0..180 degree
   vertical orbit range and the original immediate CAD controls. The toggle is
-  transient viewport state, not serialized into the project.
+  transient viewport state, not serialized into the project. Render the
+  normal-selection control as a **clickable 3D instrument within GizmoHelper's
+  HUD scene**, spatially associated with the orientation axes, not an HTML
+  button over the canvas. It has a depth-bearing board plate and an actual
+  directional arrow, labelled Component up or Solder up. Use only local
+  generated texture art; do not rely on network fonts or images.
+- Loading feedback is managed by one transient concurrency-safe registry in
+  `src/app/loading-tasks.ts`. Track native KiCad import and project open as
+  indeterminate tasks, native model preparation as completed/total footprints,
+  selected/placed component models by their actual record readiness, and
+  viewport canvas (re)mount/reset until its first rendered frames. Display
+  non-blocking progress in the app and an in-dialog message at startup, with
+  a short delay to avoid flashes on instant operations. A task's owner must
+  always finish it on failure, cancellation, or component cleanup, and one
+  completed task must never hide another active task. Never fabricate percent
+  progress for operations that provide no measurable completion count.
 
 - The sole physical editing viewport is 3D. A read-only KiCad schematic viewer is planned.
 - SolidWorks-inspired left project tree, configurable inverted wheel zoom, rectangular S shortcut bar, W wiring tool. **Never overwrite mouse navigation for trackpads:** Mouse mode preserves middle-mouse orbit/right-button pan. Trackpad mode uses primary-button orbit/right-button pan. Settings has Auto, Mouse and Trackpad choices persisted across sessions. Auto uses Rust native device enumeration (Apple HID/Windows PnP) with a mouse-first mixed-device rule and a manual override, because WebView events cannot reliably identify which device produced an individual synthesized click.
