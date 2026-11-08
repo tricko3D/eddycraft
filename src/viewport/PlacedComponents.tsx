@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useEditor, type ActiveTool } from '../app/store';
 import { componentAcceptsPointer } from './component-interaction';
 import { componentFrame } from '../domain/physical-placement';
@@ -15,7 +15,8 @@ import { PlacementGizmos } from './PlacementGizmos';
 import { componentGizmoLayout } from './component-gizmo-layout';
 import {worldGizmoLayout,groupGizmoLayout} from './gizmos/world-frame';
 import {canMoveSelection} from '../editor/selection-policy';
-import { useModelAssets } from './model-assets';
+import { useModelAssets,prioritizeFootprint } from './model-assets';
+import {beginLoading,type LoadingSession} from '../app/loading-tasks';
 
 function PlacedModel({ component, footprint, placement, board, wires, tool,
   preview = false, warning = false, collisionPhase,
@@ -144,6 +145,39 @@ export function PlacedComponents({ onComponentMenu, showComponents = true,
   const footprints = useEditor(state=>state.document.kicad?.footprints);
   const placements = useEditor(state=>state.document.placements);
   const gesture = useEditor(state=>state.placementGesture);
+  const placementLoad=useRef<LoadingSession|null>(null);
+  useEffect(()=>{
+    if(!showComponents||!components?.length){
+      placementLoad.current?.finish();
+      placementLoad.current=null;
+      return;
+    }
+    const refs=new Set((placements??[]).map(p=>
+      components.find(c=>c.id===p.componentId)?.footprint).filter(
+        (name):name is string=>Boolean(name)));
+    if(!refs.size){
+      placementLoad.current?.finish();
+      placementLoad.current=null;
+      return;
+    }
+    const total=refs.size;
+    let finished=0;
+    for(const name of refs){
+      const status=modelRecords[name]?.status;
+      if(status&&status!=='preparing')finished++;
+      else prioritizeFootprint(name);
+    }
+    if(finished>=total){
+      placementLoad.current?.finish();
+      placementLoad.current=null;
+      return;
+    }
+    if(!placementLoad.current)
+      placementLoad.current=beginLoading('Loading placed component geometry',
+        {total,priority:4});
+    placementLoad.current.progress(finished,total);
+  },[components,placements,modelRecords,showComponents]);
+  useEffect(()=>()=>{placementLoad.current?.finish();placementLoad.current=null;},[]);
   const tool = useEditor(state=>state.tool);
   const selectedComponentId = useEditor(state=>state.selectedComponentId);
   const selectedComponentIds=useEditor(state=>state.selectedComponentIds);
