@@ -52,8 +52,8 @@ export function CameraNormalGizmo({side,onToggle}:{
         All surfaces share the orientation compass' 3D camera response. */}
     <mesh>
       <boxGeometry args={[112,40,9]}/>
-      <meshStandardMaterial color={hovered?'#9cabb7':'#667c8a'}
-        roughness={.7} metalness={.08}/>
+      <meshBasicMaterial color={hovered?'#9cabb7':'#667c8a'}
+       />
     </mesh>
     <mesh position={[0,0,4.65]}>
       <planeGeometry args={[104,32]}/>
@@ -71,11 +71,11 @@ export function CameraNormalGizmo({side,onToggle}:{
     <group position={[0,0,8]} rotation={[0,0,side==='component'?0:Math.PI]}>
       <mesh position={[0,14,0]}>
         <cylinderGeometry args={[2,2,11,10]}/>
-        <meshStandardMaterial color="#247996" roughness={.4}/>
+        <meshBasicMaterial color="#247996"/>
       </mesh>
       <mesh position={[0,23,0]}>
         <coneGeometry args={[6,11,12]}/>
-        <meshStandardMaterial color="#247996" roughness={.4}/>
+        <meshBasicMaterial color="#247996"/>
       </mesh>
     </group>
   </group>;
