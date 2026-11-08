@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
-import { Canvas, events as fiberEvents, useThree } from '@react-three/fiber';
+import { Canvas, events as fiberEvents, useThree, useFrame } from '@react-three/fiber';
 import { GizmoHelper, GizmoViewport, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
-import { ArrowUpDown } from 'lucide-react';
 import { BoardsScene } from './BoardsScene';
 import { Wires } from './Wires';
 import { prioritizeEditorIntersections } from './gizmos/viewport-picking';
 import { PlacedComponents } from './PlacedComponents';
 import {ViewportErrorBoundary} from './ViewportErrorBoundary';
+import {CameraNormalGizmo} from './CameraNormalGizmo';
+import {beginLoading,type LoadingSession} from '../app/loading-tasks';
 import {cameraMouseButtons,CAMERA_ORBIT} from './camera-navigation';
 import {cameraGridY,cameraUpY,reflectCameraHeight,toggleCameraViewSide,
   type CameraViewSide} from './camera-view-side';
@@ -159,8 +160,21 @@ function BoardProjectionBridge({ onProjector }: {
   return null;
 }
 
+/** Report that the renderer has produced two frames after a fresh Canvas mount.
+ * Unlike a timeout, this cannot claim the viewport is ready before drawing.
+ */
+function ViewportReady({onReady}:{onReady:()=>void}) {
+  const frames=useRef(0);
+  useFrame(()=>{
+    if(frames.current++===1)onReady();
+  });
+  return null;
+}
+
 function Scene({ visibility, displayStyle, cameraCommand, navigationInput, viewSide,
-  onComponentMenu, onProjector }: Workspace3DProps & {viewSide:CameraViewSide}) {
+  onToggleSide, onViewportReady, onComponentMenu, onProjector }:
+  Workspace3DProps & {viewSide:CameraViewSide;onToggleSide:()=>void;
+    onViewportReady:()=>void}) {
   const manipulating = useEditor(state => Boolean(state.placementGesture));
   const wireHandleDragging=useEditor(state=>state.wireHandleDragging);
   return (
@@ -186,13 +200,29 @@ function Scene({ visibility, displayStyle, cameraCommand, navigationInput, viewS
       <BoardProjectionBridge onProjector={onProjector}/>
       <GizmoHelper alignment="bottom-right" margin={[68, 68]}>
         <GizmoViewport axisColors={['#d66b62', '#5ca46f', '#5b8ce1']} labelColor="#ffffff" />
+        <CameraNormalGizmo side={viewSide} onToggle={onToggleSide}/>
       </GizmoHelper>
+      <ViewportReady onReady={onViewportReady}/>
     </>
   );
 }
 
 export function Workspace3D({ visibility, displayStyle, cameraCommand, navigationInput, onComponentMenu, onProjector }: Workspace3DProps) {
   const [viewSide,setViewSide]=useState<CameraViewSide>('component');
+  const loadingRef=useRef<LoadingSession|null>(null);
+  useEffect(()=>{
+    const session=beginLoading('Preparing 3D viewport',{priority:5});
+    loadingRef.current=session;
+    return ()=>{
+      session.finish();
+      if(loadingRef.current===session)loadingRef.current=null;
+    };
+  },[]);
+  const onViewportReady=useCallback(()=>{
+    loadingRef.current?.finish();
+    loadingRef.current=null;
+  },[]);
+  const onToggleSide=useCallback(()=>setViewSide(toggleCameraViewSide),[]);
   const handleProjector = useCallback((fn:BoardProjector|null) => {
     onProjector?.(fn);
   },[onProjector]);
@@ -211,22 +241,12 @@ export function Workspace3D({ visibility, displayStyle, cameraCommand, navigatio
       >
         <Scene visibility={visibility} displayStyle={displayStyle}
           cameraCommand={cameraCommand} navigationInput={navigationInput} viewSide={viewSide}
+          onToggleSide={onToggleSide} onViewportReady={onViewportReady}
           onComponentMenu={onComponentMenu}
           onProjector={handleProjector} />
       </Canvas>
       </ViewportErrorBoundary>
-      <button type="button" className="camera-normal-toggle"
-        aria-pressed={viewSide==='solder'}
-        aria-label={viewSide==='component'
-          ?'Switch camera up direction to solder side'
-          :'Switch camera up direction to component side'}
-        title={viewSide==='component'
-          ?'Flip view normal: solder side up'
-          :'Flip view normal: component side up'}
-        onClick={()=>setViewSide(toggleCameraViewSide)}>
-        <ArrowUpDown size={16} aria-hidden="true"/>
-        <span>{viewSide==='component'?'Component up':'Solder up'}</span>
-      </button>
+
     </div>
   );
 }
