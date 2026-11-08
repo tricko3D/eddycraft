@@ -54,6 +54,28 @@ describe('exclusive CAD edit modes with Accept / Discard',()=>{
     expect(useEditor.getState().tool).toBe('select');
     expect(useEditor.getState().editSession).toBeNull();
   });
+  it('applies S-menu face flipping within Move so Discard reverts and Accept keeps it',()=>{
+    const doc=createDocument();
+    doc.kicad={sourcePath:'t',schematicPath:'t',cliVersion:'10',sheets:[],netCount:0,
+      components:[{id:'A',reference:'A',value:'Part',footprint:'Test:Part',
+        libraryId:'Test:Part',sheetPath:'/',pins:{}}]};
+    doc.placements=[{componentId:'A',anchorHole:{column:6,row:6},
+      rotationQuarterTurns:0,side:'top'}];
+    useEditor.getState().setDocument(doc);
+    useEditor.getState().selectComponent('A');
+    useEditor.getState().setTool('move');
+    useEditor.getState().flipSelectedComponent();
+    expect(useEditor.getState().document.placements?.[0].side).toBe('bottom');
+    expect(useEditor.getState().editSession?.kind).toBe('move');
+    useEditor.getState().discardEditSession();
+    expect(useEditor.getState().document.placements?.[0].side).toBe('top');
+    useEditor.getState().selectComponent('A');
+    useEditor.getState().setTool('move');
+    useEditor.getState().flipSelectedComponent();
+    useEditor.getState().acceptEditSession();
+    expect(useEditor.getState().document.placements?.[0].side).toBe('bottom');
+    expect(useEditor.getState().editSession).toBeNull();
+  });
   it('moves, rotates and flips a selection rigidly, then discards the whole session',()=>{
     const doc=createDocument();
     doc.kicad={sourcePath:'t',schematicPath:'t',cliVersion:'10',sheets:[],netCount:0,
