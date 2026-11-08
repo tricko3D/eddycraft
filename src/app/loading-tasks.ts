@@ -17,6 +17,7 @@ interface LoadingState {
   tasks:Record<number,LoadingTask>;
   put:(task:LoadingTask)=>void;
   update:(id:number,current:number,total?:number)=>void;
+  label:(id:number,label:string)=>void;
   finish:(id:number)=>void;
 }
 export const useLoadingTasks=create<LoadingState>(set=>({
@@ -30,6 +31,11 @@ export const useLoadingTasks=create<LoadingState>(set=>({
       total:total??old.total,
     }}};
   }),
+  label:(id,label)=>set(s=>{
+    const old=s.tasks[id];
+    if(!old||old.label===label)return s;
+    return {tasks:{...s.tasks,[id]:{...old,label}}};
+  }),
   finish:id=>set(s=>{
     if(!s.tasks[id])return s;
     const tasks={...s.tasks};
@@ -41,6 +47,7 @@ let nextTaskId=0;
 export interface LoadingSession {
   readonly id:number;
   progress:(current:number,total?:number)=>void;
+  setLabel:(label:string)=>void;
   finish:()=>void;
 }
 export function beginLoading(label:string,options?:{
@@ -55,6 +62,9 @@ export function beginLoading(label:string,options?:{
     id,
     progress:(current,total)=>{
       if(!ended)useLoadingTasks.getState().update(id,current,total);
+    },
+    setLabel:label=>{
+      if(!ended)useLoadingTasks.getState().label(id,label);
     },
     finish:()=>{
       if(ended)return;
