@@ -113,6 +113,7 @@ describe('Phase 5 physical net graph',()=>{
     const first=assemblyBoards(doc)[0];
     const second={...first,id:'board-2',name:'Joined',
       positionMm:[100,0] as [number,number],
+      rotationQuarterTurns:1 as const,
       joinedTo:{boardId:first.id,ownEdge:'west' as const,otherEdge:'east' as const}};
     doc.boardInstances=[first,second];
     doc.placements![1]={...doc.placements![1],boardId:second.id};
