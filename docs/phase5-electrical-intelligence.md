@@ -36,8 +36,12 @@ an electrical short rather than assigning an arbitrary color.
 Virtual footprints now render for staged components outside a board's drilled
 outline, including previews, using the same footprint frame as placed models;
 their visibility is independent of showing the actual component geometry.
-The Assembly tab also provides a one-click Top/Isometric view switch with a
-stable plan-view camera orientation. Show/Hide has independent Copper and
+The viewport top-right provides a Perspective/Orthographic projection toggle,
+independent of the View menu's camera directions (Top, Isometric, Bottom,
+etc.). Projection changes preserve the current orbit target, camera direction
+and approximate on-screen scale, including after zooming and resizing.
+The preference is stored with per-device viewport settings, not the assembly
+document. Top view retains its stable plan orientation in either projection. Show/Hide has independent Copper and
 Solder layers: Copper affects visible rings, edge fingers and metallic rims
 while preserving the drilled substrate and pointer hit targets; Solder
 affects component fillets and wire terminals/taps without changing the
