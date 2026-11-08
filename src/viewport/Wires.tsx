@@ -165,7 +165,7 @@ function SolderedTerminations({wire,project,displayStyle}:{
   );
 }
 
-function WireMesh({ wire, originalWire, selected, editing, project, displayStyle, netId, traced }: {
+function WireMesh({ wire, originalWire, selected, editing, project, displayStyle, netId, traced,showSolder }: {
   wire: WirePath;
   originalWire?: WirePath;
   selected: boolean;
@@ -174,6 +174,7 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
   displayStyle:AssemblyDisplayStyle;
   netId:string|null;
   traced:boolean;
+  showSolder:boolean;
 }) {
   const selectWire = useEditor((s) => s.selectWire);
   const selectedSegment=useEditor(s=>s.selectedWireSegmentIndex);
@@ -191,8 +192,8 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
           displayStyle={displayStyle}
           onClick={() => { if (!editing) selectWire(wire.id,index); }} />
       ))}
-      <SolderedTerminations wire={wire} project={project}
-        displayStyle={displayStyle}/>
+      {showSolder&&<SolderedTerminations wire={wire} project={project}
+        displayStyle={displayStyle}/>}
       {!editing && (
         <mesh position={wire.points[wire.points.length - 1]}
           onClick={(event) => { event.stopPropagation(); selectWire(wire.id); }}>
@@ -381,8 +382,9 @@ function GizmoHandle({ wire, direction, project, onPreview, onDragState, muted }
   );
 }
 
-export function Wires({displayStyle='shaded'}:{
+export function Wires({displayStyle='shaded',showSolder=true}:{
   displayStyle?:AssemblyDisplayStyle;
+  showSolder?:boolean;
 }) {
   const project=useEditor(state=>state.document);
   const wires=project.wires;
@@ -423,9 +425,9 @@ export function Wires({displayStyle='shaded'}:{
           selected={wire.id === selectedId} editing={editing}
           netId={electrical.wireNets[wire.id]??null}
           traced={tracedGroups.has(electrical.groups['wire:'+wire.id])}
-          displayStyle={displayStyle}/>;
+          displayStyle={displayStyle} showSolder={showSolder}/>;
       })}
-      {(project.junctions??[]).filter(j=>j.kind==='solderedTap').map(j=>
+      {showSolder&&(project.junctions??[]).filter(j=>j.kind==='solderedTap').map(j=>
         <mesh key={j.id} position={j.kind==='solderedTap'?j.pointMm:[0,0,0]}
           raycast={()=>null}>
           <sphereGeometry args={[0.35,14,10]}/>
