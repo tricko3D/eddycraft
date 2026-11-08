@@ -28,10 +28,11 @@ Read this file before modifying any code. The repository owner delegates technic
   as the compass turns: counteract its parent GizmoHelper quaternion every
   frame. It is a plain green rectangular **3D box mesh** and a black
   perpendicular 3D arrow made from shaft and cone meshes (not a 2D sprite).
-  Give this assembly a small, fixed isometric tilt so the arrow visibly
-  projects out from the board. Clicking reverses the arrow along the plate
-  normal (up/down) and changes the camera's view normal; the board itself
-  stays in the same orientation. Avoid text, textures, or labels on the plate.
+  Give this assembly only a **slight** fixed perspective tilt (roughly 20°
+  from straight-on), with thin, near-black outlines on all visible box edges.
+  Clicking reverses the arrow along the plate normal (up/down) and changes the
+  camera's view normal; the board itself stays in the same orientation.
+  Avoid text, textures, or labels on the plate.
   The compass uses CAD-facing axis labels X/Y/Z with Z upward, even though
   Three.js internal axes remain X/Y/Z with Y upward. Map world X -> CAD X,
   world Z -> CAD Y, world Y -> CAD Z. Display the same mapping in the
@@ -47,6 +48,16 @@ Read this file before modifying any code. The repository owner delegates technic
   background uses a small nonblocking indicator inside the viewport, so long
   KiCad model conversions do not prevent editing. A startup import can use
   its existing dialog. Do not invent progress for an operation with no counts.
+  **Project open and KiCad import are single architectural operations**,
+  not just native file read tasks. The task starts after file selection,
+  presents before document hydration, then transfers via
+  `project-load-lifecycle.ts` to the viewport. The same task persists through
+  the first rendered frames and terminal readiness of all *placed* model
+  resources; unrelated background model conversions do not block project open.
+  The scene coordinator checks current document object identity, not the
+  reused saved project ID, so stale callbacks never finish a newer load.
+  It also schedules final rendered frames after model readiness before
+  releasing the blur. The startup dialog uses the same loading registry.
   A task's owner must finish it on failure, cancellation or cleanup.
   Place All is time-sliced across candidate checks with
   `planPlaceAllSteps` / `planPlaceAllAsync`, and must yield the UI frame
