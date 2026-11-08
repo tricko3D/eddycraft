@@ -4,6 +4,7 @@ import { GizmoHelper, GizmoViewport, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { BoardsScene } from './BoardsScene';
 import { Wires } from './Wires';
+import { ElectricalOverlay } from './ElectricalOverlay';
 import { prioritizeEditorIntersections } from './gizmos/viewport-picking';
 import { PlacedComponents } from './PlacedComponents';
 import {ViewportErrorBoundary} from './ViewportErrorBoundary';
@@ -192,6 +193,7 @@ function Scene({ visibility, displayStyle, cameraCommand, navigationInput, viewS
         position={[0,cameraGridY(viewSide),0]} />}
       {visibility.board && <BoardsScene displayStyle={displayStyle}/>}
       {visibility.wires && <Wires displayStyle={displayStyle}/>}
+      <ElectricalOverlay showAirwires={visibility.airwires}/>
       {(visibility.components || visibility.footprintComponentSide ||
         visibility.footprintSolderSide) && <PlacedComponents
           displayStyle={displayStyle} showComponents={visibility.components}
