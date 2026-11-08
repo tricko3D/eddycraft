@@ -5,6 +5,13 @@ Read this file before modifying any code. The repository owner delegates technic
 ## Product invariants
 
 - Windows desktop, not a browser-hosted product. Tauri 2 / React / Three.js.
+- Viewport navigation uses immediate, non-inertial OrbitControls as in the
+  original CAD interaction: middle drag orbits, right drag pans, regardless of
+  auto mouse/trackpad detection; trackpad mode additionally allows primary drag
+  to orbit. Camera may orbit over and under the board, with polar range 0..180
+  degrees and unrestricted azimuth. Never replace the input model with kinetic
+  TrackballControls to remove polar limits; never enable camera damping/drift.
+
 - The sole physical editing viewport is 3D. A read-only KiCad schematic viewer is planned.
 - SolidWorks-inspired left project tree, configurable inverted wheel zoom, rectangular S shortcut bar, W wiring tool. **Never overwrite mouse navigation for trackpads:** Mouse mode preserves middle-mouse orbit/right-button pan. Trackpad mode uses primary-button orbit/right-button pan. Settings has Auto, Mouse and Trackpad choices persisted across sessions. Auto uses Rust native device enumeration (Apple HID/Windows PnP) with a mouse-first mixed-device rule and a manual override, because WebView events cannot reliably identify which device produced an individual synthesized click.
 - Wires are defined by structured geometry, never by Three.js mesh objects.
@@ -104,7 +111,12 @@ Read this file before modifying any code. The repository owner delegates technic
   edges; hovering an individual arrow, center square, rotation ring/knob or
   flip changes only that control's fill to a lighter warm hue, without glow,
   lighting gradients, or altering the model. Keep usable pick proxies distinct
-  from zero-thickness visible shapes and preserve uniform zoom scaling.
+  from zero-thickness visible shapes. Component gizmo screen size is 112px
+  (2x prior 56px); wire gizmo stays 29px.
+  The vertical flip marker is a camera-facing plane constrained to a world-Y
+  yaw billboard, so its down arrow retains the true board-normal direction.
+  An exactly overhead or underneath viewpoint cannot show the full face of
+  any strictly vertical plane without tilting it; preserve the last stable yaw.
 - Rotation uses 90-degree detents only (0/90/180/270, snapping at 45-degree
   thresholds), and the knob follows the component's yaw. Persist quarter-turns
   via `rotationQuarterTurns` and clear prior free-yaw override; historical
