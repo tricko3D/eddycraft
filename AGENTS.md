@@ -26,9 +26,12 @@ Read this file before modifying any code. The repository owner delegates technic
   HUD scene**, spatially associated with the orientation axes, not an HTML
   button over the canvas. The plate stays screen-aligned and position-fixed
   as the compass turns: counteract its parent GizmoHelper quaternion every
-  frame. It is a plain green, depth-bearing rectangle with a black directional
-  arrow. Clicking reverses only the arrow's up/down orientation and the camera
-  normal, not the green plate. Avoid text, textures or labels on the plate.
+  frame. It is a plain green rectangular **3D box mesh** and a black
+  perpendicular 3D arrow made from shaft and cone meshes (not a 2D sprite).
+  Give this assembly a small, fixed isometric tilt so the arrow visibly
+  projects out from the board. Clicking reverses the arrow along the plate
+  normal (up/down) and changes the camera's view normal; the board itself
+  stays in the same orientation. Avoid text, textures, or labels on the plate.
   The compass uses CAD-facing axis labels X/Y/Z with Z upward, even though
   Three.js internal axes remain X/Y/Z with Y upward. Map world X -> CAD X,
   world Z -> CAD Y, world Y -> CAD Z. Display the same mapping in the
