@@ -25,14 +25,17 @@ Read this file before modifying any code. The repository owner delegates technic
   normal-selection control as a **clickable 3D instrument within GizmoHelper's
   HUD scene**, spatially associated with the orientation axes, not an HTML
   button over the canvas. The plate stays screen-aligned and position-fixed
-  as the compass turns: counteract its parent GizmoHelper quaternion every
-  frame. It is a plain green rectangular **3D box mesh** and a black
+  while the compass turns. It must be a **direct Scene child**, not a child
+  of GizmoHelper's rotating scene. Use the main camera's world quaternion,
+  CSS pixel viewport dimensions and camera FOV to anchor the mesh at a fixed
+  bottom-right pixel position, so orbiting, panning and zooming never cause
+  positional or orientation drift. It is a plain green rectangular **3D box mesh** and a black
   perpendicular 3D arrow made from shaft and cone meshes (not a 2D sprite).
   The plate geometry must lie in its own **local XZ plane**, with the
   perpendicular black cylinder+cone pointing along **local Y**. Do not put
   the plate on XY with the arrow along Z: from a front-facing HUD view that
   projects as a black dot rather than an upright shaft. Set
-  `HUD_BOARD_PITCH_DEG` in `CameraNormalGizmo.tsx` (initially 42°) to adjust
+  `HUD_BOARD_PITCH_DEG` in `CameraNormalGizmo.tsx` (fixed at 25°) to adjust
   the fixed perspective angle, with thin black outlines on all visible box
   edges. The plate stays screen-stationary, while clicking reverses only the
   arrow's normal (up/down) and the camera's view normal.
