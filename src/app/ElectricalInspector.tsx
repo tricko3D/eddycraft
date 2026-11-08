@@ -2,6 +2,7 @@ import {useMemo} from 'react';
 import {useEditor} from './store';
 import {electricalForProject} from '../domain/electrical';
 import {candidateWireJunctions,candidateWireHoleTaps} from '../domain/wire-editing';
+import {isRoutableKiCadNet} from '../domain/kicad-nets';
 
 function nameOfWire(index:number){return 'Wire '+String(index+1).padStart(3,'0');}
 
@@ -24,7 +25,7 @@ export function ElectricalInspector({wireId}:{wireId:string}){
   const candidateHoles=useMemo(()=>candidateWireHoleTaps(project,wireId),[project,wireId]);
   if(!wire)return null;
   const knownNets=[...new Set((project.kicad?.components??[])
-    .flatMap(c=>Object.values(c.pins)).filter(Boolean))].sort();
+    .flatMap(c=>Object.values(c.pins)).filter(isRoutableKiCadNet))].sort();
   const group=electrical.groups['wire:'+wireId];
   const connected=electrical.groupWires[group]??[];
   const joints=(project.junctions??[]).filter(j=>j.wireIds.includes(wireId));
