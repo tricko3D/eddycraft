@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from 'react';
+import { Line } from '@react-three/drei';
 import * as THREE from 'three';
 import {
   type BoardDefinition, type ComponentPlacement,
@@ -10,12 +11,12 @@ import { buildBacksideFootprintLegend, footprintLegendLocalY,
   type BacksideFootprintLegend } from '../domain/backside-footprint';
 
 const COLOR={
-  outline:'#dae9cf',
-  pad:'#b9ebc5',
-  number:'#f8faf2',
-  net:'#c4eee9',
-  reference:'#fff0a9',
-  value:'#e2f3d8',
+  outline:'#f4fbff',
+  pad:'#e1faff',
+  number:'#ffffff',
+  net:'#d2f7ff',
+  reference:'#fff59e',
+  value:'#f3fbff',
 };
 
 /** Render the same KiCad-derived footprint art used by components placed
@@ -43,9 +44,14 @@ export function renderFootprintLegendCanvas(legend:BacksideFootprintLegend):HTML
     for(const point of outline.points.slice(1)) {
       const [x,y]=xy(...point);ctx.lineTo(x,y);
     }
+    // A dark halo separates light silk from copper/green substrate.
+    const weight=Math.max(2.2,Math.max(0.30,outline.widthMm*1.7)*density);
+    ctx.strokeStyle='rgba(8,42,50,0.97)';
+    ctx.globalAlpha=1;
+    ctx.lineWidth=weight+Math.max(1.8,0.13*density);
+    ctx.stroke();
     ctx.strokeStyle=COLOR.outline;
-    ctx.globalAlpha=0.88;
-    ctx.lineWidth=Math.max(1.3,outline.widthMm*density);
+    ctx.lineWidth=weight;
     ctx.stroke();
   }
 
@@ -58,21 +64,25 @@ export function renderFootprintLegendCanvas(legend:BacksideFootprintLegend):HTML
     ctx.beginPath();
     ctx.ellipse(0,0,Math.max(0.1,pad.rx*density),
       Math.max(0.1,pad.rz*density),0,0,Math.PI*2);
-    ctx.strokeStyle=COLOR.pad;ctx.globalAlpha=0.66;
-    ctx.lineWidth=Math.max(1,0.11*density);
+    const ringWidth=Math.max(2,0.24*density);
+    ctx.strokeStyle='rgba(8,42,50,0.92)';ctx.globalAlpha=.96;
+    ctx.lineWidth=ringWidth+Math.max(1.5,.1*density);
+    ctx.stroke();
+    ctx.strokeStyle=COLOR.pad;ctx.globalAlpha=.98;
+    ctx.lineWidth=ringWidth;
     ctx.stroke();ctx.restore();
   }
 
   for(const label of legend.labels) {
     if(!label.text) continue;
     const [x,y]=xy(label.x,label.z);
-    const fontPx=Math.max(6,label.fontMm*density);
+    const fontPx=Math.max(9,label.fontMm*density);
     ctx.font=`${label.role==='reference'||label.role==='number'?'bold ':''}${fontPx}px Arial, Helvetica, sans-serif`;
     ctx.textAlign=label.align;
     ctx.textBaseline='middle';
-    ctx.globalAlpha=label.role==='net'?0.88:0.95;
-    ctx.lineWidth=Math.max(1,0.09*density);
-    ctx.strokeStyle='rgba(9,62,47,0.78)';
+    ctx.globalAlpha=1;
+    ctx.lineWidth=Math.max(2.3,0.19*density);
+    ctx.strokeStyle='rgba(8,42,50,0.98)';
     ctx.strokeText(label.text,x,y);
     ctx.fillStyle=COLOR[label.role];
     ctx.fillText(label.text,x,y);
@@ -127,6 +137,19 @@ export function BacksideFootprint({
   return <group position={frame.position} rotation={[0,frame.rotationY,0]}
     scale={[1,frame.normal,1]}>
     <group position={[-frame.anchor[0],0,-frame.anchor[1]]}>
+      {/* Screen-width contour stays readable when zoomed out over large boards.
+          The source path remains the exact imported KiCad outline. */}
+      {(showSolderSide || showComponentSide) && legend.outlines.map((outline,index)=>{
+        const onFace=(y:number)=><Line
+          key={index+':'+y}
+          points={outline.points.map(([x,z])=>[x,y,z] as [number,number,number])}
+          color="#f1faff" lineWidth={3} depthTest depthWrite={false}
+          renderOrder={5} raycast={()=>{}} />;
+        return <group key={index}>
+          {showSolderSide&&onFace(solderY+0.006)}
+          {showComponentSide&&onFace(componentY+0.006)}
+        </group>;
+      })}
       {showSolderSide && <mesh
         position={[centerX,solderY,centerZ]}
         rotation={[Math.PI/2,0,0]} renderOrder={2} raycast={()=>null}>
