@@ -6,7 +6,7 @@ import {
   type KiCadComponent, type PhysicalFootprint,
 } from '../domain/document';
 import { componentFrame } from '../domain/physical-placement';
-import { isStagedOffBoard } from '../domain/placement-validation';
+
 import { buildBacksideFootprintLegend, footprintLegendLocalY,
   type BacksideFootprintLegend } from '../domain/backside-footprint';
 
@@ -121,7 +121,8 @@ export function BacksideFootprint({
   useEffect(()=>()=>texture.dispose(),[texture]);
 
   const frame=componentFrame(board,placement,footprint);
-  if(isStagedOffBoard(board,placement,footprint)) return null;
+  // Off-board staging still has a real footprint. Draw its virtual silk at
+  // the staged model pose instead of suppressing it until board placement.
   const [left,top,right,bottom]=legend.bounds;
   const centerX=(left+right)/2,centerZ=(top+bottom)/2;
   const width=right-left,height=bottom-top;
