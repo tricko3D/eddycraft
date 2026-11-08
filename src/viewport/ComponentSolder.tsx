@@ -1,8 +1,7 @@
 import { useMemo } from 'react';
 import * as THREE from 'three';
-import type { BoardDefinition, ComponentPlacement, PhysicalFootprint, WirePath } from '../domain/document';
+import type { BoardDefinition, ComponentPlacement, PhysicalFootprint } from '../domain/document';
 import { componentLeadAttachments, type ComponentLeadAttachment } from '../domain/component-leads';
-import { solderedHoleSites } from '../domain/solder';
 import type { AssemblyDisplayStyle } from '../app/assembly-view-settings';
 
 const SOLDER_COLOR = '#CBCFD6';
@@ -94,22 +93,17 @@ function SolderFillet({ site, board, displayStyle }: {
   </group>;
 }
 
-export function ComponentSolderJoints({board,placement,footprint,wires,
+export function ComponentSolderJoints({board,placement,footprint,solderedSites,
   displayStyle='shaded'}:{
   board:BoardDefinition;
   placement:ComponentPlacement;
   footprint:PhysicalFootprint;
-  wires:WirePath[];
+  solderedSites:ReadonlySet<string>;
   displayStyle?:AssemblyDisplayStyle;
 }) {
   const attachments=useMemo(()=>componentLeadAttachments(board,placement,footprint),
     [board,placement,footprint]);
-  const solderFromWires=useMemo(()=>{
-    const keys=new Set<string>();
-    for(const wire of wires) for(const hole of solderedHoleSites(wire))
-      keys.add(`${hole.column}:${hole.row}`);
-    return keys;
-  },[wires]);
+  const solderFromWires=solderedSites;
 
   // Ambiguous overlapping pads can occupy a single hole. Avoid stacked
   // fillets even though placement validation already reports this issue.
