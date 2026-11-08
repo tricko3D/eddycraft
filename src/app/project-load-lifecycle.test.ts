@@ -2,7 +2,7 @@ import {beforeEach,describe,expect,it} from 'vitest';
 import {createDocument} from '../domain/document';
 import {beginLoading,useLoadingTasks} from './loading-tasks';
 import {cancelProjectLoad,finishProjectLoad,handOffProjectLoad,
-  projectLoadAssets,projectLoadEpoch} from './project-load-lifecycle';
+  placedModelReadiness,projectLoadAssets,projectLoadEpoch} from './project-load-lifecycle';
 
 beforeEach(()=>useLoadingTasks.setState({tasks:{}}));
 describe('document load lifecycle',()=>{
@@ -20,6 +20,28 @@ describe('document load lifecycle',()=>{
       .toBe('Rendering 3D workspace');
     expect(finishProjectLoad(document)).toBe(true);
     expect(useLoadingTasks.getState().tasks[task.id]).toBeUndefined();
+  });
+  it('waits for every unique placed footprint but not unrelated background models',()=>{
+    const document=createDocument();
+    document.kicad={
+      sourcePath:'test.kicad_pro',schematicPath:'test.kicad_sch',cliVersion:'10',
+      netCount:0,sheets:[],components:[
+        {id:'U1',reference:'U1',value:'A',footprint:'Foot:A',libraryId:'',sheetPath:'',pins:{}},
+        {id:'U2',reference:'U2',value:'B',footprint:'Foot:B',libraryId:'',sheetPath:'',pins:{}},
+        {id:'U3',reference:'U3',value:'C',footprint:'Foot:Unused',libraryId:'',sheetPath:'',pins:{}},
+      ],
+    };
+    document.placements=[
+      {componentId:'U1',anchorHole:{column:1,row:1},rotationQuarterTurns:0,side:'top'},
+      {componentId:'U2',anchorHole:{column:2,row:2},rotationQuarterTurns:0,side:'top'},
+    ];
+    expect(placedModelReadiness(document,{'Foot:A':{status:'ready'}}))
+      .toEqual({done:1,total:2});
+    expect(placedModelReadiness(document,{'Foot:A':{status:'ready'},
+      'Foot:B':{status:'failed'}})).toEqual({done:2,total:2});
+    // A missing unrelated component model never gates an existing document.
+    expect(placedModelReadiness(document,{'Foot:A':{status:'ready'},
+      'Foot:B':{status:'missing'}})).toEqual({done:2,total:2});
   });
   it('cannot finish a new open from stale render callbacks',()=>{
     const old=createDocument(),newer=createDocument();
