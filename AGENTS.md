@@ -11,6 +11,17 @@ Read this file before modifying any code. The repository owner delegates technic
   to orbit. Camera may orbit over and under the board, with polar range 0..180
   degrees and unrestricted azimuth. Never replace the input model with kinetic
   TrackballControls to remove polar limits; never enable camera damping/drift.
+- The bottom-right 3D viewport has a **view-only normal toggle** beside the
+  orientation widget: Component up (+Y camera pole) or Solder up (-Y camera
+  pole). Switching sides reflects the camera position over the *current orbit
+  target*, preserving pan and zoom distance, with no change to board poses,
+  component placements, physical normals or editing history. The reference
+  grid moves from underneath the board to above its component face when
+  Solder up is selected. OrbitControls caches its up quaternion at creation:
+  unmount the old controls, change the camera up axis, and construct new
+  controls only after that change, so both sides have the same 0..180 degree
+  vertical orbit range and the original immediate CAD controls. The toggle is
+  transient viewport state, not serialized into the project.
 
 - The sole physical editing viewport is 3D. A read-only KiCad schematic viewer is planned.
 - SolidWorks-inspired left project tree, configurable inverted wheel zoom, rectangular S shortcut bar, W wiring tool. **Never overwrite mouse navigation for trackpads:** Mouse mode preserves middle-mouse orbit/right-button pan. Trackpad mode uses primary-button orbit/right-button pan. Settings has Auto, Mouse and Trackpad choices persisted across sessions. Auto uses Rust native device enumeration (Apple HID/Windows PnP) with a mouse-first mixed-device rule and a manual override, because WebView events cannot reliably identify which device produced an individual synthesized click.
