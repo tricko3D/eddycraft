@@ -1,6 +1,6 @@
 import {useMemo} from 'react';
 import {useEditor} from './store';
-import {analyzeElectrical} from '../domain/electrical';
+import {electricalForProject} from '../domain/electrical';
 import {candidateWireJunctions,candidateWireHoleTaps} from '../domain/wire-editing';
 
 function nameOfWire(index:number){return 'Wire '+String(index+1).padStart(3,'0');}
@@ -19,7 +19,7 @@ export function ElectricalInspector({wireId}:{wireId:string}){
   const addWireHoleTap=useEditor(s=>s.addWireHoleTap);
   const removeJunction=useEditor(s=>s.removeJunction);
   const wire=project.wires.find(w=>w.id===wireId);
-  const electrical=useMemo(()=>analyzeElectrical(project),[project]);
+  const electrical=useMemo(()=>electricalForProject(project),[project]);
   const candidates=useMemo(()=>candidateWireJunctions(project,wireId),[project,wireId]);
   const candidateHoles=useMemo(()=>candidateWireHoleTaps(project,wireId),[project,wireId]);
   if(!wire)return null;
