@@ -9,11 +9,11 @@ import type {CameraViewSide} from './camera-view-side';
 const BOARD_WIDTH=48;
 const BOARD_HEIGHT=32;
 const BOARD_THICKNESS=3;
-const SHAFT_LENGTH=21;
+const SHAFT_LENGTH=25;
 const TIP_LENGTH=11;
 const TIP_RADIUS=6;
 const SHAFT_RADIUS=2.7;
-const HUD_TILT=new THREE.Euler(-0.65,0.23,-0.08);
+const HUD_TILT=new THREE.Euler(-0.34,0.08,-0.015);
 
 export function CameraNormalGizmo({side,onToggle}:{
   side:CameraViewSide;onToggle:()=>void;
@@ -23,6 +23,8 @@ export function CameraNormalGizmo({side,onToggle}:{
   const parentRotation=useMemo(()=>new THREE.Quaternion(),[]);
   const inverse=useMemo(()=>new THREE.Quaternion(),[]);
   const fixedOffset=useMemo(()=>new THREE.Vector3(-90,0,0),[]);
+  const edgeSource=useMemo(()=>new THREE.BoxGeometry(
+    BOARD_WIDTH,BOARD_HEIGHT,BOARD_THICKNESS),[]);
   useFrame(()=>{
     const target=root.current;
     if(!target?.parent)return;
@@ -34,6 +36,7 @@ export function CameraNormalGizmo({side,onToggle}:{
     target.position.copy(fixedOffset).applyQuaternion(inverse);
   });
   useEffect(()=>()=>{document.body.style.cursor='';},[]);
+  useEffect(()=>()=>edgeSource.dispose(),[edgeSource]);
 
   const onHover=(event:ThreeEvent<PointerEvent>)=>{
     event.stopPropagation();
@@ -56,6 +59,11 @@ export function CameraNormalGizmo({side,onToggle}:{
         <meshBasicMaterial color={hovered?'#32a779':'#268b62'}
           toneMapped={false}/>
       </mesh>
+      {/* True black CAD-style silhouette on all twelve box edges. */}
+      <lineSegments raycast={()=>null} renderOrder={4}>
+        <edgesGeometry args={[edgeSource,1]}/>
+        <lineBasicMaterial color="#101411" toneMapped={false}/>
+      </lineSegments>
       {/* Cylinder and cone are actual 3D meshes along the board normal.
           Reversing the whole arrow makes its tip project below the board
           in solder-up mode, without rotating the green board itself. */}
