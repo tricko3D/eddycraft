@@ -72,15 +72,5 @@ export function saveAssemblyViewSettings(
 export function toggleAssemblyLayer(
   view:AssemblyViewSettings,layer:AssemblyLayer,
 ):AssemblyViewSettings {
-  const next=!view.visibility[layer];
-  if(layer==='components' && !next) {
-    // Footprint-only inspection must remain useful from either face of the
-    // board, regardless of whether the mounted component is above or below.
-    // Individual footprint toggles are still independent after this action.
-    return {...view,visibility:{
-      ...view.visibility,components:false,
-      footprintComponentSide:true,footprintSolderSide:true,
-    }};
-  }
-  return {...view,visibility:{...view.visibility,[layer]:next}};
+  return {...view,visibility:{...view.visibility,[layer]:!view.visibility[layer]}};
 }
