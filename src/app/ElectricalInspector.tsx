@@ -1,7 +1,7 @@
 import {useMemo} from 'react';
 import {useEditor} from './store';
 import {analyzeElectrical} from '../domain/electrical';
-import {candidateWireJunctions} from '../domain/wire-editing';
+import {candidateWireJunctions,candidateWireHoleTaps} from '../domain/wire-editing';
 
 function nameOfWire(index:number){return 'Wire '+String(index+1).padStart(3,'0');}
 
@@ -16,10 +16,12 @@ export function ElectricalInspector({wireId}:{wireId:string}){
   const removeBend=useEditor(s=>s.removeSelectedWireBend);
   const setWireNet=useEditor(s=>s.setWireNet);
   const addWireTap=useEditor(s=>s.addWireTap);
+  const addWireHoleTap=useEditor(s=>s.addWireHoleTap);
   const removeJunction=useEditor(s=>s.removeJunction);
   const wire=project.wires.find(w=>w.id===wireId);
   const electrical=useMemo(()=>analyzeElectrical(project),[project]);
   const candidates=useMemo(()=>candidateWireJunctions(project,wireId),[project,wireId]);
+  const candidateHoles=useMemo(()=>candidateWireHoleTaps(project,wireId),[project,wireId]);
   if(!wire)return null;
   const knownNets=[...new Set((project.kicad?.components??[])
     .flatMap(c=>Object.values(c.pins)).filter(Boolean))].sort();
@@ -93,6 +95,14 @@ export function ElectricalInspector({wireId}:{wireId:string}){
           <button type="button" onClick={()=>removeJunction(j.id)}
             title="Remove explicit electrical joint">Remove</button>
         </div>)}
+        {candidateHoles.length>0&&<div className="property-control-label">Unsoldered board-hole contacts</div>}
+        {candidateHoles.map(({boardId,hole})=><button key={boardId+':'+hole.column+':'+hole.row}
+          type="button" className="phase5-tap-button"
+          onClick={()=>addWireHoleTap(wireId,boardId,hole)}>
+          Solder to {boardId===project.boardInstances?.[0].id?'Board 1':
+            (project.boardInstances?.find(b=>b.id===boardId)?.name??boardId)},
+          C{hole.column+1}, R{hole.row+1}
+        </button>)}
         {pending.length>0&&<div className="property-control-label">Unsoldered conductor crossings</div>}
         {pending.slice(0,8).map(candidate=>{
           const index=project.wires.findIndex(w=>w.id===candidate.otherWireId);
