@@ -206,6 +206,8 @@ export interface ProjectDocument {
   wires: WirePath[];
   /** User-authored solder contacts. Missing on pre-Phase-5 project files. */
   junctions?: ElectricalJunction[];
+  /** Per-assembly net display colours, independent of the read-only KiCad source. */
+  netColors?: Record<string,string>;
   /** Optional for existing 0.1 projects saved before physical placement. */
   placements?: ComponentPlacement[];
   kicad?: KiCadImport;
@@ -344,6 +346,11 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
       }
     }
   }
+  if(candidate.netColors!==undefined &&
+    (!candidate.netColors||typeof candidate.netColors!=='object'||
+     Array.isArray(candidate.netColors)||
+     !Object.values(candidate.netColors).every(color=>
+       typeof color==='string' && /^#[0-9a-f]{6}$/i.test(color))))return false;
   if(candidate.componentBoardAssignments!==undefined){
     if(!candidate.componentBoardAssignments||
       typeof candidate.componentBoardAssignments!=='object'||
