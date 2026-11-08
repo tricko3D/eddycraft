@@ -33,6 +33,17 @@ KiCad net names use stable hashed colors; unassigned conductors retain a neutral
 physical status until a unique net is established. A net contradiction reports
 an electrical short rather than assigning an arbitrary color.
 
+The Assembly Browser includes a **Nets** section sourced from every named
+KiCad component-pin net, including nets with unplaced components. Each net
+shows its pin count and remaining missing physical links or unresolved pad
+locations. Expanding a net lists component pin references, and selecting a
+net highlights the corresponding graph-connected physical pads and wires.
+Net selection is transient and does not dirty the saved assembly.
+
+Airwires are vivid, screen-width red debugging lines rendered without depth
+occlusion on either side of the boards, independent of the net-specific colors
+of physical wires. They never capture pointer input.
+
 Electrical airwires show the minimum set of straight display links between
 disconnected groups of *placed* KiCad pins. They are never saved routes and can
 be independently hidden via the Assembly visibility menu. Pins with missing
