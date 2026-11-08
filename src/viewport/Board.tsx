@@ -293,8 +293,9 @@ function HoleHalo({board,hole,color}:{
   );
 }
 
-export function Board({displayStyle='shaded',definition,interactive=true,onSelect,boardId='board-primary'}:{
+export function Board({displayStyle='shaded',definition,showCopper=true,interactive=true,onSelect,boardId='board-primary'}:{
   displayStyle?:AssemblyDisplayStyle;
+  showCopper?:boolean;
   definition?:BoardDefinition;
   interactive?:boolean;
   onSelect?:()=>void;
@@ -312,9 +313,11 @@ export function Board({displayStyle='shaded',definition,interactive=true,onSelec
       else if(interactive)useEditor.getState().clearSelection();
     }}>
       <BoardBody board={board} displayStyle={displayStyle} pointerActive={!moveActive}/>
-      <BoardPads board={board} displayStyle={displayStyle}/>
-      <EdgeRailCopper board={board} displayStyle={displayStyle}/>
-      <MountingHoleRims board={board} displayStyle={displayStyle}/>
+      {showCopper && <>
+        <BoardPads board={board} displayStyle={displayStyle}/>
+        <EdgeRailCopper board={board} displayStyle={displayStyle}/>
+        <MountingHoleRims board={board} displayStyle={displayStyle}/>
+      </>}
       {interactive && !moveActive && <HoleHitTargets board={board} boardId={boardId} />}
     </group>
   );
