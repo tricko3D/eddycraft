@@ -730,7 +730,7 @@ function Inspector({onChangeBoard,onRotateBoard}:{
             </PropertySection>
             {placement && <PropertySection title="Physical placement">
               {placement.freePositionMm
-                ? <PropertyRow label="Free position" value={`X ${formatMm(placement.freePositionMm[0])} · Z ${formatMm(placement.freePositionMm[1])} mm`} mono />
+                ? <PropertyRow label="Free position" value={`X ${formatMm(placement.freePositionMm[0])} · Y ${formatMm(placement.freePositionMm[1])} mm`} mono />
                 : <PropertyRow label="Anchor hole" value={`C${placement.anchorHole.column + 1} · R${placement.anchorHole.row + 1}`} mono />}
               <PropertyRow label="Rotation" value={`${(placement.rotationDeg ??
                   placement.rotationQuarterTurns*90).toFixed(1)}°`} mono />
@@ -779,8 +779,8 @@ function Inspector({onChangeBoard,onRotateBoard}:{
             </PropertySection>
             <PropertySection title="World coordinates">
               <PropertyRow label="X" value={`${formatMm(holeCoordinates[0])} mm`} mono />
-              <PropertyRow label="Y" value={`${formatMm(holeCoordinates[1])} mm`} mono />
-              <PropertyRow label="Z" value={`${formatMm(holeCoordinates[2])} mm`} mono />
+              <PropertyRow label="Y" value={`${formatMm(holeCoordinates[2])} mm`} mono />
+              <PropertyRow label="Z" value={`${formatMm(holeCoordinates[1])} mm`} mono />
             </PropertySection>
 
           </>
