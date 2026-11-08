@@ -39,6 +39,10 @@ shows its pin count and remaining missing physical links or unresolved pad
 locations. Expanding a net lists component pin references, and selecting a
 net highlights the corresponding graph-connected physical pads and wires.
 Net selection is transient and does not dirty the saved assembly.
+The browser and Properties display local root-sheet names without their sole
+leading slash (for example `/STEP` displays `STEP`). Hierarchical names
+such as `/MotorDriver/STEP` are left intact. The formatter never alters
+KiCad import values, persisted wire net IDs, net colour keys or connectivity.
 Generated KiCad `unconnected-(...)` NC names are deliberately excluded
 from routable nets, missing-connection reports and the browser without rewriting
 the original KiCad source. Named genuine single-pin nets are still shown.
