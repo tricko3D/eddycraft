@@ -204,8 +204,9 @@ function Scene({ visibility, displayStyle, cameraCommand, navigationInput, viewS
       <BoardProjectionBridge onProjector={onProjector}/>
       <GizmoHelper alignment="bottom-right" margin={[68, 68]}>
         <GizmoViewport axisColors={CAD_AXIS_COLORS} labels={CAD_AXIS_LABELS} labelColor="#ffffff" />
-        <CameraNormalGizmo side={viewSide} onToggle={onToggleSide}/>
       </GizmoHelper>
+      {/* Independent camera-anchored 3D mesh: no rotating GizmoHelper parent. */}
+      <CameraNormalGizmo side={viewSide} onToggle={onToggleSide}/>
       <ViewportReady key={viewportEpoch} onReady={onViewportReady}/>
     </>
   );
