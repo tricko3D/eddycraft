@@ -24,19 +24,33 @@ Read this file before modifying any code. The repository owner delegates technic
   transient viewport state, not serialized into the project. Render the
   normal-selection control as a **clickable 3D instrument within GizmoHelper's
   HUD scene**, spatially associated with the orientation axes, not an HTML
-  button over the canvas. It has a depth-bearing board plate and an actual
-  directional arrow, labelled Component up or Solder up. Use only local
-  generated texture art; do not rely on network fonts or images.
+  button over the canvas. The plate stays screen-aligned and position-fixed
+  as the compass turns: counteract its parent GizmoHelper quaternion every
+  frame. It is a plain green, depth-bearing rectangle with a black directional
+  arrow. Clicking reverses only the arrow's up/down orientation and the camera
+  normal, not the green plate. Avoid text, textures or labels on the plate.
+  The compass uses CAD-facing axis labels X/Y/Z with Z upward, even though
+  Three.js internal axes remain X/Y/Z with Y upward. Map world X -> CAD X,
+  world Z -> CAD Y, world Y -> CAD Z. Display the same mapping in the
+  properties inspector without changing any serialized coordinates.
 - Loading feedback is managed by one transient concurrency-safe registry in
   `src/app/loading-tasks.ts`. Track native KiCad import and project open as
   indeterminate tasks, native model preparation as completed/total footprints,
   selected/placed component models by their actual record readiness, and
-  viewport canvas (re)mount/reset until its first rendered frames. Display
-  non-blocking progress in the app and an in-dialog message at startup, with
-  a short delay to avoid flashes on instant operations. A task's owner must
-  always finish it on failure, cancellation, or component cleanup, and one
-  completed task must never hide another active task. Never fabricate percent
-  progress for operations that provide no measurable completion count.
+  viewport canvas (re)mount/reset until its first rendered frames. The
+  loading status lives **inside the viewport**, not in a separate fixed app
+  footer. Foreground operations such as Place All and viewport resets blur
+  the viewport with a centered loading card. Model conversion in the
+  background uses a small nonblocking indicator inside the viewport, so long
+  KiCad model conversions do not prevent editing. A startup import can use
+  its existing dialog. Do not invent progress for an operation with no counts.
+  A task's owner must finish it on failure, cancellation or cleanup.
+  Place All is time-sliced across candidate checks with
+  `planPlaceAllSteps` / `planPlaceAllAsync`, and must yield the UI frame
+  before processing so the blur and progress paint instead of freezing.
+  Both synchronous and asynchronous flows use the same planner and the
+  same atomic document update for correct undo, validation, and collision
+  behavior.
 
 - The sole physical editing viewport is 3D. A read-only KiCad schematic viewer is planned.
 - SolidWorks-inspired left project tree, configurable inverted wheel zoom, rectangular S shortcut bar, W wiring tool. **Never overwrite mouse navigation for trackpads:** Mouse mode preserves middle-mouse orbit/right-button pan. Trackpad mode uses primary-button orbit/right-button pan. Settings has Auto, Mouse and Trackpad choices persisted across sessions. Auto uses Rust native device enumeration (Apple HID/Windows PnP) with a mouse-first mixed-device rule and a manual override, because WebView events cannot reliably identify which device produced an individual synthesized click.
