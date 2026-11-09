@@ -7,6 +7,7 @@ export function wiredBoardIds(project:ProjectDocument):Set<string> {
   const ids=new Set<string>();
   for(const wire of project.wires){
     ids.add(wire.start.boardId??primary);
+    if(wire.end.kind==='connected')ids.add(wire.end.boardId);
     for(const joint of wire.throughHoles??[])ids.add(joint.boardId??primary);
   }
   return ids;
