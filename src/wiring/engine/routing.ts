@@ -3,7 +3,7 @@ import {assemblyBoards} from '../../domain/document';
 import type {Heading,Vec3} from '../../domain/geometry';
 import {boardAtWorldXZ} from '../../domain/geometry/board-frames';
 import type {PhysicalWire} from '../model/wire';
-import {validateWireProposal} from './collisions';
+import {validateWireProposal,type ComponentObstacle} from './collisions';
 import {anchorPoint,undersideUpDestination} from './connections';
 import {delta,equal,orthogonal,simplify,EPS} from './geometry';
 
@@ -34,6 +34,7 @@ export interface WireProposal {
  */
 export function validatePhysicalProposal(
   project:ProjectDocument,wire:PhysicalWire,others:readonly PhysicalWire[],
+  obstacles:readonly ComponentObstacle[]=[]
 ):string|null {
   const board=assemblyBoards(project).find(item=>item.id===wire.start.boardId);
   const initial=anchorPoint(project,wire.start);
@@ -46,7 +47,7 @@ export function validatePhysicalProposal(
     if(!ending||!equal(ending,wire.points.at(-1)!))
       return 'The destination does not terminate on its declared drilled hole';
   }
-  const collisions=validateWireProposal(project,wire,others);
+  const collisions=validateWireProposal(project,wire,others,obstacles);
   return collisions.length
     ?'Invalid physical route: '+collisions[0].code
     :null;
@@ -63,6 +64,7 @@ export function extrudeWire(
   axis:Vec3,
   signedSteps:number,
   others:readonly PhysicalWire[],
+  obstacles:readonly ComponentObstacle[]=[],
 ):WireProposal {
   if(source.end.kind!=='open')
     return {wire:null,error:'Reopen the connected end before extruding'};
@@ -105,7 +107,7 @@ export function extrudeWire(
         points.push(target);
         const completed:PhysicalWire={...source,points:simplify(points),
           end:{kind:'connected',anchor}};
-        const error=validatePhysicalProposal(project,completed,others);
+        const error=validatePhysicalProposal(project,completed,others,obstacles);
         return {wire:error?null:completed,error};
       }
     }
@@ -123,6 +125,6 @@ export function extrudeWire(
   const output={...source,points:simplify(points)};
   if(output.points.length<2||equal(output.points.at(-1)!,source.points.at(-1)!))
     return {wire:null,error:'Wire cannot retract past its physical starting anchor'};
-  const error=validatePhysicalProposal(project,output,others);
+  const error=validatePhysicalProposal(project,output,others,obstacles);
   return {wire:error?null:output,error};
 }
