@@ -35,9 +35,18 @@ export function netsForBrowser(project:ProjectDocument,
     [pin.componentId+'\0'+pin.padNumber,pin]));
   const unconnected:NetBrowserPin[]=[];
   const connectedRoots=new Set<string>();
+  const pinRoots=new Map<string,number>();
   for(const wire of project.wires){
     const root=graph.groups['wire:'+wire.id];
     if(root)connectedRoots.add(root);
+  }
+  // A group may also be physically connected by a shared soldered hole
+  // without having a discrete wire segment. Do not mark those pins OPEN.
+  for(const pin of graph.pins){
+    const root=graph.groups[pin.id];
+    if(!root||!pin.hole)continue;
+    const key=pin.netId+'\0'+root;
+    pinRoots.set(key,(pinRoots.get(key)??0)+1);
   }
   for(const source of project.kicad?.components??[]){
     for(const [number,id] of Object.entries(source.pins)){
@@ -49,11 +58,12 @@ export function netsForBrowser(project:ProjectDocument,
       }
       const physicalPin=physical.get(source.id+'\0'+number);
       const pin:NetBrowserPin={componentId:source.id,
-        reference:source.reference,number,physical:Boolean(physicalPin)};
+        reference:source.reference,number,physical:Boolean(physicalPin?.hole)};
       item.pins.push(pin);
-      if(!physicalPin)item.missingPins++;
+      if(!pin.physical)item.missingPins++;
       const root=physicalPin?graph.groups[physicalPin.id]:undefined;
-      if(!root||!connectedRoots.has(root))unconnected.push(pin);
+      if(!root||(!connectedRoots.has(root)&&
+        (pinRoots.get(id+'\0'+root)??0)<2))unconnected.push(pin);
     }
   }
   for(const air of graph.airwires){
