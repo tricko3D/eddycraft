@@ -95,6 +95,8 @@ Priority (highest first):
 3. Physical wire segment targets.
 4. Component/footprint bodies.
 
+**Wire edit mode override:** gizmo handles remain first, but physical wire segments rank above pads and component bodies. A single wire target is selected immediately without an overlapping-hole popup. Multiple overlapping wires remain selectable through the ephemeral picker.
+
 Within a priority, resolve actual ray distance and stable identity. Overlapping different layers must remain available to the selection cycler rather than being lost behind the first hit. Component and footprint mesh hits map to the same parent component identity; wire-segment hits include their segment index.
 
 **Ephemeral overlapping selection, current interaction:**
@@ -164,16 +166,20 @@ A single solver should reconstruct needed adjoining orthogonal bends instead of 
 
 ## 5.33.5: Direct Segment Editing and Signed Elevation
 
-- In Wire mode, **hover a segment of the selected wire**: show a diagonal `////` construction-style highlight.
+- On hover, show a diagonal `////` construction-style highlight with alternating black and yellow stripes, independent of permanent wire colour.
+- Shift/Ctrl-click additional segments on the same wire to select them as a group. Translate selected internal segments together while the anchored ends stay fixed. Double-click a wire to select the whole wire, including all visible segments; the gizmo operates only on the movable internal sections.
 - Click that segment: its identity becomes the active segment and a **segment-specific gizmo** appears. Remove the manual dropdown/index selection workflow as the normal editor interaction.
 - Gizmo supports movement perpendicular to the segment **and vertical movement**. A user can raise a conductor enough to pass multiple other wires beneath it.
+- Gizmo arrows show a grab cursor on hover and a grabbing cursor while dragging. Other axes fade to 50% on hover and 10% while a handle is being dragged, including the endpoint extrusion gizmo.
 - During drag, rebuild adjoining bends live while preserving anchor constraints. The temporary route and its collision feedback are visible in real time. One checkmark accepts the result.
 - Show a visible signed `+N` or `-N` **layer-level label** attached to the active gizmo during vertical tip extrusion and during segment elevation changes. Increment in physically defined wire/clearance-based vertical steps; define the reference consistently for the relevant board face. The label communicates the number of levels up/down, not an unverified clearance guarantee.
 - Height change validation accounts for actual conductor diameters and surrounding geometry.
 
 ## 5.33.6: Pliers Cutting and Topology
 
-Add a Cut / pliers tool within Wiring, snapping candidate cut positions to valid board pin-grid positions on the selected conductor. Cutting is a topology operation, not merely deleting polyline vertices.
+The Pliers command is visible only during an active Wire editing session. The scissors cursor and a red plane at 50% opacity, normal to the hovered conductor segment, preview the single cut position. A **single click** cuts at the projected 3D point on that segment, without requiring a second cut or a board-grid hole. A two-ended conductor becomes two independent anchored wires with open cut ends; cutting an unfinished wire retains its anchored piece and discards the unanchored offcut because floating scraps are not part of the physical wire document. Cutting is a topology operation, not merely deleting polyline vertices.
+
+**Optional two-cut isolation:** Shift-click the first position, then click a second position. Both positions must snap to valid drilled-grid locations on the selected conductor. The existing contextual decision is shown for the isolated middle section.
 
 For two cuts isolating a middle span, show a small **custom contextual dialog at the cursor** *before committing*:
 
