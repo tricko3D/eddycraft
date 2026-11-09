@@ -5,6 +5,8 @@ Not merged or marked product-owner accepted. Electrical correctness must be
 checked in representative native single-board and joined-board assemblies
 before the phase is closed.
 
+> **Next planned replacement:** [Phase 5.33: Wire System V2 + Unified CAD Selection](phase5.33-wire-system-v2.md) is the approved future architecture, including the no-migration cutover and new wire/selection contracts. The implementation described below is the current Phase 5 baseline, not the final 5.33 design.
+
 ## Architecture
 
 The immutable ProjectDocument remains authoritative. The source KiCad import
