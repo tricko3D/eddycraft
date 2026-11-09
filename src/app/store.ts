@@ -378,6 +378,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       set({...pushDocument(state,{...updated,junctions:joints}),
         activeWireId:null,selectedWireId:pieces[0].id,
         selectedWireSegmentIndex:null,selectedWireSegmentIndices:[],
+        selectedWireVertexIndices:[],selectedWireVertexIndex:null,
         selectedWholeWire:false,
         wireCutFirst:null,wireCutDecision:null,notice:null});
       return;
@@ -1269,6 +1270,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       activeWireId: wire.id,
       selectedWireId: wire.id,
       selectedWireSegmentIndex:null,selectedWireSegmentIndices:[],
+      selectedWireVertexIndices:[],selectedWireVertexIndex:null,
       selectedWholeWire:false,
       selectedHole: null,
       pendingDisconnectHole:null,
@@ -1352,7 +1354,8 @@ export const useEditor = create<EditorState>((set, get) => ({
     set({...pushDocument(state,{...state.document,
       wires:state.document.wires.map(w=>w.id===wire.id?proposal.route!:w)}),
       activeWireId:null,selectedWireId:wire.id,selectedWireSegmentIndex:null,
-      selectedWireSegmentIndices:[],selectedWholeWire:false,
+      selectedWireSegmentIndices:[],selectedWireVertexIndices:[],
+      selectedWireVertexIndex:null,selectedWholeWire:false,
       notice:null});
     return true;
   },
@@ -1601,6 +1604,8 @@ export const useEditor = create<EditorState>((set, get) => ({
       selectedWireId: state.selectedWireId === id ? null : state.selectedWireId,
       selectedWireSegmentIndex:state.selectedWireId===id?null:state.selectedWireSegmentIndex,
       selectedWireSegmentIndices:state.selectedWireId===id?[]:state.selectedWireSegmentIndices,
+      selectedWireVertexIndices:state.selectedWireId===id?[]:state.selectedWireVertexIndices,
+      selectedWireVertexIndex:state.selectedWireId===id?null:state.selectedWireVertexIndex,
       selectedWholeWire:state.selectedWireId===id?false:state.selectedWholeWire,
       activeWireId: state.activeWireId === id ? null : state.activeWireId,
       notice: 'Wire deleted. Undo with Ctrl+Z.',
@@ -1639,6 +1644,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     if(decision.kind==='reject')return {notice:decision.reason};
     return {activeWireId:null,selectedWireId:null,
       selectedWireSegmentIndex:null,selectedWireSegmentIndices:[],
+      selectedWireVertexIndices:[],selectedWireVertexIndex:null,
       selectedWholeWire:false,shortcutOpen:false,notice:null};
   }),
   finishWire: () => {
