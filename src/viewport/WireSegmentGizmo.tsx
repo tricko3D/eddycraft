@@ -204,7 +204,7 @@ export function WireSegmentGizmo({project,wire,segmentIndex,segmentIndices,verte
   project:ProjectDocument;wire:WirePath;segmentIndex:number;
   segmentIndices:readonly number[];
   vertexIndices?:readonly number[];
-  onPreview:(wire:WirePath|null)=>void;
+  onPreview:(wire:WirePath|null,delta?:Vec3)=>void;
   onGesture:(active:boolean)=>void;
 }) {
   const [active,setActive]=useState<number|null>(null);
@@ -212,7 +212,7 @@ export function WireSegmentGizmo({project,wire,segmentIndex,segmentIndices,verte
   const [previewOffset,setPreviewOffset]=useState<Vec3>([0,0,0]);
   const updatePreview=(candidate:WirePath|null,delta?:Vec3)=>{
     setPreviewOffset(delta??[0,0,0]);
-    onPreview(candidate);
+    onPreview(candidate,delta);
   };
   const selected=segmentIndices.length?segmentIndices:
     vertexIndices.length?[]:[segmentIndex];
