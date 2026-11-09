@@ -89,7 +89,7 @@ export function extrudeWire(
     point[2]+amount*direction[2],
   ];
   let remaining=Math.abs(signedSteps)*step;
-  const points=source.points.map(p=>[...p] as Vec3);
+  const points=source.points.map((p):Vec3=>[p[0],p[1],p[2]]);
   while(remaining>EPS&&points.length>1){
     const tail=points.at(-1)!,previous=points.at(-2)!;
     const segment=delta(tail,previous);
