@@ -18,6 +18,7 @@ import {worldGizmoLayout,groupGizmoLayout} from './gizmos/world-frame';
 import {canMoveSelection} from '../editor/selection-policy';
 import { useModelAssets,prioritizeFootprint } from './model-assets';
 import {beginLoading,type LoadingSession} from '../app/loading-tasks';
+import {useCadPick} from '../cad-interaction/pick-context';
 
 function PlacedModel({ component, footprint, placement, board, solderedSites, tool,
   preview = false, warning = false, collisionPhase,
@@ -47,6 +48,7 @@ function PlacedModel({ component, footprint, placement, board, solderedSites, to
   const boardJoining=useEditor(state=>state.editSession?.kind==='board-join');
   const wireEditing=useEditor(state=>state.editSession?.kind==='wire');
   const [hovered,setHovered]=useState(false);
+  const pick=useCadPick();
   // The selected part exclusively owns the movement tool until Space.
   // Non-selected models must not steal the move gizmo through 3D raycasts.
   const interactive=!boardJoining && !wireEditing && componentAcceptsPointer(tool,preview);
@@ -61,7 +63,11 @@ function PlacedModel({ component, footprint, placement, board, solderedSites, to
   const model = useModelAssets(state => state.records[component.footprint]);
   const resolvedFootprint = footprint ?? model?.footprint;
   const frame = componentFrame(board,placement,resolvedFootprint);
-  const selectPart=(additive:boolean)=>{
+  const selectPart=(additive:boolean,event?:MouseEvent)=>{
+    if(event&&pick){
+      pick({kind:'component',id:component.id},event,additive);
+      return;
+    }
     const state=useEditor.getState();
     if(blockedByMove&&!additive)return;
     if(additive)state.toggleComponentSelection(component.id);
@@ -77,6 +83,7 @@ function PlacedModel({ component, footprint, placement, board, solderedSites, to
   };
   return <>
     {showComponentGeometry && <group position={frame.position} rotation={[0,frame.rotationY,0]}
+      userData={interactive?{cadPick:{kind:'component',id:component.id}}:{}}
       onPointerOver={interactive ? event=>{
         event.stopPropagation();
         // The body is selectable, but it is not a drag handle. The real
@@ -89,7 +96,7 @@ function PlacedModel({ component, footprint, placement, board, solderedSites, to
       } : undefined}
       onClick={interactive ? event => {
         event.stopPropagation();
-        selectPart(event.nativeEvent.ctrlKey||event.nativeEvent.metaKey);
+        selectPart(event.nativeEvent.ctrlKey||event.nativeEvent.metaKey,event.nativeEvent);
       } : undefined}
       onContextMenu={interactive ? event => {
         event.stopPropagation();
