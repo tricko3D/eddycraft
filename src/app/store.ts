@@ -22,6 +22,7 @@ import {electricalForProject} from '../domain/electrical';
 import {connectToHole,detachConnectedEnd,anchorForHole,anchorPoint} from '../wiring/engine/connections';
 import {isRoutableKiCadNet} from '../domain/kicad-nets';
 import {validateWireProposal} from '../wiring/engine/collisions';
+import {componentObstacles} from '../wiring/editor/component-obstacles';
 import {extrudeWire,headingOf,validatePhysicalProposal} from '../wiring/engine/routing';
 import {displaceSegment,insertBend,removeBend} from '../wiring/engine/segments';
 import {validJunction,validJunctionsAfterEdit,addSolderJunction} from '../wiring/engine/electrical';
@@ -372,7 +373,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     const unrelated=state.document.wires.filter(w=>w.id!==original.id);
     if(pieces.some(piece=>validatePhysicalProposal(state.document,piece,[
       ...unrelated,...pieces.filter(other=>other.id!==piece.id),
-    ]))){
+    ],componentObstacles(state.document)))){
       set({notice:'The cut would produce an invalid or colliding physical conductor.'});
       return false;
     }
@@ -1210,11 +1211,13 @@ export const useEditor = create<EditorState>((set, get) => ({
     const heading=Math.abs(last[2]-before[2])>Math.abs(last[0]-before[0])
       ?'z' as const:'x' as const;
     const others=state.document.wires.filter(w=>w.id!==wire.id);
-    const proposal=connectToHole(state.document,wire,anchor,others,heading);
+    const proposal=connectToHole(state.document,wire,anchor,others,heading,
+      componentObstacles(state.document));
     if(!proposal.route){
       set({notice:proposal.reason??'No clear route to the destination.'});return false;
     }
-    if(validatePhysicalProposal(state.document,proposal.route,others)||
+    if(validatePhysicalProposal(state.document,proposal.route,others,
+      componentObstacles(state.document))||
       !validJunctionsAfterEdit(state.document,proposal.route)){
       set({notice:'Destination cannot be connected physically.'});return false;
     }
@@ -1239,7 +1242,8 @@ export const useEditor = create<EditorState>((set, get) => ({
     const state=get(),wire=state.document.wires.find(w=>w.id===state.activeWireId);
     if(!wire||wire.end.kind!=='open')return false;
     const others=state.document.wires.filter(w=>w.id!==wire.id);
-    const proposal=extrudeWire(state.document,wire,axisFor(direction,headingOf(wire)),steps,others);
+    const proposal=extrudeWire(state.document,wire,axisFor(direction,headingOf(wire)),
+      steps,others,componentObstacles(state.document));
     if(!proposal.wire||!validJunctionsAfterEdit(state.document,proposal.wire))return false;
     set({...pushDocument(state,{...state.document,
       wires:state.document.wires.map(w=>w.id===wire.id?proposal.wire!:w)}),
@@ -1253,7 +1257,8 @@ export const useEditor = create<EditorState>((set, get) => ({
       JSON.stringify(next.start)!==JSON.stringify(original.start)||
       next.diameterMm!==original.diameterMm||
       validatePhysicalProposal(state.document,next,
-        state.document.wires.filter(w=>w.id!==next.id))||
+        state.document.wires.filter(w=>w.id!==next.id),
+        componentObstacles(state.document))||
       !validJunctionsAfterEdit(state.document,next))return false;
     set({...pushDocument(state,{...state.document,
       wires:state.document.wires.map(w=>w.id===next.id?next:w)}),
@@ -1268,7 +1273,8 @@ export const useEditor = create<EditorState>((set, get) => ({
       JSON.stringify(original.start)!==JSON.stringify(next.start)||
       JSON.stringify(original.end)!==JSON.stringify(next.end)||
       validatePhysicalProposal(state.document,next,
-        state.document.wires.filter(w=>w.id!==next.id))||
+        state.document.wires.filter(w=>w.id!==next.id),
+        componentObstacles(state.document))||
       !validJunctionsAfterEdit(state.document,next))return false;
     set({...pushDocument(state,{...state.document,
       wires:state.document.wires.map(w=>w.id===next.id?next:w)}),notice:null});
@@ -1301,7 +1307,8 @@ export const useEditor = create<EditorState>((set, get) => ({
       direction==='y'?[0,steps*pitch,0]:[0,0,steps*pitch];
     const others=state.document.wires.filter(w=>w.id!==wire.id);
     const changed=displaceSegment(wire,i,delta,others);
-    if(!changed||validatePhysicalProposal(state.document,changed,others)||
+    if(!changed||validatePhysicalProposal(state.document,changed,others,
+      componentObstacles(state.document))||
       !validJunctionsAfterEdit(state.document,changed))return false;
     set({...pushDocument(state,{...state.document,
       wires:state.document.wires.map(w=>w.id===wire.id?changed:w)}),notice:null});
