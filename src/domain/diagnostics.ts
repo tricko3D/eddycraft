@@ -85,12 +85,8 @@ export function collectDiagnostics(
     }
   }
   for(const wire of doc.wires) {
-    const contacts=[{boardId:wire.start.boardId??boards[0].id,hole:wire.start.hole},
-      ...(wire.end.kind==='connected'
-        ?[{boardId:wire.end.boardId,hole:wire.end.hole}]:[]),
-      ...(wire.throughHoles??[]).map(joint=>({
-        boardId:joint.boardId??boards[0].id,hole:joint.hole,
-      }))];
+    const contacts=[wire.start,
+        ...(wire.end.kind==='connected'?[wire.end.anchor]:[])];
     if(contacts.some(({boardId,hole})=>{
       const board=boards.find(item=>item.id===boardId);
       return !board||!boardHasHole(board.definition,hole.column,hole.row);
