@@ -86,7 +86,7 @@ The shared selector must not know what Move, Wire or Cut means. It resolves *whi
 
 **Board picking.** Remove selectable board-substrate raycasts entirely, not just lower their priority. Keep board selection through the editor/browser. Render geometry and board-hole targets are separate. No user action on empty green board may secretly select it.
 
-**Semantic raycasting.** Collect all valid intersections at the pointer location. Map meshes to unique selectable targets, deduplicate multiple hits for the same object, discard decoration, invisible previews and the substrate. Preserve actual geometry/face information for top and underside picking.
+**Semantic raycasting.** Intersect genuine selectable geometry and model occluders, but restrict the resulting pointer hits to the nearest visually accessible surface layer, with a small tolerance for wire vertices/edges. Meshes behind a rendered board or component must not be interactable through it. In Wire mode the active conductor wins only among near-coplanar candidates, never through a solid visible obstruction. The raycaster far bound follows the actual current boards, wires, and component envelopes rather than remaining fixed to the camera's maximum far plane.
 
 Priority (highest first):
 
@@ -97,7 +97,7 @@ Priority (highest first):
 
 **Wire edit mode override:** gizmo handles remain first, but physical wire segments rank above pads and component bodies. A single wire target is selected immediately without an overlapping-hole popup. Multiple overlapping wires remain selectable through the ephemeral picker.
 
-Within a priority, resolve actual ray distance and stable identity. Overlapping different layers must remain available to the selection cycler rather than being lost behind the first hit. Component and footprint mesh hits map to the same parent component identity; wire-segment hits include their segment index.
+Actual camera-ray distance determines the visible picking layer first; selection priority resolves only closely overlapping targets. The overlap cycler is intentionally restricted to that near layer and must never expose distant hidden pads or components. Component hover materials and wire hatch overlays are noninteractive visual layers, not replacement picking meshes. Wire edges and vertices retain distinct identities within the same surface layer.
 
 **Ephemeral overlapping selection, current interaction:**
 
@@ -168,7 +168,7 @@ A single solver should reconstruct needed adjoining orthogonal bends instead of 
 
 - On hover, show a diagonal `////` construction-style highlight with alternating black and yellow stripes, independent of permanent wire colour.
 - Each vertex and each edge is independently selectable. A normal click selects that particular element, **Ctrl-click on Windows or Cmd-click on macOS** adds/removes individual vertices and edges from the group, and **Shift-click selects the entire wire**. Group movement preserves stationary anchors. No double-click shortcut is required.
-- An open endpoint vertex activates extrusion arrows. Internal vertices, including corner bends, are move-only targets, and anchored vertices remain fixed. Endpoint selection and edge selection must not accidentally activate one another.
+- **Entering Wire mode or starting a wire automatically shows the existing extrusion gizmo at an active open endpoint.** The gizmo stays attached to the *new final vertex* as a wire is extended. Clicking an open endpoint also activates the arrows explicitly; internal vertices, including corners, are move-only targets, and soldered anchors remain fixed. Vertex selection must not remove this established automatic extrusion behavior.
 - Click that segment: its identity becomes the active segment and a **segment-specific gizmo** appears. Remove the manual dropdown/index selection workflow as the normal editor interaction.
 - Gizmo supports movement perpendicular to the segment **and vertical movement**. A user can raise a conductor enough to pass multiple other wires beneath it.
 - Gizmo arrows show a grab cursor on hover and a grabbing cursor while dragging. Other axes fade to 50% on hover and 10% while a handle is being dragged, including the endpoint extrusion gizmo.
@@ -182,7 +182,9 @@ A single solver should reconstruct needed adjoining orthogonal bends instead of 
 
 ## 5.33.6: Pliers Cutting and Topology
 
-The Pliers command is visible only during an active Wire editing session. The scissors cursor and a red plane at 50% opacity, normal to the hovered conductor segment, preview the single cut position. A **single click** cuts at the projected 3D point on that segment, without requiring a second cut or a board-grid hole. A two-ended conductor becomes two independent anchored wires with open cut ends; cutting an unfinished wire retains its anchored piece and discards the unanchored offcut because floating scraps are not part of the physical wire document. Cutting is a topology operation, not merely deleting polyline vertices.
+The Pliers command is visible only during an active Wire editing session. The scissors cursor and a red plane at 50% opacity, normal to the hovered conductor segment, preview the single cut position. A **single click** cuts at a grid-quantized position on the segment, with vertical lead cuts snapped to physical elevation increments. The red plane uses exactly the same position as the committed split. A two-ended conductor becomes two independent anchored wires with open cut ends; cutting an unfinished wire retains its anchored piece and discards the unanchored offcut because floating scraps are not part of the physical wire document. Cutting is a topology operation, not merely deleting polyline vertices.
+
+**Unresolved acceptance feedback:** The previous single-cut implementation silently deletes an unanchored tail when the original wire's far endpoint was open. This is not accepted behavior. A keep/delete decision is required whenever a cut produces such a floating section. The exact board-hole placement interaction for retaining a *single-cut* loose tail must be agreed before implementing it; do not pretend that the two-hole choices available to a two-cut isolation already exist for a one-cut split.
 
 **Optional two-cut isolation:** Shift-click the first position, then click a second position. Both positions must snap to valid drilled-grid locations on the selected conductor. The existing decision remains: delete the isolated middle section, or keep it by soldering both its ends to their chosen board holes, including when the original wire had an open far end.
 
