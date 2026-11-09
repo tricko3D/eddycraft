@@ -86,6 +86,8 @@ export function collectDiagnostics(
   }
   for(const wire of doc.wires) {
     const contacts=[{boardId:wire.start.boardId??boards[0].id,hole:wire.start.hole},
+      ...(wire.end.kind==='connected'
+        ?[{boardId:wire.end.boardId,hole:wire.end.hole}]:[]),
       ...(wire.throughHoles??[]).map(joint=>({
         boardId:joint.boardId??boards[0].id,hole:joint.hole,
       }))];
