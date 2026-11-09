@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
 import { useFrame, useThree } from '@react-three/fiber';
+import {Html} from '@react-three/drei';
 import * as THREE from 'three';
 import { useEditor } from '../app/store';
 import { axisFor, type ExtrusionDirection, type Vec3 } from '../domain/geometry';
@@ -19,6 +20,8 @@ import {gizmoScreenScale} from './gizmos/screen-size';
 import {useCadPick} from '../cad-interaction/pick-context';
 import type {CadPickTag} from '../cad-interaction/selection-resolver';
 import {WireSegmentGizmo} from './WireSegmentGizmo';
+import {physicalWireOf,endpointFromAnchor} from '../wiring/editor/proposal-adapter';
+import {undersideUpDestination,anchorPoint} from '../wiring/engine/connections';
 
 /** Six clearly visible endpoint-axis arrows, each handle supports signed drag. */
 const ARROWS: ExtrusionDirection[] = ['forward', 'backward', 'left', 'right', 'up', 'down'];
@@ -255,7 +258,7 @@ function GizmoHandle({ wire, direction, project, onPreview, onDragState, muted }
   const boards=assemblyBoards(project);
   const owner=boardAtWorldXZ(project,original[0],original[2])??
     boards.find(board=>board.id===wire.start.boardId)??boards[0];
-  const stepMm=vertical?wireDiameter(wire):owner.definition.pitchMm;
+  const stepMm=vertical?wireDiameter(wire)+.12:owner.definition.pitchMm;
   // All four handles share the exact 3D wire endpoint. Up and down travel
   // along its real vertical axis, not off to the side of the conductor.
   const visualOffset: Vec3 = [0, 0, 0];
@@ -288,6 +291,7 @@ function GizmoHandle({ wire, direction, project, onPreview, onDragState, muted }
   const screenStep = useRef({ x: 1, y: 0 });
   const candidateRef = useRef<WirePath | null>(null);
   const [hovered, setHovered] = useState(false);
+  const [verticalLevel,setVerticalLevel]=useState(0);
   const commitWireDrag = useEditor((state) => state.commitWireDrag);
 
   const color = AXIS_COLORS[direction];
@@ -351,7 +355,23 @@ function GizmoHandle({ wire, direction, project, onPreview, onDragState, muted }
         const dy=native.clientY-originalMouse.current.y;
         const steps=Math.max(-150,Math.min(150,
           Math.round((dx*sx+dy*sy)/(sx*sx+sy*sy))));
-        const candidate=steps===0?null:dragWireRoute(wire,axis,steps,project);
+        let candidate=steps===0?null:dragWireRoute(wire,axis,steps,project);
+        if(candidate&&vertical&&axis[1]>0&&wire.end.kind==='open'){
+          const attached=undersideUpDestination(project,
+            physicalWireOf(project,wire),candidate.points.at(-1)![1]);
+          if(attached){
+            const stop=anchorPoint(project,attached);
+            if(stop){
+              // Terminate on the underside pad. Never push the conductor
+              // through to the top face as part of this UP gesture.
+              candidate={...candidate,
+                points:[...candidate.points.slice(0,-1),stop],
+                end:endpointFromAnchor(attached)};
+            }
+          }
+        }
+        setVerticalLevel(vertical?
+          steps*axis[1]*(wire.start.face==='bottom'?-1:1):0);
         candidateRef.current=candidate;
         onPreview(candidate);
       },
@@ -363,6 +383,7 @@ function GizmoHandle({ wire, direction, project, onPreview, onDragState, muted }
         candidateRef.current=null;
         onPreview(null);
         setHovered(false);
+        setVerticalLevel(0);
       },
     });
   }
@@ -401,6 +422,13 @@ function GizmoHandle({ wire, direction, project, onPreview, onDragState, muted }
           hitRadius={0.38} hitLength={arrowLength}
           hitHeadRadius={0.54} renderOrder={8}/>
       </group>
+      {vertical&&verticalLevel!==0&&
+        <Html position={[0,3.6,0]} center style={{pointerEvents:'none'}}>
+          <div style={{color:'#fff',background:'#24354a',borderRadius:4,
+            padding:'3px 7px',whiteSpace:'nowrap',fontWeight:700,fontSize:12}}>
+            {verticalLevel>0?'+':''}{verticalLevel}
+          </div>
+        </Html>}
       {active && <mesh position={tip} quaternion={arrowQuaternion}>
         <coneGeometry args={[coneRadius * 1.04, 0.8, 12]} />
         <meshBasicMaterial color={highlightColor} transparent opacity={0.06}
