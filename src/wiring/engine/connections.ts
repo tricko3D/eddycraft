@@ -52,16 +52,38 @@ export function connectToHole(
   const corners:Vec3[]=currentHeading==='x'
     ?[[target[0],from[1],from[2]],[from[0],from[1],target[2]]]
     :[[from[0],from[1],target[2]],[target[0],from[1],from[2]]];
-  for(const corner of corners){
-    const points=simplify([...original.points,corner,horizontal,target]);
-    if(points.length<2||points.some((point,i)=>
-      i>0&&!orthogonal(points[i-1],point)))continue;
-    const candidate:PhysicalWire={...original,points,
+  const tryRoute=(points:Vec3[]):PhysicalWire|null=>{
+    const normalized=simplify(points);
+    if(normalized.length<2||normalized.some((point,i)=>
+      i>0&&!orthogonal(normalized[i-1],point)))return null;
+    const candidate:PhysicalWire={...original,points:normalized,
       end:{kind:'connected',anchor:destination}};
-    if(!validateWireProposal(project,candidate,otherWires).length)
-      return {route:candidate};
+    return validateWireProposal(project,candidate,otherWires).length?null:candidate;
+  };
+  for(const corner of corners){
+    const found=tryRoute([...original.points,corner,horizontal,target]);
+    if(found)return {route:found};
   }
-  return {route:null,reason:'Both one-bend paths collide or cannot be made orthogonal'};
+  // If both shortest L routes collide, try a small number of real elevated
+  // doglegs instead of silently creating an invalid wire or invoking a broad
+  // autorouter. Each uses the same physical validator as manual extrusion.
+  // A different-height crossing is only accepted when diameters and
+  // clearances genuinely permit it.
+  const elevationSign=original.start.face==='bottom'?-1:1;
+  const step=original.diameterMm+.12;
+  for(let levels=1;levels<=12;levels++){
+    const y=from[1]+elevationSign*levels*step;
+    const lift:Vec3=[from[0],y,from[2]];
+    const landing:Vec3=[target[0],y,target[2]];
+    const raisedCorners:Vec3[]=currentHeading==='x'
+      ?[[target[0],y,from[2]],[from[0],y,target[2]]]
+      :[[from[0],y,target[2]],[target[0],y,from[2]]];
+    for(const corner of raisedCorners){
+      const found=tryRoute([...original.points,lift,corner,landing,target]);
+      if(found)return {route:found};
+    }
+  }
+  return {route:null,reason:'No collision-free one-bend or elevated dogleg connection'};
 }
 export function detachConnectedEnd(wire:PhysicalWire):PhysicalWire {
   return wire.end.kind==='open'?wire:{...wire,end:{kind:'open'}};
