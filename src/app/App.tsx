@@ -415,10 +415,12 @@ function CommandStrip({ onCommand }: { onCommand: (id: CommandId) => void }) {
   const tool = useEditor(state => state.tool);
   const pendingMoveTarget=useEditor(state=>state.pendingMoveTarget);
   const wireCutMode=useEditor(state=>state.wireCutMode);
+  const inWiringMode=useEditor(state=>state.tool==='wire'&&state.editSession?.kind==='wire');
   const availability=useCommandContext();
   const visibleGroups=toolsGroups.map(group=>({
     ...group,actions:group.actions.filter(action=>
-      !action.disabled && commandAvailable(action.id,availability)),
+      !action.disabled && (action.id!=='cut-wire'||inWiringMode) &&
+      commandAvailable(action.id,availability)),
   })).filter(group=>group.actions.length>0);
   return (
     <div className="command-strip" role="toolbar" aria-label="CAD tools">
