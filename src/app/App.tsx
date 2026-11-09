@@ -1736,7 +1736,9 @@ export function App() {
             state.setTool('move');
             setActiveTab('assembly');
           }else if(action==='start-wire'){
-            state.setTool('wire');
+            if(state.activeWireId&&state.selectedHole)
+              state.connectActiveWire(state.selectedHole);
+            else state.setTool('wire');
             setActiveTab('assembly');
           }else if(action)runCommand(action);
         }
