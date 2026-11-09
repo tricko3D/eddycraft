@@ -1548,6 +1548,23 @@ export const useEditor = create<EditorState>((set, get) => ({
     const decision=editorDecision(state,'select-wire');
     if(decision.kind==='reject')return {notice:decision.reason};
     const wire=state.document.wires.find(item=>item.id===id);
+    // A staged vertex exists in the preview polyline only, not yet in
+    // document.wires. Clicking its cube must preserve the staged selection:
+    // otherwise its index aliases the original open tip and reactivates
+    // endpoint extrusion, which moves the whole trailing segment.
+    const pending=state.pendingWireVertex;
+    if(pending?.wireId===id&&vertexIndex===pending.segmentIndex+1){
+      return {
+        selectedWireId:id,
+        selectedWireVertexIndices:[vertexIndex],
+        selectedWireVertexIndex:vertexIndex,
+        selectedWireSegmentIndices:[],
+        selectedWireSegmentIndex:null,
+        selectedWholeWire:false,
+        activeWireId:null,
+        notice:null,
+      };
+    }
     if(!wire||!Number.isInteger(vertexIndex)||vertexIndex<0||
       vertexIndex>=wire.points.length)return {};
     if(state.activeWireId&&state.activeWireId!==id)
