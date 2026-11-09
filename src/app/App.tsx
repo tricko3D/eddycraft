@@ -9,7 +9,7 @@ import {
   GripVertical, Layers3, Lock, Maximize, Plus,
   MousePointer2, Move3D, PanelLeftClose, PanelLeftOpen,
   PanelRightOpen, Ruler, Save as SaveIcon,
-  Search, Settings2, Trash2, Waypoints, RotateCcw, X,
+  Search, Settings2, Trash2, Waypoints, RotateCcw, Scissors, X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { isDocumentDirty, useEditor } from './store';
@@ -66,7 +66,7 @@ import {
 
 type RibbonTab = 'Assembly' | 'Wiring' | 'Inspect' | 'View' | 'Tools';
 type CommandId =
-  | 'select' | 'wire' | 'finish-wire' | 'delete-wire' | 'unplace-component'
+  | 'select' | 'wire' | 'finish-wire' | 'delete-wire' | 'cut-wire' | 'unplace-component'
   | 'open' | 'save' | 'new' | 'undo' | 'redo' | 'open-palette'
   | 'view-isometric' | 'view-top' | 'view-bottom' | 'view-front' | 'view-left' | 'view-right'
   | 'toggle-grid' | 'toggle-browser' | 'toggle-inspector'
@@ -108,6 +108,8 @@ const ribbon: Record<RibbonTab, RibbonGroup[]> = {
         help: 'Click a component or footprint to move, or move the selected group' },
       { id: 'finish-wire', label: 'Finish Wire', icon: Check, help: 'Finish this wire and stay in Wire mode · Space' },
       { id: 'delete-wire', label: 'Delete Wire', icon: Trash2, help: 'Remove the selected wire · Delete' },
+      { id: 'cut-wire', label: 'Pliers', icon: Scissors,
+        help: 'Snap two cuts to drilled grid points, then resolve the isolated span' },
     ] },
     { title: 'Wire editing', actions: [
       { id: 'edit-wire', label: 'Edit Segment', icon: Settings2 },
@@ -1517,6 +1519,7 @@ export function App() {
         else state.finishWire();
         break;
       case 'wire': state.setTool('wire'); break;
+      case 'cut-wire': state.toggleWireCutMode();setActiveTab('Wiring');break;
       case 'move-component':
         state.armMoveTarget();
         setActiveTab('assembly');
