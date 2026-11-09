@@ -118,7 +118,7 @@ export function BacksideFootprint({
   showSolderSide?:boolean;
   selected?:boolean;
   /** Picking this footprint selects its parent component, never a second object. */
-  onSelect?:(additive:boolean)=>void;
+  onSelect?:(additive:boolean,event:MouseEvent)=>void;
   onContextMenu?:(x:number,y:number)=>void;
 }) {
   const legend=useMemo(()=>buildBacksideFootprintLegend(footprint,component),
@@ -144,7 +144,7 @@ export function BacksideFootprint({
     [footprint,pickCenterX,pickCenterZ]);
   const pick=(event:ThreeEvent<MouseEvent>)=>{
     event.stopPropagation();
-    onSelect?.(event.nativeEvent.ctrlKey||event.nativeEvent.metaKey);
+    onSelect?.(event.nativeEvent.ctrlKey||event.nativeEvent.metaKey,event.nativeEvent);
   };
   const context=(event:ThreeEvent<MouseEvent>)=>{
     event.stopPropagation();
@@ -191,6 +191,7 @@ export function BacksideFootprint({
         position={[pickCenterX,y,pickCenterZ]}
         rotation={[-Math.PI/2,0,0]}
         raycast={pickRaycast}
+        userData={{cadPick:{kind:'component',id:component.id}}}
         onClick={pick}
         onContextMenu={onContextMenu?context:undefined}
         onPointerOver={event=>{
