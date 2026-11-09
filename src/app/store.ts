@@ -1375,7 +1375,8 @@ export const useEditor = create<EditorState>((set, get) => ({
   editWireSegment:(direction,steps)=>{
     const state=get(),wire=state.document.wires.find(w=>w.id===state.selectedWireId);
     const i=state.selectedWireSegmentIndex;
-    if(!wire||i===null||state.wireHandleDragging||!Number.isInteger(steps)||
+    if(!wire||(i===null&&!state.selectedWholeWire)||state.wireHandleDragging||
+      !Number.isInteger(steps)||
       (state.editSession&&state.editSession.kind!=='wire'))return false;
     const board=assemblyBoards(state.document).find(b=>b.id===wire.start.boardId)!;
     const pitch=direction==='y'?wire.diameterMm+.12:board.definition.pitchMm;
@@ -1388,12 +1389,17 @@ export const useEditor = create<EditorState>((set, get) => ({
       :state.selectedWireSegmentIndices;
     const changed=group.length>1
       ?displaceSegmentGroup(wire,group,delta,others)
-      :displaceSegment(wire,i,delta,others);
+      :group.length===1?displaceSegment(wire,group[0],delta,others):null;
     if(!changed||validatePhysicalProposal(state.document,changed,others,
       componentObstacles(state.document))||
       !validJunctionsAfterEdit(state.document,changed))return false;
+    const mapped=remapMovedSegmentSelection(wire,changed,group,delta);
     set({...pushDocument(state,{...state.document,
-      wires:state.document.wires.map(w=>w.id===wire.id?changed:w)}),notice:null});
+      wires:state.document.wires.map(w=>w.id===wire.id?changed:w)}),
+      selectedWireSegmentIndices:state.selectedWholeWire
+        ?Array.from({length:changed.points.length-1},(_,j)=>j):mapped,
+      selectedWireSegmentIndex:state.selectedWholeWire?null:mapped[0]??null,
+      notice:null});
     return true;
   },
   insertSelectedWireBend:()=>{
