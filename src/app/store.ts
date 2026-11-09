@@ -20,6 +20,7 @@ import {boardHoleWorld} from '../domain/geometry/board-frames';
 import {preservesWiredBoards} from '../domain/wire-board-invariants';
 import {electricalForProject} from '../domain/electrical';
 import {connectToHole,detachConnectedEnd,anchorForHole,anchorPoint} from '../wiring/engine/connections';
+import {isRoutableKiCadNet} from '../domain/kicad-nets';
 import {validateWireProposal} from '../wiring/engine/collisions';
 import {extrudeWire,headingOf,validatePhysicalProposal} from '../wiring/engine/routing';
 import {displaceSegment,insertBend,removeBend} from '../wiring/engine/segments';
