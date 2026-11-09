@@ -24,10 +24,10 @@ Run the cases **in order, one at a time**. Each has one small action and one vis
 
 - [ ] **08. Stable hover:** Move slowly along a wire edge and hold the pointer still. **Expected:** black/yellow hover stripes stay stable, without flashing.
 - [ ] **09. Add vertex via S:** Hover the middle of a long straight edge and press `S`. **Expected:** `Add vertex at cursor` is enabled; at an endpoint or with no valid hovered edge, it is gray/disabled.
-- [ ] **10. Stage a cube:** Activate `Add vertex at cursor`. **Expected:** a cube appears at that exact projected spot with movement arrows; the wire itself has not yet changed.
+- [ ] **10. Insert a cube:** Activate `Add vertex at cursor`. **Expected:** a real vertex and cube appear on the straight conductor, with movement arrows. Its position becomes editable immediately, even before moving it.
 - [ ] **11. Critical vertex drag:** Click the **new cube**, then drag one perpendicular move arrow one snapped step. **Expected:** **the cube and all gizmo arrows follow the cursor's snapped translation during the live preview and remain at the new vertex after releasing.** Only a *short local jog* forms around that vertex; the previous elbow, the long original wire run, and the open endpoint stay put. The complete straight segment must not move as a unit or resume tip extrusion. No snapping back on release.
 - [ ] **12. Undo vertex drag:** Undo case 11. **Expected:** the new bends disappear and the original straight conductor is restored.
-- [ ] **13. Unmoved vertex:** Stage another vertex with `S`, then click empty space without moving it. **Expected:** the temporary cube disappears; no extra saved vertex remains.
+- [ ] **13. Unmoved vertex:** Insert another straight vertex with `S`, then click empty space without moving it. **Expected:** its cube **stays visible**, and reselecting it restores its movement gizmo. The vertex remains through Accept and is only merged on a confirmed Save.
 - [ ] **14. Geometry selection:** Click an edge, then Ctrl-click (Cmd-click on macOS) a vertex or another edge. **Expected:** additive selection affects only those geometric elements; their grouped gizmo acts on that selection.
 - [ ] **15. Whole-wire selection:** Shift-click the wire. **Expected:** the whole conductor becomes selected, without changing its soldered anchor locations.
 
@@ -54,7 +54,8 @@ Run the cases **in order, one at a time**. Each has one small action and one vis
 - [ ] **28. Net color:** Select a named net and choose a preset color. **Expected:** corresponding physical wires reflect the override; Undo returns to the previous color.
 - [ ] **29. Connection semantics:** Cross two wires without a solder tap, then create an explicit valid junction in a separate attempt. **Expected:** visual crossing alone never joins their nets; a valid physical solder junction does.
 - [ ] **30. Board/face ownership:** Try a valid route on a second joined board or the underside if available. **Expected:** the board offset and underside face are respected, and extrusion cannot go through the board to the opposite face.
-- [ ] **31. Transaction and reopen:** Accept an edit, Undo/Redo, save, and reopen the project. **Expected:** the saved wire geometry, anchors, solder relationships, net colors, and board ownership survive exactly; Discard reverts an unaccepted change.
+- [ ] **31. Save review:** Add two unmoved vertices on straight wire sections. Press Ctrl/Cmd+S. **Expected:** a review dialog counts them, with glowing red cubes for all but the current blue cube. Next/Previous focuses each one. Cancel leaves both vertices intact. Reopen Save and choose **Save & Merge All**: both straight vertices disappear, bends and anchors stay unchanged, and the saved file has no redundant points.
+- [ ] **32. Transaction and reopen:** Accept an edit, Undo/Redo, save, and reopen the project. **Expected:** the saved wire geometry, anchors, solder relationships, net colors, and board ownership survive exactly; Discard reverts an unaccepted change.
 
 ## Automated gate and status
 
