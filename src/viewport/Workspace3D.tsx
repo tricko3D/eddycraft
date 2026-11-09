@@ -263,6 +263,7 @@ function Scene({ visibility, displayStyle, projection, cameraCommand, navigation
     onViewportReady:()=>void;viewportEpoch:string;zoomLocked:boolean}) {
   const manipulating = useEditor(state => Boolean(state.placementGesture));
   const wireHandleDragging=useEditor(state=>state.wireHandleDragging);
+  const reviewingWireVertices=useEditor(state=>Boolean(state.saveMergeReview));
   return (
     <>
       <color attach="background" args={['#f1f3f6']} />
@@ -273,7 +274,8 @@ function Scene({ visibility, displayStyle, projection, cameraCommand, navigation
       {visibility.grid && <gridHelper args={[250, 100, '#d5d9e1', '#e0e4ea']}
         position={[0,cameraGridY(viewSide),0]} />}
       {visibility.board && <BoardsScene displayStyle={displayStyle} showCopper={visibility.copper}/>}
-      {visibility.wires && <Wires displayStyle={displayStyle} showSolder={visibility.solder}/>}
+      {(visibility.wires||reviewingWireVertices) &&
+        <Wires displayStyle={displayStyle} showSolder={visibility.solder}/>} }
       <ElectricalOverlay showAirwires={visibility.airwires}/>
       {(visibility.components || visibility.footprintComponentSide ||
         visibility.footprintSolderSide) && <PlacedComponents
