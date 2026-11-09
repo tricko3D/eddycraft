@@ -580,17 +580,17 @@ function RedundantVertexCube({position,focused=false,review=false}:{
   return <group position={position} raycast={()=>null}>
     {review&&<mesh raycast={()=>null} renderOrder={21}>
       <boxGeometry args={[2.2,2.2,2.2]}/>
-      <meshBasicMaterial color={color} transparent opacity={focused?.28:.16}
+      <meshBasicMaterial color={color} transparent opacity={focused ? 0.28 : 0.16}
         depthTest={false} depthWrite={false}
         blending={THREE.AdditiveBlending}/>
     </mesh>}
     <mesh raycast={()=>null} renderOrder={22}>
-      <boxGeometry args={[review?1.10:.70,review?1.10:.70,review?1.10:.70]}/>
-      <meshBasicMaterial color={color} transparent opacity={review?.92:.74}
+      <boxGeometry args={[review ? 1.10 : 0.70,review ? 1.10 : 0.70,review ? 1.10 : 0.70]}/>
+      <meshBasicMaterial color={color} transparent opacity={review ? 0.92 : 0.74}
         depthTest={false} depthWrite={false}/>
     </mesh>
     <mesh raycast={()=>null} renderOrder={23}>
-      <boxGeometry args={[review?1.35:.90,review?1.35:.90,review?1.35:.90]}/>
+      <boxGeometry args={[review ? 1.35 : 0.90,review ? 1.35 : 0.90,review ? 1.35 : 0.90]}/>
       <meshBasicMaterial color={color} wireframe transparent opacity={1}
         depthTest={false} depthWrite={false}/>
     </mesh>
