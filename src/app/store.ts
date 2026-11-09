@@ -23,6 +23,7 @@ import {isRoutableKiCadNet} from '../domain/kicad-nets';
 import {componentObstacles} from '../wiring/editor/component-obstacles';
 import {extrudeWire,headingOf,validatePhysicalProposal} from '../wiring/engine/routing';
 import {displaceSegment,displaceSegmentGroup,insertBend,removeBend,vertexAtSegment,previewInsertedVertex} from '../wiring/engine/segments';
+import {type RedundantWireVertex} from '../wiring/engine/redundant-vertices';
 import {validJunction,validJunctionsAfterEdit,addSolderJunction} from '../wiring/engine/electrical';
 import {resolveDoubleCut} from '../wiring/engine/cutting';
 import {snapWireCut,type SnappedCut} from '../wiring/engine/cut-snap';
@@ -64,6 +65,9 @@ interface EditorState {
   /** User-chosen native file path. Null means Save must open a file picker. */
   projectPath: string | null;
   markSaved: (document: ProjectDocument, path: string) => void;
+  markSavedMerged:(original:ProjectDocument,merged:ProjectDocument,path:string)=>boolean;
+  saveMergeReview:{vertices:RedundantWireVertex[];activeIndex:number}|null;
+  setSaveMergeReview:(review:EditorState['saveMergeReview'])=>void;
   history: ProjectDocument[];
   future: ProjectDocument[];
   tool: ActiveTool;
@@ -278,6 +282,8 @@ export const useEditor = create<EditorState>((set, get) => ({
   document: initialDocument,
   savedSnapshot: JSON.stringify(initialDocument),
   projectPath: null,
+  saveMergeReview:null,
+  setSaveMergeReview:(review)=>set({saveMergeReview:review}),
   history: [],
   future: [],
   tool: 'select',
@@ -1622,14 +1628,19 @@ export const useEditor = create<EditorState>((set, get) => ({
     const wire=state.document.wires.find(w=>w.id===hover.wireId);
     if(!wire)return false;
     const inserted=previewInsertedVertex(wire,hover.segmentIndex,hover.point);
-    if(!inserted)return false;
+    if(!inserted||validatePhysicalProposal(state.document,inserted,
+      state.document.wires.filter(w=>w.id!==wire.id),
+      componentObstacles(state.document)))return false;
     const vertex=hover.segmentIndex+1;
-    set({...selectTarget({kind:'wire',id:wire.id}),
+    // A collinear vertex is now real editable document geometry. It survives
+    // deselection and is only merged when the user chooses Save & Merge All.
+    set({...pushDocument(state,{...state.document,
+      wires:state.document.wires.map(w=>w.id===wire.id?inserted:w)}),
+      ...selectTarget({kind:'wire',id:wire.id}),
       activeWireId:null,selectedWireVertexIndices:[vertex],
       selectedWireVertexIndex:vertex,selectedWireSegmentIndex:null,
       selectedWireSegmentIndices:[],selectedWholeWire:false,
-      pendingWireVertex:{wireId:wire.id,segmentIndex:hover.segmentIndex,
-        point:inserted.points[vertex]},
+      pendingWireVertex:null,
       hoveredWireInsertion:null,shortcutOpen:false,notice:null});
     return true;
   },
@@ -1807,10 +1818,28 @@ export const useEditor = create<EditorState>((set, get) => ({
       savedSnapshot: JSON.stringify(savedDocument),
       projectPath: path,
     }),
+  markSavedMerged:(original,merged,path)=>{
+    const state=get();
+    if(state.document!==original)return false;
+    const updated=merged===original?{}:pushDocument(state,merged);
+    const active=merged.wires.find(w=>w.id===state.activeWireId&&
+      w.end.kind==='open');
+    set({...updated,
+      savedSnapshot:JSON.stringify(merged),projectPath:path,
+      saveMergeReview:null,pendingWireVertex:null,hoveredWireInsertion:null,
+      // Indices change on merge: never leave a stale vertex/edge target.
+      selectedWireSegmentIndices:[],selectedWireSegmentIndex:null,
+      selectedWireVertexIndices:active?[active.points.length-1]:[],
+      selectedWireVertexIndex:active?active.points.length-1:null,
+      selectedWholeWire:false,notice:null,
+    });
+    return true;
+  },
   setDocument: (document, path = null) => {
     const normalized=normalizeBoardOwnership(document);
     set({
     document:normalized, savedSnapshot: JSON.stringify(normalized), projectPath: path,
+    saveMergeReview:null,
     assemblySelected:false,history: [], future: [], selectedComponentId: null, selectedComponentIds:[], selectedWireId: null, selectedWireSegmentIndex:null,
     selectedWireSegmentIndices:[],selectedWholeWire:false,placementGesture: null,
     selectedWireVertexIndices:[],selectedWireVertexIndex:null,
