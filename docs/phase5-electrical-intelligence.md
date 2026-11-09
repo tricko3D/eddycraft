@@ -130,3 +130,27 @@ must agree after each edit, undo, redo, save and reopen.
 Phase 6 KiCad source refresh and Phase 8 automatic routing must reuse this
 document-derived graph and must not invent electrical connectivity from
 geometric intersections or mechanical board joins.
+
+## Contextual tool selection and local checks
+
+- `W` operates on an existing selection only. With a selected component
+  (including a footprint-only selection) or a group, it enters the existing
+  Move edit transaction; with a selected physical wire, it enters wire editing.
+  Nothing is created when no suitable object is selected.
+- The Move command sits next to Wiring and is *pick-first*, even when another
+  object is already selected. It arms a transient selector; clicking a component
+  or the visible footprint chooses its parent component and begins the one
+  existing Move transaction. Ctrl/Cmd-click can build an atomic group first,
+  followed by a normal click on a selected member. Locked/unplaced group
+  members prevent a partial Move transaction.
+- Footprints on either visible board face have non-rendered hit surfaces over
+  their KiCad body, not their extended legend margins. They share the same
+  selection identity and movement gizmo as their parent component. Hiding
+  component models does not hide the gizmo for a selected footprint.
+- All Move edits use the existing single Accept/Discard checkmark flow. No
+  second save stage or new serialized mode was introduced.
+
+GitHub Actions are temporarily backed up as
+`.github/workflows/verify.yml.bak` on this branch to conserve the available
+quota. See [local verification](local-verification.md) for the offline
+`npm run verify:local` runner and shareable test rundown.
