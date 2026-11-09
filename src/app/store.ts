@@ -234,6 +234,11 @@ function newEditSession(state:EditorState,kind:EditMode):EditSession {
   return {kind,document:state.document,history:[...state.history],future:[...state.future]};
 }
 function pushDocument(state: EditorState, document: ProjectDocument) {
+  // Wire mode owns one immutable document checkpoint. All validated
+  // intermediate operations update the preview/working document only; Accept
+  // records exactly one atomic history entry, Discard restores the checkpoint.
+  if(state.editSession?.kind==='wire'&&state.tool==='wire')
+    return {document,future:[]};
   return { document, history: [...state.history, state.document].slice(-100), future: [] };
 }
 
@@ -288,7 +293,12 @@ export const useEditor = create<EditorState>((set, get) => ({
     if(decision.kind==='reject'){
       set({notice:decision.reason});return;
     }
-    set(exitEditMode());
+    if(state.editSession.kind==='wire'&&
+      JSON.stringify(state.editSession.document)!==JSON.stringify(state.document)){
+      set({...exitEditMode(),
+        history:[...state.editSession.history,state.editSession.document].slice(-100),
+        future:[]});
+    }else set(exitEditMode());
   },
   discardEditSession:()=>{
     const state=get(),snapshot=state.editSession;
