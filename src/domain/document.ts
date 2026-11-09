@@ -434,6 +434,8 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
     return false;
   return candidate.wires.every((wire)=>
     wire&&typeof wire.id==='string'&&wire.id.length>0&&
+    !('netId' in wire)&&!('heading' in wire)&&
+    !('throughHoles' in wire)&&!('kind' in wire.start)&&
     typeof wire.diameterMm==='number'&&Number.isFinite(wire.diameterMm)&&
     wire.diameterMm>0&&wire.diameterMm<=5&&
     Array.isArray(wire.points)&&wire.points.length>=2&&
