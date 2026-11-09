@@ -48,6 +48,7 @@ test('healthy Windows dependencies succeed', () => {
         return { ok: true, output: 'C:\\VS', error: '' };
       },
       env: {},
+      nodeVersion: '22.0.0',
     });
     assert.equal(status, 0);
   } finally {
@@ -70,6 +71,7 @@ test('healthy macOS toolchain passes native prerequisite checks', () => {
   try {
     const status = runDoctor({
       platform:'darwin',
+      nodeVersion:'22.0.0',
       run:(command) => {
         if (command === 'cargo') return {ok:true,output:'cargo 1.91.0',error:''};
         if (command === 'rustc') return {
