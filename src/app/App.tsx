@@ -1037,6 +1037,20 @@ function Shortcuts({onAction,position}:{
     <div className="shortcut-bar" role="menu" aria-label="Contextual S actions"
       style={{left:x,top:y}}>
       <div className="shortcut-key">S · Actions</div>
+      {state.editSession?.kind==='wire'&&
+        <button type="button" role="menuitem"
+          title={state.canStageHoveredWireVertex()
+            ?'Insert a movable vertex at the wire under the cursor'
+            :'Move the cursor over an interior position on a wire segment'}
+          disabled={!state.canStageHoveredWireVertex()}
+          style={!state.canStageHoveredWireVertex()
+            ?{opacity:0.32,cursor:'not-allowed'}:undefined}
+          onClick={()=>{
+            if(state.stageHoveredWireVertex())
+              useEditor.getState().setShortcutOpen(false);
+          }}>
+          Add vertex at cursor
+        </button>}
       {actions.map(action=><Fragment key={action.id}>
         {action.separatorBefore && <div className="shortcut-divider" role="separator"/>}
         <button type="button" role="menuitem"
