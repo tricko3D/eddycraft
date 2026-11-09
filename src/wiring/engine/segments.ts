@@ -24,7 +24,9 @@ export function displaceSegment(
     displacement.filter(n=>Math.abs(n)>1e-5).length!==1)return null;
   const previous=wire.points[index-1];
   const following=wire.points[index+2];
-  if(!previous||!following)return null;
+  // A last segment has no following elbow when its endpoint is open.
+  // That free tip is allowed to translate; only a connected end is fixed.
+  if(!previous||(!following&&wire.end.kind==='connected'))return null;
 
   // Preserve the *original* elevated elbows when a perpendicular drag would
   // otherwise make a diagonal with an anchored lead. Connecting at the pad
@@ -34,7 +36,8 @@ export function displaceSegment(
   // original elbow -> pad.
   // Existing aligned neighbours still extend/contract without extra bends.
   const needsLeadingElbow=!orthogonal(previous,newA)&&!equal(previous,newA);
-  const needsTrailingElbow=!orthogonal(newB,following)&&!equal(newB,following);
+  const needsTrailingElbow=following!==undefined&&
+    !orthogonal(newB,following)&&!equal(newB,following);
   const points:Vec3[]=[
     ...wire.points.slice(0,index),
     ...(needsLeadingElbow?[a]:[]),
