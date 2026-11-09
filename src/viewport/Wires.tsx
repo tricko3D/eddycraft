@@ -664,7 +664,9 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
 
   return (
     <>
-      {!saveMergeReview&&tool!=='wire'&&redundant.map(item=>
+      {/* Persistent cubes must be visible as soon as S inserts a point,
+          including while the editor is still in Wiring mode. */}
+      {!saveMergeReview&&redundant.map(item=>
         <RedundantVertexCube key={item.wireId+':'+item.vertexIndex}
           position={item.point}/>)}
       {saveMergeReview&&saveMergeReview.vertices.map((item,index)=>
