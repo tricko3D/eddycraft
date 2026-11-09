@@ -1,0 +1,237 @@
+# Phase 5.33: Wire System V2 and Unified CAD Selection
+
+> **Status: approved implementation plan, NOT implemented.**
+> Captures the requirements agreed on 9 November 2026. This is the source of truth for the planned Phase 5.33 replacement, not a description of currently working behavior.
+>
+> **Baseline:** the Phase 5 electrical-intelligence work on `phase5-electrical-intelligence` (PR #19), currently not merged into `dev`. Implementation should use a dedicated branch, proposed name `phase5.33-wire-system-v2`, based on that Phase 5 branch. No implementation branch has been created by this documentation change.
+
+## Goal and non-negotiable decisions
+
+Replace the legacy wiring implementation with one physically coherent, interactive wiring system. Treat the old source as an algorithm and behavior reference, **not** a framework to keep patching or run alongside V2.
+
+- **No legacy wire migration, compatibility layer or legacy state preservation.** ProtoCAD is in active development and there is no saved wire state worth retaining. Introduce the new document schema and remove obsolete wire data/contracts and tests at cutover. Do not add a parallel wire runtime.
+- Preserve the rest of ProtoCAD: Tauri/React/Three.js, read-only KiCad import, multi-board placements, component Move, native project workflow, and one application-level Accept/Discard/Undo/Redo contract.
+- The **physical assembly document** owns wire geometry, anchoring and explicit solder. The electrical graph is **derived**, never a second mutable netlist.
+- The **viewport** owns rendering and hit-testing, not validation or electrical identity. Every wire operation uses one validated proposal/preview/commit path.
+- The **green board substrate is render-only for viewport hit selection**. A board can still be selected from the Assembly Browser/editor. Board holes, copper pads and component pins remain individually pickable.
+- **No new modal confirmation for ordinary Move, wire extrusion or segment edits.** One existing edit-session Accept/Discard operation governs committed changes. The cut-resolution decision is intentionally an exception because it changes topology.
+- **GitHub Actions remains disabled:** the workflow is backed up as `.github/workflows/verify.yml.bak` on the Phase 5 branch. Use `npm run verify:local` and report logs instead of consuming Actions quota.
+
+## Architecture and ownership
+
+```text
+CAD Interaction Core (shared by all 3D tools)
+  raycast -> semantic candidates -> priority -> selection / overlap cycling
+  pointer ownership + camera navigation hand-off
+                       |
+                       v
+Wire Editor Controller (one interaction state machine)
+  creation | endpoint extrusion | segment move | cut | resolve connection
+  snapshot -> preview -> accept / discard
+                       |
+                       v
+Wire Engine V2 (pure TypeScript, independent of React and Three.js)
+  geometry + orthogonal bends
+  connection and hole resolver
+  physical collision and clearance validator
+  route completion / one-bend preference
+  segment height / offset solver
+  cut / split / anchor topology engine
+                       |
+                       v
+Physical Project Document (authoritative)
+  wire 3D points + physical anchors + endpoints + explicit solder contacts
+                       |
+                       v
+Derived Electrical Graph
+  known KiCad nets + connected physical groups + faults + airwires
+                       |
+                       v
+Nets Browser / Properties / 3D overlays
+```
+
+Proposed code ownership (names may be adjusted during implementation; boundaries must remain):
+
+```text
+src/cad-interaction/
+  selection-resolver.ts
+  selection-controller.ts
+  overlap-cycler.ts
+  pointer-ownership.ts
+  viewport-selection.tsx
+
+src/wiring/
+  model/          wire.ts, document.ts
+  engine/         geometry.ts, collisions.ts, connections.ts,
+                  routing.ts, segments.ts, cutting.ts, electrical.ts
+  editor/         wire-controller.ts, wire-state.ts, wire-transactions.ts
+  viewport/       WireScene.tsx, WireGizmos.tsx,
+                  WireSegmentGizmo.tsx, WireElevationLabel.tsx
+  ui/             CutDecision.tsx, WireProperties.tsx, NetHierarchy.tsx
+```
+
+The shared selector must not know what Move, Wire or Cut means. It resolves *which object* the user intended. The owning tool/controller resolves *what action* follows.
+
+## 5.33.1: Unified CAD Selection Core
+
+**Board picking.** Remove selectable board-substrate raycasts entirely, not just lower their priority. Keep board selection through the editor/browser. Render geometry and board-hole targets are separate. No user action on empty green board may secretly select it.
+
+**Semantic raycasting.** Collect all valid intersections at the pointer location. Map meshes to unique selectable targets, deduplicate multiple hits for the same object, discard decoration, invisible previews and the substrate. Preserve actual geometry/face information for top and underside picking.
+
+Priority (highest first):
+
+1. Active gizmo hit handles.
+2. Real physical pad/pin/board-hole targets.
+3. Physical wire segment targets.
+4. Component/footprint bodies.
+
+Within a priority, resolve actual ray distance and stable identity. Overlapping different layers must remain available to the selection cycler rather than being lost behind the first hit. Component and footprint mesh hits map to the same parent component identity; wire-segment hits include their segment index.
+
+**Ephemeral overlapping selection, final agreed interaction:**
+
+- User clicks at a point with several semantic candidates. The top-priority candidate is **selected immediately** and a small list appears **at the cursor**, already highlighting that candidate.
+- The mouse wheel cycles candidates in the displayed priority order. **Each wheel step immediately changes/commits the current selection.** There is *no second click, confirmation button, Enter key or selection-commit action*.
+- Move the mouse away: the ephemeral list disappears, **keeping the currently selected item**.
+- Press contextual `W`: use the selection at the current wheel index immediately, perform that action, and dismiss the list.
+- Escape has **no special handler or effect on the ephemeral selector**. It is not a modal, persistent panel or sticky menu.
+- While the list is present, **wheel zoom is locked** and wheel input is exclusively owned by candidate cycling. Normal camera zoom is restored when it disappears; pointer/controller cleanup must always restore input ownership.
+- Single-candidate clicks select normally with no popup. Cycling never changes document geometry/history; it only changes transient semantic selection. The list is informative, not itself the authoritative selection state.
+
+**Contextual W and toolbar actions:**
+
+- Selected component/footprint or component group + `W`: enter Move on that selection.
+- Selected physical wire + `W`: enter Wire editing.
+- Selected physical hole/pin + `W`: start an anchored wire from that target.
+- No relevant selected target + `W`: no operation.
+- Move toolbar button remains *pick-first*; Wiring toolbar button remains *pick-first*.
+- Hovering, clicking, accepting/discarding editing, clicking empty space, focus loss/regain and changing tabs must **never disable pad hit targets**.
+
+**Known regression to eliminate:** In current `Board.tsx`, hole hit targets and hover are suppressed when `activeWireId` exists, so editing/extrusion can make pads stop responding. `contextual-w.ts` currently does not support `kind: 'hole'`. `Workspace3D.tsx` clears selection on canvas pointer misses, and `store.ts` conflates selection, active extrusion and edit-session state. V2 must not replicate this coupling. The user has also observed the pad selection loss after other interactions or possible focus changes, but that intermittent repro is **not confirmed**. Test those scenarios explicitly.
+
+## 5.33.2: Physical Wire Model and Transactions
+
+Replace the old `WirePath` contract with V2 data expressing:
+
+- Stable wire ID, insulation diameter and ordered 3D polyline.
+- Explicit starting connection (valid board instance, drilled hole, and face).
+- Endpoint state `open` or explicitly connected to a board hole/face.
+- Explicit intentional solder junctions where supported, independent of visual proximity.
+- Derived, *not permanently cached*, physical-to-KiCad net association.
+
+All committed wires must have **at least one real board anchor**. An open far end is allowed; a completely free-floating conductor is not. An anchor to an empty board hole is mechanically valid without implying a known KiCad net. A pin maps via its actual physical hole, not by saving a permanent KiCad component ID as the wire anchor. Multi-board ownership and rotated board transforms must be explicit.
+
+Wire editor state must distinguish: idle selection, anchored creation/open endpoint, editing an endpoint, editing a segment, cutting, and resolving a connection. **Selected wire is not synonymous with actively extruding wire.** No booleans scattered across unrelated renderers should determine which hole meshes exist.
+
+All gestures start from an immutable document snapshot. Pointer movement generates a transient candidate, with live collision/connectivity preview. Accept commits **one atomic history change**, Discard restores the original. Do not push document history on every pointermove. The existing single checkmark and Escape-based edit-session discard remain the shell-level controls, separate from the ephemeral overlap selector.
+
+## 5.33.3: Anchored Creation, Extrusion and Destination Connections
+
+- Select a hole/pin and press `W`, or activate Wiring and click a hole/pin. A valid physical start anchor is created.
+- The tip gizmo can extend, turn and retract an open conductor along the physical board grid. Its preview is validated on each change.
+- With an open wire in progress, **click a destination pin or board hole** to complete a geometrically exact connection. Prefer an **at-most-one-bend Manhattan path**, picking the L-shaped orientation consistent with current extrusion direction. Try the other one-bend candidate if blocked; consider additional bends only to avoid a real collision. No over-optimized Manhattan autorouting by default.
+- Clicking a destination is the general connection operation. The *special drag-triggered connection* applies when routing on the **underside and pushing the wire UP toward a valid drilled hole**: it snaps, terminates and **stops at the hole**. The gizmo cannot continue pushing wire through to the other side.
+- The click and underside-UP cases use the **same connection resolver and resulting connection semantics**. Pulling the endpoint back during editing removes that provisional connection. A completed endpoint may be explicitly reopened for retraction.
+- A completed connected route stops active extrusion, but does **not** disable pad picking or the ability to start the next wire.
+- Connections exist only where physically valid. No imaginary connection merely because 3D meshes visually overlap.
+
+## 5.33.4: Shared Orthogonal Geometry and Collision Solver
+
+One pure engine validates proposals from manual extrusion, click-to-connect, segment movement, height changes and cut/split results. The old `route-drag.ts`, `wire-editing.ts` and `wire-route.ts` are **reference implementations**, not continuing runtime APIs.
+
+Required invariants:
+
+- Ordered, non-degenerate, valid orthogonal wire sections and bends.
+- Fixed attached endpoints unless the operation explicitly detaches/reconnects them.
+- At least one valid committed physical anchor.
+- No self-intersection or unintended self-contact between nonadjacent sections.
+- No improper wire-to-wire physical collision or overlap. Separate-height crossings are permitted only with insulation diameter and clearance accounted for.
+- Board substrate clearance, valid drilled-hole entry, component geometry clearance and board-instance transforms.
+- Electrical joining only through declared connections/solder, never simply by crossing meshes.
+- Rejected candidates may be previewed with an invalid indication but cannot be committed.
+
+A single solver should reconstruct needed adjoining orthogonal bends instead of translating vertices into unintended diagonal segments.
+
+## 5.33.5: Direct Segment Editing and Signed Elevation
+
+- In Wire mode, **hover a segment of the selected wire**: show a diagonal `////` construction-style highlight.
+- Click that segment: its identity becomes the active segment and a **segment-specific gizmo** appears. Remove the manual dropdown/index selection workflow as the normal editor interaction.
+- Gizmo supports movement perpendicular to the segment **and vertical movement**. A user can raise a conductor enough to pass multiple other wires beneath it.
+- During drag, rebuild adjoining bends live while preserving anchor constraints. The temporary route and its collision feedback are visible in real time. One checkmark accepts the result.
+- Show a visible signed `+N` or `-N` **layer-level label** attached to the active gizmo during vertical tip extrusion and during segment elevation changes. Increment in physically defined wire/clearance-based vertical steps; define the reference consistently for the relevant board face. The label communicates the number of levels up/down, not an unverified clearance guarantee.
+- Height change validation accounts for actual conductor diameters and surrounding geometry.
+
+## 5.33.6: Pliers Cutting and Topology
+
+Add a Cut / pliers tool within Wiring, snapping candidate cut positions to valid board pin-grid positions on the selected conductor. Cutting is a topology operation, not merely deleting polyline vertices.
+
+For two cuts isolating a middle span, show a small **custom contextual dialog at the cursor** *before committing*:
+
+**Delete this wire**
+- Remove the isolated **middle** span.
+- Keep the two outer spans, each with its original physical anchor and an **open end at the cut**.
+
+**Connect both ends to board**
+- **Keep the middle** as a separate, newly anchored wire with **both of its ends connected to the valid board holes under the two cuts**.
+- Its **explicit KiCad net assignment is undefined/null**. Later derived net inference is a separate calculation; do not write a fake permanent net ID.
+- Keep the outer spans with their original connections and **open cut ends**; they do not remain electrically linked to the middle merely through proximity.
+
+The decision and all resulting geometry/solder changes form **one atomic undoable operation**. Never commit floating outer sections; if a cut yields an unanchored survivor, it must be rejected or resolved. The connect-to-board option is only available when both locations have valid underlying holes and collision-free terminations. Restore dependent solder/connection references consistently on undo.
+
+## 5.33.7: Electrical Graph and Unified Nets Browser
+
+Rebuild electrical derivation around explicit V2 anchors and intentional solder. Reuse the *concept* of current `electrical.ts` disjoint-set connectivity, not necessarily its legacy wire contract.
+
+- Derive resolved wire nets from physically attached KiCad pin groups, not just the wire's explicit `netId`. A physically connected `+24V` wire must display `+24V` in Properties even without manual assignment.
+- A physical group connected to conflicting KiCad nets raises a **short**; do not pick one arbitrarily.
+- Recompute airwires, opens, physical groups, pin status and diagnostics from the same graph. Persist physical construction only, not the derived graph.
+- **Remove the standalone Wires browser section**. Under **Nets → net name**, list **Wire 001 → connected component pins**, plus **Unconnected → outstanding pins**. Retain **Unassigned** for physically anchored wires with no derived KiCad net.
+- Wire labels use the established naming scheme. Tree selection routes back to the shared semantic selection system and supports wire/segment locating.
+- Net colour swatches remain. **Wire Colour Pairs** is a later feature: intended, but pairing semantics remain unspecified and must not be invented in Phase 5.33.
+
+## 5.33.8: Cutover, Removal, Tests and Native Acceptance
+
+Do not ship old and new wire runtimes together. Develop V2 separately, integrate at one deliberate cutover, and delete replaced runtime modules, wire-specific store actions, obsolete UI and tests. Keep clean shared interfaces to component placement, board ownership, KiCad import, diagnostics, editor transactions and rendering.
+
+**Mandatory end-to-end checks:**
+
+| Area | Required result |
+| --- | --- |
+| Substrate | Never viewport-selectable; browser board selection still works |
+| Multi-hit selection | Priority picks immediately; wheel cycles real selection; no second click |
+| Cycler lifecycle | Mouse movement or W dismisses; Escape has no special effect; zoom resumes |
+| Shortcuts | Selected component/footprint/Wire/pad map to Move/Wire editing/wire creation correctly |
+| Input regression | Pad hover and click survive editing, accept/discard, focus loss/regain, clicking empty canvas, and tab changes |
+| Creation | Start from top/bottom hole, connected pin, and joined/rotated boards |
+| Completion | Click-to-connect uses simplest valid preferred one-bend route |
+| Underside | UP reaches valid hole, creates connection and stops; cannot push through |
+| Retraction | Detach/undo provisional endpoint connection and recompute net |
+| Segments | Hover hatching, click-selection, lateral and vertical gizmos, live preview |
+| Elevation | Signed layer indicator for endpoint and segment, correct face-relative reference |
+| Collision | Invalid self-crossing, overlapping conductor, component/substrate collision rejected |
+| Cuts | Both outcomes, anchor invariants, explicit unassigned middle, atomic Undo/Redo |
+| Electrical | Net inference, wire tree, unconnected pins, shorts, airwires all agree |
+| Persistence | New-schema projects reopen identically; no legacy migration |
+| Editor | One valid Accept/Discard transaction, stable focus and pointer/camera ownership |
+
+Run local TypeScript checking, frontend tests, Rust tests, production build and native manual acceptance using `npm run verify:local`; full logs can be shared from `.verification/last-run.log`. Do not claim desktop interactions are verified by unit tests alone. Keep GitHub Actions backed up.
+
+## Implementation sequence and completion gates
+
+1. **5.33.1** Shared selection and input ownership. Complete only when overlapping picks, wheel cycling, viewport substrate exclusion, contextual W and focus/pad regression tests pass.
+2. **5.33.2** New physical wire schema, controller and transactions. Complete only when temporary previews never mutate committed geometry, valid anchoring is enforced and accept/discard works.
+3. **5.33.3** Hole-target creation, one-bend completion, underside-UP termination and reversible endpoint disconnection.
+4. **5.33.4** Shared geometry/collision validator applied to **every** wire operation, including self-intersections and elevated crossings.
+5. **5.33.5** Direct segment hover/select, 3D gizmos, height labels and constraint-preserving live previews.
+6. **5.33.6** Pliers and atomic topology split with both contextual resolution outcomes.
+7. **5.33.7** Derived electrical graph, correct Properties assignment and complete Nets hierarchy, no separate Wires tree.
+8. **5.33.8** Delete legacy runtime, consolidate tests/documentation, local verification and native acceptance.
+
+**Definition of done:** ProtoCAD has exactly one reliable viewport selection system and exactly one V2 physical wire system. A user can select, extrude, connect, disconnect, edit a segment's height, cut, inspect net membership, save/reopen and undo/redo without lost pad picking, invalid floating wires, accidental self-collision or leftover legacy wire behavior.
+
+## Scope boundaries and planning notes
+
+Included: shared semantic selection, ephemeral wheel cycler, board-substrate exclusion, contextual W including holes, new wire physical model, anchors, extrusion, one-bend completion, UP termination, retract, live segment editing, elevation display, collisions, cutting, nets hierarchy, cleanup and verification.
+
+Excluded: migration from old wire documents; parallel legacy wire runtime; neural/human-like autorouting; full automatic routing in Phase 5.33; and an undefined Wire Colour Pairs design.
+
+This plan intentionally supersedes the **wire-specific architecture and through-board extrusion assumptions** in the earlier Phase 5 implementation document, roadmap, or engineering notes where they conflict. Those documents describe the old implementation or broader phase ordering. Update their specific implementation contracts as code is replaced, without pretending Phase 5.33 has already shipped.
