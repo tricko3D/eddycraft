@@ -22,7 +22,7 @@ import {connectToHole,detachConnectedEnd,anchorForHole,anchorPoint} from '../wir
 import {isRoutableKiCadNet} from '../domain/kicad-nets';
 import {componentObstacles} from '../wiring/editor/component-obstacles';
 import {extrudeWire,headingOf,validatePhysicalProposal} from '../wiring/engine/routing';
-import {displaceSegment,displaceSegmentGroup,insertBend,removeBend} from '../wiring/engine/segments';
+import {displaceSegment,displaceSegmentGroup,insertBend,removeBend,vertexAtSegment,previewInsertedVertex} from '../wiring/engine/segments';
 import {validJunction,validJunctionsAfterEdit,addSolderJunction} from '../wiring/engine/electrical';
 import {resolveDoubleCut} from '../wiring/engine/cutting';
 import {snapWireCut,type SnappedCut} from '../wiring/engine/cut-snap';
@@ -90,6 +90,11 @@ interface EditorState {
   selectedWireVertexIndices:number[];
   selectedWireVertexIndex:number|null;
   selectedWholeWire:boolean;
+  hoveredWireInsertion:{wireId:string;segmentIndex:number;point:Vec3|null}|null;
+  pendingWireVertex:{wireId:string;segmentIndex:number;point:Vec3}|null;
+  setHoveredWireInsertion:(wireId:string|null,segmentIndex?:number,hit?:Vec3)=>void;
+  canStageHoveredWireVertex:()=>boolean;
+  stageHoveredWireVertex:()=>boolean;
   wireCutMode:boolean;
   wireCutFirst:SnappedCut|null;
   toggleWireCutMode:()=>void;
@@ -261,6 +266,7 @@ function exitEditMode() {
     activeWireId:null, selectedWireId:null, selectedNetId:null, pinLocator:null, selectedWireSegmentIndex:null,
     selectedWireSegmentIndices:[],selectedWireVertexIndices:[],
     selectedWireVertexIndex:null,selectedWholeWire:false,
+    hoveredWireInsertion:null,pendingWireVertex:null,
     wireCutMode:false,wireCutFirst:null,
     selectedHole:null,pendingDisconnectHole:null,hoveredHole:null,
     shortcutOpen:false, notice:null,
@@ -452,6 +458,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   selectedWireSegmentIndex: null,
   selectedWireSegmentIndices:[],selectedWireVertexIndices:[],
   selectedWireVertexIndex:null,selectedWholeWire:false,
+  hoveredWireInsertion:null,pendingWireVertex:null,
   wireCutMode:false,wireCutFirst:null,
   selectedComponentId: null,
   selectedComponentIds:[],
@@ -497,6 +504,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       selectedWireVertexIndex:resumable?resumable.points.length-1:null,
       selectedWireSegmentIndices:[],selectedWireSegmentIndex:null,
       selectedWholeWire:false,
+      pendingWireVertex:null,hoveredWireInsertion:null,
       selectedNetId:tool==='wire'?null:state.selectedNetId,
       selectedComponentId:tool==='wire'?null:state.selectedComponentId,
       selectedComponentIds:tool==='wire'?[]:state.selectedComponentIds,
@@ -660,6 +668,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     return {...selectTarget({kind:'none'}),placementGesture:null,
       selectedWireSegmentIndex:null,selectedWireSegmentIndices:[],
       selectedWireVertexIndices:[],selectedWireVertexIndex:null,selectedWholeWire:false,
+      pendingWireVertex:null,hoveredWireInsertion:null,
       pendingDisconnectHole:null,
       tool:state.tool==='move'?'select':state.tool};
   }),
@@ -1460,6 +1469,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       activeWireId:state.activeWireId===id?id:null,
       selectedWireSegmentIndex:primary,
       selectedWireSegmentIndices:indices,
+      pendingWireVertex:null,
       selectedWireVertexIndices:additive&&state.selectedWireId===id
         ?state.selectedWireVertexIndices:[],
       selectedWireVertexIndex:additive&&state.selectedWireId===id
@@ -1493,10 +1503,55 @@ export const useEditor = create<EditorState>((set, get) => ({
       selectedWireSegmentIndex:additive&&state.selectedWireId===id
         ?state.selectedWireSegmentIndex:null,
       selectedWholeWire:false,
+      pendingWireVertex:null,
       activeWireId:isOpenEnd&&!additive?id:null,
       notice:null,
     };
   }),
+  setHoveredWireInsertion:(wireId,segmentIndex,hit)=>set(state=>{
+    if(state.shortcutOpen)return {};
+    if(state.tool!=='wire'||state.wireCutMode||state.wireHandleDragging||
+      !wireId||segmentIndex===undefined||!hit){
+      return state.hoveredWireInsertion?{hoveredWireInsertion:null}:{};
+    }
+    const wire=state.document.wires.find(w=>w.id===wireId);
+    const point=wire?vertexAtSegment(wire,segmentIndex,hit):null;
+    const prev=state.hoveredWireInsertion;
+    if(prev?.wireId===wireId&&prev.segmentIndex===segmentIndex&&
+      ((!prev.point&&!point)||
+        (prev.point&&point&&Math.hypot(
+          prev.point[0]-point[0],prev.point[1]-point[1],
+          prev.point[2]-point[2])<.10)))return {};
+    return {hoveredWireInsertion:{wireId,segmentIndex,point}};
+  }),
+  canStageHoveredWireVertex:()=>{
+    const state=get(),hover=state.hoveredWireInsertion;
+    if(state.tool!=='wire'||state.editSession?.kind!=='wire'||
+      state.wireCutMode||state.wireHandleDragging||!hover?.point)return false;
+    const wire=state.document.wires.find(w=>w.id===hover.wireId);
+    return Boolean(wire&&previewInsertedVertex(wire,hover.segmentIndex,hover.point));
+  },
+  stageHoveredWireVertex:()=>{
+    const state=get(),hover=state.hoveredWireInsertion;
+    if(!hover?.point||!state.canStageHoveredWireVertex())return false;
+    const wire=state.document.wires.find(w=>w.id===hover.wireId);
+    if(!wire)return false;
+    const inserted=previewInsertedVertex(wire,hover.segmentIndex,hover.point);
+    if(!inserted)return false;
+    const vertex=hover.segmentIndex+1;
+    set({
+      ...selectTarget({kind:'wire',id:wire.id}),
+      activeWireId:null,
+      selectedWireVertexIndices:[vertex],
+      selectedWireVertexIndex:vertex,
+      selectedWireSegmentIndex:null,selectedWireSegmentIndices:[],
+      selectedWholeWire:false,
+      pendingWireVertex:{wireId:wire.id,segmentIndex:hover.segmentIndex,
+        point:inserted.points[vertex]},
+      hoveredWireInsertion:null,shortcutOpen:false,notice:null,
+    });
+    return true;
+  },
   editWireSegment:(direction,steps)=>{
     const state=get(),wire=state.document.wires.find(w=>w.id===state.selectedWireId);
     const i=state.selectedWireSegmentIndex;
