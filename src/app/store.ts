@@ -115,6 +115,8 @@ interface EditorState {
   armMoveTarget:()=>void;
   finishCurrentMove: () => void;
   setHoveredHole: (hole: BoardHole | null) => void;
+  /** Pure selection. Never creates wire geometry or enters an edit session. */
+  selectHole:(hole:BoardHole)=>void;
   startWire: (hole: BoardHole) => void;
   extendActiveWire: (direction: ExtrusionDirection, signedSteps: number) => boolean;
   commitWireDrag: (next: WirePath) => boolean;
@@ -344,6 +346,19 @@ export const useEditor = create<EditorState>((set, get) => ({
       notice:'Click a component or footprint to move. Ctrl/Cmd-click to build a group.'};
   }),
   setHoveredHole: (hole) => set({ hoveredHole: hole }),
+  selectHole:(hole)=>set(state=>{
+    const decision=editorDecision(state,'select-hole');
+    if(decision.kind==='reject')return {notice:decision.reason};
+    const boards=assemblyBoards(state.document);
+    const owner=boards.find(item=>item.id===(hole.boardId??boards[0].id));
+    if(!owner||!boardHasHole(owner.definition,hole.column,hole.row))
+      return {notice:'The selected hole is not on an available board.'};
+    return {...selectTarget({kind:'hole',hole}),
+      selectedBoardId:owner.id,
+      selectedWireSegmentIndex:null,
+      tool:state.tool==='move'?'select' as const:state.tool,
+      notice:null};
+  }),
   selectAllComponents:()=>set(state=>{
     const decision=editorDecision(state,'select-components');
     if(decision.kind==='reject')return {notice:decision.reason};
