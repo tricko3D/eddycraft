@@ -23,11 +23,11 @@ Run the cases **in order, one at a time**. Each has one small action and one vis
 ## B. Edges, vertices and the reported regression (08-15)
 
 - [ ] **08. Stable hover:** Move slowly along a wire edge and hold the pointer still. **Expected:** black/yellow hover stripes stay stable, without flashing.
-- [ ] **09. Add vertex via S:** Hover the middle of a long straight edge and press `S`. **Expected:** `Add vertex at cursor` is enabled; at an endpoint or with no valid hovered edge, it is gray/disabled.
-- [ ] **10. Insert a cube:** Activate `Add vertex at cursor`. **Expected:** a persistent **unselected** cube appears immediately, before Save, even while Wiring mode is active. **No gizmo appears automatically.** Clicking the cube later selects it and shows movement arrows.
-- [ ] **11. Critical vertex drag:** Click the **persisted but unselected cube**, then drag one perpendicular arrow one snapped step. **Expected:** the selected cube and gizmo follow the drag. The solver creates a **broad, spaced offset** instead of a cramped ~1 mm jog; both original endpoints remain fixed. The chosen point stays editable even if collinear on the offset plateau. Nothing snaps back on release.
-- [ ] **12. Undo vertex drag:** Undo case 11. **Expected:** the new bends disappear and the original straight conductor is restored.
-- [ ] **13. Unmoved vertex:** Insert another straight vertex with `S`, then click empty space without moving it. **Expected:** its cube **stays visible**, and reselecting it restores its movement gizmo. The vertex remains through Accept and is only merged on a confirmed Save.
+- [ ] **09. Pencil hover:** In Wire mode click Pencil beside Pliers, then hover along the middle of a long wire edge. **Expected:** a translucent cube previews valid vertex positions, snapping to the physical grid. The S menu no longer offers Add vertex at cursor.
+- [ ] **10. Pencil inserts cube:** Click a valid snapped cube preview. **Expected:** a permanent neutral cube appears immediately while Pencil remains active. The new cube is **not selected**, and no gizmo appears.
+- [ ] **11. Added cube cannot be pulled:** Exit Pencil with Escape, then click the inserted straight cube. **Expected:** no vertex selection or drag gizmo; the wire stays unchanged. A genuine bend vertex still has its normal editing gizmo.
+- [ ] **12. Undo/Redo insertion:** Undo the new straight vertex, then Redo. **Expected:** Undo removes the cube; Redo restores it at its snapped position without changing bends.
+- [ ] **13. Persistence before Save:** Leave Pencil, click empty space, then Accept the Wire edit. **Expected:** inserted cubes stay visible and nonselectable until Save & Merge All.
 - [ ] **14. Geometry selection:** Click an edge, then Ctrl-click (Cmd-click on macOS) a vertex or another edge. **Expected:** additive selection affects only those geometric elements; their grouped gizmo acts on that selection.
 - [ ] **15. Whole-wire selection:** Shift-click the wire. **Expected:** the whole conductor becomes selected, without changing its soldered anchor locations.
 
@@ -40,7 +40,7 @@ Run the cases **in order, one at a time**. Each has one small action and one vis
 
 ## D. Pliers and geometry rejection (20-24)
 
-- [ ] **20. Pliers visibility:** Enter Wire mode and activate Pliers; leave Wire mode. **Expected:** Pliers is available only during Wire editing; no separate cut decision dialog appears.
+- [ ] **20. Pliers/Pencil exclusivity:** During Wire mode activate Pliers, then Pencil, then Pliers. **Expected:** only one tool is active, Pliers remains available only during Wire editing, and there is no detached-piece dialog.
 - [ ] **21. Cut snap:** Move the scissors pointer slowly along a wire. **Expected:** the translucent red cut plane jumps between valid snapped positions rather than following the mouse freely.
 - [ ] **22. One cut on an open wire:** Cut an unfinished wire ahead of its anchored end. **Expected:** the anchored portion survives; the fully detached tail disappears automatically, without a dialog.
 - [ ] **23. One/two cuts on a completed wire:** Cut a wire soldered at both ends, then separately try Shift-click and a second cut to isolate a middle span. **Expected:** one cut leaves two anchored stubs; two cuts remove the middle immediately, retaining the anchored outer sections.
@@ -54,8 +54,14 @@ Run the cases **in order, one at a time**. Each has one small action and one vis
 - [ ] **28. Net color:** Select a named net and choose a preset color. **Expected:** corresponding physical wires reflect the override; Undo returns to the previous color.
 - [ ] **29. Connection semantics:** Cross two wires without a solder tap, then create an explicit valid junction in a separate attempt. **Expected:** visual crossing alone never joins their nets; a valid physical solder junction does.
 - [ ] **30. Board/face ownership:** Try a valid route on a second joined board or the underside if available. **Expected:** the board offset and underside face are respected, and extrusion cannot go through the board to the opposite face.
-- [ ] **31. Save review:** Add two unmoved vertices on straight wire sections. Press Ctrl/Cmd+S. **Expected:** a review dialog counts them, with glowing red cubes for all but the current blue cube. Next/Previous focuses each one. Cancel leaves both vertices intact. Reopen Save and choose **Save & Merge All**: both straight vertices disappear, bends and anchors stay unchanged, and the saved file has no redundant points.
-- [ ] **32. Transaction and reopen:** Accept an edit, Undo/Redo, save, and reopen the project. **Expected:** the saved wire geometry, anchors, solder relationships, net colors, and board ownership survive exactly; Discard reverts an unaccepted change.
+- [ ] **31. Save & Merge All:** Insert two straight vertices using Pencil, then press Ctrl/Cmd+S. **Expected:** the review dialog counts them, with glowing red cubes and a blue focused cube. Next/Previous focuses each, Cancel keeps both. Reopen Save and choose **Save & Merge All**. **Expected:** the dialog displays Saving, then closes after successful native write, both cubes disappear from the live scene, and the success notice reports how many were merged. The saved file has no redundant straight vertices.
+- [ ] **32. Transaction and reopen:** Accept edits, Undo/Redo, save, and reopen. **Expected:** anchors, solder relationships, net colors and board ownership survive. A canceled or failed save retains the original editable vertices.
+
+## F. Tool exit and discard protection (33-35)
+
+- [ ] **33. Pencil Escape:** Start Wire, make a change, select Pencil, then press Escape. **Expected:** only Pencil exits. Press Escape again: a confirmation appears before discarding the Wire edit. Cancel preserves the changes.
+- [ ] **34. Pliers Escape:** Activate Pliers after a Wire change and press Escape twice. **Expected:** the first keypress exits Pliers; the second offers the same discard confirmation.
+- [ ] **35. Don't ask again:** Discard a dirty Wire session with **Don't ask again** checked. In the next dirty edit session, Escape discards without asking. The choice persists after restarting the app. Unchanged sessions never prompt.
 
 ## Automated gate and status
 
