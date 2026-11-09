@@ -27,6 +27,15 @@ export function validateConductorGeometry(
     const a=points[i],b=points[i+1];
     if(equal(a,b)){errors.push({code:'degenerate',index:i});continue;}
     if(!orthogonal(a,b)){errors.push({code:'diagonal',index:i});continue;}
+    if(i>0){
+      const prev=points[i-1],before=points[i-2];
+      const axis=[0,1,2].find(k=>Math.abs(a[k]-b[k])>EPS)!;
+      if(before&&[0,1,2].every(k=>k===axis||Math.abs(a[k]-before[k])<EPS)&&
+        (a[axis]-before[axis])*(b[axis]-a[axis]) < -EPS){
+        errors.push({code:'self-contact',index:i});
+        continue;
+      }
+    }
     for(let j=0;j<i-1;j++){
       if(!orthogonal(points[j],points[j+1]))continue;
       const dist=closestSegmentDistance(a,b,points[j],points[j+1]);
