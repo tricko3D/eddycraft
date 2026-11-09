@@ -589,7 +589,7 @@ function RedundantVertexCube({position,focused=false,review=false}:{
     {/* This stable, invisible frontmost hit proxy deliberately consumes clicks
         on an inert straight cube instead of selecting the wire edge behind it.
         The colored shells remain non-pickable visuals. */}
-    {!review&&<mesh userData={{cadOccluder:true}}
+    {!review&&<mesh userData={{cadOccluder:true,editorPickPriority:120}}
       onPointerDown={event=>event.stopPropagation()}
       onClick={event=>event.stopPropagation()}
       onPointerOver={event=>event.stopPropagation()}>
