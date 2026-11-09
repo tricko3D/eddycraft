@@ -299,10 +299,17 @@ export function Workspace3D({ visibility, displayStyle, projection, onToggleProj
         dismissOverlap();
     };
     const dismissForBlur=()=>dismissOverlap();
+    const dismissForMovement=(event:PointerEvent)=>{
+      const current=overlapRef.current;
+      if(current&&Math.hypot(event.clientX-current.x,event.clientY-current.y)>4)
+        dismissOverlap();
+    };
     window.addEventListener('keydown',dismissForShortcut,true);
+    window.addEventListener('pointermove',dismissForMovement,true);
     window.addEventListener('blur',dismissForBlur);
     return ()=>{
       window.removeEventListener('keydown',dismissForShortcut,true);
+      window.removeEventListener('pointermove',dismissForMovement,true);
       window.removeEventListener('blur',dismissForBlur);
     };
   },[dismissOverlap]);
@@ -352,11 +359,6 @@ export function Workspace3D({ visibility, displayStyle, projection, onToggleProj
   },[onProjector]);
   return (
     <div className="cad-canvas"
-      onPointerMoveCapture={event=>{
-        const current=overlapRef.current;
-        if(current&&Math.hypot(event.clientX-current.x,event.clientY-current.y)>4)
-          dismissOverlap();
-      }}
       onWheelCapture={event=>{
         const current=overlapRef.current;
         if(!current)return;
