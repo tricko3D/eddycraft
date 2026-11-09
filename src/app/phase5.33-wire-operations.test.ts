@@ -78,7 +78,7 @@ describe('Phase 5.33 physical editor integration',()=>{
     const extended={...wire,points:[wire.points[0],
       [wire.points[0][0],3,wire.points[0][2]],
       [x8,3,z]] as typeof wire.points};
-    useEditor.getState().commitWireDrag(extended);
+    expect(useEditor.getState().commitWireDrag(extended)).toBe(true);
     const before=useEditor.getState().document.wires[0];
     useEditor.getState().toggleWireCutMode();
     useEditor.getState().addWireCutAt(before.id,1,[x6,3,z],120,130,true);
