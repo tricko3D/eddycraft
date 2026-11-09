@@ -11,9 +11,11 @@ import {useCadPick} from '../cad-interaction/pick-context';
 
 const TOP_PAD_Y = 0.045;
 
-function BoardBody({ board, displayStyle }: {
+function BoardBody({ board, displayStyle, editable, onSelect }: {
   board: BoardDefinition;
   displayStyle: AssemblyDisplayStyle;
+  editable:boolean;
+  onSelect:()=>void;
 }) {
   const geometry = useMemo(() => {
     const [width,depth]=boardPhysicalSize(board);
@@ -54,7 +56,9 @@ function BoardBody({ board, displayStyle }: {
     displayStyle==='transparent-edges'?featureEdgesFor(geometry):null,
     [geometry,displayStyle]);
   return <group>
-    <mesh geometry={geometry} receiveShadow raycast={()=>null}>
+    <mesh geometry={geometry} receiveShadow
+      raycast={editable?undefined:()=>null}
+      onClick={editable?event=>{event.stopPropagation();onSelect();}:undefined}>
       {displayStyle==='shaded' &&
         <meshStandardMaterial color="#176b53" roughness={0.78}
           metalness={0.04} side={THREE.DoubleSide}/>}
@@ -307,9 +311,12 @@ export function Board({displayStyle='shaded',definition,showCopper=true,interact
 }) {
   const defaultBoard = useEditor((s) => s.document.board);
   const board = definition??defaultBoard;
+  const boardEditing=useEditor(s=>s.editSession?.kind==='board-join');
+  const selectBoard=useEditor(s=>s.selectBoard);
   return (
     <group>
-      <BoardBody board={board} displayStyle={displayStyle}/>
+      <BoardBody board={board} displayStyle={displayStyle}
+        editable={boardEditing} onSelect={()=>selectBoard(boardId)}/>
       {showCopper && <>
         <BoardPads board={board} displayStyle={displayStyle}/>
         <EdgeRailCopper board={board} displayStyle={displayStyle}/>
