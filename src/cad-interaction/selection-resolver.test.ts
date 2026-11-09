@@ -38,6 +38,18 @@ describe('Phase 5.33 semantic viewport picking',()=>{
     expect(cadCandidates([hit(1,mesh,1),hit(2,gizmo)])).toEqual([]);
     expect(sortCadIntersections([hit(1,mesh,1),hit(2,gizmo)])[0].object).toBe(gizmo);
   });
+  it('prioritizes bend vertices over their own edge and board pads in wire mode',()=>{
+    const vertex=node({kind:'wire',id:'w',vertexIndex:2});
+    const edge=node({kind:'wire',id:'w',segmentIndex:1});
+    const hole=node({kind:'hole',boardId:'b',columns:20,face:'top'});
+    expect(cadCandidates([
+      hit(2,edge),hit(3,vertex),hit(.5,hole,42),
+    ],true)).toEqual([
+      {kind:'wire',id:'w',vertexIndex:2},
+      {kind:'wire',id:'w',segmentIndex:1},
+      {kind:'hole',hole:{boardId:'b',column:2,row:2,side:'top'}},
+    ]);
+  });
   it('keeps deeper selectable layers rather than deleting their ray hits',()=>{
     const near=node({kind:'wire',id:'front',segmentIndex:0});
     const far=node({kind:'wire',id:'back',segmentIndex:1});
