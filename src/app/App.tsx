@@ -1740,9 +1740,23 @@ export function App() {
             state.setTool('move');
             setActiveTab('assembly');
           }else if(action==='start-wire'){
-            if(state.activeWireId&&state.selectedHole)
-              state.connectActiveWire(state.selectedHole);
-            else state.setTool('wire');
+            const hole=state.selectedHole;
+            if(hole){
+              const primary=state.document.boardInstances?.[0]?.id??'board-primary';
+              const board=hole.boardId??primary;
+              const anchored=state.document.wires.some(w=>
+                (w.start.boardId===board&&w.start.hole.column===hole.column&&
+                  w.start.hole.row===hole.row)||
+                (w.end.kind==='connected'&&w.end.anchor.boardId===board&&
+                  w.end.anchor.hole.column===hole.column&&
+                  w.end.anchor.hole.row===hole.row));
+              if(anchored){
+                if(state.tool!=='wire')state.setTool('wire');
+                useEditor.getState().requestWireAtHole(hole);
+              }else if(state.activeWireId)state.connectActiveWire(hole);
+              else if(state.tool==='wire')state.startWire(hole);
+              else state.setTool('wire');
+            }else state.setTool('wire');
             setActiveTab('assembly');
           }else if(action)runCommand(action);
         }
