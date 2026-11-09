@@ -22,7 +22,7 @@ import {connectToHole,detachConnectedEnd,anchorForHole,anchorPoint} from '../wir
 import {isRoutableKiCadNet} from '../domain/kicad-nets';
 import {componentObstacles} from '../wiring/editor/component-obstacles';
 import {extrudeWire,headingOf,validatePhysicalProposal} from '../wiring/engine/routing';
-import {displaceSegment,insertBend,removeBend} from '../wiring/engine/segments';
+import {displaceSegment,displaceSegmentGroup,insertBend,removeBend} from '../wiring/engine/segments';
 import {validJunction,validJunctionsAfterEdit,addSolderJunction} from '../wiring/engine/electrical';
 import {resolveDoubleCut,type CutResolution} from '../wiring/engine/cutting';
 import {snapWireCut,type SnappedCut} from '../wiring/engine/cut-snap';
@@ -90,6 +90,9 @@ interface EditorState {
   pinLocator:{componentId:string;padNumber:string;revision:number}|null;
   locatePin:(componentId:string,padNumber:string)=>void;
   selectedWireSegmentIndex: number | null;
+  /** Additive segment selections are local to the current physical wire. */
+  selectedWireSegmentIndices:number[];
+  selectedWholeWire:boolean;
   wireCutMode:boolean;
   wireCutFirst:SnappedCut|null;
   wireCutDecision:WireCutDecision|null;
@@ -142,7 +145,7 @@ interface EditorState {
   commitWireDrag: (next: WirePath) => boolean;
   commitWireSegmentDrag:(next:WirePath)=>boolean;
   finishCurrentWire: () => void;
-  selectWire: (id: string, segmentIndex?: number) => void;
+  selectWire: (id: string, segmentIndex?: number, additive?:boolean,whole?:boolean) => void;
   editWireSegment: (direction:'x'|'y'|'z',steps:number)=>boolean;
   insertSelectedWireBend:()=>boolean;
   removeSelectedWireBend:()=>boolean;
@@ -255,6 +258,7 @@ function exitEditMode() {
     pendingEdgeJoin:null, boardSelectionActive:false, assemblySelected:false,
     selectedComponentId:null, selectedComponentIds:[],
     activeWireId:null, selectedWireId:null, selectedNetId:null, pinLocator:null, selectedWireSegmentIndex:null,
+    selectedWireSegmentIndices:[],selectedWholeWire:false,
     wireCutMode:false,wireCutFirst:null,wireCutDecision:null,
     selectedHole:null, hoveredHole:null,
     shortcutOpen:false, notice:null,
@@ -442,6 +446,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   selectedNetId: null,
   pinLocator:null,
   selectedWireSegmentIndex: null,
+  selectedWireSegmentIndices:[],selectedWholeWire:false,
   wireCutMode:false,wireCutFirst:null,wireCutDecision:null,
   selectedComponentId: null,
   selectedComponentIds:[],
@@ -642,6 +647,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     if(decision.kind==='reject')return {notice:decision.reason};
     if(state.activeWireId)return {};
     return {...selectTarget({kind:'none'}),placementGesture:null,
+      selectedWireSegmentIndex:null,selectedWireSegmentIndices:[],selectedWholeWire:false,
       tool:state.tool==='move'?'select':state.tool};
   }),
   beginPlacementGesture: (componentId, source) => {
@@ -1318,20 +1324,36 @@ export const useEditor = create<EditorState>((set, get) => ({
       wires:state.document.wires.map(w=>w.id===next.id?next:w)}),notice:null});
     return true;
   },
-  selectWire: (id,segmentIndex) => set((state) => {
+  selectWire: (id,segmentIndex,additive=false,whole=false) => set((state) => {
     const decision=editorDecision(state,'select-wire');
     if(decision.kind==='reject')return {notice:decision.reason};
-    if (!state.document.wires.some((wire) => wire.id === id)) return {};
-    if (state.activeWireId && state.activeWireId !== id) {
-      return { notice: 'Press Space to finish the current wire before selecting another.' };
+    const wire=state.document.wires.find(item=>item.id===id);
+    if(!wire)return {};
+    if(state.activeWireId&&state.activeWireId!==id){
+      return {notice:'Press Space to finish the active wire before selecting another.'};
     }
+    const count=wire.points.length-1;
+    const valid=segmentIndex===undefined||
+      (Number.isInteger(segmentIndex)&&segmentIndex>=0&&segmentIndex<count);
+    if(!valid)return {};
+    const all=whole||segmentIndex===undefined;
+    const fullIndices=Array.from({length:count},(_,i)=>i);
+    const previous=state.selectedWireId===id?state.selectedWireSegmentIndices:[];
+    const indices=all?fullIndices:additive&&state.selectedWireId===id
+      ?(previous.includes(segmentIndex!)
+        ?previous.filter(i=>i!==segmentIndex)
+        :[...previous,segmentIndex!].sort((a,b)=>a-b))
+      :[segmentIndex!];
+    const primary=all?null:
+      indices.includes(segmentIndex!)?segmentIndex!:indices.at(-1)??null;
     return {
       ...selectTarget({kind:'wire',id}),pendingMoveTarget:false,
-      tool: state.tool==='move'?'select':state.tool,
-      // A semantic selection is not a request to extrude. Only entering
-      // the explicit Wire edit command or starting at a hole activates a tip.
-      activeWireId: state.activeWireId===id?id:null,
-      selectedWireSegmentIndex:segmentIndex===undefined?null:segmentIndex,
+      tool:state.tool==='move'?'select':state.tool,
+      activeWireId:state.activeWireId===id?id:null,
+      selectedWireSegmentIndex:primary,
+      selectedWireSegmentIndices:indices,
+      selectedWholeWire:all,
+      notice:null,
     };
   }),
   editWireSegment:(direction,steps)=>{
@@ -1344,7 +1366,12 @@ export const useEditor = create<EditorState>((set, get) => ({
     const delta:Vec3=direction==='x'?[steps*pitch,0,0]:
       direction==='y'?[0,steps*pitch,0]:[0,0,steps*pitch];
     const others=state.document.wires.filter(w=>w.id!==wire.id);
-    const changed=displaceSegment(wire,i,delta,others);
+    const group=state.selectedWholeWire
+      ?Array.from({length:Math.max(0,wire.points.length-3)},(_,j)=>j+1)
+      :state.selectedWireSegmentIndices;
+    const changed=group.length>1
+      ?displaceSegmentGroup(wire,group,delta,others)
+      :displaceSegment(wire,i,delta,others);
     if(!changed||validatePhysicalProposal(state.document,changed,others,
       componentObstacles(state.document))||
       !validJunctionsAfterEdit(state.document,changed))return false;
@@ -1435,6 +1462,8 @@ export const useEditor = create<EditorState>((set, get) => ({
       }),
       selectedWireId: state.selectedWireId === id ? null : state.selectedWireId,
       selectedWireSegmentIndex:state.selectedWireId===id?null:state.selectedWireSegmentIndex,
+      selectedWireSegmentIndices:state.selectedWireId===id?[]:state.selectedWireSegmentIndices,
+      selectedWholeWire:state.selectedWireId===id?false:state.selectedWholeWire,
       activeWireId: state.activeWireId === id ? null : state.activeWireId,
       notice: 'Wire deleted. Undo with Ctrl+Z.',
     };
@@ -1493,7 +1522,8 @@ export const useEditor = create<EditorState>((set, get) => ({
     const normalized=normalizeBoardOwnership(document);
     set({
     document:normalized, savedSnapshot: JSON.stringify(normalized), projectPath: path,
-    assemblySelected:false,history: [], future: [], selectedComponentId: null, selectedComponentIds:[], selectedWireId: null, selectedWireSegmentIndex:null, placementGesture: null,
+    assemblySelected:false,history: [], future: [], selectedComponentId: null, selectedComponentIds:[], selectedWireId: null, selectedWireSegmentIndex:null,
+    selectedWireSegmentIndices:[],selectedWholeWire:false,placementGesture: null,
     autoPlacementIssues:[],
     activeWireId: null, wireHandleDragging:false, selectedNetId:null, pinLocator:null, selectedHole: null, hoveredHole: null,
     selectedBoardId:assemblyBoards(normalized)[0].id,
