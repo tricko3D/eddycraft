@@ -115,6 +115,45 @@ export function displaceVertices(
   if(axis<0||delta.filter(n=>Math.abs(n)>1e-5).length!==1||
     selected.length===0||!delta.every(Number.isFinite)||selected.some(i=>
       !Number.isInteger(i)||i<1||i>=wire.points.length-1))return null;
+  // A fresh S-inserted vertex sits on a straight section. Moving only that
+  // vertex should produce a *local* jog. The previous generic elbow builder
+  // moved the entire original straight run and left the vertex gizmo behind.
+  if(selected.length===1){
+    const index=selected[0];
+    const left=wire.points[index-1],original=wire.points[index];
+    const right=wire.points[index+1];
+    const mainAxis=[0,1,2].find(k=>Math.abs(original[k]-left[k])>1e-5);
+    if(mainAxis!==undefined&&mainAxis!==axis&&
+      [0,1,2].every(k=>k===mainAxis||
+        (Math.abs(original[k]-left[k])<1e-5&&
+         Math.abs(right[k]-original[k])<1e-5))&&
+      (original[mainAxis]-left[mainAxis])*
+      (right[mainAxis]-original[mainAxis])>0){
+      const length=Math.abs(right[mainAxis]-original[mainAxis]);
+      const clearance=wire.diameterMm+.12;
+      // The horizontal jog is local to the selected cube. Leave the
+      // original long conductor intact on both sides of the short detour.
+      const span=Math.min(Math.max(clearance*1.5,1.0),length/2);
+      if(span<clearance)return null;
+      const moved:Vec3=[
+        original[0]+delta[0],original[1]+delta[1],original[2]+delta[2],
+      ];
+      const endRaised:Vec3=[moved[0],moved[1],moved[2]];
+      endRaised[mainAxis]+=Math.sign(right[mainAxis]-original[mainAxis])*span;
+      const endRestored:Vec3=[
+        original[0],original[1],original[2],
+      ];
+      endRestored[mainAxis]=endRaised[mainAxis];
+      const points=simplify([
+        ...wire.points.slice(0,index),original,moved,endRaised,
+        endRestored,...wire.points.slice(index+1),
+      ]);
+      if(points.length<2||!equal(points[0],wire.points[0])||
+        (wire.end.kind==='connected'&&!equal(points.at(-1)!,wire.points.at(-1)!))||
+        points.some((point,i)=>i>0&&!orthogonal(points[i-1],point)))return null;
+      return {...wire,points};
+    }
+  }
   const spans:{first:number;last:number}[]=[];
   for(const i of selected){
     const prev=spans.at(-1);
