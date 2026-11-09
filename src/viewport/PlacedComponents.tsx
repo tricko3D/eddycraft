@@ -83,7 +83,11 @@ function PlacedModel({ component, footprint, placement, board, solderedSites, to
   };
   return <>
     {showComponentGeometry && <group position={frame.position} rotation={[0,frame.rotationY,0]}
-      userData={interactive?{cadPick:{kind:'component',id:component.id}}:{}}
+      userData={interactive?{cadPick:{kind:'component',id:component.id}}:
+        wireEditing?{cadOccluder:true}:{}}
+      // In Wire mode the actual rendered component can occlude conductors.
+      // It cannot be selected, but its nearest surface stops hidden wire hits.
+      onPointerMove={wireEditing?event=>event.stopPropagation():undefined}
       onPointerOver={interactive ? event=>{
         event.stopPropagation();
         // The body is selectable, but it is not a drag handle. The real
