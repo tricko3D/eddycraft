@@ -463,4 +463,5 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
           endpoint.anchor.hole.column>=0&&endpoint.anchor.hole.row>=0&&
           endpoint.anchor.hole.column<board.definition.columns&&
           endpoint.anchor.hole.row<board.definition.rows))));
-  });}
+  });
+}
