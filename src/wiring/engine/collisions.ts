@@ -76,6 +76,18 @@ export function validateBoardGeometry(
 ):RouteCollision[] {
   const errors:RouteCollision[]=[];
   const r=wire.diameterMm/2+clearanceMm;
+  const owner=assemblyBoards(project).find(b=>b.id===wire.start.boardId);
+  // This V2 route is on one face of the board. A drilled hole can terminate
+  // a lead but must never be an unrestricted tunnel to the opposite face.
+  // The check is independent of whether the crossing happens to coincide
+  // with the hole lattice.
+  if(owner){
+    const surface=wire.start.face==='top'?.06:
+      -owner.definition.thicknessMm-.06;
+    if(wire.points.some(p=>wire.start.face==='top'
+      ?p[1]<surface-EPS:p[1]>surface+EPS))
+      errors.push({code:'substrate',index:0});
+  }
   for(let i=0;i<wire.points.length-1;i++){
     const a=wire.points[i],b=wire.points[i+1];
     for(const board of assemblyBoards(project)){
