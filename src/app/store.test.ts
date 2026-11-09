@@ -636,10 +636,11 @@ describe('editor document commands', () => {
     const state=useEditor.getState();
     expect(state.document.wires).toHaveLength(1);
     const wire=state.document.wires[0];
-    expect(wire.start).toEqual({kind:'boardHole',boardId:'board-secondary',
+    expect(wire.start).toEqual({boardId:'board-secondary',face:'top',
       hole:{column:18,row:27}});
     expect(wire.points[0]).toEqual([200,0.06,12.46]);
     expect(isProjectDocument(JSON.parse(JSON.stringify(state.document)))).toBe(true);
+    useEditor.getState().acceptEditSession();
     useEditor.getState().undo();
     expect(useEditor.getState().document.wires).toHaveLength(0);
     useEditor.getState().redo();
