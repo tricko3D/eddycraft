@@ -117,7 +117,7 @@ export function visibleCadIntersections<T extends CadIntersection>(
   const gizmos=sorted.filter(hit=>cadHitPriority(hit,preferWires)>=100);
   if(gizmos.length)return gizmos.filter(hit=>
     hit.distance<=gizmos[0].distance+PICK_SURFACE_TOLERANCE_MM);
-  const depth=Math.min(...sorted.map(hit=>hit.distance));
+  const depth=sorted.reduce((min,hit)=>Math.min(min,hit.distance),Infinity);
   if(!Number.isFinite(depth))return [];
   return sorted.filter(hit=>hit.distance<=depth+PICK_LAYER_DEPTH_MM);
 }
