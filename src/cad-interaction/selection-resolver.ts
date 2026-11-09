@@ -61,16 +61,16 @@ export function selectionForIntersection(hit:CadIntersection):CadSelection|null 
 
 /** The gizmo's existing hit-proxy rank is respected above every selectable
  * physical target. The original ray distance resolves ties within a rank. */
-export function cadHitPriority(hit:CadIntersection):number {
+export function cadHitPriority(hit:CadIntersection,preferWires=false):number {
   const explicit=hit.object.userData.editorPickPriority;
   if(typeof explicit==='number'&&Number.isFinite(explicit))return explicit;
   const tag=tagFor(hit.object);
-  return tag?PRIORITY[tag.kind]:0;
+  return tag?(preferWires&&tag.kind==='wire'?40:PRIORITY[tag.kind]):0;
 }
 
-export function sortCadIntersections<T extends CadIntersection>(hits:T[]):T[] {
+export function sortCadIntersections<T extends CadIntersection>(hits:T[],preferWires=false):T[] {
   return [...hits].sort((a,b)=>{
-    const diff=cadHitPriority(b)-cadHitPriority(a)||a.distance-b.distance;
+    const diff=cadHitPriority(b,preferWires)-cadHitPriority(a,preferWires)||a.distance-b.distance;
     if(diff)return diff;
     const ak=selectionForIntersection(a),bk=selectionForIntersection(b);
     return (ak?selectionKey(ak):'').localeCompare(bk?selectionKey(bk):'');
@@ -79,11 +79,11 @@ export function sortCadIntersections<T extends CadIntersection>(hits:T[]):T[] {
 
 /** Keep every layer's actual hit available, deduping only duplicate meshes of
  * one semantic object. No geometry/history writes happen during cycling. */
-export function cadCandidates(hits:readonly CadIntersection[]):CadSelection[] {
-  const sorted=sortCadIntersections([...hits]);
+export function cadCandidates(hits:readonly CadIntersection[],preferWires=false):CadSelection[] {
+  const sorted=sortCadIntersections([...hits],preferWires);
   // Active drag handles own the gesture. Never turn their hidden proxy hits
   // into a selection popup.
-  if(sorted.length&&cadHitPriority(sorted[0])>=100)return [];
+  if(sorted.length&&cadHitPriority(sorted[0],preferWires)>=100)return [];
   const result:CadSelection[]=[];
   const seen=new Set<string>();
   for(const hit of sorted){
