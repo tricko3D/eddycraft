@@ -2,7 +2,7 @@ import {describe,expect,it} from 'vitest';
 import {assemblyBoards,createDocument} from '../../domain/document';
 import {boardHoleWorld} from '../../domain/geometry/board-frames';
 import type {PhysicalWire} from '../model/wire';
-import {canResolveDoubleCut,resolveDoubleCut} from './cutting';
+import {resolveDoubleCut} from './cutting';
 
 const project=createDocument();
 const board=assemblyBoards(project)[0];
@@ -25,19 +25,22 @@ const cuts={
   ] as [typeof wire.start,typeof wire.start],
 };
 
-describe('floating middle from a double cut',()=>{
-  it('allows Delete even when the original far end was open',()=>{
-    expect(canResolveDoubleCut(project,wire,cuts,'delete-middle')).toBe(true);
-    const result=resolveDoubleCut(project,wire,cuts,'delete-middle',['tail','middle']);
+describe('two cuts on an open-ended wire',()=>{
+  it('automatically discards the detached middle and far tail',()=>{
+    const result=resolveDoubleCut(wire,cuts,'tail');
     expect(result).toHaveLength(1);
     expect(result?.[0].start).toEqual(wire.start);
     expect(result?.[0].end.kind).toBe('open');
+    expect(result?.[0].points.at(-1)![0]).toBeLessThan(x6);
   });
-  it('allows Keep by connecting the floating middle to both selected holes',()=>{
-    expect(canResolveDoubleCut(project,wire,cuts,'connect-middle')).toBe(true);
-    const result=resolveDoubleCut(project,wire,cuts,'connect-middle',['tail','middle']);
+  it('leaves both anchored outer sections on a connected wire',()=>{
+    const connected:PhysicalWire={...wire,end:{kind:'connected',anchor:{
+      boardId:board.id,face:'top',hole:{column:8,row:5},
+    }},points:[...wire.points,[x8,.06,z]]};
+    const result=resolveDoubleCut(connected,cuts,'tail');
     expect(result).toHaveLength(2);
-    expect(result?.[1].start.hole).toEqual({column:6,row:5});
-    expect(result?.[1].end).toEqual({kind:'connected',anchor:cuts.anchors[1]});
+    expect(result?.every(piece=>piece.end.kind==='open')).toBe(true);
+    expect(result?.[1].start).toEqual(connected.end.kind==='connected'
+      ?connected.end.anchor:undefined);
   });
 });
