@@ -8,9 +8,9 @@ import {convertCameraProjection,resizeOrthographicCamera,
 import { BoardsScene } from './BoardsScene';
 import { Wires } from './Wires';
 import { ElectricalOverlay } from './ElectricalOverlay';
-import { prioritizeEditorIntersections } from './gizmos/viewport-picking';
+import {visibleCadIntersections,cadCandidates,selectionKey,
+  type CadSelection} from '../cad-interaction/selection-resolver';
 import {CadPickContext,type CadPick} from '../cad-interaction/pick-context';
-import {cadCandidates,selectionKey,type CadSelection} from '../cad-interaction/selection-resolver';
 import {cycleOverlap,selectOverlapIndex,type OverlapCycle} from '../cad-interaction/overlap-cycler';
 import {keepOverlapOpen} from '../cad-interaction/overlap-proximity';
 import {OverlapPicker} from '../cad-interaction/OverlapPicker';
@@ -263,6 +263,8 @@ export function Workspace3D({ visibility, displayStyle, projection, onToggleProj
   cameraCommand, navigationInput, onComponentMenu, onProjector }: Workspace3DProps) {
   const [viewSide,setViewSide]=useState<CameraViewSide>('component');
   const preferWires=useEditor(state=>state.tool==='wire');
+  const preferredWireId=useEditor(state=>state.tool==='wire'
+    ?state.activeWireId??state.selectedWireId:null);
   const lastCandidates=useRef<CadSelection[]>([]);
   const overlapRef=useRef<OverlapCycle|null>(null);
   const overlapPopupRef=useRef<HTMLDivElement|null>(null);
@@ -424,9 +426,9 @@ export function Workspace3D({ visibility, displayStyle, projection, onToggleProj
         style={{cursor:scissorsActive?SCISSORS_CURSOR:undefined}}
         events={state=>({...fiberEvents(state),
           filter:hits=>{
-            const sorted=prioritizeEditorIntersections(hits,preferWires);
-            lastCandidates.current=cadCandidates(sorted,preferWires);
-            return sorted;
+            const visible=visibleCadIntersections(hits,preferWires,preferredWireId);
+            lastCandidates.current=cadCandidates(visible,preferWires,preferredWireId);
+            return visible;
           },
         })}
         camera={{ position: [62, 75, 74], fov: 45, near: 0.1, far: 1000 }}
