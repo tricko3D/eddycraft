@@ -195,11 +195,11 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
           radius={diameter / 2 + (selected&&selectedSegment===index?0.065:traced?0.025:0)}
           color={color} construction={piece.construction}
           displayStyle={displayStyle}
-          pickTarget={{kind:'wire',id:wire.id,segmentIndex:index}}
-          onClick={event => {if(!editing){
+          pickTarget={!editing?{kind:'wire',id:wire.id,segmentIndex:index}:undefined}
+          onClick={!editing?event=>{
             if(pick)pick({kind:'wire',id:wire.id,segmentIndex:index},event.nativeEvent);
             else selectWire(wire.id,index);
-          }}} />
+          }:undefined} />
       ))}
       {showSolder&&<SolderedTerminations wire={wire} project={project}
         displayStyle={displayStyle}/>}
