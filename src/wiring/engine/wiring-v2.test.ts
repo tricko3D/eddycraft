@@ -40,6 +40,27 @@ describe('V2 pure wire geometry and connections',()=>{
     expect(detachConnectedEnd(found.route!).end).toEqual({kind:'open'});
     expect(wire.end.kind).toBe('open');
   });
+  it('uses a validated elevated dogleg only after both one-bend routes are blocked',()=>{
+    const source=origin(5,5);
+    const target=anchorForHole(project,{row:8,column:8,side:'top'})!;
+    const [x0,,z0]=boardHoleWorld(board,{row:5,column:5});
+    const [x1,,z1]=boardHoleWorld(board,{row:8,column:8});
+    const xm=(x0+x1)/2,zm=(z0+z1)/2;
+    // One obstacle blocks the X-first L and another the Z-first L.
+    // They remain away from either anchored end.
+    const crossingX:PhysicalWire={...source,id:'blocking-x',
+      points:[[xm,2,z0-1],[xm,2,z0+1]]};
+    const crossingZ:PhysicalWire={...source,id:'blocking-z',
+      points:[[x0-1,2,zm],[x0+1,2,zm]]};
+    const proposal=connectToHole(project,source,target,[crossingX,crossingZ],'x');
+    expect(proposal.route).not.toBeNull();
+    const result=proposal.route!;
+    expect(result.points.some(p=>p[1]>2)).toBe(true);
+    expect(result.end).toEqual({kind:'connected',anchor:target});
+    expect(validateConductorGeometry(result,[crossingX,crossingZ])).toEqual([]);
+    expect(validateBoardGeometry(project,result)).toEqual([]);
+    expect(result.points.every((p,i,all)=>i===0||orthogonal(all[i-1],p))).toBe(true);
+  });
   it('rejects a duplicate conductor occupying the same physical space',()=>{
     const wire=origin();
     const other={...wire,id:'w-2'};
