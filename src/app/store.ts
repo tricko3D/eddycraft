@@ -319,8 +319,12 @@ export const useEditor = create<EditorState>((set, get) => ({
     if(state.wireCutDecision){set({wireCutDecision:null,wireCutFirst:null,wireCutMode:false});return;}
     if(state.tool!=='wire'){get().setTool('wire');}
     const ready=get();
-    if(ready.tool!=='wire'||ready.activeWireId||ready.wireHandleDragging)return;
-    set({wireCutMode:!ready.wireCutMode,wireCutFirst:null,wireCutDecision:null,
+    if(ready.tool!=='wire'||ready.wireHandleDragging)return;
+    // Switching from endpoint extrusion to Pliers is a tool change, not a
+    // document mutation. Leave the unfinished wire intact as an open end.
+    // It must not keep ownership of the pointer while cuts are selected.
+    set({activeWireId:ready.wireCutMode?ready.activeWireId:null,
+      wireCutMode:!ready.wireCutMode,wireCutFirst:null,wireCutDecision:null,
       notice:null});
   },
   cancelWireCut:()=>set({wireCutMode:false,wireCutFirst:null,wireCutDecision:null}),
