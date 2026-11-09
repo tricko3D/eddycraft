@@ -117,7 +117,7 @@ function PlacedModel({ component, footprint, placement, board, solderedSites, to
       <BacksideFootprint board={board} placement={placement} component={component}
         footprint={resolvedFootprint} preview={preview}
         showComponentSide={showFootprintComponentSide}
-        showSolderSide={showFootprintSolderSide}
+        showSolderSide={showFootprintSolderSide} selected={selected&&!preview}
         onSelect={interactive?selectPart:undefined}
         onContextMenu={interactive?showComponentMenu:undefined}/>}
     {showComponentGeometry && !preview && resolvedFootprint &&
