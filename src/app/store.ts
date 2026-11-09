@@ -370,7 +370,9 @@ export const useEditor = create<EditorState>((set, get) => ({
       return false;
     }
     const unrelated=state.document.wires.filter(w=>w.id!==original.id);
-    if(pieces.some(piece=>validateWireProposal(state.document,piece,unrelated).length)){
+    if(pieces.some(piece=>validatePhysicalProposal(state.document,piece,[
+      ...unrelated,...pieces.filter(other=>other.id!==piece.id),
+    ]))){
       set({notice:'The cut would produce an invalid or colliding physical conductor.'});
       return false;
     }
