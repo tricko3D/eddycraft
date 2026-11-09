@@ -49,7 +49,7 @@ export function ElectricalInspector({wireId}:{wireId:string}){
     <section className="property-section">
       <div className="property-section-title phase5-static-heading">Segment editing</div>
       <div className="property-section-body">
-        <p className="property-note">In Wire mode, hover a segment for its construction hatch. Click it to expose its lateral and signed-elevation gizmo.</p>
+        <p className="property-note">Hover for black/yellow construction stripes. Click a segment to edit it, Shift/Ctrl-click additional segments to move a group, or double-click to select the whole wire. Grab the arrows to move the selection, with soldered ends staying anchored.</p>
         <div className="phase5-actions">
           <button type="button" disabled={activeSegment===null}
             onClick={insertBend}>Insert bend</button>
