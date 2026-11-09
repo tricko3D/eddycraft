@@ -13,6 +13,7 @@ describe('Pliers visibility and activation',()=>{
       editorMode:'wire-edit' as const,dragging:false};
     expect(commandAvailable('cut-wire',ctx)).toBe(true);
     expect(commandAvailable('cut-wire',{...ctx,activeWireId:null})).toBe(true);
+    expect(commandAvailable('cut-wire',{...ctx,editorMode:'idle' as const})).toBe(false);
     expect(commandAvailable('cut-wire',{...ctx,dragging:true})).toBe(false);
     expect(commandAvailable('cut-wire',{...ctx,editorMode:'component-move' as const})).toBe(false);
   });
