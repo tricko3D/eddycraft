@@ -12,12 +12,35 @@ describe('Pliers visibility and activation',()=>{
       placedComponent:false,hasMissingFootprints:false,
       editorMode:'wire-edit' as const,dragging:false};
     expect(commandAvailable('cut-wire',ctx)).toBe(true);
+    expect(commandAvailable('pencil-wire',ctx)).toBe(true);
+    expect(commandAvailable('pencil-wire',{...ctx,editorMode:'idle' as const})).toBe(false);
+    expect(commandAvailable('pencil-wire',{...ctx,dragging:true})).toBe(false);
     expect(commandAvailable('cut-wire',{...ctx,activeWireId:null})).toBe(true);
     expect(commandAvailable('cut-wire',{...ctx,editorMode:'idle' as const})).toBe(false);
     expect(commandAvailable('cut-wire',{...ctx,dragging:true})).toBe(false);
     expect(commandAvailable('cut-wire',{...ctx,editorMode:'component-move' as const})).toBe(false);
   });
 
+  it('Pliers and Pencil are mutually exclusive with explicit tool exit',()=>{
+    useEditor.getState().setTool('wire');
+    useEditor.getState().startWire({column:5,row:5});
+    const before=useEditor.getState().document;
+    useEditor.getState().toggleWireVertexMode();
+    expect(useEditor.getState().wireVertexMode).toBe(true);
+    expect(useEditor.getState().activeWireId).toBeNull();
+    useEditor.getState().toggleWireCutMode();
+    expect(useEditor.getState().wireCutMode).toBe(true);
+    expect(useEditor.getState().wireVertexMode).toBe(false);
+    useEditor.getState().cancelWireCut();
+    expect(useEditor.getState().wireCutMode).toBe(false);
+    expect(useEditor.getState().editSession?.kind).toBe('wire');
+    useEditor.getState().toggleWireVertexMode();
+    expect(useEditor.getState().wireVertexMode).toBe(true);
+    useEditor.getState().cancelWireVertexMode();
+    expect(useEditor.getState().wireVertexMode).toBe(false);
+    expect(useEditor.getState().editSession?.kind).toBe('wire');
+    expect(useEditor.getState().document).toBe(before);
+  });
   it('switches from a live wire tip into cutting without changing the document',()=>{
     useEditor.getState().setTool('wire');
     useEditor.getState().startWire({column:5,row:5});
