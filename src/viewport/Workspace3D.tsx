@@ -262,6 +262,7 @@ function Scene({ visibility, displayStyle, projection, cameraCommand, navigation
 export function Workspace3D({ visibility, displayStyle, projection, onToggleProjection,
   cameraCommand, navigationInput, onComponentMenu, onProjector }: Workspace3DProps) {
   const [viewSide,setViewSide]=useState<CameraViewSide>('component');
+  const preferWires=useEditor(state=>state.tool==='wire');
   const lastCandidates=useRef<CadSelection[]>([]);
   const overlapRef=useRef<OverlapCycle|null>(null);
   const overlapPopupRef=useRef<HTMLDivElement|null>(null);
@@ -290,6 +291,14 @@ export function Workspace3D({ visibility, displayStyle, projection, onToggleProj
     }
     const current=lastCandidates.current;
     const matches=current.some(item=>selectionKey(item)===selectionKey(target));
+    // In Wire mode, a single physical wire wins over an overlapping pad
+    // or component immediately. Keep the picker only for two or more wires.
+    if(preferWires&&target.kind==='wire'&&
+      current.filter(item=>item.kind==='wire').length<=1){
+      dismissOverlap();
+      applySemanticSelection(target,true);
+      return;
+    }
     // Only a true overlap at this click location opens the ephemeral selector.
     // Selection is applied immediately, never staged until another click.
     if(matches&&current.length>1){
@@ -301,7 +310,7 @@ export function Workspace3D({ visibility, displayStyle, projection, onToggleProj
     }
     dismissOverlap();
     applySemanticSelection(target,true);
-  },[applySemanticSelection,dismissOverlap]);
+  },[applySemanticSelection,dismissOverlap,preferWires]);
   const hoverOverlap=useCallback((index:number)=>{
     const current=overlapRef.current;
     if(!current)return;
@@ -346,7 +355,6 @@ export function Workspace3D({ visibility, displayStyle, projection, onToggleProj
       window.removeEventListener('blur',dismissForBlur);
     };
   },[dismissOverlap]);
-  const preferWires=useEditor(state=>state.tool==='wire');
   const scissorsActive=useEditor(state=>state.wireCutMode);
   const project=useEditor(state=>state.document);
   const models=useModelAssets(state=>state.records);
