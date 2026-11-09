@@ -61,6 +61,8 @@ interface EditorState {
   history: ProjectDocument[];
   future: ProjectDocument[];
   tool: ActiveTool;
+  /** Transient Move command armed without a target. No transaction yet. */
+  pendingMoveTarget:boolean;
   editSession:EditSession|null;
   acceptEditSession:()=>void;
   discardEditSession:()=>void;
@@ -220,7 +222,7 @@ function retainedBoardId(document:ProjectDocument,selectedId:string):string {
 
 function exitEditMode() {
   return {
-    editSession:null, tool:'select' as const,
+    editSession:null, tool:'select' as const, pendingMoveTarget:false,
     placementGesture:null, wireHandleDragging:false,
     pendingEdgeJoin:null, boardSelectionActive:false, assemblySelected:false,
     selectedComponentId:null, selectedComponentIds:[],
@@ -237,6 +239,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   history: [],
   future: [],
   tool: 'select',
+  pendingMoveTarget:false,
   editSession:null,
   prepareEditorCommand:(command)=>{
     const decision=editorDecision(get(),command);
@@ -304,11 +307,14 @@ export const useEditor = create<EditorState>((set, get) => ({
     }
     const eligible=requested!=='move'||canMoveSelection(
       state.selectedComponentIds,state.document.placements??[]);
+    const pendingMoveTarget=requested==='move'&&!eligible;
     const tool=eligible?requested:'select';
     const desired=tool==='move'?'move':tool==='wire'?'wire':null;
     if(state.editSession&&desired!==state.editSession.kind)
       return {notice:'Accept or discard the current editing mode first.'};
-    return {placementGesture:null,wireHandleDragging:false,tool,
+    return {placementGesture:null,wireHandleDragging:false,tool,pendingMoveTarget,
+      // Arm Move without opening a transaction; selecting a valid target opens
+      // the same single edit session the direct-selection path already uses.
       editSession:desired&&!state.editSession?newEditSession(state,desired):state.editSession,
       activeWireId:tool==='wire'?(state.selectedWireId??state.activeWireId):null,
       selectedNetId:tool==='wire'?null:state.selectedNetId,
@@ -336,6 +342,8 @@ export const useEditor = create<EditorState>((set, get) => ({
   }),
   toggleComponentSelection:(id)=>set(state=>{
     if(!state.document.kicad?.components.some(c=>c.id===id))return {};
+    if(state.editSession?.kind==='move')
+      return {notice:'Accept or discard Move mode before changing the selection.'};
     const decision=editorDecision(state,'select-components');
     if(decision.kind==='reject')return {notice:decision.reason};
     const current=state.selectedComponentIds;
@@ -347,12 +355,26 @@ export const useEditor = create<EditorState>((set, get) => ({
   selectComponent: (id) => set((state) => {
     const decision=editorDecision(state,'select-components');
     if(decision.kind==='reject')return {notice:decision.reason};
-    if(state.editSession?.kind==='move'&&state.selectedComponentIds.length>0&&
-      (state.selectedComponentIds.length>1||!state.selectedComponentIds.includes(id)))
-      return {notice:'Accept or discard Move mode before switching the active selection.'};
-    if (state.tool==='move'&&state.selectedComponentId&&state.selectedComponentId!==id)
-      return {notice:'Press Space to finish moving the current component before selecting another.'};
     if (!state.document.kicad?.components.some(component => component.id === id)) return {};
+    if(state.editSession?.kind==='move'){
+      // Clicking an already selected group member must not collapse the group
+      // while its single Move transaction owns the gizmo.
+      if(state.selectedComponentIds.includes(id))return {};
+      return {notice:'Accept or discard Move mode before switching the active selection.'};
+    }
+    if(state.pendingMoveTarget){
+      // Clicking an existing selection moves the whole group. A new target
+      // replaces it, and Ctrl/Cmd-click remains additive via toggleSelection.
+      const ids=state.selectedComponentIds.includes(id)
+        ?state.selectedComponentIds:[id];
+      const target=selectTarget({kind:'components',ids});
+      if(!canMoveSelection(ids,state.document.placements??[]))
+        return {...target,selectedBoardId:componentBoardOwner(state.document,id),
+          notice:'Select only unlocked, placed components or footprints to move.'};
+      return {...target,selectedBoardId:componentBoardOwner(state.document,id),
+        tool:'move' as const, pendingMoveTarget:false,
+        editSession:newEditSession(state,'move'),notice:null};
+    }
     return {
       ...selectTarget({kind:'components',ids:[id]}),
       selectedBoardId:componentBoardOwner(state.document,id),
@@ -1076,7 +1098,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       return { notice: 'Press Space to finish the current wire before selecting another.' };
     }
     return {
-      ...selectTarget({kind:'wire',id}),
+      ...selectTarget({kind:'wire',id}),pendingMoveTarget:false,
       tool: state.tool==='move'?'select':state.tool,
       activeWireId: state.tool === 'wire' ? id : null,
       selectedWireSegmentIndex:segmentIndex===undefined?null:segmentIndex,
