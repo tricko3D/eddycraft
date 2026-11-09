@@ -12,7 +12,7 @@ fn save_project(path: String, contents: String) -> Result<(), String> {
     let path = PathBuf::from(path);
     let data: serde_json::Value =
         serde_json::from_str(&contents).map_err(|error| format!("Invalid project JSON: {error}"))?;
-    if data.get("schemaVersion").and_then(|v| v.as_u64()) != Some(1) {
+    if data.get("schemaVersion").and_then(|v| v.as_u64()) != Some(2) {
         return Err("Unsupported ProtoCad project schema".into());
     }
     let parent = path.parent().ok_or("Invalid project path")?;
@@ -31,7 +31,7 @@ fn load_project(path: String) -> Result<String, String> {
     let contents = fs::read_to_string(&path).map_err(|error| error.to_string())?;
     let doc: serde_json::Value =
         serde_json::from_str(&contents).map_err(|error| format!("Invalid JSON: {error}"))?;
-    if doc.get("schemaVersion").and_then(|v| v.as_u64()) != Some(1) {
+    if doc.get("schemaVersion").and_then(|v| v.as_u64()) != Some(2) {
         return Err("Unsupported ProtoCad project schema".into());
     }
     Ok(contents)
