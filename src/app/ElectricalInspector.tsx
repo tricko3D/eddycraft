@@ -1,7 +1,7 @@
 import {useMemo} from 'react';
 import {useEditor} from './store';
 import {electricalForProject} from '../domain/electrical';
-import {candidateWireJunctions,candidateWireHoleTaps} from '../domain/wire-editing';
+import {candidateSolderTaps as candidateWireJunctions,candidateHoleTaps as candidateWireHoleTaps} from '../wiring/engine/electrical';
 import {displayKiCadNetName} from '../domain/kicad-nets';
 
 function nameOfWire(index:number){return 'Wire '+String(index+1).padStart(3,'0');}
