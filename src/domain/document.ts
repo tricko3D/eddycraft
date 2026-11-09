@@ -72,8 +72,10 @@ export interface WirePath {
   points: Vec3[];
   heading: Heading;
   /** All points are in assembly-world millimetres, including legacy primary wires. */
-  start: { kind: 'boardHole'; hole: BoardHole; boardId?: string };
-  end: { kind: 'open' };
+  start: { kind: 'boardHole'; hole: BoardHole; boardId?: string;
+    face?: 'top'|'bottom' };
+  end: { kind: 'open' } | {kind:'connected';boardId:string;
+    hole:BoardHole;face:'top'|'bottom'};
 }
 
 /** Read-only KiCad electrical source snapshot. It is independent of the editable
@@ -479,6 +481,17 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
     && wire.start.hole.row >= 0
     && wire.start.hole.column < (candidate.boardInstances?.find(board => board.id === wire.start.boardId)?.definition.columns ?? b.columns)
     && wire.start.hole.row < (candidate.boardInstances?.find(board => board.id === wire.start.boardId)?.definition.rows ?? b.rows)
-    && wire.end?.kind === 'open'
+    && (wire.start.face===undefined||wire.start.face==='top'||wire.start.face==='bottom')
+    && (wire.end?.kind==='open'||
+      (wire.end?.kind==='connected'&&
+        (wire.end.face==='top'||wire.end.face==='bottom')&&
+        typeof wire.end.boardId==='string'&&
+        (candidate.boardInstances??[{id:PRIMARY_BOARD_ID,definition:b}])
+          .some(board=>board.id===wire.end.boardId&&
+            Number.isInteger(wire.end.hole?.column)&&
+            Number.isInteger(wire.end.hole?.row)&&
+            wire.end.hole.column>=0&&wire.end.hole.row>=0&&
+            wire.end.hole.column<board.definition.columns&&
+            wire.end.hole.row<board.definition.rows)))
   );
 }
