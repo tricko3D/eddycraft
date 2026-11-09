@@ -204,7 +204,7 @@ export function WireSegmentGizmo({project,wire,segmentIndex,segmentIndices,verte
   const axis=vertexIndices.length?null:
     [0,1,2].find(i=>Math.abs(a[i]-b[i])>1e-5);
   if(axis===undefined)return null;
-  const total=selected.reduce<Vec3>((sum,index)=>{
+  const total=selected.reduce<[number,number,number]>((sum,index)=>{
     const from=wire.points[index],to=wire.points[index+1];
     if(!from||!to)return sum;
     return [sum[0]+(from[0]+to[0])/2,
