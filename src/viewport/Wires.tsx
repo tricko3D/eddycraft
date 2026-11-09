@@ -198,13 +198,12 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
   const color = netId?projectNetColor(project,netId):'#FE7439';
   return (
     <group>
-      {(wire.points.slice(1).map((to,index)=>({
+      {wire.points.slice(1).map((to,index)=>({
         from:wire.points[index],to,
         construction:Boolean(originalWire&&
           (index>=originalWire.points.length-1||
            JSON.stringify(originalWire.points[index+1])!==JSON.stringify(to))),
-      }))
- => (
+      })).map((piece,index)=>(
         <WireSegment key={index} start={piece.from} end={piece.to}
           radius={diameter / 2 + (selected&&selectedSegment===index?0.065:traced?0.025:0)}
           color={color} construction={piece.construction ||
