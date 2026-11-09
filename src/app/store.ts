@@ -35,7 +35,10 @@ export type ActiveTool = 'select' | 'wire' | 'move';
 export type EditMode = 'board-join' | 'wire' | 'move';
 export interface EditSession {
   kind:EditMode;document:ProjectDocument;
+  /** Global project checkpoints frozen at session entry. */
   history:ProjectDocument[];future:ProjectDocument[];
+  /** Undo/Redo for individual operations, never allowed to reach global history. */
+  undoHistory:ProjectDocument[];redoHistory:ProjectDocument[];
 }
 
 export interface PlacementGesture {
@@ -245,15 +248,20 @@ function placeAllUpdate(state:EditorState,result:PlaceAllResult,
 }
 
 function newEditSession(state:EditorState,kind:EditMode):EditSession {
-  return {kind,document:state.document,history:[...state.history],future:[...state.future]};
+  return {kind,document:state.document,history:[...state.history],future:[...state.future],
+    undoHistory:[],redoHistory:[]};
 }
 function pushDocument(state: EditorState, document: ProjectDocument) {
-  // Wire mode owns one immutable document checkpoint. All validated
-  // intermediate operations update the preview/working document only; Accept
-  // records exactly one atomic history entry, Discard restores the checkpoint.
-  if(state.editSession?.kind==='wire'&&state.tool==='wire')
-    return {document,future:[]};
-  return { document, history: [...state.history, state.document].slice(-100), future: [] };
+  if(document===state.document)return {document};
+  // Every edit mode owns its own per-operation history. The global project
+  // history is frozen until Accept commits the session as one atomic entry.
+  if(state.editSession)
+    return {document,editSession:{
+      ...state.editSession,
+      undoHistory:[...state.editSession.undoHistory,state.document].slice(-100),
+      redoHistory:[],
+    }};
+  return {document,history:[...state.history,state.document].slice(-100),future:[]};
 }
 
 /** One exit contract shared by Accept, Discard and legacy completion commands.
@@ -326,8 +334,7 @@ export const useEditor = create<EditorState>((set, get) => ({
         return;
       }
     }
-    if(state.editSession.kind==='wire'&&
-      JSON.stringify(state.editSession.document)!==JSON.stringify(state.document)){
+    if(JSON.stringify(state.editSession.document)!==JSON.stringify(state.document)){
       set({...exitEditMode(),
         history:[...state.editSession.history,state.editSession.document].slice(-100),
         future:[]});
@@ -1883,49 +1890,65 @@ export const useEditor = create<EditorState>((set, get) => ({
   undo: () => set((state) => {
     const decision=editorDecision(state,'undo');
     if(decision.kind==='reject')return {notice:decision.reason};
-    if (!state.history.length) return {};
-    const previous = state.history[state.history.length - 1];
+    const session=state.editSession;
+    const entries=session?session.undoHistory:state.history;
+    if(!entries.length)return {};
+    const previous=entries[entries.length-1];
+    const nextSession=session?{...session,
+      undoHistory:session.undoHistory.slice(0,-1),
+      redoHistory:[state.document,...session.redoHistory]}:null;
+    const hasWire=(id:string|null)=>previous.wires.some(w=>w.id===id);
+    const activeWireId=hasWire(state.activeWireId)?state.activeWireId:null;
+    const selectedWireId=hasWire(state.selectedWireId)?state.selectedWireId:null;
     return {
-      document: previous,
-      selectedBoardId:retainedBoardId(previous,state.selectedBoardId),pendingEdgeJoin:null,
-      autoPlacementIssues:[],notice:null,
-      placementGesture: null,
-      wireHandleDragging:false,
+      document:previous,selectedBoardId:retainedBoardId(previous,state.selectedBoardId),
+      pendingEdgeJoin:state.editSession?.kind==='board-join'?state.pendingEdgeJoin:null,
+      autoPlacementIssues:[],notice:null,placementGesture:null,wireHandleDragging:false,
       pendingWireVertex:null,hoveredWireInsertion:null,
       selectedComponentIds:state.selectedComponentIds.filter(id=>
         previous.kicad?.components.some(c=>c.id===id)),
-      selectedComponentId: previous.kicad?.components.some(component =>
-        component.id === state.selectedComponentId) ? state.selectedComponentId : null,
-      history: state.history.slice(0, -1),
-      future: [state.document, ...state.future],
-      activeWireId: previous.wires.some((wire) => wire.id === state.activeWireId)
-        ? state.activeWireId : null,
-      selectedWireId: previous.wires.some((wire) => wire.id === state.selectedWireId)
-        ? state.selectedWireId : null,
+      selectedComponentId:previous.kicad?.components.some(c=>
+        c.id===state.selectedComponentId)?state.selectedComponentId:null,
+      ...(session?{editSession:nextSession}:{
+        history:state.history.slice(0,-1),future:[state.document,...state.future]}),
+      activeWireId,selectedWireId,
+      selectedWireVertexIndex:activeWireId
+        ?previous.wires.find(w=>w.id===activeWireId)!.points.length-1:null,
+      selectedWireVertexIndices:activeWireId
+        ?[previous.wires.find(w=>w.id===activeWireId)!.points.length-1]:[],
+      selectedWireSegmentIndex:null,selectedWireSegmentIndices:[],selectedWholeWire:false,
     };
   }),
   redo: () => set((state) => {
     const decision=editorDecision(state,'redo');
     if(decision.kind==='reject')return {notice:decision.reason};
-    if (!state.future.length) return {};
-    const next = state.future[0];
+    const session=state.editSession;
+    const entries=session?session.redoHistory:state.future;
+    if(!entries.length)return {};
+    const next=entries[0];
+    const nextSession=session?{...session,
+      undoHistory:[...session.undoHistory,state.document].slice(-100),
+      redoHistory:session.redoHistory.slice(1)}:null;
+    const hasWire=(id:string|null)=>next.wires.some(w=>w.id===id);
+    const activeWireId=hasWire(state.activeWireId)?state.activeWireId:null;
+    const selectedWireId=hasWire(state.selectedWireId)?state.selectedWireId:null;
     return {
-      document: next,
-      selectedBoardId:retainedBoardId(next,state.selectedBoardId),pendingEdgeJoin:null,
-      autoPlacementIssues:[],notice:null,
-      placementGesture: null,
-      wireHandleDragging:false,
+      document:next,selectedBoardId:retainedBoardId(next,state.selectedBoardId),
+      pendingEdgeJoin:state.editSession?.kind==='board-join'?state.pendingEdgeJoin:null,
+      autoPlacementIssues:[],notice:null,placementGesture:null,wireHandleDragging:false,
       pendingWireVertex:null,hoveredWireInsertion:null,
       selectedComponentIds:state.selectedComponentIds.filter(id=>
         next.kicad?.components.some(c=>c.id===id)),
-      selectedComponentId: next.kicad?.components.some(component =>
-        component.id === state.selectedComponentId) ? state.selectedComponentId : null,
-      history: [...state.history, state.document],
-      future: state.future.slice(1),
-      activeWireId: next.wires.some((wire) => wire.id === state.activeWireId)
-        ? state.activeWireId : null,
-      selectedWireId: next.wires.some((wire) => wire.id === state.selectedWireId)
-        ? state.selectedWireId : null,
+      selectedComponentId:next.kicad?.components.some(c=>
+        c.id===state.selectedComponentId)?state.selectedComponentId:null,
+      ...(session?{editSession:nextSession}:{
+        history:[...state.history,state.document].slice(-100),future:state.future.slice(1)}),
+      activeWireId,selectedWireId,
+      selectedWireVertexIndex:activeWireId
+        ?next.wires.find(w=>w.id===activeWireId)!.points.length-1:null,
+      selectedWireVertexIndices:activeWireId
+        ?[next.wires.find(w=>w.id===activeWireId)!.points.length-1]:[],
+      selectedWireSegmentIndex:null,selectedWireSegmentIndices:[],selectedWholeWire:false,
     };
   }),
 }));
