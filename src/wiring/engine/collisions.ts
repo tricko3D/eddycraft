@@ -6,9 +6,10 @@ import type {Vec3} from '../../domain/geometry';
 import {closestSegmentDistance,equal,orthogonal,EPS} from './geometry';
 
 export interface RouteCollision {
-  code:'degenerate'|'diagonal'|'self-contact'|'other-wire'|'substrate';
+  code:'degenerate'|'diagonal'|'self-contact'|'other-wire'|'substrate'|'component';
   index:number;
   otherWireId?:string;
+  componentId?:string;
 }
 /** Pure conductor clearance. Intended electrical contacts are represented
  * explicitly elsewhere, not inferred from crossed cylinders. */
@@ -91,10 +92,63 @@ export function validateBoardGeometry(
   }
   return errors;
 }
-export function validateWireProposal(project:ProjectDocument,
-  wire:PhysicalWire,others:readonly PhysicalWire[]):RouteCollision[] {
+/** Geometry-neutral envelopes obtained from loaded 3D model parts.
+ * Three.js stays outside the pure wire engine. Distances are millimetres.
+ */
+export interface ComponentObstacle {
+  componentId:string;
+  min:Vec3;
+  max:Vec3;
+}
+function segmentIntersectsEnvelope(
+  a:Vec3,b:Vec3,obstacle:ComponentObstacle,radius:number,
+):boolean {
+  let t0=0,t1=1;
+  for(let i=0;i<3;i++){
+    const min=obstacle.min[i]-radius,max=obstacle.max[i]+radius;
+    const d=b[i]-a[i];
+    if(Math.abs(d)<EPS){
+      if(a[i]<min||a[i]>max)return false;
+      continue;
+    }
+    const near=Math.min((min-a[i])/d,(max-a[i])/d);
+    const far=Math.max((min-a[i])/d,(max-a[i])/d);
+    t0=Math.max(t0,near);
+    t1=Math.min(t1,far);
+    if(t0>t1)return false;
+  }
+  return true;
+}
+export function validateComponentGeometry(
+  wire:PhysicalWire,obstacles:readonly ComponentObstacle[],
+  clearanceMm=.08,
+):RouteCollision[] {
+  const faults:RouteCollision[]=[];
+  const radius=wire.diameterMm/2+clearanceMm;
+  for(let index=0;index<wire.points.length-1;index++){
+    const a=wire.points[index],b=wire.points[index+1];
+    // The tiny lead on a real anchored pad, from the solder surface to the
+    // first routed section, is an intentional pin contact, not a body crossing.
+    const vertical=Math.hypot(b[0]-a[0],b[2]-a[2])<EPS;
+    const anchorLead=vertical&&
+      (index===0||wire.end.kind==='connected'&&index===wire.points.length-2);
+    if(anchorLead)continue;
+    for(const obstacle of obstacles){
+      if(segmentIntersectsEnvelope(a,b,obstacle,radius)){
+        faults.push({code:'component',index,componentId:obstacle.componentId});
+        break;
+      }
+    }
+  }
+  return faults;
+}
+export function validateWireProposal(
+  project:ProjectDocument,wire:PhysicalWire,others:readonly PhysicalWire[],
+  obstacles:readonly ComponentObstacle[]=[],
+):RouteCollision[] {
   return [
     ...validateConductorGeometry(wire,others),
     ...validateBoardGeometry(project,wire),
+    ...validateComponentGeometry(wire,obstacles),
   ];
 }
