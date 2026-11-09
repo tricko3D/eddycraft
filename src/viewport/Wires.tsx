@@ -22,6 +22,7 @@ import {useCadPick} from '../cad-interaction/pick-context';
 import type {CadPickTag} from '../cad-interaction/selection-resolver';
 import {WireSegmentGizmo} from './WireSegmentGizmo';
 import {previewInsertedVertex} from '../wiring/engine/segments';
+import {remapMovedVertices} from '../wiring/engine/segment-selection';
 import {componentObstacles} from '../wiring/editor/component-obstacles';
 import {snapSingleWireCut,type SingleWireCut} from '../wiring/engine/single-cut';
 import {snapWireCut} from '../wiring/engine/cut-snap';
@@ -252,9 +253,10 @@ function WireVertex({wire,index,selected,color}:{
   </group>;
 }
 
-function WireMesh({ wire, originalWire, selected, editing, project, displayStyle, netId, traced,showSolder }: {
+function WireMesh({ wire, originalWire, selected, editing, project, displayStyle, netId, traced,showSolder,previewVertexIndices }: {
   wire: WirePath;
   originalWire?: WirePath;
+  previewVertexIndices?: readonly number[];
   selected: boolean;
   editing: boolean;
   project: ProjectDocument;
@@ -346,7 +348,7 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
       ))}
       {tool==='wire'&&!cutMode&&wire.points.map((_,index)=>
         <WireVertex key={index} wire={wire} index={index}
-          selected={selected&&selectedVertices.includes(index)}
+          selected={selected&&(previewVertexIndices??selectedVertices).includes(index)}
           color={color}/>)}`
       {cutPlane&&<mesh position={cutPlane.point}
         quaternion={cutPlane.rotation} renderOrder={15} raycast={()=>null}>
@@ -590,6 +592,12 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
       pendingWireVertex.point);
   },[pendingWireVertex,selectedWire,tool]);
   const editableWire=stagedWire??selectedWire;
+  const livePreviewVertices=useMemo(()=>{
+    if(!preview||!editableWire||!segmentPreviewDelta||
+      preview.id!==editableWire.id)return null;
+    return remapMovedVertices(editableWire,preview,
+      selectedVertexIndices,segmentPreviewDelta);
+  },[preview,editableWire,selectedVertexIndices,segmentPreviewDelta]);
   const cutMode=useEditor(state=>state.wireCutMode);
   const firstCut=useEditor(state=>state.wireCutFirst);
   const pendingDisconnectHole=useEditor(state=>state.pendingDisconnectHole);
@@ -618,12 +626,14 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
   }
   const setWireHandleDragging=useEditor(state=>state.setWireHandleDragging);
   const [preview, setPreview] = useState<WirePath | null>(null);
+  const [segmentPreviewDelta,setSegmentPreviewDelta]=useState<Vec3|null>(null);
   const [draggingHandle, setDraggingHandle] = useState<HandleDirection | null>(null);
   const [hoveredHandle,setHoveredHandle]=useState<HandleDirection|null>(null);
   useEffect(() => {
     setDraggingHandle(null);
     setHoveredHandle(null);
     setPreview(null);
+    setSegmentPreviewDelta(null);
     return () => {
       // Finishing/deleting a wire mid-gesture must never strand OrbitControls.
       useEditor.getState().setWireHandleDragging(false);
@@ -639,6 +649,8 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
         return <WireMesh key={wire.id} wire={renderWire} project={project}
           originalWire={preview?.id === wire.id ? wire : undefined}
           selected={wire.id === selectedId} editing={editing}
+          previewVertexIndices={preview?.id===wire.id
+            ?livePreviewVertices??undefined:undefined}
           netId={electrical.wireNets[wire.id]??null}
           traced={tracedGroups.has(electrical.groups['wire:'+wire.id])}
           displayStyle={displayStyle} showSolder={showSolder}/>;
@@ -702,7 +714,10 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
               project={project} wire={current}
               segmentIndex={selectedSegmentIndex??movable[0]??Math.max(0,vertices[0]-1)}
               segmentIndices={movable} vertexIndices={vertices}
-              onPreview={setPreview} onGesture={setWireHandleDragging}/>;
+              onPreview={(candidate,delta)=>{
+                setPreview(candidate);
+                setSegmentPreviewDelta(delta??null);
+              }} onGesture={setWireHandleDragging}/>;
         })()}
       {!cutMode&&active && !selectedWholeWire&&selectedSegmentIndex===null &&
         selectedVertexIndices.length===1&&
