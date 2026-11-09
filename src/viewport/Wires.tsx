@@ -549,6 +549,7 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
   const active = wires.find(wire => wire.id === activeId);
   const selectedSegmentIndex=useEditor(state=>state.selectedWireSegmentIndex);
   const selectedSegmentIndices=useEditor(state=>state.selectedWireSegmentIndices);
+  const selectedVertexIndices=useEditor(state=>state.selectedWireVertexIndices);
   const selectedWholeWire=useEditor(state=>state.selectedWholeWire);
   const tool=useEditor(state=>state.tool);
   const selectedWire=wires.find(wire=>wire.id===selectedId);
@@ -610,14 +611,19 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
             :selectedSegmentIndices.filter(i=>i>=1&&
                 i<selectedWire.points.length-1 &&
                 (selectedWire.end.kind==='open'||i<selectedWire.points.length-2));
-          return movable.length>0&&
-            <WireSegmentGizmo key={selectedWire.id+':'+movable.join(',')}
+          const vertices=selectedWholeWire?[]:
+            selectedVertexIndices.filter(i=>i>0&&i<selectedWire.points.length-1);
+          return (movable.length>0||vertices.length>0)&&
+            <WireSegmentGizmo key={selectedWire.id+':e'+movable.join(',')+
+              ':v'+vertices.join(',')}
               project={project} wire={selectedWire}
-              segmentIndex={selectedSegmentIndex??movable[0]}
-              segmentIndices={movable}
+              segmentIndex={selectedSegmentIndex??movable[0]??Math.max(0,vertices[0]-1)}
+              segmentIndices={movable} vertexIndices={vertices}
               onPreview={setPreview} onGesture={setWireHandleDragging}/>;
         })()}
-      {!cutMode&&active && !selectedWholeWire&&selectedSegmentIndex===null && (
+      {!cutMode&&active && !selectedWholeWire&&selectedSegmentIndex===null &&
+        selectedVertexIndices.length===1&&
+        selectedVertexIndices[0]===active.points.length-1 && (
         <group key={active.id}>
           {ARROWS.map((direction) =>
             <GizmoHandle key={direction} wire={active} direction={direction}
