@@ -112,6 +112,7 @@ interface EditorState {
   shortcutOpen: boolean;
   notice: string | null;
   setTool: (tool: ActiveTool) => void;
+  armMoveTarget:()=>void;
   finishCurrentMove: () => void;
   setHoveredHole: (hole: BoardHole | null) => void;
   startWire: (hole: BoardHole) => void;
@@ -330,6 +331,17 @@ export const useEditor = create<EditorState>((set, get) => ({
       get().editSession?.kind==='wire'&&!get().activeWireId)
       get().startWire(pendingHole);
   },
+  armMoveTarget:()=>set(state=>{
+    const decision=editorDecision(state,'enter-move');
+    if(decision.kind==='reject')return {notice:decision.reason};
+    if(state.editSession?.kind==='move')return {};
+    if(state.pendingMoveTarget)
+      return {pendingMoveTarget:false,tool:'select' as const,notice:null};
+    // Toolbar Move is always a pick-first command, even if a component
+    // is already selected. Contextual W remains a direct selection command.
+    return {pendingMoveTarget:true,tool:'select' as const,
+      activeWireId:null,shortcutOpen:false,notice:null};
+  }),
   setHoveredHole: (hole) => set({ hoveredHole: hole }),
   selectAllComponents:()=>set(state=>{
     const decision=editorDecision(state,'select-components');
