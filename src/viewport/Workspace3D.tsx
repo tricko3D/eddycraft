@@ -9,6 +9,10 @@ import { BoardsScene } from './BoardsScene';
 import { Wires } from './Wires';
 import { ElectricalOverlay } from './ElectricalOverlay';
 import { prioritizeEditorIntersections } from './gizmos/viewport-picking';
+import {CadPickContext,type CadPick} from '../cad-interaction/pick-context';
+import {cadCandidates,selectionKey,type CadSelection} from '../cad-interaction/selection-resolver';
+import {cycleOverlap,type OverlapCycle} from '../cad-interaction/overlap-cycler';
+import {OverlapPicker} from '../cad-interaction/OverlapPicker';
 import { PlacedComponents } from './PlacedComponents';
 import {ViewportErrorBoundary} from './ViewportErrorBoundary';
 import {CameraNormalGizmo} from './CameraNormalGizmo';
@@ -69,9 +73,9 @@ const CAMERA_POSITIONS: Record<ViewPreset, readonly [number, number, number]> = 
  * The orbit target is tracked on each controls change, preserving an arbitrary
  * pan target and zoom distance when swapping the physical face considered up.
  */
-function SideAwareOrbitControls({side,topDown,projection,navigationInput,enabled}:{
+function SideAwareOrbitControls({side,topDown,projection,navigationInput,enabled,zoomEnabled}:{
   side:CameraViewSide;topDown:boolean;projection:CameraProjection;
-  navigationInput:NavigationInput;enabled:boolean;
+  navigationInput:NavigationInput;enabled:boolean;zoomEnabled:boolean;
 }) {
   const {camera,invalidate}=useThree();
   const [preparedKey,setPreparedKey]=useState<string|null>(null);
@@ -97,7 +101,7 @@ function SideAwareOrbitControls({side,topDown,projection,navigationInput,enabled
 
   if(preparedKey!==controllerKey)return null;
   return <OrbitControls key={controllerKey} ref={orbitRef}
-    enabled={enabled}
+    enabled={enabled} enableZoom={zoomEnabled}
     makeDefault
     target={[target.current.x,target.current.y,target.current.z]}
     onChange={()=>{if(orbitRef.current)target.current.copy(orbitRef.current.target);}}
@@ -212,9 +216,9 @@ function ViewportReady({onReady}:{onReady:()=>void}) {
 }
 
 function Scene({ visibility, displayStyle, projection, cameraCommand, navigationInput, viewSide,
-  onToggleSide, onViewportReady, viewportEpoch, onComponentMenu, onProjector }:
+  onToggleSide, onViewportReady, viewportEpoch, onComponentMenu, onProjector,zoomLocked }:
   Omit<Workspace3DProps,'onToggleProjection'> & {viewSide:CameraViewSide;onToggleSide:()=>void;
-    onViewportReady:()=>void;viewportEpoch:string}) {
+    onViewportReady:()=>void;viewportEpoch:string;zoomLocked:boolean}) {
   const manipulating = useEditor(state => Boolean(state.placementGesture));
   const wireHandleDragging=useEditor(state=>state.wireHandleDragging);
   return (
@@ -239,7 +243,7 @@ function Scene({ visibility, displayStyle, projection, cameraCommand, navigation
       <ProjectionController projection={projection}/>
       <SideAwareOrbitControls side={viewSide} topDown={cameraCommand.preset==='top'}
         projection={projection} navigationInput={navigationInput}
-        enabled={!manipulating && !wireHandleDragging}/>
+        enabled={!manipulating && !wireHandleDragging} zoomEnabled={!zoomLocked}/>
       <CameraController command={cameraCommand} />
       <BoardProjectionBridge onProjector={onProjector}/>
       <GizmoHelper alignment="bottom-right" margin={[68, 68]}>
@@ -255,6 +259,53 @@ function Scene({ visibility, displayStyle, projection, cameraCommand, navigation
 export function Workspace3D({ visibility, displayStyle, projection, onToggleProjection,
   cameraCommand, navigationInput, onComponentMenu, onProjector }: Workspace3DProps) {
   const [viewSide,setViewSide]=useState<CameraViewSide>('component');
+  const lastCandidates=useRef<CadSelection[]>([]);
+  const overlapRef=useRef<OverlapCycle|null>(null);
+  const [overlap,setOverlap]=useState<OverlapCycle|null>(null);
+  const dismissOverlap=useCallback(()=>{
+    overlapRef.current=null;
+    setOverlap(null);
+  },[]);
+  const applySemanticSelection=useCallback((target:CadSelection,beginWire:boolean)=>{
+    const editor=useEditor.getState();
+    if(target.kind==='component')editor.selectComponent(target.id);
+    else if(target.kind==='wire')editor.selectWire(target.id,target.segmentIndex);
+    else if(beginWire && editor.tool==='wire')editor.startWire(target.hole);
+    else editor.selectHole(target.hole);
+  },[]);
+  const onSemanticPick=useCallback<CadPick>((target,event,additive=false)=>{
+    if(additive&&target.kind==='component'){
+      dismissOverlap();
+      useEditor.getState().toggleComponentSelection(target.id);
+      return;
+    }
+    const current=lastCandidates.current;
+    const matches=current.some(item=>selectionKey(item)===selectionKey(target));
+    // Only a true overlap at this click location opens the ephemeral selector.
+    // Selection is applied immediately, never staged until another click.
+    if(matches&&current.length>1){
+      const next:OverlapCycle={candidates:current,index:0,x:event.clientX,y:event.clientY};
+      overlapRef.current=next;
+      setOverlap(next);
+      applySemanticSelection(current[0],false);
+      return;
+    }
+    dismissOverlap();
+    applySemanticSelection(target,true);
+  },[applySemanticSelection,dismissOverlap]);
+  useEffect(()=>{
+    const dismissForShortcut=(event:KeyboardEvent)=>{
+      if(event.key.toLowerCase()==='w'&&!event.ctrlKey&&!event.metaKey&&!event.altKey)
+        dismissOverlap();
+    };
+    const dismissForBlur=()=>dismissOverlap();
+    window.addEventListener('keydown',dismissForShortcut,true);
+    window.addEventListener('blur',dismissForBlur);
+    return ()=>{
+      window.removeEventListener('keydown',dismissForShortcut,true);
+      window.removeEventListener('blur',dismissForBlur);
+    };
+  },[dismissOverlap]);
   const project=useEditor(state=>state.document);
   const models=useModelAssets(state=>state.records);
   const activeProjectEpoch=projectLoadEpoch(project);
@@ -300,27 +351,49 @@ export function Workspace3D({ visibility, displayStyle, projection, onToggleProj
     onProjector?.(fn);
   },[onProjector]);
   return (
-    <div className="cad-canvas">
+    <div className="cad-canvas"
+      onPointerMoveCapture={event=>{
+        const current=overlapRef.current;
+        if(current&&Math.hypot(event.clientX-current.x,event.clientY-current.y)>4)
+          dismissOverlap();
+      }}
+      onWheelCapture={event=>{
+        const current=overlapRef.current;
+        if(!current)return;
+        event.preventDefault();
+        event.stopPropagation();
+        const next=cycleOverlap(current,event.deltaY);
+        if(next===current)return;
+        overlapRef.current=next;
+        setOverlap(next);
+        applySemanticSelection(next.candidates[next.index],false);
+      }}>
+      <CadPickContext.Provider value={onSemanticPick}>
       <ViewportErrorBoundary>
       <Canvas
         events={state=>({...fiberEvents(state),
-          filter:hits=>prioritizeEditorIntersections(hits),
+          filter:hits=>{
+            const sorted=prioritizeEditorIntersections(hits);
+            lastCandidates.current=cadCandidates(sorted);
+            return sorted;
+          },
         })}
         camera={{ position: [62, 75, 74], fov: 45, near: 0.1, far: 1000 }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
         dpr={[1, 2]}
-        onPointerMissed={() => useEditor.getState().clearSelection()}
+        onPointerMissed={() => {dismissOverlap();useEditor.getState().clearSelection();}}
         onCreated={({ gl }) => { gl.outputColorSpace = THREE.SRGBColorSpace; }}
       >
         <Scene visibility={visibility} displayStyle={displayStyle}
           projection={projection}
           cameraCommand={cameraCommand} navigationInput={navigationInput} viewSide={viewSide}
           onToggleSide={onToggleSide} onViewportReady={()=>onViewportReady(viewportEpoch)}
-          viewportEpoch={viewportEpoch}
+          viewportEpoch={viewportEpoch} zoomLocked={Boolean(overlap)}
           onComponentMenu={onComponentMenu}
           onProjector={handleProjector} />
       </Canvas>
       </ViewportErrorBoundary>
+      {overlap&&<OverlapPicker state={overlap} project={project}/>}
       <button type="button" className="cad-projection-toggle"
         aria-label="Toggle perspective and orthographic projection"
         aria-pressed={projection==='orthographic'}
@@ -330,6 +403,7 @@ export function Workspace3D({ visibility, displayStyle, projection, onToggleProj
         {projection==='perspective'?<Box size={17}/>:<Scan size={17}/>}
         <span>{projection==='perspective'?'Perspective':'Orthographic'}</span>
       </button>
+      </CadPickContext.Provider>
     </div>
   );
 }
