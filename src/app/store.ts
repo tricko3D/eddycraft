@@ -133,6 +133,9 @@ interface EditorState {
   }) => void;
   hoveredHole: BoardHole | null;
   selectedHole: BoardHole | null;
+  pendingDisconnectHole:BoardHole|null;
+  requestWireAtHole:(hole:BoardHole)=>void;
+  disconnectWireAtHole:(id:string)=>boolean;
   shortcutOpen: boolean;
   notice: string | null;
   setTool: (tool: ActiveTool) => void;
@@ -456,7 +459,8 @@ export const useEditor = create<EditorState>((set, get) => ({
   selectedNetId: null,
   pinLocator:null,
   selectedWireSegmentIndex: null,
-  selectedWireSegmentIndices:[],selectedWholeWire:false,
+  selectedWireSegmentIndices:[],selectedWireVertexIndices:[],
+  selectedWireVertexIndex:null,selectedWholeWire:false,
   wireCutMode:false,wireCutFirst:null,wireCutDecision:null,
   selectedComponentId: null,
   selectedComponentIds:[],
@@ -467,6 +471,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   placementGesture: null,
   hoveredHole: null,
   selectedHole: null,
+  pendingDisconnectHole:null,
   shortcutOpen: false,
   notice: null,
   autoPlacementIssues: [],
@@ -492,6 +497,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       // the same single edit session the direct-selection path already uses.
       editSession:desired&&!state.editSession?newEditSession(state,desired):state.editSession,
       wireCutMode:false,wireCutFirst:null,wireCutDecision:null,
+      pendingDisconnectHole:null,
       activeWireId:tool==='wire'
         ?(state.document.wires.find(w=>w.id===(state.selectedWireId??state.activeWireId))?.end.kind==='open'
           ?(state.selectedWireId??state.activeWireId):null)
@@ -1218,6 +1224,16 @@ export const useEditor = create<EditorState>((set, get) => ({
       get().connectActiveWire(hole);
       return;
     }
+    if(get().tool==='wire'){
+      const occupied=get().document.wires.some(w=>
+        (w.start.boardId===(hole.boardId??PRIMARY_BOARD_ID)&&
+          w.start.hole.column===hole.column&&w.start.hole.row===hole.row)||
+        (w.end.kind==='connected'&&
+          w.end.anchor.boardId===(hole.boardId??PRIMARY_BOARD_ID)&&
+          w.end.anchor.hole.column===hole.column&&
+          w.end.anchor.hole.row===hole.row));
+      if(occupied){get().requestWireAtHole(hole);return;}
+    }
     set((state) => {
     const decision=editorDecision(state,'select-hole');
     if(decision.kind==='reject')return {notice:decision.reason};
@@ -1251,9 +1267,61 @@ export const useEditor = create<EditorState>((set, get) => ({
       selectedWireSegmentIndex:null,selectedWireSegmentIndices:[],
       selectedWholeWire:false,
       selectedHole: null,
+      pendingDisconnectHole:null,
       notice: null,
     };
     });
+  },
+  requestWireAtHole:(hole)=>{
+    const state=get();
+    const matches=state.document.wires.filter(wire=>{
+      const h=wire.start.hole;
+      const primary=wire.start.boardId=== (hole.boardId??PRIMARY_BOARD_ID)&&
+        h.column===hole.column&&h.row===hole.row;
+      const tail=wire.end.kind==='connected'&&
+        wire.end.anchor.boardId===(hole.boardId??PRIMARY_BOARD_ID)&&
+        wire.end.anchor.hole.column===hole.column&&
+        wire.end.anchor.hole.row===hole.row;
+      return primary||tail;
+    });
+    if(matches.length){
+      set({pendingDisconnectHole:hole,
+        activeWireId:null,selectedHole:hole,notice:null});
+      return;
+    }
+    set({pendingDisconnectHole:null});
+    get().startWire(hole);
+  },
+  disconnectWireAtHole:(id)=>{
+    const state=get(),hole=state.pendingDisconnectHole;
+    const wire=state.document.wires.find(w=>w.id===id);
+    if(!hole||!wire||state.tool!=='wire'||state.editSession?.kind!=='wire')return false;
+    const board=hole.boardId??PRIMARY_BOARD_ID;
+    const inHole=(anchor:{boardId:string;hole:{column:number;row:number}})=>
+      anchor.boardId===board&&anchor.hole.column===hole.column&&
+      anchor.hole.row===hole.row;
+    const byEnd=wire.end.kind==='connected'&&inHole(wire.end.anchor);
+    const byStart=inHole(wire.start);
+    if(!byStart&&!byEnd)return false;
+    // If this is the only anchor, the conductor is already open at its
+    // other end. Continue that tip instead of producing a floating wire.
+    const changed:WirePath=byEnd?{...wire,end:{kind:'open'}}:
+      wire.end.kind==='connected'
+        ?{...wire,start:wire.end.anchor,end:{kind:'open'},
+          points:[...wire.points].reverse()}:wire;
+    const without=state.document.wires.map(w=>w.id===id?changed:w);
+    const joints=(state.document.junctions??[]).filter(j=>
+      !(j.kind==='solderedHole'&&j.wireIds.includes(id)&&
+        j.boardId===board&&j.hole.column===hole.column&&
+        j.hole.row===hole.row));
+    set({...pushDocument(state,{...state.document,wires:without,junctions:joints}),
+      activeWireId:id,selectedWireId:id,
+      selectedWireVertexIndices:[changed.points.length-1],
+      selectedWireVertexIndex:changed.points.length-1,
+      selectedWireSegmentIndices:[],selectedWireSegmentIndex:null,
+      selectedWholeWire:false,pendingDisconnectHole:null,selectedHole:null,
+      notice:null});
+    return true;
   },
   /** One validated destination resolution, shared by top and underside
    * clicked-hole completion. No inferred KiCad net is persisted here. */
