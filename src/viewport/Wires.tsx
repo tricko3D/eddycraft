@@ -188,6 +188,8 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
   const pick=useCadPick();
   const selectedSegment=useEditor(s=>s.selectedWireSegmentIndex);
   const tool=useEditor(s=>s.tool);
+  const cutMode=useEditor(s=>s.wireCutMode);
+  const addWireCutAt=useEditor(s=>s.addWireCutAt);
   const [hoveredSegment,setHoveredSegment]=useState<number|null>(null);
   const diameter = wireDiameter(wire);
   const color = netId?projectNetColor(project,netId):'#FE7439';
@@ -205,7 +207,11 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
           pickTarget={{kind:'wire',id:wire.id,segmentIndex:index}}
           onHover={value=>setHoveredSegment(value?index:current=>current===index?null:current)}
           onClick={event=>{
-            if(editing)selectWire(wire.id,index);
+            if(cutMode){
+              addWireCutAt(wire.id,index,
+                [event.point.x,event.point.y,event.point.z],
+                event.nativeEvent.clientX,event.nativeEvent.clientY);
+            }else if(editing)selectWire(wire.id,index);
             else if(pick)pick({kind:'wire',id:wire.id,segmentIndex:index},event.nativeEvent);
             else selectWire(wire.id,index);
           }} />
@@ -416,6 +422,8 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
   const selectedSegmentIndex=useEditor(state=>state.selectedWireSegmentIndex);
   const tool=useEditor(state=>state.tool);
   const selectedWire=wires.find(wire=>wire.id===selectedId);
+  const cutMode=useEditor(state=>state.wireCutMode);
+  const firstCut=useEditor(state=>state.wireCutFirst);
   const electrical=useMemo(()=>electricalForProject(project),[project]);
   const selectedNetId=useEditor(state=>state.selectedNetId);
   const tracedGroups=new Set<string>();
@@ -458,12 +466,16 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
           <sphereGeometry args={[0.35,14,10]}/>
           <WireSurfaceMaterial displayStyle={displayStyle} color="#CACED6" metal/>
         </mesh>)}
-      {tool==='wire'&&selectedWire&&selectedSegmentIndex!==null&&
+      {firstCut&&<mesh position={firstCut.point} raycast={()=>null}>
+        <sphereGeometry args={[.47,12,10]}/>
+        <meshBasicMaterial color="#f9b83a" depthTest={false}/>
+      </mesh>}
+      {!cutMode&&tool==='wire'&&selectedWire&&selectedSegmentIndex!==null&&
         selectedSegmentIndex>=1&&selectedSegmentIndex<selectedWire.points.length-2&&
         <WireSegmentGizmo key={selectedWire.id+':'+selectedSegmentIndex}
           project={project} wire={selectedWire} segmentIndex={selectedSegmentIndex}
           onPreview={setPreview} onGesture={setWireHandleDragging}/>}
-      {active && selectedSegmentIndex===null && (
+      {!cutMode&&active && selectedSegmentIndex===null && (
         <group key={active.id}>
           {ARROWS.map((direction) =>
             <GizmoHandle key={direction} wire={active} direction={direction}
