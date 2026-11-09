@@ -26,7 +26,7 @@ import {displaceSegment,displaceSegmentGroup,insertBend,removeBend} from '../wir
 import {validJunction,validJunctionsAfterEdit,addSolderJunction} from '../wiring/engine/electrical';
 import {resolveDoubleCut,type CutResolution} from '../wiring/engine/cutting';
 import {snapWireCut,type SnappedCut} from '../wiring/engine/cut-snap';
-import {projectSingleWireCut,resolveSingleCut} from '../wiring/engine/single-cut';
+import {snapSingleWireCut,resolveSingleCut} from '../wiring/engine/single-cut';
 import {remapMovedSegmentSelection,remapMovedVertices} from '../wiring/engine/segment-selection';
 import type {Vec3} from '../domain/geometry';
 
@@ -361,7 +361,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     // Default: one click, one real kerf, and one atomic document transaction.
     // Shift+click starts the optional existing two-cut isolation workflow.
     if(!twoCuts&&!state.wireCutFirst){
-      const projected=projectSingleWireCut(wire,index,point);
+      const projected=snapSingleWireCut(state.document,wire,index,point);
       if(!projected){
         set({notice:'Cut position is too close to a segment end.'});return;
       }
