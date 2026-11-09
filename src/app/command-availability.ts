@@ -51,6 +51,7 @@ export function commandAvailable(id:string|undefined,c:CommandContext):boolean {
   const migrated:Partial<Record<string,EditorCommand>>={
     'move-component':'enter-move',
     'wire':'enter-wire',
+    'cut-wire':'enter-wire',
     'unplace-component':'unplace',
     'place-all':'place-all',
     'select-all-components':'select-components',
@@ -69,6 +70,7 @@ export function commandAvailable(id:string|undefined,c:CommandContext):boolean {
     case 'redo':return c.future>0;
     case 'delete-wire':return Boolean(c.selectedWireId);
     case 'finish-wire':return Boolean(c.activeWireId);
+    case 'cut-wire':return !c.activeWireId;
     case 'move-component':
       // Move can be armed before a component has been selected. Once picked,
       // the store checks the entire selection atomically before entering Move.
