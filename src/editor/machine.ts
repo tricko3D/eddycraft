@@ -60,8 +60,13 @@ export function decideEditorCommand(context: ModeContext, command: EditorCommand
   if (command === 'select-hole' || command === 'select-wire')
     return mode === 'idle' || mode === 'wire-edit'
       ? {kind:'allow'} : {kind:'reject',reason:lockedMode};
-  if (command === 'select-board' || command === 'select-assembly' ||
-      command === 'clear-selection')
+  // Clearing a wire selection is a local viewport operation, not an exit
+  // from the Wire edit transaction. The store protects an active extrusion
+  // separately and drops any transient vertex preview on deselection.
+  if (command === 'clear-selection')
+    return mode === 'idle' || mode === 'wire-edit'
+      ? {kind:'allow'} : {kind:'reject',reason:lockedMode};
+  if (command === 'select-board' || command === 'select-assembly')
     return mode === 'idle'
       ? {kind:'allow'} : {kind:'reject',reason:lockedMode};
 
