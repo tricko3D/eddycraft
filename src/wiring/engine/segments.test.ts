@@ -44,6 +44,24 @@ describe('straight wire segment perpendicular drag',()=>{
     expect(restored?.points).toEqual(straight.points);
     expect(validateWireProposal(project,restored!,[])).toEqual([]);
   });
+  it('moves the final segment when its tip is open, without inventing a fixed trailing elbow',()=>{
+    const open:PhysicalWire={...straight,end:{kind:'open'}};
+    const moved=displaceSegment(open,2,[0,0,pitch],[]);
+    expect(moved).not.toBeNull();
+    expect(moved!.points).toEqual([
+      straight.points[0],
+      straight.points[1],
+      straight.points[2],
+      [x1,height,z1+pitch],
+      [x1,.06,z1+pitch],
+    ]);
+    expect(moved!.start).toEqual(open.start);
+    expect(moved!.end).toEqual({kind:'open'});
+    expect(validateWireProposal(project,moved!,[])).toEqual([]);
+  });
+  it('keeps the final segment immovable when its endpoint is connected',()=>{
+    expect(displaceSegment(straight,2,[0,0,pitch],[])).toBeNull();
+  });
   it('still raises a straight run by extending its two vertical leads',()=>{
     const raised=displaceSegment(straight,1,[0,.66,0],[]);
     expect(raised?.points).toEqual([
