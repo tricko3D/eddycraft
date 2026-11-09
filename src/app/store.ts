@@ -1130,7 +1130,9 @@ export const useEditor = create<EditorState>((set, get) => ({
     return {
       ...selectTarget({kind:'wire',id}),pendingMoveTarget:false,
       tool: state.tool==='move'?'select':state.tool,
-      activeWireId: state.tool === 'wire' ? id : null,
+      // A semantic selection is not a request to extrude. Only entering
+      // the explicit Wire edit command or starting at a hole activates a tip.
+      activeWireId: state.activeWireId===id?id:null,
       selectedWireSegmentIndex:segmentIndex===undefined?null:segmentIndex,
     };
   }),
