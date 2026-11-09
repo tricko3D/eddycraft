@@ -7,13 +7,13 @@ import type { AssemblyDisplayStyle } from '../app/assembly-view-settings';
 import { FEATURE_EDGE_MATERIAL, featureEdgesFor } from './display-material';
 import {boardPhysicalSize,boardMountingHoles,boardSolderFingers,MOUNTING_HOLE_RADIUS_MM} from '../domain/board-assembly';
 import {padPickY,padHaloY,type PadFace} from './board-pad-picking';
+import {useCadPick} from '../cad-interaction/pick-context';
 
 const TOP_PAD_Y = 0.045;
 
-function BoardBody({ board, displayStyle,pointerActive=true }: {
+function BoardBody({ board, displayStyle }: {
   board: BoardDefinition;
   displayStyle: AssemblyDisplayStyle;
-  pointerActive?:boolean;
 }) {
   const geometry = useMemo(() => {
     const [width,depth]=boardPhysicalSize(board);
@@ -54,7 +54,7 @@ function BoardBody({ board, displayStyle,pointerActive=true }: {
     displayStyle==='transparent-edges'?featureEdgesFor(geometry):null,
     [geometry,displayStyle]);
   return <group>
-    <mesh geometry={geometry} receiveShadow raycast={pointerActive?undefined:()=>null}>
+    <mesh geometry={geometry} receiveShadow raycast={()=>null}>
       {displayStyle==='shaded' &&
         <meshStandardMaterial color="#176b53" roughness={0.78}
           metalness={0.04} side={THREE.DoubleSide}/>}
@@ -211,7 +211,7 @@ function HoleHitTargets({ board, boardId }: { board: BoardDefinition; boardId:st
   const primaryId=useEditor(s=>s.document.boardInstances?.[0]?.id??'board-primary');
   const owns=(hole:BoardHole|null)=>Boolean(hole&&(hole.boardId??primaryId)===boardId);
   const startWire=useEditor(s=>s.startWire);
-  const activeWireId=useEditor(s=>s.activeWireId);
+  const pick=useCadPick();
   const moving=useEditor(s=>s.tool==='move'&&Boolean(s.selectedComponentId));
 
   useLayoutEffect(()=>{
@@ -242,19 +242,23 @@ function HoleHitTargets({ board, boardId }: { board: BoardDefinition; boardId:st
     event.stopPropagation();
     // Both copper faces are selectable. R3F sorts the two independent
     // mesh hits by actual camera-ray distance: the near face wins.
-    if(event.instanceId!==undefined&&!activeWireId)
+    if(event.instanceId!==undefined)
       setHovered(makeHole(event.instanceId,side));
-    document.body.style.cursor=activeWireId?'default':'crosshair';
+    document.body.style.cursor='crosshair';
   };
   const onClick=(side:PadFace)=>(event:ThreeEvent<MouseEvent>)=>{
     event.stopPropagation();
-    if(event.instanceId!==undefined&&!activeWireId)
-      startWire(makeHole(event.instanceId,side));
+    if(event.instanceId!==undefined){
+      const hole=makeHole(event.instanceId,side);
+      if(pick)pick({kind:'hole',hole},event.nativeEvent);
+      else startWire(hole);
+    }
   };
 
   return <>
-    {!activeWireId&&!moving&&<>
+    {<>
       <instancedMesh ref={top} args={[undefined,undefined,count]}
+        userData={{cadPick:{kind:'hole',boardId,columns:board.columns,face:'top'}}}
         onPointerOver={onHover('top')}
         onPointerOut={()=>{setHovered(null);document.body.style.cursor='';}}
         onClick={onClick('top')}>
@@ -263,6 +267,7 @@ function HoleHitTargets({ board, boardId }: { board: BoardDefinition; boardId:st
         <meshBasicMaterial transparent opacity={.001} depthWrite={false}/>
       </instancedMesh>
       <instancedMesh ref={bottom} args={[undefined,undefined,count]}
+        userData={{cadPick:{kind:'hole',boardId,columns:board.columns,face:'bottom'}}}
         onPointerOver={onHover('bottom')}
         onPointerOut={()=>{setHovered(null);document.body.style.cursor='';}}
         onClick={onClick('bottom')}>
@@ -273,7 +278,7 @@ function HoleHitTargets({ board, boardId }: { board: BoardDefinition; boardId:st
     </>}
     {!moving&&owns(selected)&&<HoleHalo board={board} hole={selected!}
       color="#3475e8"/>}
-    {!moving&&owns(hovered)&&!activeWireId&&<HoleHalo board={board}
+    {!moving&&owns(hovered)&&<HoleHalo board={board}
       hole={hovered!} color="#79a7e9"/>}
   </>;
 }
@@ -293,7 +298,7 @@ function HoleHalo({board,hole,color}:{
   );
 }
 
-export function Board({displayStyle='shaded',definition,showCopper=true,interactive=true,onSelect,boardId='board-primary'}:{
+export function Board({displayStyle='shaded',definition,showCopper=true,interactive=true,boardId='board-primary'}:{
   displayStyle?:AssemblyDisplayStyle;
   showCopper?:boolean;
   definition?:BoardDefinition;
@@ -303,22 +308,15 @@ export function Board({displayStyle='shaded',definition,showCopper=true,interact
 }) {
   const defaultBoard = useEditor((s) => s.document.board);
   const board = definition??defaultBoard;
-  const moveActive=useEditor(s=>s.tool==='move');
   return (
-    <group onClick={event => {
-      event.stopPropagation();
-      // During Move the board and its visible copper are strictly non-selectable.
-      if(moveActive)return;
-      if(onSelect)onSelect();
-      else if(interactive)useEditor.getState().clearSelection();
-    }}>
-      <BoardBody board={board} displayStyle={displayStyle} pointerActive={!moveActive}/>
+    <group>
+      <BoardBody board={board} displayStyle={displayStyle}/>
       {showCopper && <>
         <BoardPads board={board} displayStyle={displayStyle}/>
         <EdgeRailCopper board={board} displayStyle={displayStyle}/>
         <MountingHoleRims board={board} displayStyle={displayStyle}/>
       </>}
-      {interactive && !moveActive && <HoleHitTargets board={board} boardId={boardId} />}
+      {interactive && <HoleHitTargets board={board} boardId={boardId} />}
     </group>
   );
 }
