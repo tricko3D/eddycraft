@@ -20,6 +20,7 @@ import {gizmoScreenScale} from './gizmos/screen-size';
 import {useCadPick} from '../cad-interaction/pick-context';
 import type {CadPickTag} from '../cad-interaction/selection-resolver';
 import {WireSegmentGizmo} from './WireSegmentGizmo';
+import {componentObstacles} from '../wiring/editor/component-obstacles';
 
 
 
@@ -358,7 +359,7 @@ function GizmoHandle({ wire, direction, project, onPreview, onDragState, muted }
         const steps=Math.max(-150,Math.min(150,
           Math.round((dx*sx+dy*sy)/(sx*sx+sy*sy))));
         const proposal=steps===0?null:extrudeWire(project,wire,axis,steps,
-          project.wires.filter(other=>other.id!==wire.id));
+          project.wires.filter(other=>other.id!==wire.id),componentObstacles(project));
         const candidate=proposal?.wire??null;
         setVerticalLevel(vertical?
           steps*axis[1]*(wire.start.face==='bottom'?-1:1):0);
