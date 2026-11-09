@@ -100,6 +100,55 @@ export function displaceSegmentGroup(
   return {...wire,points};
 }
 
+/** Translate arbitrary selected bend vertices as one rigid operation.
+ * Boundary jogs are inserted only where the moved selection meets fixed
+ * adjacent sections. The first physical anchor and any connected endpoint
+ * remain immovable.
+ */
+export function displaceVertices(
+  wire:PhysicalWire,
+  selectedIndices:readonly number[],
+  delta:Vec3,
+):PhysicalWire|null {
+  const selected=[...new Set(selectedIndices)].sort((a,b)=>a-b);
+  const axis=delta.findIndex(n=>Math.abs(n)>1e-5);
+  if(axis<0||delta.filter(n=>Math.abs(n)>1e-5).length!==1||
+    selected.length===0||!delta.every(Number.isFinite)||selected.some(i=>
+      !Number.isInteger(i)||i<1||i>=wire.points.length-1))return null;
+  const spans:{first:number;last:number}[]=[];
+  for(const i of selected){
+    const prev=spans.at(-1);
+    if(prev&&prev.last+1===i)prev.last=i;
+    else spans.push({first:i,last:i});
+  }
+  let points:Vec3[]=wire.points.map(p=>[p[0],p[1],p[2]]);
+  for(const {first,last} of spans.reverse()){
+    const moved=points.slice(first,last+1).map((p):Vec3=>[
+      p[0]+delta[0],p[1]+delta[1],p[2]+delta[2],
+    ]);
+    const left=points[first-1],right=points[last+1];
+    if(!left||!right)return null;
+    const lead:Vec3=[left[0],left[1],left[2]];
+    const trail:Vec3=[right[0],right[1],right[2]];
+    lead[axis]=moved[0][axis];
+    trail[axis]=moved.at(-1)![axis];
+    points=[
+      ...points.slice(0,first),
+      ...(!orthogonal(left,moved[0])&&!equal(left,moved[0])?[lead]:[]),
+      ...moved,
+      ...(!orthogonal(moved.at(-1)!,right)&&!equal(moved.at(-1)!,right)
+        ?[trail]:[]),
+      ...points.slice(last+1),
+    ];
+  }
+  const normalized=simplify(points);
+  if(normalized.length<2||
+    !equal(normalized[0],wire.points[0])||
+    (wire.end.kind==='connected'&&!equal(normalized.at(-1)!,wire.points.at(-1)!))||
+    normalized.some((p,i)=>i>0&&!orthogonal(normalized[i-1],p)))return null;
+  return {...wire,points:normalized};
+}
+
 export function signedElevationLevels(
   deltaMm:number,diameterMm:number,clearanceMm=.12,
 ):number {
