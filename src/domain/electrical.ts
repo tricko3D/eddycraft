@@ -130,6 +130,8 @@ export function analyzeElectrical(project:ProjectDocument):ElectricalGraph{
         undefined,wire.id);
     }
     const contacts=[{boardId:wire.start.boardId??primary.id,hole:wire.start.hole},
+      ...(wire.end.kind==='connected'
+        ?[{boardId:wire.end.boardId,hole:wire.end.hole}]:[]),
       ...verifiedThroughHoles.map(joint=>({
         boardId:joint.boardId??primary.id,hole:joint.hole,
       }))];
@@ -276,6 +278,7 @@ export function electricalForProject(project:ProjectDocument):ElectricalGraph{
 export function wireEndIsSoldered(project:ProjectDocument,wireId:string):boolean{
   const wire=project.wires.find(item=>item.id===wireId);
   if(!wire)return false;
+  if(wire.end.kind==='connected')return true;
   const last=wire.points[wire.points.length-1];
   const boards=assemblyBoards(project);
   const touchesHole=(boardId:string,hole:BoardHole)=>{
