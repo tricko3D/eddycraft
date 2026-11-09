@@ -1332,7 +1332,8 @@ export function App() {
     const target=saveMergeReview.vertices[saveMergeReview.activeIndex];
     if(!target)return;
     setActiveTab('assembly');
-    setCameraCommand(previous=>({...previous,focus:target.point,
+    setCameraCommand(previous=>({...previous,
+      focus:[target.point[0],target.point[1],target.point[2]],
       revision:previous.revision+1}));
   },[saveMergeReview]);
   const [schematicFocus, setSchematicFocus] = useState<SchematicFocusRequest | null>(null);
