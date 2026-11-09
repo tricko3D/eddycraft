@@ -1491,13 +1491,9 @@ export const useEditor = create<EditorState>((set, get) => ({
         state.document.wires.filter(w=>w.id!==next.id),
         componentObstacles(state.document))||
       !validJunctionsAfterEdit(state.document,next))return false;
-    const pending=state.pendingWireVertex?.wireId===next.id
-      ?state.pendingWireVertex:null;
-    const before=pending?previewInsertedVertex(original,
-      pending.segmentIndex,pending.point)??original:original;
     const mapped=movement?remapMovedSegmentSelection(
-      before,next,movement.indices,movement.delta):state.selectedWireSegmentIndices;
-    const vertices=movement?remapMovedVertices(before,next,
+      original,next,movement.indices,movement.delta):state.selectedWireSegmentIndices;
+    const vertices=movement?remapMovedVertices(original,next,
       movement.vertices??[],movement.delta):state.selectedWireVertexIndices;
     set({...pushDocument(state,{...state.document,
       wires:state.document.wires.map(w=>w.id===next.id?next:w)}),
@@ -1554,23 +1550,6 @@ export const useEditor = create<EditorState>((set, get) => ({
     const decision=editorDecision(state,'select-wire');
     if(decision.kind==='reject')return {notice:decision.reason};
     const wire=state.document.wires.find(item=>item.id===id);
-    // A staged vertex exists in the preview polyline only, not yet in
-    // document.wires. Clicking its cube must preserve the staged selection:
-    // otherwise its index aliases the original open tip and reactivates
-    // endpoint extrusion, which moves the whole trailing segment.
-    const pending=state.pendingWireVertex;
-    if(pending?.wireId===id&&vertexIndex===pending.segmentIndex+1){
-      return {
-        selectedWireId:id,
-        selectedWireVertexIndices:[vertexIndex],
-        selectedWireVertexIndex:vertexIndex,
-        selectedWireSegmentIndices:[],
-        selectedWireSegmentIndex:null,
-        selectedWholeWire:false,
-        activeWireId:null,
-        notice:null,
-      };
-    }
     if(!wire||!Number.isInteger(vertexIndex)||vertexIndex<0||
       vertexIndex>=wire.points.length)return {};
     if(state.activeWireId&&state.activeWireId!==id)
