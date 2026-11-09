@@ -184,12 +184,14 @@ export function WireSegmentGizmo({project,wire,segmentIndex,segmentIndices,onPre
   if(!a||!b)return null;
   const axis=[0,1,2].find(i=>Math.abs(a[i]-b[i])>1e-5);
   if(axis===undefined)return null;
-  const center:Vec3=selected.reduce<Vec3>((sum,index)=>{
+  const total=selected.reduce<Vec3>((sum,index)=>{
     const from=wire.points[index],to=wire.points[index+1];
     if(!from||!to)return sum;
     return [sum[0]+(from[0]+to[0])/2,
       sum[1]+(from[1]+to[1])/2,sum[2]+(from[2]+to[2])/2];
-  },[0,0,0]).map(value=>value/selected.length) as unknown as Vec3;
+  },[0,0,0]);
+  const center:Vec3=[total[0]/selected.length,
+    total[1]/selected.length,total[2]/selected.length];
   const diameter=wire.diameterMm??.54;
   const stepY=diameter+.12;
   const board=project.boardInstances?.find(item=>item.id===
