@@ -11,7 +11,6 @@ import {planPlaceAll,planPlaceAllAsync,type PlaceAllResult,type PlaceAllIssue,ty
 import {beginLoading} from './loading-tasks';
 import {useModelAssets} from '../viewport/model-assets';
 import {createAdditionalBoard,alignJoinedBoard,reflowFloatingBoards} from '../domain/board-assembly';
-import { dragWireRoute,isPhysicalWireEdit,routeThroughHoles } from '../domain/route-drag';
 import {transformComponentGroup,type GroupOperation} from '../domain/component-group-transform';
 import {decideEditorCommand,modeFromSession,type EditorCommand} from '../editor/machine';
 import {componentBoardOwner,normalizeBoardOwnership} from '../domain/document/board-ownership';
@@ -19,14 +18,12 @@ import {canMoveSelection} from '../editor/selection-policy';
 import {selectTarget} from '../editor/selection';
 import {boardHoleWorld} from '../domain/geometry/board-frames';
 import {preservesWiredBoards} from '../domain/wire-board-invariants';
-import {insertWireBend,removeWireBend,translateWireSegment,
-  wireJunctionsValid,addSolderTap} from '../domain/wire-editing';
-import {validElectricalJunction,electricalForProject} from '../domain/electrical';
-import {isRoutableKiCadNet} from '../domain/kicad-nets';
-import {connectToHole,detachConnectedEnd} from '../wiring/engine/connections';
+import {electricalForProject} from '../domain/electrical';
+import {connectToHole,detachConnectedEnd,anchorForHole,anchorPoint} from '../wiring/engine/connections';
 import {validateWireProposal} from '../wiring/engine/collisions';
-import {physicalWireOf,physicalWiresOf,endpointFromAnchor,verifiedDestination}
-  from '../wiring/editor/proposal-adapter';
+import {extrudeWire,headingOf,validatePhysicalProposal} from '../wiring/engine/routing';
+import {displaceSegment,insertBend,removeBend} from '../wiring/engine/segments';
+import {validJunction,validJunctionsAfterEdit,addSolderJunction} from '../wiring/engine/electrical';
 import {resolveDoubleCut,type CutResolution} from '../wiring/engine/cutting';
 import {snapWireCut,type SnappedCut} from '../wiring/engine/cut-snap';
 import type {Vec3} from '../domain/geometry';
@@ -148,7 +145,6 @@ interface EditorState {
   editWireSegment: (direction:'x'|'y'|'z',steps:number)=>boolean;
   insertSelectedWireBend:()=>boolean;
   removeSelectedWireBend:()=>boolean;
-  setWireNet:(id:string,netId:string|null)=>boolean;
   addWireTap:(firstId:string,secondId:string,pointMm:readonly [number,number,number])=>boolean;
   addWireHoleTap:(wireId:string,boardId:string,hole:BoardHole)=>boolean;
   removeJunction:(id:string)=>void;
@@ -362,7 +358,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     if(!pending||!state.wireCutMode||state.wireHandleDragging)return false;
     const original=state.document.wires.find(w=>w.id===pending.first.wireId);
     if(!original)return false;
-    const physical=physicalWireOf(state.document,original);
+    const physical=original;
     const pieces=resolveDoubleCut(state.document,physical,{
       first:pending.first.segmentIndex,second:pending.second.segmentIndex,
       firstPoint:pending.first.point,secondPoint:pending.second.point,
@@ -372,19 +368,12 @@ export const useEditor = create<EditorState>((set, get) => ({
       set({notice:'Both surviving outer sections need real board anchors; connect the far end first.'});
       return false;
     }
-    const unrelated=physicalWiresOf(state.document).filter(w=>w.id!==original.id);
+    const unrelated=state.document.wires.filter(w=>w.id!==original.id);
     if(pieces.some(piece=>validateWireProposal(state.document,piece,unrelated).length)){
       set({notice:'The cut would produce an invalid or colliding physical conductor.'});
       return false;
     }
-    const updated:WirePath[]=pieces.map((piece,i)=>({
-      id:piece.id,points:piece.points,diameterMm:piece.diameterMm,
-      netId:i===2?null:original.netId,
-      heading:original.heading,
-      start:{kind:'boardHole',boardId:piece.start.boardId,
-        hole:piece.start.hole,face:piece.start.face},
-      end:piece.end.kind==='connected'?endpointFromAnchor(piece.end.anchor):{kind:'open'},
-    }));
+    const updated:WirePath[]=pieces;
     const doc={...state.document,wires:[
       ...state.document.wires.filter(w=>w.id!==original.id),...updated,
     ]};
@@ -397,7 +386,7 @@ export const useEditor = create<EditorState>((set, get) => ({
           ?{...j,wireIds:[candidate.id]}
           :{...j,wireIds:j.wireIds.map(id=>
             id===original.id?candidate.id:id)};
-        if(validElectricalJunction(doc,mapped))return [mapped];
+        if(validJunction(doc,mapped))return [mapped];
       }
       return [];
     });
@@ -1022,17 +1011,17 @@ export const useEditor = create<EditorState>((set, get) => ({
     // a connection when the replacement substrate has fewer holes.
     const primaryId=assemblyBoards(current)[0].id;
     const primaryWires=current.wires.filter(w=>
-      (w.start.boardId??primaryId)===primaryId ||
-      w.throughHoles?.some(j=>(j.boardId??primaryId)===primaryId));
+      w.start.boardId===primaryId||
+      (w.end.kind==='connected'&&w.end.anchor.boardId===primaryId));
     if(primaryWires.length &&
       (board.columns!==current.board.columns||board.rows!==current.board.rows||
         board.pitchMm!==current.board.pitchMm||board.thicknessMm!==current.board.thicknessMm||
         board.holeRadiusMm!==current.board.holeRadiusMm))return false;
     if(primaryWires.some(w=>
-      ((w.start.boardId??primaryId)===primaryId &&
+      (w.start.boardId===primaryId &&
         !boardHasHole(board,w.start.hole.column,w.start.hole.row)) ||
-      w.throughHoles?.some(j=>(j.boardId??primaryId)===primaryId &&
-        !boardHasHole(board,j.hole.column,j.hole.row))))return false;
+      (w.end.kind==='connected'&&w.end.anchor.boardId===primaryId&&
+        !boardHasHole(board,w.end.anchor.hole.column,w.end.anchor.hole.row))))return false;
     const placements=(current.placements??[]).map(p=>{
       if(p.boardId&&p.boardId!==PRIMARY_BOARD_ID)return p;
       if(boardHasHole(board,p.anchorHole.column,p.anchorHole.row)) return p;
@@ -1185,26 +1174,15 @@ export const useEditor = create<EditorState>((set, get) => ({
     const owner=boards.find(item=>item.id===(hole.boardId??boards[0].id));
     if(!owner||!boardHasHole(owner.definition,hole.column,hole.row))
       return {notice:'The selected hole is not on an available board.'};
-    const {column,row}=hole;
-    const [x,,z]=boardHoleWorld(owner,{column,row});
-    // The clicked copper face determines the initial route's actual side.
-    // The legacy/unqualified hole address still starts on the component face.
-    // Persist only hole coordinates and board ownership, not UI pick metadata.
-    const underside=hole.side==='bottom';
-    const surfaceY=underside?-owner.definition.thicknessMm:0;
-    const outward=underside?-1:1;
-    const wire: WirePath = {
-      id: crypto.randomUUID(),
-      netId: null,
-      diameterMm: DEFAULT_WIRE_DIAMETER,
-      points: [
-        [x,surfaceY+outward*.06,z],
-        [x,surfaceY+outward*DEFAULT_WIRE_DIAMETER*2,z],
-      ],
-      heading: [1, 0],
-      start: { kind: 'boardHole', hole:{column,row},face:underside?'bottom':'top',
-        boardId:owner.id },
-      end: { kind: 'open' },
+    const anchor=anchorForHole(state.document,hole);
+    if(!anchor)return {notice:'Invalid starting hole.'};
+    const origin=anchorPoint(state.document,anchor);
+    if(!origin)return {notice:'Starting board missing.'};
+    const outward=anchor.face==='bottom'?-1:1;
+    const wire:WirePath={
+      id:crypto.randomUUID(),diameterMm:DEFAULT_WIRE_DIAMETER,
+      points:[origin,[origin[0],origin[1]+outward*DEFAULT_WIRE_DIAMETER*1.9,origin[2]]],
+      start:anchor,end:{kind:'open'},
     };
     return {
       ...pushDocument(state, {
@@ -1384,21 +1362,10 @@ export const useEditor = create<EditorState>((set, get) => ({
       selectedWireSegmentIndex:Math.min(i,changed.points.length-2),notice:null});
     return true;
   },
-  setWireNet:(id,netId)=>{
-    const state=get(),wire=state.document.wires.find(w=>w.id===id);
-    if(!wire||wire.netId===netId||state.wireHandleDragging||
-      (state.editSession&&state.editSession.kind!=='wire'))return false;
-    if(netId&&!isRoutableKiCadNet(netId))return false;
-    if(netId&&!state.document.kicad?.components.some(c=>
-      Object.values(c.pins).includes(netId)))return false;
-    set({...pushDocument(state,{...state.document,
-      wires:state.document.wires.map(w=>w.id===id?{...w,netId}:w)}),notice:null});
-    return true;
-  },
   addWireTap:(firstId,secondId,pointMm)=>{
     const state=get();
     if(state.wireHandleDragging||(state.editSession&&state.editSession.kind!=='wire'))return false;
-    const joint=addSolderTap(state.document,firstId,secondId,
+    const joint=addSolderJunction(state.document,firstId,secondId,
       [pointMm[0],pointMm[1],pointMm[2]]);
     if(!joint||(state.document.junctions??[]).some(j=>
       j.kind==='solderedTap'&&j.wireIds.includes(firstId)&&
@@ -1416,7 +1383,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       id:crypto.randomUUID(),kind:'solderedHole' as const,
       wireIds:[wireId] as [string],boardId,hole:{column:hole.column,row:hole.row},
     };
-    if(!validElectricalJunction(state.document,joint))return false;
+    if(!validJunction(state.document,joint))return false;
     if((state.document.junctions??[]).some(j=>j.kind==='solderedHole'&&
       j.wireIds[0]===wireId&&j.boardId===boardId&&
       j.hole.column===hole.column&&j.hole.row===hole.row))return false;
