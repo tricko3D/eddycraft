@@ -41,6 +41,7 @@ import { DiagnosticsStatusBar } from './DiagnosticsStatusBar';
 import {ElectricalInspector} from './ElectricalInspector';
 import {SaveMergeReviewDialog} from './SaveMergeReviewDialog';
 import {DiscardChangesDialog} from './DiscardChangesDialog';
+import {requiresDiscardConfirmation} from './discard-confirmation';
 import {wireEndIsSoldered,projectNetColor,electricalForProject,electricalNetColor} from '../domain/electrical';
 import {NET_COLOR_SWATCHES} from './net-color-palette';
 import {isRoutableKiCadNet,displayKiCadNetName} from '../domain/kicad-nets';
@@ -1711,10 +1712,10 @@ export function App() {
       state.discardEditSession();
       return;
     }
-    const dirty=JSON.stringify(state.editSession.document)!==
-      JSON.stringify(state.document);
-    if(!dirty||skipDiscardEditConfirmation())state.discardEditSession();
-    else setDiscardDialogOpen(true);
+    if(requiresDiscardConfirmation(
+      state.editSession.document,state.document,skipDiscardEditConfirmation()))
+      setDiscardDialogOpen(true);
+    else state.discardEditSession();
   },[]);
   const confirmDiscardEditSession=useCallback((dontAskAgain:boolean)=>{
     if(dontAskAgain)rememberSkipDiscardEditConfirmation();
