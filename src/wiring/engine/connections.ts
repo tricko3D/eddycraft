@@ -177,24 +177,29 @@ export function joinOpenWireEnds(
 export function detachConnectedEnd(wire:PhysicalWire):PhysicalWire {
   return wire.end.kind==='open'?wire:{...wire,end:{kind:'open'}};
 }
-/** A vertical push on the underside snaps at a matching valid hole and ends.
- * No step can continue through the board to the opposite face. */
-export function undersideUpDestination(project:ProjectDocument,wire:PhysicalWire,
+/** Vertical extrusion into a drilled hole terminates at that hole on
+ * either face. Clicking a target and dragging into it have identical anchors.
+ * Neither gesture can push the conductor through the substrate.
+ */
+export function approachHoleDestination(project:ProjectDocument,wire:PhysicalWire,
   desiredY:number):WireAnchor|null {
   if(wire.end.kind!=='open')return null;
   const tip=wire.points.at(-1);
   if(!tip)return null;
-  const boards=assemblyBoards(project);
-  for(const board of boards){
-    const [x,,z]=tip;
+  const face=wire.start.face;
+  const sign=face==='top'?1:-1;
+  for(const board of assemblyBoards(project)){
+    const surface=face==='top'?.06:-board.definition.thicknessMm-.06;
+    if(sign*(tip[1]-surface)<=.001||sign*(desiredY-surface)>0)continue;
     for(let row=0;row<board.definition.rows;row++)
       for(let column=0;column<board.definition.columns;column++){
         const [hx,,hz]=boardHoleWorld(board,{row,column});
-        if(Math.hypot(hx-x,hz-z)>.05)continue;
-        const surface=-board.definition.thicknessMm-.06;
-        if(tip[1]<surface && desiredY>=surface)
-          return {boardId:board.id,hole:{row,column},face:'bottom'};
+        if(Math.hypot(hx-tip[0],hz-tip[2])>.05)continue;
+        return {boardId:board.id,hole:{row,column},face};
       }
   }
   return null;
 }
+
+/** Compatibility alias for existing geometry callers. */
+export const undersideUpDestination=approachHoleDestination;
