@@ -2,6 +2,7 @@ import {beforeEach,describe,expect,it} from 'vitest';
 import {assemblyBoards,createDocument,isProjectDocument} from '../domain/document';
 import {boardHoleWorld} from '../domain/geometry/board-frames';
 import {useEditor} from './store';
+import {canResolveDoubleCut} from '../wiring/engine/cutting';
 
 const hole=(column:number,row:number,side:'top'|'bottom'='top')=>({column,row,side});
 
@@ -65,6 +66,27 @@ describe('Phase 5.33 physical editor integration',()=>{
     expect(useEditor.getState().history).toHaveLength(1);
     useEditor.getState().undo();
     expect(useEditor.getState().document.wires).toHaveLength(0);
+  });
+  it('offers a connected middle cut only when both physical holes validate',()=>{
+    useEditor.getState().setTool('wire');
+    useEditor.getState().startWire(hole(5,5));
+    expect(useEditor.getState().connectActiveWire(hole(8,5))).toBe(true);
+    const project=useEditor.getState().document;
+    const original=project.wires[0];
+    const board=assemblyBoards(project)[0];
+    const [x1,,z]=boardHoleWorld(board,hole(6,5));
+    const [x2]=boardHoleWorld(board,hole(7,5));
+    const at=original.points[1][1];
+    const first={boardId:board.id,hole:{column:6,row:5},face:'top' as const};
+    const second={boardId:board.id,hole:{column:7,row:5},face:'top' as const};
+    const cut={first:1,second:1,firstPoint:[x1,at,z] as const,
+      secondPoint:[x2,at,z] as const,
+      anchors:[first,second] as [typeof first,typeof second]};
+    expect(canResolveDoubleCut(project,original,cut,'delete-middle')).toBe(true);
+    expect(canResolveDoubleCut(project,original,cut,'connect-middle')).toBe(true);
+    expect(canResolveDoubleCut(project,original,{
+      ...cut,anchors:[null,null],
+    },'connect-middle')).toBe(false);
   });
   it('keeps an isolated middle wire explicitly connected and electrically unassigned',()=>{
     useEditor.getState().setTool('wire');
