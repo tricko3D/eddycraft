@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
 import { useFrame, useThree } from '@react-three/fiber';
 import {Html} from '@react-three/drei';
-import {Unplug} from 'lucide-react';
 import * as THREE from 'three';
 import { useEditor } from '../app/store';
 import { axisFor, type ExtrusionDirection, type Vec3 } from '../domain/geometry';
@@ -28,6 +27,49 @@ import {snapSingleWireCut,type SingleWireCut} from '../wiring/engine/single-cut'
 import {snapWireCut} from '../wiring/engine/cut-snap';
 
 
+
+/** Interactive in-scene buttons, never a two-dimensional connection popup.
+ * Every occupied solder hole supports branching and disconnection.
+ */
+function SolderHoleAction({position,kind,label,onActivate}:{
+  position:Vec3;kind:'branch'|'disconnect';label:string;onActivate:()=>void;
+}) {
+  const [hovered,setHovered]=useState(false);
+  useEffect(()=>()=>{document.body.style.cursor='';},[]);
+  const branch=kind==='branch';
+  return <group position={position}
+    onPointerOver={event=>{event.stopPropagation();setHovered(true);
+      document.body.style.cursor='pointer';}}
+    onPointerOut={event=>{event.stopPropagation();setHovered(false);
+      document.body.style.cursor='';}}
+    onClick={event=>{event.stopPropagation();onActivate();}}>
+    <mesh>
+      <cylinderGeometry args={[1.05,1.05,.30,24]}/>
+      <meshStandardMaterial color={branch?'#1c91a5':'#b94e55'}
+        metalness={.25} roughness={.33} emissive={branch?'#127e92':'#9b3238'}
+        emissiveIntensity={hovered?.35:.12}/>
+    </mesh>
+    <mesh position={[0,.20,0]}>
+      <boxGeometry args={[1.20,.13,.23]}/>
+      <meshBasicMaterial color="#ffffff"/>
+    </mesh>
+    <mesh position={[0,.20,0]}
+      rotation={[0,branch?0:Math.PI/2]}>
+      <boxGeometry args={[.23,.13,1.20]}/>
+      <meshBasicMaterial color="#ffffff"/>
+    </mesh>
+    {!branch&&<mesh position={[0,.22,0]} rotation={[0,Math.PI/4,0]}>
+      <boxGeometry args={[1.55,.14,.14]}/>
+      <meshBasicMaterial color="#ffffff"/>
+    </mesh>}
+    {hovered&&<Html center position={[0,1.4,0]}
+      style={{pointerEvents:'none',whiteSpace:'nowrap',
+        padding:'3px 6px',borderRadius:5,
+        background:'#15273a',color:'#fff',fontSize:11}}>
+      {label}
+    </Html>}
+  </group>;
+}
 
 /** Six clearly visible endpoint-axis arrows, each handle supports signed drag. */
 const ARROWS: ExtrusionDirection[] = ['forward', 'backward', 'left', 'right', 'up', 'down'];
@@ -662,6 +704,7 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
   const firstCut=useEditor(state=>state.wireCutFirst);
   const pendingDisconnectHole=useEditor(state=>state.pendingDisconnectHole);
   const disconnectWireAtHole=useEditor(state=>state.disconnectWireAtHole);
+  const startWire=useEditor(state=>state.startWire);
   const disconnectCandidates=useMemo(()=>{
     if(!pendingDisconnectHole)return [];
     const board=pendingDisconnectHole.boardId??assemblyBoards(project)[0].id;
@@ -751,30 +794,21 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
           if(!board)return null;
           const [x,,z]=boardHoleWorld(board,pendingDisconnectHole);
           const y=pendingDisconnectHole.side==='bottom'
-            ?-board.definition.thicknessMm-1.5:1.5;
-          return <Html position={[x,y,z]} center
-            style={{pointerEvents:'auto'}} zIndexRange={[120,100]}>
-            <div onPointerDown={event=>event.stopPropagation()}
-              onClick={event=>event.stopPropagation()}
-              style={{display:'grid',gap:4,padding:6,
-                borderRadius:7,border:'1px solid #94a3b8',
-                background:'#f8fafc',boxShadow:'0 3px 14px #0005',
-                minWidth:148}}>
-              {disconnectCandidates.map(({wire,index})=>
-                <button key={wire.id} type="button"
-                  title={wire.end.kind==='open'
-                    ?'Continue the existing open wire endpoint'
-                    :'Disconnect this wire from the selected hole'}
-                  onClick={event=>{event.stopPropagation();disconnectWireAtHole(wire.id);}}
-                  style={{border:'1px solid #bfcbd9',borderRadius:5,
-                    display:'flex',alignItems:'center',gap:7,
-                    padding:'5px 7px',fontSize:12,color:'#27384d',
-                    background:'#fff',cursor:'pointer',whiteSpace:'nowrap'}}>
-                  <Unplug size={15}/>
-                  Wire {String(index+1).padStart(3,'0')}
-                </button>)}
-            </div>
-          </Html>;
+            ?-board.definition.thicknessMm-2.0:2.0;
+          const count=disconnectCandidates.length+1;
+          const offset=(i:number)=>[(i-(count-1)/2)*2.7,0,0] as Vec3;
+          return <group position={[x,y,z]}>
+            <SolderHoleAction position={offset(0)} kind="branch"
+              label="Start another wire from this soldered hole"
+              onActivate={()=>startWire(pendingDisconnectHole,true)}/>
+            {disconnectCandidates.map(({wire,index},i)=>
+              <SolderHoleAction key={wire.id} position={offset(i+1)}
+                kind="disconnect"
+                label={wire.end.kind==='open'
+                  ?'Continue Wire '+String(index+1).padStart(3,'0')
+                  :'Disconnect Wire '+String(index+1).padStart(3,'0')}
+                onActivate={()=>disconnectWireAtHole(wire.id)}/>)}
+          </group>;
         })()}
       {showSolder&&(project.junctions??[]).filter(j=>j.kind==='solderedTap').map(j=>
         <mesh key={j.id} position={j.kind==='solderedTap'?j.pointMm:[0,0,0]}
