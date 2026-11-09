@@ -79,6 +79,8 @@ interface WireSegmentProps {
   end: Vec3;
   color?: string;
   radius?: number;
+  /** Stable interaction radius, unaffected by hover or selection. */
+  hitRadius?:number;
   construction?: boolean;
   displayStyle?:AssemblyDisplayStyle;
   onClick?: (event:ThreeEvent<MouseEvent>) => void;
@@ -90,7 +92,7 @@ interface WireSegmentProps {
 
 /** SolidWorks-style dark silhouettes from a slightly enlarged backface shell. */
 export function WireSegment({
-  start, end, color = '#F66B2F', radius = 0.27, construction = false,
+  start, end, color = '#F66B2F', radius = 0.27,hitRadius=0.52, construction = false,
   displayStyle='shaded', onClick,onDoubleClick,pickTarget,onHover,onMove,
 }: WireSegmentProps) {
   const transform = useMemo(() => {
@@ -126,8 +128,7 @@ export function WireSegment({
         </mesh>}
       {/* Only one persistent hit mesh owns pointer events. Its diameter
           never changes when the visible wire is selected or highlighted. */}
-      <mesh scale={[Math.max(0.54,radius+0.26),transform.length+0.03,
-          Math.max(0.54,radius+0.26)]}
+      <mesh scale={[hitRadius,transform.length+0.03,hitRadius]}
         onClick={onClick ? (event) => { event.stopPropagation(); onClick(event); } : undefined}>
         <cylinderGeometry args={[1,1,1,12]}/>
         <meshBasicMaterial color="#fff" transparent opacity={0}
@@ -235,6 +236,7 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
            JSON.stringify(originalWire.points[index+1])!==JSON.stringify(to))),
       })).map((piece,index)=>(
         <WireSegment key={index} start={piece.from} end={piece.to}
+          hitRadius={Math.max(0.52,diameter/2+0.24)}
           radius={diameter / 2 + (selected&&(selectedWhole||
             selectedSegments.includes(index)||selectedSegment===index)
             ?0.065:traced?0.025:0)}
