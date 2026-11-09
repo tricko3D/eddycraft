@@ -106,7 +106,7 @@ function legendTexture(legend:BacksideFootprintLegend):THREE.CanvasTexture {
  * Neither overlay changes KiCad's actual footprint or intercepts Wiring. */
 export function BacksideFootprint({
   board,placement,component,footprint,preview=false,
-  showComponentSide=false,showSolderSide=true,onSelect,onContextMenu,
+  showComponentSide=false,showSolderSide=true,selected=false,onSelect,onContextMenu,
 }:{
   board:BoardDefinition;
   placement:ComponentPlacement;
@@ -115,6 +115,7 @@ export function BacksideFootprint({
   preview?:boolean;
   showComponentSide?:boolean;
   showSolderSide?:boolean;
+  selected?:boolean;
   /** Picking this footprint selects its parent component, never a second object. */
   onSelect?:(additive:boolean)=>void;
   onContextMenu?:(x:number,y:number)=>void;
@@ -167,7 +168,8 @@ export function BacksideFootprint({
           return <group key={index+':'+y}>
             <Line points={points} color="#123442" lineWidth={7}
               depthTest depthWrite={false} renderOrder={4} raycast={()=>{}}/>
-            <Line points={points} color="#f6fcff" lineWidth={3.8}
+            <Line points={points} color={selected?'#00e58f':'#f6fcff'}
+              lineWidth={selected?4.8:3.8}
               depthTest depthWrite={false} renderOrder={5} raycast={()=>{}}/>
           </group>;
         };
