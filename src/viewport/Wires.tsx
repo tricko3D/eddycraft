@@ -209,7 +209,7 @@ function WireVertex({wire,index,selected,color}:{
   return <group position={position}
     userData={{cadPick:{kind:'wire',id:wire.id,vertexIndex:index}}}>
     <mesh raycast={()=>null}>
-      <sphereGeometry args={[radius,18,12]}/>
+      <boxGeometry args={[radius*1.5,radius*1.5,radius*1.5]}/>
       <meshBasicMaterial color={selected?'#facc15':hovered?'#ffe5a0':color}
         transparent opacity={selected||hovered?1:.48} depthTest/>
     </mesh>
@@ -222,12 +222,15 @@ function WireVertex({wire,index,selected,color}:{
         else editorSelectVertex(wire.id,index,
           event.nativeEvent.ctrlKey||event.nativeEvent.metaKey);
       }}>
-      <sphereGeometry args={[Math.max(.62,wire.diameterMm*.95),14,10]}/>
+      <boxGeometry args={[Math.max(1.05,wire.diameterMm*1.65),
+        Math.max(1.05,wire.diameterMm*1.65),
+        Math.max(1.05,wire.diameterMm*1.65)]}/>
       <meshBasicMaterial transparent opacity={0} colorWrite={false}
         depthWrite={false}/>
     </mesh>
     {(hovered||selected)&&<mesh raycast={()=>null}>
-      <sphereGeometry args={[Math.max(.65,radius*1.4),14,10]}/>
+      <boxGeometry args={[Math.max(1.1,radius*1.5),
+        Math.max(1.1,radius*1.5),Math.max(1.1,radius*1.5)]}/>
       <meshBasicMaterial color={openTip?'#22c55e':'#facc15'}
         wireframe transparent opacity={.8} depthTest={false}/>
     </mesh>}
