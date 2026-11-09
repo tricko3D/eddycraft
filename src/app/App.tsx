@@ -326,7 +326,7 @@ const toolsGroups: { title: string; actions: RibbonAction[] }[] = [
   { title: 'Selection and tools', actions: allActions.filter(action =>
     ['select','wire','move-component'].includes(action.id)) },
   { title: 'Wiring', actions: allActions.filter(action =>
-    ['finish-wire', 'delete-wire'].includes(action.id)) },
+    ['finish-wire', 'delete-wire', 'cut-wire'].includes(action.id)) },
   { title: 'Edit wire', actions: allActions.filter(action =>
     ['edit-wire', 'bend-wire', 'junction'].includes(action.id)) },
   { title: 'Inspect', actions: allActions.filter(action =>
@@ -414,6 +414,7 @@ function Header({ onCommand, showGrid, browserOpen, inspectorOpen, navigationPre
 function CommandStrip({ onCommand }: { onCommand: (id: CommandId) => void }) {
   const tool = useEditor(state => state.tool);
   const pendingMoveTarget=useEditor(state=>state.pendingMoveTarget);
+  const wireCutMode=useEditor(state=>state.wireCutMode);
   const availability=useCommandContext();
   const visibleGroups=toolsGroups.map(group=>({
     ...group,actions:group.actions.filter(action=>
@@ -425,7 +426,8 @@ function CommandStrip({ onCommand }: { onCommand: (id: CommandId) => void }) {
         {group.actions.map(({ id, label, icon: Icon, help }) => {
           const active=(id==='select' && tool==='select' && !pendingMoveTarget)
             || (id==='wire' && tool==='wire')
-            || (id==='move-component' && (tool==='move'||pendingMoveTarget));
+            || (id==='move-component' && (tool==='move'||pendingMoveTarget))
+            || (id==='cut-wire' && wireCutMode);
           return <button key={id} className={active ? 'command-tool active' : 'command-tool'}
             aria-pressed={active} title={help||label}
             onClick={() => onCommand(id)}><Icon size={16} strokeWidth={1.75} /><span>{label}</span></button>;
