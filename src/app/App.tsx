@@ -9,7 +9,7 @@ import {
   GripVertical, Layers3, Lock, Maximize, Plus,
   MousePointer2, Move3D, PanelLeftClose, PanelLeftOpen,
   PanelRightOpen, Ruler, Save as SaveIcon,
-  Search, Settings2, Trash2, Waypoints, X,
+  Search, Settings2, Trash2, Waypoints, RotateCcw, X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { isDocumentDirty, useEditor } from './store';
@@ -38,7 +38,8 @@ import { PlaceAllDialog } from './PlaceAllDialog';
 import { CadSelect } from './CadSelect';
 import { DiagnosticsStatusBar } from './DiagnosticsStatusBar';
 import {ElectricalInspector} from './ElectricalInspector';
-import {wireEndIsSoldered,projectNetColor,electricalForProject} from '../domain/electrical';
+import {wireEndIsSoldered,projectNetColor,electricalForProject,electricalNetColor} from '../domain/electrical';
+import {NET_COLOR_SWATCHES} from './net-color-palette';
 import {isRoutableKiCadNet,displayKiCadNetName} from '../domain/kicad-nets';
 import {netsForBrowser} from '../domain/net-browser';
 import type { Diagnostic } from '../domain/diagnostics';
@@ -853,17 +854,28 @@ function Inspector({onChangeBoard,onRotateBoard}:{
           <>
             <PropertySection title="Electrical net">
               <PropertyRow label="Name" value={displayKiCadNetName(netDetails.id)} mono/>
-              <label className="net-color-property">
-                <span>Display colour</span>
-                <input type="color" aria-label="Net display colour"
-                  value={projectNetColor(document,netDetails.id)}
-                  onChange={event=>setNetColor(netDetails.id,event.currentTarget.value)}/>
-                <span className="net-color-hex">{projectNetColor(document,netDetails.id).toUpperCase()}</span>
-              </label>
-              <button type="button" className="net-reset-color"
-                disabled={!document.netColors?.[netDetails.id]}
-                onClick={()=>setNetColor(netDetails.id,null)}>Reset default colour</button>
-              <p className="property-note">Colour is saved with this assembly and applies to the net's physical conductors and highlights. Airwires stay bright red for visibility.</p>
+              <div className="net-color-heading">Colour</div>
+              <div className="net-color-palette" role="group"
+                aria-label="Net colour swatches">
+                {NET_COLOR_SWATCHES.map(swatch=>{
+                  const active=document.netColors?.[netDetails.id]===swatch.hex;
+                  return <button key={swatch.name} type="button"
+                    className="net-color-option"
+                    style={{backgroundColor:swatch.hex,color:swatch.darkText?'#25313f':'#ffffff'}}
+                    title={swatch.name} aria-label={swatch.name}
+                    aria-pressed={active}
+                    onClick={()=>setNetColor(netDetails.id,swatch.hex)}>
+                    {active&&<Check size={14} strokeWidth={3}/>}
+                  </button>;
+                })}
+                <button type="button" className="net-color-option net-color-auto"
+                  style={{backgroundColor:electricalNetColor(netDetails.id)}}
+                  aria-label="Automatic net colour" title="Automatic net colour"
+                  aria-pressed={!document.netColors?.[netDetails.id]}
+                  onClick={()=>setNetColor(netDetails.id,null)}>
+                  <RotateCcw size={13}/>
+                </button>
+              </div>
             </PropertySection>
             <PropertySection title="Connectivity">
               <PropertyRow label="KiCad pins" value={String(netDetails.pins.length)} mono/>
