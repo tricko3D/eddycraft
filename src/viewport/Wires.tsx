@@ -585,7 +585,18 @@ function RedundantVertexCube({position,focused=false,review=false}:{
   // Neutral light-blue denotes an editable, unselected straight vertex.
   // Red/blue glowing review colors appear only while confirming Save.
   const color=review?(focused?'#37baff':'#ff4364'):'#b7d6e8';
-  return <group position={position} raycast={()=>null}>
+  return <group position={position}>
+    {/* This stable, invisible frontmost hit proxy deliberately consumes clicks
+        on an inert straight cube instead of selecting the wire edge behind it.
+        The colored shells remain non-pickable visuals. */}
+    {!review&&<mesh userData={{cadOccluder:true}}
+      onPointerDown={event=>event.stopPropagation()}
+      onClick={event=>event.stopPropagation()}
+      onPointerOver={event=>event.stopPropagation()}>
+      <boxGeometry args={[1.20,1.20,1.20]}/>
+      <meshBasicMaterial transparent opacity={0} colorWrite={false}
+        depthWrite={false}/>
+    </mesh>}
     {review&&<mesh raycast={()=>null} renderOrder={21}>
       <boxGeometry args={[2.2,2.2,2.2]}/>
       <meshBasicMaterial color={color} transparent opacity={focused ? 0.28 : 0.16}
