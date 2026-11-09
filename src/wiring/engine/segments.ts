@@ -164,6 +164,40 @@ export function signedElevationLevels(
   return Math.round(deltaMm/step);
 }
 
+/** The cursor intersects the tube surface, so project it to the actual
+ * conductor centreline. Adding a collinear vertex is *transient*: it becomes
+ * saved geometry only after the user moves it off the straight line.
+ */
+export function vertexAtSegment(
+  wire:PhysicalWire,index:number,hit:Vec3,
+):Vec3|null {
+  if(!Number.isInteger(index)||index<0||index>=wire.points.length-1||
+    !hit.every(Number.isFinite))return null;
+  const a=wire.points[index],b=wire.points[index+1];
+  const d:Vec3=[b[0]-a[0],b[1]-a[1],b[2]-a[2]];
+  const length=Math.hypot(...d);
+  if(length<1e-5)return null;
+  const projection=((hit[0]-a[0])*d[0]+(hit[1]-a[1])*d[1]+
+    (hit[2]-a[2])*d[2])/(length*length);
+  const minimum=Math.max(wire.diameterMm*.65,.22)/length;
+  if(projection<=minimum||projection>=1-minimum)return null;
+  return [
+    a[0]+projection*d[0],a[1]+projection*d[1],
+    a[2]+projection*d[2],
+  ];
+}
+export function previewInsertedVertex(
+  wire:PhysicalWire,index:number,point:Vec3,
+):PhysicalWire|null {
+  const projected=vertexAtSegment(wire,index,point);
+  if(!projected||Math.hypot(
+    projected[0]-point[0],projected[1]-point[1],
+    projected[2]-point[2])>.04)return null;
+  return {...wire,points:[
+    ...wire.points.slice(0,index+1),projected,...wire.points.slice(index+1),
+  ]};
+}
+
 export function insertBend(project:ProjectDocument,wire:PhysicalWire,index:number,
   others:readonly PhysicalWire[]):PhysicalWire|null {
   if(!Number.isInteger(index)||index<0||index>=wire.points.length-1)return null;
