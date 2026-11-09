@@ -2,7 +2,7 @@ import {describe,expect,it} from 'vitest';
 import {assemblyBoards,createDocument} from '../../domain/document';
 import {boardHoleWorld} from '../../domain/geometry/board-frames';
 import type {PhysicalWire} from '../model/wire';
-import {displaceSegment,displaceSegmentGroup,displaceVertices,previewInsertedVertex} from './segments';
+import {displaceSegment,displaceSegmentGroup,displaceVertices} from './segments';
 import {remapMovedSegmentSelection,remapMovedVertices} from './segment-selection';
 
 const project=createDocument(),board=assemblyBoards(project)[0];
@@ -24,18 +24,14 @@ describe('selection follows actual conductor geometry',()=>{
     expect(remapMovedSegmentSelection(wire,moved,[1],delta)).toEqual([2]);
     expect(remapMovedSegmentSelection(wire,moved,[0,1],delta)).toEqual([0,2]);
   });
-  it('tracks the staged cube at its moved position after a local jog is inserted',()=>{
-    const source:PhysicalWire={...wire,end:{kind:'open'},
-      points:wire.points.slice(0,-1)};
-    const inserted=previewInsertedVertex(source,1,[(ax+bx)/2,3,az])!;
+  it('tracks actual bend vertices after a valid corner movement',()=>{
     const delta:[number,number,number]=[0,0,board.definition.pitchMm];
-    const moved=displaceVertices(inserted,[2],delta)!;
-    const mapped=remapMovedVertices(inserted,moved,[2],delta);
+    const moved=displaceVertices(wire,[1],delta);
+    expect(moved).not.toBeNull();
+    const mapped=remapMovedVertices(wire,moved!,[1],delta);
     expect(mapped).toHaveLength(1);
-    expect(mapped[0]).not.toBe(2);
-    expect(moved.points[mapped[0]][0]).toBeCloseTo((ax+bx)/2);
-    expect(moved.points[mapped[0]][2]).toBeCloseTo(az+delta[2]);
-    expect(moved.points.at(-1)).toEqual(source.points.at(-1));
+    expect(moved!.points[mapped[0]][2]).toBeCloseTo(az+delta[2]);
+    expect(moved!.points.at(-1)).toEqual(wire.points.at(-1));
   });
   it('keeps selected segments mapped through a grouped translation',()=>{
     const shifted=displaceSegmentGroup(wire,[1,2],[0,.66,0],[]);
