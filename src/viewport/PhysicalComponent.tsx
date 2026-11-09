@@ -51,6 +51,7 @@ function PartMesh({ part, model, preview = false, warning = false, highlight = f
   // A separate, purely visual hover overlay preserves the previous highlight
   // effect without ever becoming a selection or occlusion target.
   const hoverObject=useMemo(()=>{
+    if(!highlight)return null;
     const cloned=part.scene.clone(true);
     cloned.traverse(node=>{
       if(!(node instanceof THREE.Mesh))return;
@@ -63,7 +64,7 @@ function PartMesh({ part, model, preview = false, warning = false, highlight = f
       node.renderOrder=18;
     });
     return cloned;
-  },[part.scene,displayStyle]);
+  },[part.scene,displayStyle,highlight]);
   useEffect(()=>()=>{
     if(displayStyle==='shaded'&&!preview)return;
     object.traverse(node=>{
@@ -73,7 +74,7 @@ function PartMesh({ part, model, preview = false, warning = false, highlight = f
     });
   },[object,displayStyle,preview]);
   useEffect(()=>()=>{
-    hoverObject.traverse(node=>{
+    hoverObject?.traverse(node=>{
       if(!(node instanceof THREE.Mesh))return;
       for(const material of Array.isArray(node.material)?node.material:[node.material])
         material.dispose();
@@ -89,7 +90,7 @@ function PartMesh({ part, model, preview = false, warning = false, highlight = f
     rotation={[model.rotationDeg[0]*RAD,-model.rotationDeg[2]*RAD,
       model.rotationDeg[1]*RAD]}>
     <primitive object={object} scale={scale}/>
-    {highlight&&<primitive object={hoverObject}
+    {highlight&&hoverObject&&<primitive object={hoverObject}
       scale={[scale[0]*1.001,scale[1]*1.001,scale[2]*1.001]}/>}
   </group>;
 }
