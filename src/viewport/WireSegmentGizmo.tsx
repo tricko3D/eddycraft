@@ -97,7 +97,7 @@ function SegmentHandle({axis,center,stepMm,project,wire,segmentIndex,muted,
           [axis[0]*number*stepMm,axis[1]*number*stepMm,
             axis[2]*number*stepMm],project.wires.filter(w=>w.id!==wire.id));
         if(!moved||validateWireProposal(project,moved,
-          physicalWiresOf(project).filter(w=>w.id!==wire.id)).length){
+          project.wires.filter(w=>w.id!==wire.id)).length){
           setInvalid(true);candidate.current=null;onPreview(null);return;
         }
         const next:WirePath={...wire,points:moved.points};
