@@ -103,5 +103,15 @@ describe('S contextual wire vertex insertion',()=>{
     expect(after.pendingWireVertex).toBeNull();
     expect(after.document.wires[0].points.length).toBeGreaterThan(wire.points.length);
     expect(after.document.wires[0].start).toEqual(wire.start);
+    // Moving one inserted vertex must not translate the original entire
+    // horizontal run: the old elbow and the open tip stay where they were.
+    expect(after.document.wires[0].points[0]).toEqual(wire.points[0]);
+    expect(after.document.wires[0].points.at(-1)).toEqual(wire.points.at(-1));
+    expect(after.document.wires[0].points.some(p=>
+      p.every((value,i)=>Math.abs(value-wire.points[1][i])<.01))).toBe(true);
+    expect(after.document.wires[0].points.some(p=>
+      Math.abs(p[0]-pending.point[0])<.01 &&
+      Math.abs(p[1]-pending.point[1])<.01 &&
+      Math.abs(p[2]-(pending.point[2]+delta[2]))<.01)).toBe(true);
   });
 });
