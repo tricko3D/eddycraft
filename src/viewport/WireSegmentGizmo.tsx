@@ -20,6 +20,8 @@ function screenPoint(camera:THREE.Camera,point:Vec3,width:number,height:number){
 interface MoveHandleProps {
   axis:Vec3;
   center:Vec3;
+  /** Visual-only displacement; drag calculations keep their original pivot. */
+  previewOffset:Vec3;
   stepMm:number;
   project:ProjectDocument;
   wire:WirePath;
@@ -29,10 +31,10 @@ interface MoveHandleProps {
   muted:boolean;
   passiveDim:boolean;
   onHover:(hovered:boolean)=>void;
-  onPreview:(candidate:WirePath|null)=>void;
+  onPreview:(candidate:WirePath|null,delta?:Vec3)=>void;
   onGesture:(active:boolean)=>void;
 }
-function SegmentHandle({axis,center,stepMm,project,wire,segmentIndex,segmentIndices,
+function SegmentHandle({axis,center,previewOffset,stepMm,project,wire,segmentIndex,segmentIndices,
   vertexIndices,muted,passiveDim,onHover,onPreview,onGesture}:MoveHandleProps) {
   const camera=useThree(state=>state.camera);
   const size=useThree(state=>state.size);
@@ -56,7 +58,10 @@ function SegmentHandle({axis,center,stepMm,project,wire,segmentIndex,segmentIndi
   const quat=useMemo(()=>new THREE.Quaternion().setFromUnitVectors(
     new THREE.Vector3(0,1,0),new THREE.Vector3(...axis)),[axis[0],axis[1],axis[2]]);
   useFrame(()=>{
-    const distance=camera.position.distanceTo(new THREE.Vector3(...center));
+    const distance=camera.position.distanceTo(new THREE.Vector3(
+      center[0]+previewOffset[0],
+      center[1]+previewOffset[1],
+      center[2]+previewOffset[2]));
     const pixels=Math.max(1,size.height);
     const mmPerPixel=camera instanceof THREE.PerspectiveCamera
       ?2*distance*Math.tan(THREE.MathUtils.degToRad(camera.fov)/2)/
@@ -131,7 +136,7 @@ function SegmentHandle({axis,center,stepMm,project,wire,segmentIndex,segmentIndi
         setInvalid(false);
         candidate.current=next;
         candidateDelta.current=delta;
-        onPreview(next);
+        onPreview(next,delta);
       },
       onFinish:commit=>{
         drag.current=null;
@@ -151,7 +156,14 @@ function SegmentHandle({axis,center,stepMm,project,wire,segmentIndex,segmentIndi
       },
     });
   };
-  return <group position={center} ref={group}
+  // The wire preview moves during a drag. Keep all arrows on the selected
+  // vertex while preserving the immutable start pivot used by screenStep.
+  const visualCenter:Vec3=[
+    center[0]+previewOffset[0],
+    center[1]+previewOffset[1],
+    center[2]+previewOffset[2],
+  ];
+  return <group position={visualCenter} ref={group}
     onPointerDown={muted?undefined:begin}
     onPointerOver={event=>{
       event.stopPropagation();
@@ -197,6 +209,11 @@ export function WireSegmentGizmo({project,wire,segmentIndex,segmentIndices,verte
 }) {
   const [active,setActive]=useState<number|null>(null);
   const [hoveredHandle,setHoveredHandle]=useState<number|null>(null);
+  const [previewOffset,setPreviewOffset]=useState<Vec3>([0,0,0]);
+  const updatePreview=(candidate:WirePath|null,delta?:Vec3)=>{
+    setPreviewOffset(delta??[0,0,0]);
+    onPreview(candidate);
+  };
   const selected=segmentIndices.length?segmentIndices:
     vertexIndices.length?[]:[segmentIndex];
   const a=wire.points[segmentIndex],b=wire.points[segmentIndex+1];
@@ -231,7 +248,8 @@ export function WireSegmentGizmo({project,wire,segmentIndex,segmentIndices,verte
     handles.push([[0,1,0],stepY], [[0,-1,0],stepY]);
   return <>
     {handles.map(([direction,step],i)=><SegmentHandle
-      key={i} axis={direction} center={center} stepMm={step}
+      key={i} axis={direction} center={center}
+      previewOffset={previewOffset} stepMm={step}
       wire={wire} project={project} segmentIndex={segmentIndex}
       segmentIndices={selected}
       vertexIndices={vertexIndices}
@@ -239,7 +257,7 @@ export function WireSegmentGizmo({project,wire,segmentIndex,segmentIndices,verte
       passiveDim={active===null&&hoveredHandle!==null&&hoveredHandle!==i}
       onHover={value=>setHoveredHandle(current=>
         value?i:current===i?null:current)}
-      onPreview={onPreview}
+      onPreview={updatePreview}
       onGesture={state=>{
         setActive(current=>state?i:current===i?null:current);
         onGesture(state);
