@@ -1143,9 +1143,11 @@ export const useEditor = create<EditorState>((set, get) => ({
   extendActiveWire: (direction, signedSteps) => {
     const state = get();
     const wire = state.document.wires.find((w) => w.id === state.activeWireId);
-    if (!wire) return false;
+    if (!wire||wire.end.kind!=='open') return false;
     const updated = dragWireRoute(wire, axisFor(direction, wire.heading), signedSteps, state.document);
-    if (!updated || !wireJunctionsValid(state.document,updated)) return false;
+    if (!updated || !wireJunctionsValid(state.document,updated) ||
+      validateWireProposal(state.document,physicalWireOf(state.document,updated),
+        physicalWiresOf(state.document).filter(w=>w.id!==wire.id)).length)return false;
     set({
       ...pushDocument(state, {
         ...state.document,
@@ -1159,8 +1161,10 @@ export const useEditor = create<EditorState>((set, get) => ({
     const state = get();
     if(!state.activeWireId || next.id!==state.activeWireId)return false;
     const original=state.document.wires.find(wire=>wire.id===next.id);
-    if(!original||!isPhysicalWireEdit(original,next,state.document)){
-      set({notice:'Invalid wire drag: route must remain on drilled holes and clear the substrates.'});
+    if(!original||!isPhysicalWireEdit(original,next,state.document) ||
+      validateWireProposal(state.document,physicalWireOf(state.document,next),
+        physicalWiresOf(state.document).filter(w=>w.id!==next.id)).length){
+      set({notice:'Invalid wire drag: route must remain orthogonal, anchored and physically clear.'});
       return false;
     }
     const verified:WirePath={...next,
@@ -1207,8 +1211,10 @@ export const useEditor = create<EditorState>((set, get) => ({
     const delta:[number,number,number]=direction==='x'?[step*steps,0,0]:
       direction==='y'?[0,step*steps,0]:[0,0,step*steps];
     const changed=translateWireSegment(state.document,wire,i,delta);
-    if(!changed||!wireJunctionsValid(state.document,changed)){
-      set({notice:'Segment movement would intersect a board or detach solder.'});
+    if(!changed||!wireJunctionsValid(state.document,changed) ||
+      validateWireProposal(state.document,physicalWireOf(state.document,changed),
+        physicalWiresOf(state.document).filter(w=>w.id!==wire.id)).length){
+      set({notice:'Segment movement would collide with a conductor or board, or detach solder.'});
       return false;
     }
     set({...pushDocument(state,{...state.document,
