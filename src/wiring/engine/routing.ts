@@ -78,7 +78,16 @@ export function extrudeWire(
   const owner=boardAtWorldXZ(project,end[0],end[2]) ??
     assemblyBoards(project).find(item=>item.id===source.start.boardId)!;
   const step=Math.abs(axis[1])>EPS?source.diameterMm+.12:owner.definition.pitchMm;
-  const direction:Vec3=axis.map(n=>n*Math.sign(signedSteps)) as Vec3;
+  const direction:Vec3=[
+    axis[0]*Math.sign(signedSteps),
+    axis[1]*Math.sign(signedSteps),
+    axis[2]*Math.sign(signedSteps),
+  ];
+  const translate=(point:Vec3,amount:number):Vec3=>[
+    point[0]+amount*direction[0],
+    point[1]+amount*direction[1],
+    point[2]+amount*direction[2],
+  ];
   let remaining=Math.abs(signedSteps)*step;
   const points=source.points.map(p=>[...p] as Vec3);
   while(remaining>EPS&&points.length>1){
@@ -90,13 +99,13 @@ export function extrudeWire(
     if(remaining>=length-EPS){
       points.pop();remaining-=length;
     }else{
-      points[points.length-1]=tail.map((v,i)=>v+remaining*direction[i]) as Vec3;
+      points[points.length-1]=translate(tail,remaining);
       remaining=0;
     }
   }
   if(remaining>EPS){
     const tip=points.at(-1)!;
-    let target=tip.map((v,i)=>v+remaining*direction[i]) as Vec3;
+    let target=translate(tip,remaining);
     const proposed:PhysicalWire={...source,points};
     if(direction[1]>EPS){
       const anchor=undersideUpDestination(project,proposed,target[1]);
