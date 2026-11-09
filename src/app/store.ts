@@ -1223,7 +1223,10 @@ export const useEditor = create<EditorState>((set, get) => ({
   },
   cancelBoardJoin:()=>set({pendingEdgeJoin:null}),
   setNotice: (notice) => set({ notice }),
-  setShortcutOpen: (shortcutOpen) => set({ shortcutOpen }),
+  setShortcutOpen: (shortcutOpen) => set(state=>({
+    shortcutOpen,
+    ...(shortcutOpen?{}:{hoveredWireInsertion:null}),
+  })),
   startWire: (hole) => {
     if(get().wireCutMode){get().selectHole(hole);return;}
     if(get().activeWireId){
@@ -1270,6 +1273,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       }),
       activeWireId: wire.id,
       selectedWireId: wire.id,
+      pendingWireVertex:null,hoveredWireInsertion:null,
       selectedWireSegmentIndex:null,selectedWireSegmentIndices:[],
       // A freshly created conductor is already in extrusion mode; don't
       // require another click on its endpoint to restore the default gizmo.
@@ -1357,7 +1361,9 @@ export const useEditor = create<EditorState>((set, get) => ({
     }
     set({...pushDocument(state,{...state.document,
       wires:state.document.wires.map(w=>w.id===wire.id?proposal.route!:w)}),
-      activeWireId:null,selectedWireId:wire.id,selectedWireSegmentIndex:null,
+      activeWireId:null,selectedWireId:wire.id,
+      pendingWireVertex:null,hoveredWireInsertion:null,
+      selectedWireSegmentIndex:null,
       selectedWireSegmentIndices:[],selectedWireVertexIndices:[],
       selectedWireVertexIndex:null,selectedWholeWire:false,
       notice:null});
@@ -1375,6 +1381,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       selectedWireVertexIndices:[reopened.points.length-1],
       selectedWireVertexIndex:reopened.points.length-1,
       selectedWireSegmentIndices:[],selectedWireSegmentIndex:null,
+      pendingWireVertex:null,hoveredWireInsertion:null,
       selectedWholeWire:false,notice:null});
     return true;
   },
@@ -1424,9 +1431,13 @@ export const useEditor = create<EditorState>((set, get) => ({
         state.document.wires.filter(w=>w.id!==next.id),
         componentObstacles(state.document))||
       !validJunctionsAfterEdit(state.document,next))return false;
+    const pending=state.pendingWireVertex?.wireId===next.id
+      ?state.pendingWireVertex:null;
+    const before=pending?previewInsertedVertex(original,
+      pending.segmentIndex,pending.point)??original:original;
     const mapped=movement?remapMovedSegmentSelection(
-      original,next,movement.indices,movement.delta):state.selectedWireSegmentIndices;
-    const vertices=movement?remapMovedVertices(original,next,
+      before,next,movement.indices,movement.delta):state.selectedWireSegmentIndices;
+    const vertices=movement?remapMovedVertices(before,next,
       movement.vertices??[],movement.delta):state.selectedWireVertexIndices;
     set({...pushDocument(state,{...state.document,
       wires:state.document.wires.map(w=>w.id===next.id?next:w)}),
@@ -1438,6 +1449,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       selectedWireVertexIndices:state.selectedWholeWire?[]:vertices,
       selectedWireVertexIndex:vertices.includes(state.selectedWireVertexIndex??-1)
         ?state.selectedWireVertexIndex:vertices[0]??null,
+      pendingWireVertex:null,hoveredWireInsertion:null,
       notice:null});
     return true;
   },
@@ -1732,6 +1744,8 @@ export const useEditor = create<EditorState>((set, get) => ({
     document:normalized, savedSnapshot: JSON.stringify(normalized), projectPath: path,
     assemblySelected:false,history: [], future: [], selectedComponentId: null, selectedComponentIds:[], selectedWireId: null, selectedWireSegmentIndex:null,
     selectedWireSegmentIndices:[],selectedWholeWire:false,placementGesture: null,
+    selectedWireVertexIndices:[],selectedWireVertexIndex:null,
+    pendingWireVertex:null,hoveredWireInsertion:null,
     autoPlacementIssues:[],
     activeWireId: null, wireHandleDragging:false, selectedNetId:null, pinLocator:null, selectedHole: null, hoveredHole: null,
     selectedBoardId:assemblyBoards(normalized)[0].id,
