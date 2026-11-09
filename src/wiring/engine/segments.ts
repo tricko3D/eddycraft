@@ -1,6 +1,6 @@
 import type {PhysicalWire} from '../model/wire';
 import type {Vec3} from '../../domain/geometry';
-import {equal,orthogonal,simplify} from './geometry';
+import {equal,orthogonal,simplify,onSegment} from './geometry';
 import {validateWireProposal} from './collisions';
 import type {ProjectDocument} from '../../domain/document';
 
@@ -115,9 +115,12 @@ export function displaceVertices(
   if(axis<0||delta.filter(n=>Math.abs(n)>1e-5).length!==1||
     selected.length===0||!delta.every(Number.isFinite)||selected.some(i=>
       !Number.isInteger(i)||i<1||i>=wire.points.length-1))return null;
-  // A fresh S-inserted vertex sits on a straight section. Moving only that
-  // vertex should produce a *local* jog. The previous generic elbow builder
-  // moved the entire original straight run and left the vertex gizmo behind.
+  // A point inserted in the middle of a straight run should reshape a
+  // *broad* section of that run. The old 1 mm local jog created two extremely
+  // cramped elbows at the edited cube. Keep the original outside vertices in
+  // place and build a wide offset plateau spanning half of each neighbouring
+  // section. Preserve the chosen vertex as an editable collinear point on
+  // that plateau until Save & Merge All.
   if(selected.length===1){
     const index=selected[0];
     const left=wire.points[index-1],original=wire.points[index];
@@ -129,25 +132,38 @@ export function displaceVertices(
          Math.abs(right[k]-original[k])<1e-5))&&
       (original[mainAxis]-left[mainAxis])*
       (right[mainAxis]-original[mainAxis])>0){
-      const length=Math.abs(right[mainAxis]-original[mainAxis]);
-      const clearance=wire.diameterMm+.12;
-      // The horizontal jog is local to the selected cube. Leave the
-      // original long conductor intact on both sides of the short detour.
-      const span=Math.min(Math.max(clearance*1.5,1.0),length/2);
-      if(span<clearance)return null;
-      const moved:Vec3=[
-        original[0]+delta[0],original[1]+delta[1],original[2]+delta[2],
-      ];
-      const endRaised:Vec3=[moved[0],moved[1],moved[2]];
-      endRaised[mainAxis]+=Math.sign(right[mainAxis]-original[mainAxis])*span;
-      const endRestored:Vec3=[
+      const lengthLeft=Math.abs(original[mainAxis]-left[mainAxis]);
+      const lengthRight=Math.abs(right[mainAxis]-original[mainAxis]);
+      const minShoulder=wire.diameterMm+.12;
+      if(lengthLeft/2<minShoulder||lengthRight/2<minShoulder)return null;
+      const leftShoulder:[number,number,number]=[
         original[0],original[1],original[2],
       ];
-      endRestored[mainAxis]=endRaised[mainAxis];
+      const rightShoulder:[number,number,number]=[
+        original[0],original[1],original[2],
+      ];
+      leftShoulder[mainAxis]-=
+        Math.sign(original[mainAxis]-left[mainAxis])*lengthLeft/2;
+      rightShoulder[mainAxis]+=
+        Math.sign(right[mainAxis]-original[mainAxis])*lengthRight/2;
+      const offset=(p:Vec3):Vec3=>[
+        p[0]+delta[0],p[1]+delta[1],p[2]+delta[2],
+      ];
+      const moved=offset(original);
       const points=simplify([
-        ...wire.points.slice(0,index),original,moved,endRaised,
-        endRestored,...wire.points.slice(index+1),
+        ...wire.points.slice(0,index),
+        leftShoulder,offset(leftShoulder),moved,
+        offset(rightShoulder),rightShoulder,
+        ...wire.points.slice(index+1),
       ]);
+      // simplify collapses the chosen point because it is on the offset
+      // section. Put it back as an editable vertex at its new location.
+      const segment=points.findIndex((p,i)=>
+        i<points.length-1&&
+        !equal(moved,p)&&!equal(moved,points[i+1])&&
+        onSegment(moved,p,points[i+1]));
+      if(segment<0)return null;
+      points.splice(segment+1,0,moved);
       if(points.length<2||!equal(points[0],wire.points[0])||
         (wire.end.kind==='connected'&&!equal(points.at(-1)!,wire.points.at(-1)!))||
         points.some((point,i)=>i>0&&!orthogonal(points[i-1],point)))return null;
