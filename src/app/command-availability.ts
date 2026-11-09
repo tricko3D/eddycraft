@@ -26,7 +26,7 @@ export interface CommandStateSnapshot {
   selectedWireId:string|null;activeWireId:string|null;
   selectedComponentId:string|null;selectedComponentIds:readonly string[];
   document:Pick<ProjectDocument,'placements'|'kicad'>;
-  editSession:{kind:'move'|'wire'|'board-join'}|null;
+  editSession:{kind:'move'|'wire'|'board-join';undoHistory?:readonly unknown[];redoHistory?:readonly unknown[]}|null;
   placementGesture:unknown|null;wireHandleDragging:boolean;
 }
 export function commandContextFromState(state:CommandStateSnapshot):CommandContext {
@@ -35,7 +35,8 @@ export function commandContextFromState(state:CommandStateSnapshot):CommandConte
   const chosen=placements.filter(p=>ids.has(p.componentId));
   const movableSelection=canMoveSelection(state.selectedComponentIds,placements);
   return {
-    history:state.history.length,future:state.future.length,
+    history:state.editSession?(state.editSession.undoHistory?.length??0):state.history.length,
+    future:state.editSession?(state.editSession.redoHistory?.length??0):state.future.length,
     selectedWireId:state.selectedWireId,activeWireId:state.activeWireId,
     selectedComponentId:state.selectedComponentId,
     placedComponent:chosen.some(p=>!p.locked),
