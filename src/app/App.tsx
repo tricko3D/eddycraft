@@ -1506,7 +1506,7 @@ export function App() {
         break;
       case 'wire': state.setTool('wire'); break;
       case 'move-component':
-        state.setTool('move');
+        state.armMoveTarget();
         setActiveTab('assembly');
         break;
       case 'unplace-component':
@@ -1702,6 +1702,10 @@ export function App() {
           if(action==='move-component' && !canMoveSelection(
             state.selectedComponentIds,state.document.placements??[])){
             state.setNotice('Select only unlocked, placed components or footprints to move.');
+          }else if(action==='move-component'){
+            // W acts on the selection directly, unlike the pick-first Move button.
+            state.setTool('move');
+            setActiveTab('assembly');
           }else if(action)runCommand(action);
           else state.setNotice('Select a component, footprint or wire before pressing W.');
         }
