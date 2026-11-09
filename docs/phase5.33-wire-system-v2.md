@@ -7,7 +7,7 @@
 
 ## Implementation checkpoint (9 November 2026)
 
-The implementation branch currently contains the first 5.33.1 groundwork: render-only board substrate, persistent drilled-hole targets, physical hit metadata and sorting, immediate wheel-based overlap selection, contextual W from a selected hole, and pure selection regression tests. This checkpoint **does not pass the 5.33.1 completion gate yet** because the native UI, camera hand-off and focus regression scenarios have not been exercised on a desktop runtime.
+The implementation branch currently contains the first 5.33.1 groundwork: render-only board substrate, persistent drilled-hole targets, physical hit metadata and sorting, immediate wheel/hover-based overlap selection with target icons and proximity dismissal, contextual W from a selected hole, and pure selection regression tests. This checkpoint **does not pass the 5.33.1 completion gate yet** because the native UI, camera hand-off and focus regression scenarios have not been exercised on a desktop runtime.
 
 5.33.2 through 5.33.8 remain unimplemented. In particular the legacy wire document, extrusion, segment-editing, electrical and cut systems have **not** been replaced with V2. Do not treat this branch as the completed Phase 5.33 release. Local verification with `npm run verify:local` and desktop acceptance remain outstanding; GitHub Actions is still disabled.
 
@@ -93,12 +93,13 @@ Priority (highest first):
 
 Within a priority, resolve actual ray distance and stable identity. Overlapping different layers must remain available to the selection cycler rather than being lost behind the first hit. Component and footprint mesh hits map to the same parent component identity; wire-segment hits include their segment index.
 
-**Ephemeral overlapping selection, final agreed interaction:**
+**Ephemeral overlapping selection, current interaction:**
 
 - User clicks at a point with several semantic candidates. The top-priority candidate is **selected immediately** and a small list appears **at the cursor**, already highlighting that candidate.
-- The mouse wheel cycles candidates in the displayed priority order. **Each wheel step immediately changes/commits the current selection.** There is *no second click, confirmation button, Enter key or selection-commit action*.
-- Move the mouse away: the ephemeral list disappears, **keeping the currently selected item**.
-- Press contextual `W`: use the selection at the current wheel index immediately, perform that action, and dismiss the list.
+- The mouse wheel cycles candidates in the displayed priority order. **Each wheel step immediately changes the current selection.** No second click, confirmation button, Enter key or selection-commit action is required.
+- The popup is pointer-interactive, with distinct icons for top-face holes, underside holes, wires and components. Move the mouse into the list and **hover an item to select it immediately**, or optionally click it to select and close the list. Neither requires a separate confirmation.
+- Small pointer movements from the original click into and around the popup are tolerated. Move well outside both the popup and the click point: the list disappears, **keeping the currently selected item**. The boundary is based on measured popup bounds rather than a tiny movement threshold.
+- Press contextual `W`: use the currently highlighted selection, whether chosen by wheel or hover, immediately perform that action, and dismiss the list.
 - Escape has **no special handler or effect on the ephemeral selector**. It is not a modal, persistent panel or sticky menu.
 - While the list is present, **wheel zoom is locked** and wheel input is exclusively owned by candidate cycling. Normal camera zoom is restored when it disappears; pointer/controller cleanup must always restore input ownership.
 - Single-candidate clicks select normally with no popup. Cycling never changes document geometry/history; it only changes transient semantic selection. The list is informative, not itself the authoritative selection state.
