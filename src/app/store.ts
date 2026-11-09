@@ -126,6 +126,7 @@ interface EditorState {
   reopenWireEnd:(id:string)=>boolean;
   extendActiveWire: (direction: ExtrusionDirection, signedSteps: number) => boolean;
   commitWireDrag: (next: WirePath) => boolean;
+  commitWireSegmentDrag:(next:WirePath)=>boolean;
   finishCurrentWire: () => void;
   selectWire: (id: string, segmentIndex?: number) => void;
   editWireSegment: (direction:'x'|'y'|'z',steps:number)=>boolean;
@@ -1180,6 +1181,19 @@ export const useEditor = create<EditorState>((set, get) => ({
       }),
       notice: null,
     });
+    return true;
+  },
+  /** One validated immutable segment edit, no history on pointer movement. */
+  commitWireSegmentDrag:(next)=>{
+    const state=get(),old=state.document.wires.find(w=>w.id===next.id);
+    if(state.tool!=='wire'||state.editSession?.kind!=='wire'||
+      !old||state.selectedWireId!==next.id||state.wireHandleDragging||
+      !isPhysicalWireEdit(old,next,state.document))return false;
+    if(!wireJunctionsValid(state.document,next)||
+      validateWireProposal(state.document,physicalWireOf(state.document,next),
+        physicalWiresOf(state.document).filter(w=>w.id!==next.id)).length)return false;
+    set({...pushDocument(state,{...state.document,
+      wires:state.document.wires.map(w=>w.id===next.id?next:w)}),notice:null});
     return true;
   },
   selectWire: (id,segmentIndex) => set((state) => {
