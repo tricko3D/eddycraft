@@ -197,7 +197,7 @@ function placeAllUpdate(state:EditorState,result:PlaceAllResult,
       placements:result.placements,componentBoardAssignments:assignments}),
       autoPlacementIssues:result.unplaced,
       placementGesture:null,tool:'select' as const,selectedComponentId:null,
-      selectedComponentIds:[],notice:message+warning};
+      selectedComponentIds:[],pendingMoveTarget:false,notice:message+warning};
   return {autoPlacementIssues:result.unplaced,
     notice:result.unplaced.length?
       `Could not prepare ${result.unplaced.length} components.`:
@@ -407,7 +407,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     if(!state.document.kicad?.components.some(c=>
       Object.values(c.pins).includes(id)) || !isRoutableKiCadNet(id))return {};
     return {...selectTarget({kind:'net',id}),activeWireId:null,
-      selectedWireSegmentIndex:null,tool:'select',notice:null};
+      selectedWireSegmentIndex:null,tool:'select',pendingMoveTarget:false,notice:null};
   }),
   setNetColor:(netId,color)=>{
     const state=get();
@@ -445,7 +445,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     const decision=editorDecision(state,'select-assembly');
     if(decision.kind==='reject')return {notice:decision.reason};
     return {...selectTarget({kind:'assembly'}),activeWireId:null,
-      tool:'select',notice:null};
+      tool:'select',pendingMoveTarget:false,notice:null};
   }),
   clearSelection:()=>set(state=>{
     const decision=editorDecision(state,'clear-selection');
@@ -800,7 +800,8 @@ export const useEditor = create<EditorState>((set, get) => ({
   importKiCad: (data) => set((state) => ({
     ...pushDocument(state, { ...state.document, kicad: data }),
     selectedComponentId: null, selectedComponentIds:[], selectedWireId: null, selectedNetId:null, selectedHole: null,
-    activeWireId: null, placementGesture: null, tool: 'select', editSession:null, notice: null,
+    activeWireId: null, placementGesture: null, tool: 'select', pendingMoveTarget:false,
+    editSession:null, notice: null,
     autoPlacementIssues:[],
   })),
   resolveKiCadFootprints: (result) => set(state => {
@@ -1209,7 +1210,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     if(!assemblyBoards(state.document).some(board=>board.id===id))
       return {notice:'The selected board no longer exists.'};
     return {...selectTarget({kind:'board'}),selectedBoardId:id,
-      pendingEdgeJoin:null,activeWireId:null,tool:'select' as const};
+      pendingEdgeJoin:null,activeWireId:null,tool:'select' as const,pendingMoveTarget:false};
   }),
   deleteWire: (id) => set((state) => {
     const decision=editorDecision(state,'delete-wire');
@@ -1286,7 +1287,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     activeWireId: null, wireHandleDragging:false, selectedNetId:null, pinLocator:null, selectedHole: null, hoveredHole: null,
     selectedBoardId:assemblyBoards(normalized)[0].id,
     boardSelectionActive:false,pendingEdgeJoin:null,
-    editSession:null,shortcutOpen: false, tool: 'select', notice: null,
+    editSession:null,shortcutOpen: false, tool: 'select', pendingMoveTarget:false, notice: null,
     });
   },
   undo: () => set((state) => {
