@@ -15,6 +15,8 @@
 
 **Additional hardening in this pass:** collision-checked raised dogleg fallback when both one-bend routes are blocked; mutual collision validation between all pieces created by a double cut; and automatic two-cut removal validated by the same geometry rules as the commit. Corresponding regression tests have been added.
 
+**Manual checkpoint:** [Phase 5 native testing, one case at a time](phase5-native-testing-checkpoint.md). The highest-priority regression is case 11: dragging the temporary cube must move that vertex alone, not the original open tip or entire segment.
+
 **Outstanding acceptance:** `npm run verify:local` (TypeScript, frontend tests, production build and Rust tests), native mouse/trackpad behavior on macOS and Windows, complete interaction matrix from §5.33.8, and resolving any failures. The draft PR must remain unmerged until these gates pass. GitHub Actions remains disabled and backed up as `.github/workflows/verify.yml.bak`.
 
 ## Goal and non-negotiable decisions
