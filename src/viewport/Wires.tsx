@@ -576,19 +576,39 @@ function GizmoHandle({ wire, direction, project, onPreview, onDragState, onHover
   );
 }
 
-/** Non-interactive CAD cleanup target: the red cubes mark collinear
- * vertices; the focused vertex is blue. Halos are purely visual and do not
- * change raycasting, wire selection or board occlusion. */
+/** Inert straight vertices remain gray. The focused vertex in an edit-accept
+ * review alternates glowing blue/red like a warning beacon. Animate materials
+ * directly in the render loop rather than rerendering the scene or hit proxies. */
 function RedundantVertexCube({position,focused=false,review=false}:{
   position:Vec3;focused?:boolean;review?:boolean;
 }){
-  // Neutral light-blue denotes an editable, unselected straight vertex.
-  // Red/blue glowing review colors appear only while confirming Save.
-  const color=review?(focused?'#37baff':'#ff4364'):'#b7d6e8';
+  const coreRef=useRef<THREE.MeshBasicMaterial>(null);
+  const outlineRef=useRef<THREE.MeshBasicMaterial>(null);
+  const haloRef=useRef<THREE.MeshBasicMaterial>(null);
+  useFrame(({clock})=>{
+    if(!review||!focused)return;
+    // About three color changes per second, with a strong glow at each beat.
+    const t=clock.getElapsedTime();
+    const blue=Math.floor(t*3.2)%2===0;
+    const color=blue?'#168cff':'#ff284c';
+    const intensity=0.78+0.22*Math.sin(t*Math.PI*6.4)**2;
+    if(coreRef.current){
+      coreRef.current.color.set(color);
+      coreRef.current.opacity=1;
+    }
+    if(outlineRef.current){
+      outlineRef.current.color.set(color);
+      outlineRef.current.opacity=intensity;
+    }
+    if(haloRef.current){
+      haloRef.current.color.set(color);
+      haloRef.current.opacity=0.24+0.23*intensity;
+    }
+  });
+  const color=review&&focused?'#168cff':'#939aa5';
   return <group position={position}>
-    {/* This stable, invisible frontmost hit proxy deliberately consumes clicks
-        on an inert straight cube instead of selecting the wire edge behind it.
-        The colored shells remain non-pickable visuals. */}
+    {/* Gray reference cube consumes clicks outside review, never selects a
+        vertex or accidentally selects the wire underneath. */}
     {!review&&<mesh userData={{cadOccluder:true,editorPickPriority:120}}
       onPointerDown={event=>event.stopPropagation()}
       onClick={event=>event.stopPropagation()}
@@ -597,20 +617,22 @@ function RedundantVertexCube({position,focused=false,review=false}:{
       <meshBasicMaterial transparent opacity={0} colorWrite={false}
         depthWrite={false}/>
     </mesh>}
-    {review&&<mesh raycast={()=>null} renderOrder={21}>
-      <boxGeometry args={[2.2,2.2,2.2]}/>
-      <meshBasicMaterial color={color} transparent opacity={focused ? 0.28 : 0.16}
+    {review&&focused&&<mesh raycast={()=>null} renderOrder={21}>
+      <boxGeometry args={[2.6,2.6,2.6]}/>
+      <meshBasicMaterial ref={haloRef} color={color} transparent opacity={0.42}
         depthTest={false} depthWrite={false}
         blending={THREE.AdditiveBlending}/>
     </mesh>}
     <mesh raycast={()=>null} renderOrder={22}>
       <boxGeometry args={[review ? 1.10 : 0.70,review ? 1.10 : 0.70,review ? 1.10 : 0.70]}/>
-      <meshBasicMaterial color={color} transparent opacity={review ? 0.92 : 0.74}
+      <meshBasicMaterial ref={coreRef} color={color} transparent
+        opacity={review&&focused ? 1 : 0.85}
         depthTest={false} depthWrite={false}/>
     </mesh>
     <mesh raycast={()=>null} renderOrder={23}>
       <boxGeometry args={[review ? 1.35 : 0.90,review ? 1.35 : 0.90,review ? 1.35 : 0.90]}/>
-      <meshBasicMaterial color={color} wireframe transparent opacity={1}
+      <meshBasicMaterial ref={outlineRef} color={color} wireframe transparent
+        opacity={review&&focused ? 1 : 0.70}
         depthTest={false} depthWrite={false}/>
     </mesh>
   </group>;
