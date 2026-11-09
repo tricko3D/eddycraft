@@ -197,9 +197,8 @@ function SolderedTerminations({wire,project,displayStyle}:{
 
 /** Persistent vertex target, with visuals excluded from raycasting.
  * Endpoints and bend vertices are distinct from selectable wire edges. */
-function WireVertex({wire,index,selected,displayStyle,color}:{
-  wire:WirePath;index:number;selected:boolean;
-  displayStyle:AssemblyDisplayStyle;color:string;
+function WireVertex({wire,index,selected,color}:{
+  wire:WirePath;index:number;selected:boolean;color:string;
 }){
   const [hovered,setHovered]=useState(false);
   const position=wire.points[index];
@@ -319,7 +318,7 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
       {tool==='wire'&&!cutMode&&wire.points.map((_,index)=>
         <WireVertex key={index} wire={wire} index={index}
           selected={selected&&selectedVertices.includes(index)}
-          displayStyle={displayStyle} color={color}/>)}
+          color={color}/>)}`
       {cutPlane&&<mesh position={cutPlane.point}
         quaternion={cutPlane.rotation} renderOrder={15} raycast={()=>null}>
         <planeGeometry args={[diameter*4.2,diameter*4.2]}/>
