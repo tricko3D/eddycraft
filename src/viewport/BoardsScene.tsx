@@ -125,8 +125,7 @@ export function BoardsScene({displayStyle,showCopper=true}:{displayStyle:Assembl
             instance.definition.thicknessMm+.25,depth)]}/>
           <lineBasicMaterial color="#3f87e8" depthTest={false}/>
         </lineSegments>}
-        {boards.length>1 && (!editSession||editSession.kind==='board-join') &&
-          (editSession?.kind==='board-join'||(boardSelectionActive&&selected===instance.id))
+        {boards.length>1 && editSession?.kind==='board-join'
           && BOARD_EDGE_SIDES.map(edge=>{
           const joinedEdge=instance.joinedTo?.ownEdge===edge||
             boards.some(other=>other.joinedTo?.boardId===instance.id&&
