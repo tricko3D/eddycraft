@@ -151,7 +151,8 @@ interface EditorState {
   setHoveredHole: (hole: BoardHole | null) => void;
   /** Pure selection. Never creates wire geometry or enters an edit session. */
   selectHole:(hole:BoardHole)=>void;
-  startWire: (hole: BoardHole) => void;
+  /** The branch flag authorizes another conductor at an existing soldered hole. */
+  startWire: (hole: BoardHole,branch?:boolean) => void;
   connectActiveWire:(hole:BoardHole)=>boolean;
   joinOpenWireEnds:(firstId:string,secondId:string)=>boolean;
   reopenWireEnd:(id:string)=>boolean;
@@ -1304,13 +1305,13 @@ export const useEditor = create<EditorState>((set, get) => ({
   setShortcutOpen: (shortcutOpen) => set({
     shortcutOpen,...(shortcutOpen?{}:{hoveredWireInsertion:null}),
   }),
-  startWire: (hole) => {
+  startWire: (hole,branch=false) => {
     if(get().wireCutMode){get().selectHole(hole);return;}
     if(get().activeWireId){
       get().connectActiveWire(hole);
       return;
     }
-    if(get().tool==='wire'){
+    if(get().tool==='wire'&&!branch){
       const occupied=get().document.wires.some(w=>
         (w.start.boardId===(hole.boardId??PRIMARY_BOARD_ID)&&
           w.start.hole.column===hole.column&&w.start.hole.row===hole.row)||
@@ -1396,10 +1397,19 @@ export const useEditor = create<EditorState>((set, get) => ({
     if(!byStart&&!byEnd)return false;
     // If this is the only anchor, the conductor is already open at its
     // other end. Continue that tip instead of producing a floating wire.
-    const changed:WirePath=byEnd?{...wire,end:{kind:'open'}}:
-      wire.end.kind==='connected'
+    // Remove the soldered terminal lead up to its previous bend. Merely
+    // flipping the endpoint flag leaves a misleading descent into the pad.
+    const trimTerminal=(points:Vec3[]):Vec3[]=>{
+      if(points.length<3)return points;
+      const end=points.at(-1)!,previous=points.at(-2)!;
+      const vertical=Math.hypot(end[0]-previous[0],end[2]-previous[2])<.04;
+      return vertical?points.slice(0,-1):points;
+    };
+    const changed:WirePath=byEnd
+      ?{...wire,points:trimTerminal(wire.points),end:{kind:'open'}}
+      :wire.end.kind==='connected'
         ?{...wire,start:wire.end.anchor,end:{kind:'open'},
-          points:[...wire.points].reverse()}:wire;
+          points:trimTerminal([...wire.points].reverse())}:wire;
     const without=state.document.wires.map(w=>w.id===id?changed:w);
     const joints=(state.document.junctions??[]).filter(j=>
       !(j.kind==='solderedHole'&&j.wireIds.includes(id)&&
@@ -1611,7 +1621,7 @@ export const useEditor = create<EditorState>((set, get) => ({
         ?state.selectedWireVertexIndices:[],
       selectedWireVertexIndex:additive&&state.selectedWireId===id
         ?state.selectedWireVertexIndex:null,
-      selectedWholeWire:all,
+      selectedWholeWire:all,pendingDisconnectHole:null,
       notice:null,
     };
   }),
@@ -1642,6 +1652,14 @@ export const useEditor = create<EditorState>((set, get) => ({
         ?state.selectedWireSegmentIndex:null,
       selectedWholeWire:false,
       pendingWireVertex:null,
+      pendingDisconnectHole:state.editSession?.kind==='wire'&&
+        (vertexIndex===0 || (vertexIndex===wire.points.length-1&&
+          wire.end.kind==='connected'))
+        ?(()=>{
+          const anchor=vertexIndex===0?wire.start:
+            wire.end.kind==='connected'?wire.end.anchor:null;
+          return anchor?{...anchor.hole,boardId:anchor.boardId,side:anchor.face}:null;
+        })():null,
       activeWireId:isOpenEnd&&!additive?id:null,
       notice:null,
     };
