@@ -340,7 +340,8 @@ export const useEditor = create<EditorState>((set, get) => ({
     // Toolbar Move is always a pick-first command, even if a component
     // is already selected. Contextual W remains a direct selection command.
     return {pendingMoveTarget:true,tool:'select' as const,
-      activeWireId:null,shortcutOpen:false,notice:null};
+      activeWireId:null,shortcutOpen:false,
+      notice:'Click a component or footprint to move. Ctrl/Cmd-click to build a group.'};
   }),
   setHoveredHole: (hole) => set({ hoveredHole: hole }),
   selectAllComponents:()=>set(state=>{
