@@ -40,6 +40,7 @@ import { CadSelect } from './CadSelect';
 import { DiagnosticsStatusBar } from './DiagnosticsStatusBar';
 import {ElectricalInspector} from './ElectricalInspector';
 import {SaveMergeReviewDialog} from './SaveMergeReviewDialog';
+import {DiscardChangesDialog} from './DiscardChangesDialog';
 import {wireEndIsSoldered,projectNetColor,electricalForProject,electricalNetColor} from '../domain/electrical';
 import {NET_COLOR_SWATCHES} from './net-color-palette';
 import {isRoutableKiCadNet,displayKiCadNetName} from '../domain/kicad-nets';
@@ -178,6 +179,16 @@ function wireLength(wire: WirePath) {
   }, 0);
 }
 
+const DONT_ASK_DISCARD_EDIT_KEY='protocad:discardEdit:skipConfirmation:v1';
+function skipDiscardEditConfirmation():boolean {
+  try{return window.localStorage.getItem(DONT_ASK_DISCARD_EDIT_KEY)==='true';}
+  catch{return false;}
+}
+function rememberSkipDiscardEditConfirmation():void {
+  try{window.localStorage.setItem(DONT_ASK_DISCARD_EDIT_KEY,'true');}
+  catch{/* Private storage disabled, confirmation remains enabled. */}
+}
+
 // The Save warning is part of the app UI, not a native confirmation box,
 // so the user can see and navigate the actual highlighted 3D vertices.
 let saveMergeReviewResolver:((confirmed:boolean)=>void)|null=null;
@@ -223,12 +234,23 @@ async function saveAssembly(): Promise<boolean> {
     useEditor.getState().setNotice('Project changed during save review. Save again to review the updated vertices.');
     return false;
   }
+  const originalRedundant=redundantWireVertices(document);
   const cleaned=mergeRedundantWireVertices(document);
+  const remaining=redundantWireVertices(cleaned);
+  if(remaining.length){
+    useEditor.getState().setNotice(
+      'Save canceled: some straight wire vertices could not be merged. No changes written.');
+    return false;
+  }
   await invoke('save_project',{path,contents:JSON.stringify(cleaned,null,2)});
   if(!useEditor.getState().markSavedMerged(document,cleaned,path)){
     useEditor.getState().setNotice('Project changed while saving. Review and save again.');
     return false;
   }
+  const mergedCount=originalRedundant.length;
+  useEditor.getState().setNotice(mergedCount
+    ?`Saved. Merged ${mergedCount} straight ${mergedCount===1?'vertex':'vertices'}.`
+    :'Project saved.');
   await writeRecoverySnapshot(cleaned).catch((error: unknown)=>{
     console.error('ProtoCad recovery snapshot failed:',error);
   });
@@ -1317,6 +1339,7 @@ export function App() {
   useEffect(()=>()=>{browserDragRef.current?.cancel();},[]);
   const [helpOpen, setHelpOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'assembly' | 'schematic'>('assembly');
+  const [discardDialogOpen,setDiscardDialogOpen]=useState(false);
   const saveMergeReview=useEditor(state=>state.saveMergeReview);
   useEffect(()=>{
     if(!saveMergeReview)return;
@@ -1667,10 +1690,30 @@ export function App() {
     state.setShortcutOpen(false);
   }, [runNative, requestDocumentAction, toggleLayer,requestUnplace,requestBulkUnplace,openPlaceAll]);
 
+  /** Escape from an active tool is separate from discarding its edit session.
+   * Warn only if the document changed since this session began. */
+  const requestDiscardEditSession=useCallback(()=>{
+    const state=useEditor.getState();
+    if(!state.editSession)return;
+    if(state.wireHandleDragging||state.placementGesture){
+      state.discardEditSession();
+      return;
+    }
+    const dirty=JSON.stringify(state.editSession.document)!==
+      JSON.stringify(state.document);
+    if(!dirty||skipDiscardEditConfirmation())state.discardEditSession();
+    else setDiscardDialogOpen(true);
+  },[]);
+  const confirmDiscardEditSession=useCallback((dontAskAgain:boolean)=>{
+    if(dontAskAgain)rememberSkipDiscardEditConfirmation();
+    setDiscardDialogOpen(false);
+    useEditor.getState().discardEditSession();
+  },[]);
+
   const runContextAction=useCallback((id:string)=>{
     const state=useEditor.getState();
     if(id==='accept-edit'){state.acceptEditSession();return;}
-    if(id==='discard-edit'){state.discardEditSession();return;}
+    if(id==='discard-edit'){requestDiscardEditSession();return;}
     if(id==='toggle-lock'){
       const p=state.document.placements?.find(x=>x.componentId===state.selectedComponentId);
       if(p)state.setSelectedPlacementLocked(!p.locked);
@@ -1699,7 +1742,7 @@ export function App() {
       return;
     }
     runCommand(id as CommandId);
-  },[runCommand]);
+  },[runCommand,requestDiscardEditSession]);
 
   useEffect(() => {
     function onKeyboard(event: KeyboardEvent) {
@@ -1715,6 +1758,13 @@ export function App() {
           });
         }
         event.preventDefault();
+        return;
+      }
+      if(discardDialogOpen){
+        if(event.key==='Escape'){
+          event.preventDefault();
+          setDiscardDialogOpen(false);
+        }
         return;
       }
       if (pendingUnplaceId||pendingBulkUnplaceIds.length) {
@@ -1761,9 +1811,20 @@ export function App() {
         setComponentMenu(null);
         setHelpOpen(false);
         const editor=useEditor.getState();
-        if(editor.editSession)editor.discardEditSession();
+        event.preventDefault();
+        if(editor.shortcutOpen){editor.setShortcutOpen(false);return;}
+        // First Escape leaves the currently armed Pliers/Pencil tool.
+        // Second Escape asks to discard a dirty editing session.
+        if(editor.tool==='wire'&&editor.wireVertexMode){
+          editor.cancelWireVertexMode();
+          return;
+        }
+        if(editor.tool==='wire'&&editor.wireCutMode){
+          editor.cancelWireCut();
+          return;
+        }
+        if(editor.editSession)requestDiscardEditSession();
         else editor.finishWire();
-        editor.setShortcutOpen(false);
         return;
       }
       if (input || paletteOpen) return;
@@ -1849,7 +1910,7 @@ export function App() {
   }, [paletteOpen, runCommand, modelSettingsOpen, modelPreviewId,
     repairDialogOpen, appLogOpen, boardLibraryOpen, placeAllOpen, componentMenu, contextMenu,
     pendingUnplaceId,pendingBulkUnplaceIds,requestUnplace,requestBulkUnplace,
-    startupOpen,saveMergeReview]);
+    startupOpen,saveMergeReview,discardDialogOpen,requestDiscardEditSession]);
 
   const browserStyle = useMemo(() => ({ width: browserWidth }), [browserWidth]);
   const inspectorStyle = useMemo(() => ({ width: inspectorWidth }), [inspectorWidth]);
@@ -1966,7 +2027,7 @@ export function App() {
               <button type="button" className="cad-mode-discard"
                 title="Discard changes (Escape)" aria-label="Discard editing changes"
                 onClick={()=>{browserDragRef.current=null;
-                  useEditor.getState().discardEditSession();}}>
+                  requestDiscardEditSession();}}>
                 <X size={22} strokeWidth={3}/>
               </button>
             </div>}
@@ -2063,6 +2124,9 @@ export function App() {
       {saveMergeReview&&<SaveMergeReviewDialog
         onConfirm={()=>closeSaveMergeReview(true)}
         onCancel={()=>closeSaveMergeReview(false)}/>}
+      {discardDialogOpen&&<DiscardChangesDialog
+        onConfirm={confirmDiscardEditSession}
+        onCancel={()=>setDiscardDialogOpen(false)}/>}
       {appLogOpen && <ApplicationLogDialog onClose={() => setAppLogOpen(false)} />}
       {pendingBulkUnplaceIds.length>0 && <ConfirmUnplaceDialog
         reference={`${pendingBulkUnplaceIds.length} selected components`}
