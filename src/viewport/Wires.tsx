@@ -290,13 +290,15 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
 
 type HandleDirection = ExtrusionDirection;
 
-function GizmoHandle({ wire, direction, project, onPreview, onDragState, muted }: {
+function GizmoHandle({ wire, direction, project, onPreview, onDragState, onHoverState, muted, passiveDim }: {
   wire: WirePath;
   direction: HandleDirection;
   project: ProjectDocument;
   onPreview: (wire: WirePath | null) => void;
   onDragState: (dragging: boolean) => void;
+  onHoverState:(hovered:boolean)=>void;
   muted: boolean;
+  passiveDim:boolean;
 }) {
   const camera = useThree((state) => state.camera);
   const controls = useThree((state) => state.controls) as {enabled?:boolean} | null;
@@ -348,7 +350,7 @@ function GizmoHandle({ wire, direction, project, onPreview, onDragState, muted }
   const color = AXIS_COLORS[direction];
   const active = hovered || dragging.current;
   // The held axis remains prominent; all others fade immediately on pointer-down.
-  const opacity = muted ? 0.075 : active ? 1 : 0.84;
+  const opacity = muted ? 0.1 : passiveDim ? 0.5 : active ? 1 : 0.84;
   const shaftRadius = active ? 0.21 : 0.14;
   const coneRadius = active ? 0.47 : 0.38;
   const highlightColor = active ? '#102948' : '#1D3857';
@@ -392,6 +394,7 @@ function GizmoHandle({ wire, direction, project, onPreview, onDragState, muted }
     event.stopPropagation();
     dragging.current=true;
     onDragState(true);
+    onHoverState(true);
     originalMouse.current={x:event.clientX,y:event.clientY};
     calculateScreenStep();
     candidateRef.current=null;
@@ -418,6 +421,7 @@ function GizmoHandle({ wire, direction, project, onPreview, onDragState, muted }
         dragSession.current=null;
         dragging.current=false;
         onDragState(false);
+        onHoverState(false);
         if(commit&&candidateRef.current)commitWireDrag(candidateRef.current);
         candidateRef.current=null;
         onPreview(null);
@@ -433,6 +437,7 @@ function GizmoHandle({ wire, direction, project, onPreview, onDragState, muted }
       event.stopPropagation();
       if (!dragging.current) {
         setHovered(true);
+        onHoverState(true);
         document.body.style.cursor = 'grab';
       }
     },
@@ -440,6 +445,7 @@ function GizmoHandle({ wire, direction, project, onPreview, onDragState, muted }
       event.stopPropagation();
       if (!dragging.current) {
         setHovered(false);
+        onHoverState(false);
         document.body.style.cursor = '';
       }
     },
@@ -508,8 +514,10 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
   const setWireHandleDragging=useEditor(state=>state.setWireHandleDragging);
   const [preview, setPreview] = useState<WirePath | null>(null);
   const [draggingHandle, setDraggingHandle] = useState<HandleDirection | null>(null);
+  const [hoveredHandle,setHoveredHandle]=useState<HandleDirection|null>(null);
   useEffect(() => {
     setDraggingHandle(null);
+    setHoveredHandle(null);
     setPreview(null);
     return () => {
       // Finishing/deleting a wire mid-gesture must never strand OrbitControls.
@@ -560,6 +568,10 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
             <GizmoHandle key={direction} wire={active} direction={direction}
               project={project} onPreview={setPreview}
               muted={draggingHandle !== null && draggingHandle !== direction}
+              passiveDim={draggingHandle===null&&hoveredHandle!==null&&
+                hoveredHandle!==direction}
+              onHoverState={value=>setHoveredHandle(current=>
+                value?direction:current===direction?null:current)}
               onDragState={value => {
                 setWireHandleDragging(value);
                 setDraggingHandle(current =>
