@@ -201,7 +201,7 @@ export function dragWireRoute(
   const owner = 'schemaVersion' in board ?
     (boardAtWorldXZ(board, wire.points.at(-1)![0], wire.points.at(-1)![2]) ??
       assemblyBoards(board).find(item => item.id === wire.start.boardId) ?? assemblyBoards(board)[0]) : null;
-  const step = Math.abs(unit[1]) > 0.5 ? wireDiameter(wire) :
+  const step = Math.abs(unit[1]) > 0.5 ? wireDiameter(wire)+0.12 :
     (owner?.definition.pitchMm ?? ('schemaVersion' in board ? board.board.pitchMm : board.pitchMm));
   let remaining = Math.abs(signedSteps) * step;
   const points: Vec3[] = wire.points.map(point => [...point] as Vec3);
