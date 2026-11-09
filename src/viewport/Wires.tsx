@@ -306,7 +306,6 @@ function GizmoHandle({ wire, direction, project, onPreview, onDragState, muted }
   function begin(event: ThreeEvent<PointerEvent>) {
     if(event.button!==0||dragging.current)return;
     event.stopPropagation();
-    event.nativeEvent.preventDefault();
     dragging.current=true;
     onDragState(true);
     originalMouse.current={x:event.clientX,y:event.clientY};
