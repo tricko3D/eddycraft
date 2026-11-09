@@ -109,6 +109,65 @@ export function connectToHole(
   return {route:null,
     reason:'No valid physical connection found. Check the terminal lead, board clearance, and nearby component bounds.'};
 }
+/** Join two deliberately selected OPEN wire ends. Both originals have board
+ * anchors, so their combined polyline retains an anchored start and an
+ * anchored end. This is a real conductor join, not a visual-only crossover.
+ */
+export function joinOpenWireEnds(
+  project:ProjectDocument,
+  first:PhysicalWire,second:PhysicalWire,
+  otherWires:readonly PhysicalWire[],
+  obstacles:readonly ComponentObstacle[]=[],
+):ConnectionProposal {
+  if(first.id===second.id||first.end.kind!=='open'||second.end.kind!=='open')
+    return {route:null,reason:'Both distinct wire ends must be open'};
+  const a=first.points.at(-1),b=second.points.at(-1);
+  if(!a||!b)return {route:null,reason:'Wire end geometry is missing'};
+  const backwards=[...second.points].reverse();
+  const candidateRoute=(bridge:Vec3[]):PhysicalWire|null=>{
+    const points=simplify([...first.points,...bridge,...backwards]);
+    if(points.length<2||points.some((p,i)=>
+      i>0&&!orthogonal(points[i-1],p)))return null;
+    const joined:PhysicalWire={...first,points,
+      end:{kind:'connected',anchor:second.start}};
+    return validateWireProposal(project,joined,otherWires,obstacles).length
+      ?null:joined;
+  };
+  if(Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])<.04){
+    const joined=candidateRoute([]);
+    if(joined)return {route:joined};
+  }
+  const permutations:[[number,number,number],...number[][]]=[
+    [0,2,1],[2,0,1],[1,0,2],[1,2,0],[0,1,2],[2,1,0],
+  ];
+  for(const axes of permutations){
+    const p:[number,number,number]=[...a];
+    const points:Vec3[]=[];
+    for(const axis of axes){
+      p[axis]=b[axis];
+      points.push([p[0],p[1],p[2]]);
+    }
+    const joined=candidateRoute(points);
+    if(joined)return {route:joined};
+  }
+  // If the direct paths conflict, bridge ABOVE both open ends rather than
+  // allowing the interconnection to traverse the perfboard substrate.
+  const sign=first.start.face==='bottom'?-1:1;
+  const step=first.diameterMm+second.diameterMm+.2;
+  for(let level=1;level<=10;level++){
+    const height=sign*(Math.max(sign*a[1],sign*b[1])+level*step);
+    const xFirst:Vec3=[b[0],height,a[2]];
+    const zFirst:Vec3=[a[0],height,b[2]];
+    for(const elbow of [xFirst,zFirst]){
+      const joined=candidateRoute([
+        [a[0],height,a[2]],elbow,[b[0],height,b[2]],b,
+      ]);
+      if(joined)return {route:joined};
+    }
+  }
+  return {route:null,reason:'No valid conductor path joins these open ends without a collision'};
+}
+
 export function detachConnectedEnd(wire:PhysicalWire):PhysicalWire {
   return wire.end.kind==='open'?wire:{...wire,end:{kind:'open'}};
 }
