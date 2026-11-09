@@ -2,6 +2,7 @@ import {describe,expect,it} from 'vitest';
 import {createDocument,assemblyBoards} from '../../domain/document';
 import {boardHoleWorld} from '../../domain/geometry/board-frames';
 import type {PhysicalWire} from '../model/wire';
+import type {Vec3} from '../../domain/geometry';
 import {isRedundantWireVertex,redundantWireVertices,
   mergeRedundantWireVertices} from './redundant-vertices';
 
@@ -53,10 +54,10 @@ describe('Save & Merge All collinear wire vertices',()=>{
     expect(mergeRedundantWireVertices(document).wires[0]).toBe(bent);
   });
   it('reviews multiple points across different wires in deterministic wire order',()=>{
-    const second={...source,id:'wire-b',points:[
+    const second:PhysicalWire={...source,id:'wire-b',points:[
       ...source.points.slice(0,3),[
         (source.points[2][0]+source.points[3][0])/2,3,z0,
-      ],...source.points.slice(3)]};
+      ] as Vec3,...source.points.slice(3)]};
     const items=redundantWireVertices({...project,wires:[source,second]});
     expect(items.map(item=>[item.wireId,item.vertexIndex]))
       .toEqual([['wire-a',2],['wire-b',2],['wire-b',3]]);
