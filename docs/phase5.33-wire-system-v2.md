@@ -1,15 +1,17 @@
 # Phase 5.33: Wire System V2 and Unified CAD Selection
 
-> **Status: approved plan, partial implementation on `phase5.33-wire-system-v2`.** The selection-core groundwork is committed, but the complete V2 wire cutover and native acceptance are not implemented.
-> Captures the requirements agreed on 9 November 2026. This is the source of truth for the planned Phase 5.33 replacement, not a description of currently working behavior.
+> **Status: V2 code cutover present on `phase5.33-wire-system-v2`, acceptance outstanding.** The branch includes integrated selection, physical wiring, connection, segment, cutting and electrical code, but `npm run verify:local` and native desktop acceptance have not been completed here.
+> Captures the requirements agreed on 9 November 2026 and the current implementation state. Do not mark the phase released until the completion gates and native interaction checks pass.
 >
 > **Baseline:** the Phase 5 electrical-intelligence work on `phase5-electrical-intelligence` (PR #19), currently not merged into `dev`. Implementation is proceeding on dedicated branch `phase5.33-wire-system-v2` based on the Phase 5 branch, currently as a draft and not ready to merge.
 
 ## Implementation checkpoint (9 November 2026)
 
-The implementation branch currently contains the first 5.33.1 groundwork: render-only board substrate, persistent drilled-hole targets, physical hit metadata and sorting, immediate wheel/hover-based overlap selection with target icons and proximity dismissal, contextual W from a selected hole, and pure selection regression tests. This checkpoint **does not pass the 5.33.1 completion gate yet** because the native UI, camera hand-off and focus regression scenarios have not been exercised on a desktop runtime.
+**Code present on the Phase 5.33 branch:** shared semantic viewport selection, persistent physical hole targets, wheel and hover overlap cycling with icons, render-only substrate, contextual W, single V2 physical wire schema (no net ID or legacy migration), anchored start and destination completion, endpoint retraction, underside-UP termination, shared geometry/collision checks, direct segment elevation gizmos, signed level labels, two-cut pliers resolution, a derived electrical graph and net-oriented browser hierarchy. The old route-drag, wire-editing and wire-route modules are no longer in the current branch tree. Existing regression tests cover key physical operations and atomic edit-session undo/redo.
 
-5.33.2 through 5.33.8 remain unimplemented. In particular the legacy wire document, extrusion, segment-editing, electrical and cut systems have **not** been replaced with V2. Do not treat this branch as the completed Phase 5.33 release. Local verification with `npm run verify:local` and desktop acceptance remain outstanding; GitHub Actions is still disabled.
+**Additional hardening in this pass:** collision-checked raised dogleg fallback when both one-bend routes are blocked; mutual collision validation between all pieces created by a double cut; and cut dialog option availability based on the same physical validation as the eventual commit. Corresponding regression tests have been added.
+
+**Outstanding acceptance:** `npm run verify:local` (TypeScript, frontend tests, production build and Rust tests), native mouse/trackpad behavior on macOS and Windows, complete interaction matrix from §5.33.8, and resolving any failures. The draft PR must remain unmerged until these gates pass. GitHub Actions remains disabled and backed up as `.github/workflows/verify.yml.bak`.
 
 ## Goal and non-negotiable decisions
 
