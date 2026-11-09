@@ -438,7 +438,9 @@ export const useEditor = create<EditorState>((set, get) => ({
     // an outer survivor. An isolated middle never inherits stale junctions.
     const retained=(state.document.junctions??[]).flatMap(j=>{
       if(!j.wireIds.includes(original.id))return [j];
-      for(const candidate of [updated[0],updated[1]]){
+      const survivingOuters=original.end.kind==='connected'
+        ?updated.slice(0,2):updated.slice(0,1);
+      for(const candidate of survivingOuters){
         const mapped:ElectricalJunction=j.kind==='solderedHole'
           ?{...j,wireIds:[candidate.id]}
           :{...j,wireIds:j.wireIds.map(id=>
