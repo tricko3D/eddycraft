@@ -10,7 +10,7 @@ export function displaceSegment(
   wire:PhysicalWire,
   index:number,
   displacement:Vec3,
-  others:readonly PhysicalWire[],
+  _others:readonly PhysicalWire[],
 ):PhysicalWire|null {
   if(!Number.isInteger(index)||index<1||index>=wire.points.length-1 ||
     !displacement.every(Number.isFinite))return null;
