@@ -194,6 +194,46 @@ function SolderedTerminations({wire,project,displayStyle}:{
   );
 }
 
+/** Persistent vertex target, with visuals excluded from raycasting.
+ * Endpoints and bend vertices are distinct from selectable wire edges. */
+function WireVertex({wire,index,selected,displayStyle,color}:{
+  wire:WirePath;index:number;selected:boolean;
+  displayStyle:AssemblyDisplayStyle;color:string;
+}){
+  const [hovered,setHovered]=useState(false);
+  const position=wire.points[index];
+  const editorSelect=useEditor(state=>state.selectWire);
+  const editorSelectVertex=useEditor(state=>state.selectWireVertex);
+  const openTip=index===wire.points.length-1&&wire.end.kind==='open';
+  const radius=openTip?wire.diameterMm*.83:wire.diameterMm*.58;
+  return <group position={position}
+    userData={{cadPick:{kind:'wire',id:wire.id,vertexIndex:index}}}>
+    <mesh raycast={()=>null}>
+      <sphereGeometry args={[radius,18,12]}/>
+      <meshBasicMaterial color={selected?'#facc15':hovered?'#ffe5a0':color}
+        transparent opacity={selected||hovered?1:.48} depthTest/>
+    </mesh>
+    <mesh
+      onPointerOver={event=>{event.stopPropagation();setHovered(true);}}
+      onPointerOut={event=>{event.stopPropagation();setHovered(false);}}
+      onClick={event=>{
+        event.stopPropagation();
+        if(event.nativeEvent.shiftKey)editorSelect(wire.id,undefined,false,true);
+        else editorSelectVertex(wire.id,index,
+          event.nativeEvent.ctrlKey||event.nativeEvent.metaKey);
+      }}>
+      <sphereGeometry args={[Math.max(.62,wire.diameterMm*.95),14,10]}/>
+      <meshBasicMaterial transparent opacity={0} colorWrite={false}
+        depthWrite={false}/>
+    </mesh>
+    {(hovered||selected)&&<mesh raycast={()=>null}>
+      <sphereGeometry args={[Math.max(.65,radius*1.4),14,10]}/>
+      <meshBasicMaterial color={openTip?'#22c55e':'#facc15'}
+        wireframe transparent opacity={.8} depthTest={false}/>
+    </mesh>}
+  </group>;
+}
+
 function WireMesh({ wire, originalWire, selected, editing, project, displayStyle, netId, traced,showSolder }: {
   wire: WirePath;
   originalWire?: WirePath;
@@ -210,6 +250,7 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
   const selectedSegment=useEditor(s=>s.selectedWireSegmentIndex);
   const selectedSegments=useEditor(s=>s.selectedWireSegmentIndices);
   const selectedWhole=useEditor(s=>s.selectedWholeWire);
+  const selectedVertices=useEditor(s=>s.selectedWireVertexIndices);
   const tool=useEditor(s=>s.tool);
   const cutMode=useEditor(s=>s.wireCutMode);
   const addWireCutAt=useEditor(s=>s.addWireCutAt);
@@ -257,25 +298,27 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
               current&&next&&Math.hypot(...current.point.map((v,i)=>v-next.point[i]))<.03
                 ?current:next);
           }:undefined}
-          onDoubleClick={()=>{
-            if(!cutMode&&tool==='wire')selectWire(wire.id,undefined,false,true);
-          }}
           onClick={event=>{
             if(cutMode){
               addWireCutAt(wire.id,index,
                 [event.point.x,event.point.y,event.point.z],
                 event.nativeEvent.clientX,event.nativeEvent.clientY,
                 event.nativeEvent.shiftKey);
-            }else if(tool==='wire'&&(event.nativeEvent.shiftKey||
-              event.nativeEvent.ctrlKey||event.nativeEvent.metaKey)){
+            }else if(tool==='wire'&&event.nativeEvent.shiftKey){
+              selectWire(wire.id,undefined,false,true);
+            }else if(tool==='wire'&&(event.nativeEvent.ctrlKey||
+              event.nativeEvent.metaKey)){
               selectWire(wire.id,index,true);
             }else if(editing)selectWire(wire.id,index);
             else if(pick)pick({kind:'wire',id:wire.id,segmentIndex:index},
-              event.nativeEvent,event.nativeEvent.shiftKey||
-              event.nativeEvent.ctrlKey||event.nativeEvent.metaKey);
+              event.nativeEvent,event.nativeEvent.ctrlKey||event.nativeEvent.metaKey);
             else selectWire(wire.id,index);
           }} />
       ))}
+      {tool==='wire'&&!cutMode&&wire.points.map((_,index)=>
+        <WireVertex key={index} wire={wire} index={index}
+          selected={selected&&selectedVertices.includes(index)}
+          displayStyle={displayStyle} color={color}/>)}
       {cutPlane&&<mesh position={cutPlane.point}
         quaternion={cutPlane.rotation} renderOrder={15} raycast={()=>null}>
         <planeGeometry args={[diameter*4.2,diameter*4.2]}/>
@@ -284,7 +327,7 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
       </mesh>}
       {showSolder&&<SolderedTerminations wire={wire} project={project}
         displayStyle={displayStyle}/>}
-      {!editing && (
+      {tool!=='wire'&&!editing && (
         <mesh position={wire.points[wire.points.length - 1]}
           userData={{cadPick:{kind:'wire',id:wire.id}}}
           onClick={event=>{
