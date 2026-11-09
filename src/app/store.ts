@@ -24,7 +24,7 @@ import {componentObstacles} from '../wiring/editor/component-obstacles';
 import {extrudeWire,headingOf,validatePhysicalProposal} from '../wiring/engine/routing';
 import {displaceSegment,displaceSegmentGroup,insertBend,removeBend} from '../wiring/engine/segments';
 import {validJunction,validJunctionsAfterEdit,addSolderJunction} from '../wiring/engine/electrical';
-import {resolveDoubleCut,type CutResolution} from '../wiring/engine/cutting';
+import {resolveDoubleCut} from '../wiring/engine/cutting';
 import {snapWireCut,type SnappedCut} from '../wiring/engine/cut-snap';
 import {snapSingleWireCut,resolveSingleCut} from '../wiring/engine/single-cut';
 import {remapMovedSegmentSelection,remapMovedVertices} from '../wiring/engine/segment-selection';
@@ -37,12 +37,6 @@ export interface EditSession {
   history:ProjectDocument[];future:ProjectDocument[];
 }
 
-export interface WireCutDecision {
-  first:SnappedCut;
-  second:SnappedCut;
-  clientX:number;
-  clientY:number;
-}
 export interface PlacementGesture {
   componentId: string;
   source: 'browser' | 'move' | 'rotate' | 'command';
@@ -98,10 +92,8 @@ interface EditorState {
   selectedWholeWire:boolean;
   wireCutMode:boolean;
   wireCutFirst:SnappedCut|null;
-  wireCutDecision:WireCutDecision|null;
   toggleWireCutMode:()=>void;
   addWireCutAt:(wireId:string,index:number,point:Vec3,x:number,y:number,twoCuts?:boolean)=>void;
-  resolveWireCut:(decision:CutResolution)=>boolean;
   cancelWireCut:()=>void;
   selectedComponentId: string | null;
   selectedComponentIds:string[];
@@ -269,7 +261,7 @@ function exitEditMode() {
     activeWireId:null, selectedWireId:null, selectedNetId:null, pinLocator:null, selectedWireSegmentIndex:null,
     selectedWireSegmentIndices:[],selectedWireVertexIndices:[],
     selectedWireVertexIndex:null,selectedWholeWire:false,
-    wireCutMode:false,wireCutFirst:null,wireCutDecision:null,
+    wireCutMode:false,wireCutFirst:null,
     selectedHole:null,pendingDisconnectHole:null,hoveredHole:null,
     shortcutOpen:false, notice:null,
   };
@@ -329,7 +321,6 @@ export const useEditor = create<EditorState>((set, get) => ({
   setWireHandleDragging: (dragging) => set({wireHandleDragging: dragging}),
   toggleWireCutMode:()=>{
     const state=get();
-    if(state.wireCutDecision){set({wireCutDecision:null,wireCutFirst:null,wireCutMode:false});return;}
     if(state.tool!=='wire'){get().setTool('wire');}
     const ready=get();
     if(ready.tool!=='wire'||ready.wireHandleDragging)return;
@@ -342,20 +333,20 @@ export const useEditor = create<EditorState>((set, get) => ({
     set({activeWireId:resume?.id??null,
       selectedWireVertexIndices:resume?[resume.points.length-1]:[],
       selectedWireVertexIndex:resume?resume.points.length-1:null,
-      wireCutMode:!ready.wireCutMode,wireCutFirst:null,wireCutDecision:null,
+      wireCutMode:!ready.wireCutMode,wireCutFirst:null,
       notice:null});
   },
   cancelWireCut:()=>set(state=>{
     const resume=state.document.wires.find(w=>w.id===state.selectedWireId&&
       w.end.kind==='open');
-    return {wireCutMode:false,wireCutFirst:null,wireCutDecision:null,
+    return {wireCutMode:false,wireCutFirst:null,
       activeWireId:resume?.id??null,
       selectedWireVertexIndices:resume?[resume.points.length-1]:[],
       selectedWireVertexIndex:resume?resume.points.length-1:null};
   }),
-  addWireCutAt:(wireId,index,point,x,y,twoCuts=false)=>{
+  addWireCutAt:(wireId,index,point,_x,_y,twoCuts=false)=>{
     const state=get();
-    if(!state.wireCutMode||state.wireHandleDragging||state.wireCutDecision)return;
+    if(!state.wireCutMode||state.wireHandleDragging)return;
     const wire=state.document.wires.find(w=>w.id===wireId);
     if(!wire)return;
     // Default: one click, one real kerf, and one atomic document transaction.
@@ -392,7 +383,7 @@ export const useEditor = create<EditorState>((set, get) => ({
         selectedWireSegmentIndex:null,selectedWireSegmentIndices:[],
         selectedWireVertexIndices:[],selectedWireVertexIndex:null,
         selectedWholeWire:false,
-        wireCutFirst:null,wireCutDecision:null,notice:null});
+        wireCutFirst:null,notice:null});
       return;
     }
     const cut=snapWireCut(state.document,wire,index,point);
@@ -419,56 +410,41 @@ export const useEditor = create<EditorState>((set, get) => ({
         first.point[2]-second.point[2])<.25){
       set({notice:'Choose two distinct cut positions.'});return;
     }
-    set({wireCutDecision:{first,second,clientX:x,clientY:y},notice:null});
-  },
-  resolveWireCut:(choice)=>{
-    const state=get(),pending=state.wireCutDecision;
-    if(!pending||!state.wireCutMode||state.wireHandleDragging)return false;
-    const original=state.document.wires.find(w=>w.id===pending.first.wireId);
-    if(!original)return false;
-    const physical=original;
-    const pieces=resolveDoubleCut(state.document,physical,{
-      first:pending.first.segmentIndex,second:pending.second.segmentIndex,
-      firstPoint:pending.first.point,secondPoint:pending.second.point,
-      anchors:[pending.first.anchor,pending.second.anchor],
-    },choice,[crypto.randomUUID(),crypto.randomUUID()]);
+    // A second cut removes the isolated middle immediately. Only the
+    // physically anchored outer sections remain, with no floating fragments
+    // and no separate Keep/Delete decision.
+    const pieces=resolveDoubleCut(wire,{
+      first:first.segmentIndex,second:second.segmentIndex,
+      firstPoint:first.point,secondPoint:second.point,
+    },crypto.randomUUID());
     if(!pieces){
-      set({notice:'Both surviving outer sections need real board anchors; connect the far end first.'});
-      return false;
+      set({notice:'These cut positions cannot produce valid anchored sections.'});
+      return;
     }
-    const unrelated=state.document.wires.filter(w=>w.id!==original.id);
+    const unrelated=state.document.wires.filter(other=>other.id!==wire.id);
     if(pieces.some(piece=>validatePhysicalProposal(state.document,piece,[
       ...unrelated,...pieces.filter(other=>other.id!==piece.id),
     ],componentObstacles(state.document)))){
-      set({notice:'The cut would produce an invalid or colliding physical conductor.'});
-      return false;
+      set({notice:'The cuts would produce an invalid or colliding conductor.'});
+      return;
     }
-    const updated:WirePath[]=pieces;
-    const doc={...state.document,wires:[
-      ...state.document.wires.filter(w=>w.id!==original.id),...updated,
-    ]};
-    // Remap solder metadata only when its declared contact still touches
-    // an outer survivor. An isolated middle never inherits stale junctions.
-    const retained=(state.document.junctions??[]).flatMap(j=>{
-      if(!j.wireIds.includes(original.id))return [j];
-      const survivingOuters=original.end.kind==='connected'
-        ?updated.slice(0,2):updated.slice(0,1);
-      for(const candidate of survivingOuters){
+    const updated={...state.document,wires:[...unrelated,...pieces]};
+    const junctions=(state.document.junctions??[]).flatMap(j=>{
+      if(!j.wireIds.includes(wire.id))return [j];
+      for(const survivor of pieces){
         const mapped:ElectricalJunction=j.kind==='solderedHole'
-          ?{...j,wireIds:[candidate.id]}
+          ?{...j,wireIds:[survivor.id]}
           :{...j,wireIds:j.wireIds.map(id=>
-            id===original.id?candidate.id:id)};
-        if(validJunction(doc,mapped))return [mapped];
+              id===wire.id?survivor.id:id)};
+        if(validJunction(updated,mapped))return [mapped];
       }
       return [];
     });
-    set({...pushDocument(state,{...doc,junctions:retained}),
-      selectedWireId:updated[0].id,selectedWireSegmentIndex:null,
+    set({...pushDocument(state,{...updated,junctions}),
+      selectedWireId:pieces[0].id,selectedWireSegmentIndex:null,
       selectedWireSegmentIndices:[],selectedWireVertexIndices:[],
-  selectedWireVertexIndex:null,selectedWholeWire:false,
-      activeWireId:null,wireCutMode:false,wireCutFirst:null,wireCutDecision:null,
-      notice:null});
-    return true;
+      selectedWireVertexIndex:null,selectedWholeWire:false,
+      activeWireId:null,wireCutFirst:null,notice:null});
   },
   selectedWireId: null,
   selectedNetId: null,
@@ -476,7 +452,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   selectedWireSegmentIndex: null,
   selectedWireSegmentIndices:[],selectedWireVertexIndices:[],
   selectedWireVertexIndex:null,selectedWholeWire:false,
-  wireCutMode:false,wireCutFirst:null,wireCutDecision:null,
+  wireCutMode:false,wireCutFirst:null,
   selectedComponentId: null,
   selectedComponentIds:[],
   selectedBoardId:PRIMARY_BOARD_ID,
@@ -514,7 +490,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       // Arm Move without opening a transaction; selecting a valid target opens
       // the same single edit session the direct-selection path already uses.
       editSession:desired&&!state.editSession?newEditSession(state,desired):state.editSession,
-      wireCutMode:false,wireCutFirst:null,wireCutDecision:null,
+      wireCutMode:false,wireCutFirst:null,
       pendingDisconnectHole:null,
       activeWireId:resumable?.id??null,
       selectedWireVertexIndices:resumable?[resumable.points.length-1]:[],
