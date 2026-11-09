@@ -54,6 +54,7 @@ import {decideEditorCommand,modeFromSession} from '../editor/machine';
 import {contextActions,type ActionContext} from '../editor/context-actions';
 import {canMoveSelection} from '../editor/selection-policy';
 import {selectionTarget} from '../editor/selection';
+import {contextualWCommand} from './contextual-w';
 import {startPointerDrag,type PointerDragSession} from '../input/pointer-controller';
 import {rotateBoardVector} from '../domain/board-assembly';
 import {boardHoleWorld} from '../domain/geometry/board-frames';
@@ -90,11 +91,9 @@ const ribbon: Record<RibbonTab, RibbonGroup[]> = {
   Assembly: [
     { title: 'Selection', actions: [
       { id: 'select', label: 'Select', icon: MousePointer2, help: 'Select a hole or a wire · Escape' },
-      { id: 'wire', label: 'Wiring', icon: Cable, help: 'Start manual extrusion · W' },
-    ] },
-    { title: 'Components', actions: [
+      { id: 'wire', label: 'Wiring', icon: Cable, help: 'Start manual conductor wiring from a board hole' },
       { id: 'move-component', label: 'Move', icon: Move3D,
-        help: 'Manipulate the selected placed component with 3D handles' },
+        help: 'Click a component or footprint to move, or move the selected group' },
     ] },
     { title: 'Workspace', actions: [
       { id: 'view-isometric', label: 'Isometric', icon: Box },
@@ -103,7 +102,9 @@ const ribbon: Record<RibbonTab, RibbonGroup[]> = {
   ],
   Wiring: [
     { title: 'Manual wiring', actions: [
-      { id: 'wire', label: 'Wiring', icon: Cable, help: 'Start a conductor from a board hole · W' },
+      { id: 'wire', label: 'Wiring', icon: Cable, help: 'Start a conductor from a board hole' },
+      { id: 'move-component', label: 'Move', icon: Move3D,
+        help: 'Click a component or footprint to move, or move the selected group' },
       { id: 'finish-wire', label: 'Finish Wire', icon: Check, help: 'Finish this wire and stay in Wire mode · Space' },
       { id: 'delete-wire', label: 'Delete Wire', icon: Trash2, help: 'Remove the selected wire · Delete' },
     ] },
@@ -319,11 +320,10 @@ const menus: Record<MenuName, MenuItem[]> = {
   ],
 };
 const toolsGroups: { title: string; actions: RibbonAction[] }[] = [
-  { title: 'Select', actions: allActions.filter(action => ['select'].includes(action.id)) },
-  { title: 'Placement', actions: allActions.filter(action =>
-    ['move-component'].includes(action.id)) },
+  { title: 'Selection and tools', actions: allActions.filter(action =>
+    ['select','wire','move-component'].includes(action.id)) },
   { title: 'Wiring', actions: allActions.filter(action =>
-    ['wire', 'finish-wire', 'delete-wire'].includes(action.id)) },
+    ['finish-wire', 'delete-wire'].includes(action.id)) },
   { title: 'Edit wire', actions: allActions.filter(action =>
     ['edit-wire', 'bend-wire', 'junction'].includes(action.id)) },
   { title: 'Inspect', actions: allActions.filter(action =>
@@ -410,6 +410,7 @@ function Header({ onCommand, showGrid, browserOpen, inspectorOpen, navigationPre
 }
 function CommandStrip({ onCommand }: { onCommand: (id: CommandId) => void }) {
   const tool = useEditor(state => state.tool);
+  const pendingMoveTarget=useEditor(state=>state.pendingMoveTarget);
   const availability=useCommandContext();
   const visibleGroups=toolsGroups.map(group=>({
     ...group,actions:group.actions.filter(action=>
@@ -421,7 +422,7 @@ function CommandStrip({ onCommand }: { onCommand: (id: CommandId) => void }) {
         {group.actions.map(({ id, label, icon: Icon, help }) => {
           const active=(id==='select' && tool==='select')
             || (id==='wire' && tool==='wire')
-            || (id==='move-component' && tool==='move');
+            || (id==='move-component' && (tool==='move'||pendingMoveTarget));
           return <button key={id} className={active ? 'command-tool active' : 'command-tool'}
             aria-pressed={active} title={help||label}
             onClick={() => onCommand(id)}><Icon size={16} strokeWidth={1.75} /><span>{label}</span></button>;
@@ -1505,9 +1506,8 @@ export function App() {
         break;
       case 'wire': state.setTool('wire'); break;
       case 'move-component':
-        if (canMoveSelection(state.selectedComponentIds,state.document.placements??[])) {
-          state.setTool('move');setActiveTab('assembly');
-        }
+        state.setTool('move');
+        setActiveTab('assembly');
         break;
       case 'unplace-component':
         if(state.selectedComponentIds.length>1)requestBulkUnplace();
@@ -1695,7 +1695,16 @@ export function App() {
       } else if ((event.ctrlKey || event.metaKey) && key === 'n') {
         event.preventDefault(); runCommand('new');
       } else if (!event.ctrlKey && !event.metaKey && !event.altKey) {
-        if (key === 'w') runCommand('wire');
+        if (key === 'w') {
+          event.preventDefault();
+          const state=useEditor.getState();
+          const action=contextualWCommand(selectionTarget(state));
+          if(action==='move-component' && !canMoveSelection(
+            state.selectedComponentIds,state.document.placements??[])){
+            state.setNotice('Select only unlocked, placed components or footprints to move.');
+          }else if(action)runCommand(action);
+          else state.setNotice('Select a component, footprint or wire before pressing W.');
+        }
         if (key === 's') {
           event.preventDefault();
           setShortcutPosition({...lastPointer.current});
