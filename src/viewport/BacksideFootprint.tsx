@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { Line } from '@react-three/drei';
+import type {ThreeEvent} from '@react-three/fiber';
 import * as THREE from 'three';
 import {
   type BoardDefinition, type ComponentPlacement,
@@ -105,7 +106,7 @@ function legendTexture(legend:BacksideFootprintLegend):THREE.CanvasTexture {
  * Neither overlay changes KiCad's actual footprint or intercepts Wiring. */
 export function BacksideFootprint({
   board,placement,component,footprint,preview=false,
-  showComponentSide=false,showSolderSide=true,
+  showComponentSide=false,showSolderSide=true,onSelect,onContextMenu,
 }:{
   board:BoardDefinition;
   placement:ComponentPlacement;
@@ -114,6 +115,9 @@ export function BacksideFootprint({
   preview?:boolean;
   showComponentSide?:boolean;
   showSolderSide?:boolean;
+  /** Picking this footprint selects its parent component, never a second object. */
+  onSelect?:(additive:boolean)=>void;
+  onContextMenu?:(x:number,y:number)=>void;
 }) {
   const legend=useMemo(()=>buildBacksideFootprintLegend(footprint,component),
     [footprint,component]);
@@ -126,6 +130,23 @@ export function BacksideFootprint({
   const [left,top,right,bottom]=legend.bounds;
   const centerX=(left+right)/2,centerZ=(top+bottom)/2;
   const width=right-left,height=bottom-top;
+  const [physicalLeft,physicalTop,physicalRight,physicalBottom]=footprint.boundsMm;
+  // Pick the actual KiCad body, not the legend texture's label margins.
+  // An invisible mesh avoids taking clicks in otherwise empty surrounding
+  // board space, and no picker exists in Wire mode or while previewing.
+  const pickWidth=Math.max(.35,physicalRight-physicalLeft);
+  const pickHeight=Math.max(.35,physicalBottom-physicalTop);
+  const pickCenterX=(physicalRight+physicalLeft)/2;
+  const pickCenterZ=(physicalBottom+physicalTop)/2;
+  const pick=(event:ThreeEvent<MouseEvent>)=>{
+    event.stopPropagation();
+    onSelect?.(event.nativeEvent.ctrlKey||event.nativeEvent.metaKey);
+  };
+  const context=(event:ThreeEvent<MouseEvent>)=>{
+    event.stopPropagation();
+    event.nativeEvent.preventDefault();
+    onContextMenu?.(event.nativeEvent.clientX,event.nativeEvent.clientY);
+  };
 
   // Frame's local +Y is the physical component side. Local -Y is the
   // opposite (solder) face. The negative frame scale mirrors both surfaces
@@ -155,6 +176,29 @@ export function BacksideFootprint({
           {showComponentSide&&onFace(componentY+0.006)}
         </group>;
       })}
+      {/* Non-rendered pick surfaces support footprint-only selection.
+          They share the component identity and are omitted during wiring.
+          Gizmo handles retain their higher pointer-intersection priority. */}
+      {onSelect && ([
+        ...(showComponentSide?[componentY+0.16]:[]),
+        ...(showSolderSide?[solderY-0.16]:[]),
+      ]).map(y=><mesh key={'pick-'+y}
+        position={[pickCenterX,y,pickCenterZ]}
+        rotation={[-Math.PI/2,0,0]}
+        onClick={pick}
+        onContextMenu={onContextMenu?context:undefined}
+        onPointerOver={event=>{
+          event.stopPropagation();
+          document.body.style.cursor='pointer';
+        }}
+        onPointerOut={event=>{
+          event.stopPropagation();
+          if(document.body.style.cursor==='pointer')document.body.style.cursor='';
+        }}>
+        <planeGeometry args={[pickWidth,pickHeight]}/>
+        <meshBasicMaterial transparent opacity={0} depthWrite={false}
+          side={THREE.DoubleSide}/>
+      </mesh>)}
       {showSolderSide && <mesh
         position={[centerX,solderY,centerZ]}
         rotation={[Math.PI/2,0,0]} renderOrder={2} raycast={()=>null}>
