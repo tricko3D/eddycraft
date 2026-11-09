@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { isDocumentDirty, useEditor } from './store';
+import {redundantWireVertices,mergeRedundantWireVertices} from '../wiring/engine/redundant-vertices';
 import { RECOVERY_DEBOUNCE_MS, writeRecoverySnapshot } from './recovery';
 import { createDocument, holePosition, isProjectDocument, DEFAULT_WIRE_DIAMETER, assemblyBoards } from '../domain/document';
 import type { KiCadImport, WirePath } from '../domain/document';
@@ -174,10 +175,36 @@ function wireLength(wire: WirePath) {
   }, 0);
 }
 
-/** Manual Save writes ONLY to the user-selected project path. */
+// The Save warning is part of the app UI, not a native confirmation box,
+// so the user can see and navigate the actual highlighted 3D vertices.
+let saveMergeReviewResolver:((confirmed:boolean)=>void)|null=null;
+function closeSaveMergeReview(confirmed:boolean):void {
+  const resolve=saveMergeReviewResolver;
+  saveMergeReviewResolver=null;
+  useEditor.getState().setSaveMergeReview(null);
+  resolve?.(confirmed);
+}
+async function confirmSaveMergeReview():Promise<boolean> {
+  const vertices=redundantWireVertices(useEditor.getState().document);
+  if(!vertices.length)return true;
+  if(saveMergeReviewResolver)return false;
+  return new Promise<boolean>(resolve=>{
+    saveMergeReviewResolver=resolve;
+    useEditor.getState().setSaveMergeReview({vertices,activeIndex:0});
+  });
+}
+
+/** Manual Save writes ONLY to the user-selected project path.
+ * Redundant vertex cleanup requires an explicit, reviewable confirmation.
+ * If the write fails or is cancelled the live editable points remain intact.
+ */
 async function saveAssembly(): Promise<boolean> {
   if (!isTauri()) throw new Error('Saving requires the ProtoCad desktop application.');
   const initial = useEditor.getState();
+  if(initial.wireHandleDragging||initial.placementGesture){
+    initial.setNotice('Finish the active drag before saving.');
+    return false;
+  }
   let path = initial.projectPath;
   if (!path) {
     path = await save({
@@ -187,14 +214,20 @@ async function saveAssembly(): Promise<boolean> {
     });
   }
   if (!path) return false;
-
   const document = useEditor.getState().document;
-  await invoke('save_project', { path, contents: JSON.stringify(document, null, 2) });
-  useEditor.getState().markSaved(document, path);
-  // Preserve a recovery file independently of the manually saved project.
-  await writeRecoverySnapshot(document).catch((error: unknown) => {
-    // The normal project has been saved successfully. Recovery is secondary.
-    console.error('ProtoCad recovery snapshot failed:', error);
+  if(!await confirmSaveMergeReview())return false;
+  if(useEditor.getState().document!==document){
+    useEditor.getState().setNotice('Project changed during save review. Save again to review the updated vertices.');
+    return false;
+  }
+  const cleaned=mergeRedundantWireVertices(document);
+  await invoke('save_project',{path,contents:JSON.stringify(cleaned,null,2)});
+  if(!useEditor.getState().markSavedMerged(document,cleaned,path)){
+    useEditor.getState().setNotice('Project changed while saving. Review and save again.');
+    return false;
+  }
+  await writeRecoverySnapshot(cleaned).catch((error: unknown)=>{
+    console.error('ProtoCad recovery snapshot failed:',error);
   });
   return true;
 }
