@@ -139,6 +139,10 @@ Wire editor state must distinguish: idle selection, anchored creation/open endpo
 
 All gestures start from an immutable document snapshot. Pointer movement generates a transient candidate, with live collision/connectivity preview. Accept commits **one atomic history change**, Discard restores the original. Do not push document history on every pointermove. The existing single checkmark and Escape-based edit-session discard remain the shell-level controls, separate from the ephemeral overlap selector.
 
+**Near-hole completion fix:** When the open tip has already descended toward the board, the resolver may retract its provisional final lead before attempting the shortest valid path. It can connect directly to a hole beneath the tip or approach a nearby hole above the board and descend only at the hole. Every candidate must pass substrate, wire and component validation.
+
+**Join open wires:** While one conductor has an active open tip, click the open endpoint cube of another to combine them into one physically connected conductor. Both original board anchors are retained and validated. Existing solder references are remapped only if valid; no accidental contact or floating fragment is inferred. Ctrl/Cmd-click retains its additive-selection meaning rather than triggering a join.
+
 ## 5.33.3: Anchored Creation, Extrusion and Destination Connections
 
 - Select a hole/pin and press `W`, or activate Wiring and click a hole/pin. A valid physical start anchor is created.
@@ -165,6 +169,8 @@ Required invariants:
 - Rejected candidates may be previewed with an invalid indication but cannot be committed.
 
 A single solver should reconstruct needed adjoining orthogonal bends instead of translating vertices into unintended diagonal segments.
+
+**Contextual S, Add vertex at cursor:** The existing S actions menu exposes a grayed-out Add vertex at cursor item if the pointer is not over an eligible internal section of a wire or is too close to an existing vertex. On valid hover, the item stages a cube at the closest point on the conductor centreline. The inserted collinear point remains transient and does **not** modify the document. Dragging the cube reconstructs the orthogonal bends and commits the validated result. Leaving it unmoved or changing selection discards it, automatically merging the point back into the straight section. Ctrl/Cmd+S remains Save.
 
 ## 5.33.5: Direct Segment Editing and Signed Elevation
 
