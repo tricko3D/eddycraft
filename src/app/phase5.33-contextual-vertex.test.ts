@@ -64,12 +64,34 @@ describe('S contextual wire vertex insertion',()=>{
     expect(after.editSession?.kind).toBe('wire');
     expect(after.document).toBe(document);
   });
+  it('clicking the staged cube keeps it selected instead of activating the original wire tip',()=>{
+    const wire=openRoute(),board=assemblyBoards(useEditor.getState().document)[0];
+    const [x6,,z]=boardHoleWorld(board,{column:6,row:5});
+    useEditor.getState().setHoveredWireInsertion(wire.id,1,[x6,3,z]);
+    expect(useEditor.getState().stageHoveredWireVertex()).toBe(true);
+    const before=useEditor.getState();
+    expect(before.pendingWireVertex?.segmentIndex).toBe(1);
+    // The staged vertex is index 2 in the preview, but index 2 is the
+    // original wire's open endpoint. Clicking must not select that endpoint.
+    before.selectWireVertex(wire.id,2);
+    const after=useEditor.getState();
+    expect(after.pendingWireVertex).toEqual(before.pendingWireVertex);
+    expect(after.selectedWireVertexIndices).toEqual([2]);
+    expect(after.selectedWireSegmentIndices).toEqual([]);
+    expect(after.selectedWireSegmentIndex).toBeNull();
+    expect(after.activeWireId).toBeNull();
+    expect(after.document).toBe(before.document);
+  });
   it('commits a new bend only after moving the staged vertex',()=>{
     const wire=openRoute(),board=assemblyBoards(useEditor.getState().document)[0];
     const [x6,,z]=boardHoleWorld(board,{column:6,row:5});
     useEditor.getState().setHoveredWireInsertion(wire.id,1,[x6,3,z]);
     expect(useEditor.getState().stageHoveredWireVertex()).toBe(true);
     const pending=useEditor.getState().pendingWireVertex!;
+    // Reproduce clicking the actual cube before grabbing its move arrows.
+    useEditor.getState().selectWireVertex(wire.id,pending.segmentIndex+1);
+    expect(useEditor.getState().pendingWireVertex).toEqual(pending);
+    expect(useEditor.getState().selectedWireSegmentIndices).toEqual([]);
     const virtual=previewInsertedVertex(wire,pending.segmentIndex,pending.point)!;
     const delta:[number,number,number]=[0,0,board.definition.pitchMm];
     const shifted=displaceVertices(virtual,[2],delta);
