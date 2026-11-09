@@ -204,8 +204,8 @@ export function signedElevationLevels(
 }
 
 /** The cursor intersects the tube surface, so project it to the actual
- * conductor centreline. Adding a collinear vertex is *transient*: it becomes
- * saved geometry only after the user moves it off the straight line.
+ * conductor centreline. The returned vertex is committed immediately by
+ * the S insertion action and remains editable until Save & Merge All.
  */
 export function vertexAtSegment(
   wire:PhysicalWire,index:number,hit:Vec3,
