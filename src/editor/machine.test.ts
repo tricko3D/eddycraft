@@ -30,7 +30,8 @@ describe('one mode decision point for migrated editor commands',()=>{
       for(const command of actions){
         const allowed=mode==='idle' ||
           (mode==='component-move' && command==='select-components') ||
-          (mode==='wire-edit' && (command==='select-wire'||command==='select-hole'));
+          (mode==='wire-edit' && (command==='select-wire'||command==='select-hole'||
+            command==='clear-selection'));
         expect(decideEditorCommand({mode,dragging:false},command).kind).toBe(
           allowed?'allow':'reject');
         expect(decideEditorCommand({mode,dragging:true},command).kind).toBe('reject');
