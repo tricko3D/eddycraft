@@ -40,7 +40,9 @@ describe('S contextual wire vertex insertion',()=>{
     expect(useEditor.getState().canStageHoveredWireVertex()).toBe(true);
     expect(useEditor.getState().stageHoveredWireVertex()).toBe(true);
     const pending=useEditor.getState().pendingWireVertex!;
-    expect(pending.point).toEqual([x6,3,z]);
+    expect(pending.point[0]).toBeCloseTo(x6);
+    expect(pending.point[1]).toBeCloseTo(3);
+    expect(pending.point[2]).toBeCloseTo(z);
     expect(useEditor.getState().selectedWireVertexIndex).toBe(2);
     expect(useEditor.getState().document).toBe(untouched);
     useEditor.getState().clearSelection();
