@@ -4,12 +4,12 @@ import type {BoardHole} from '../domain/document';
  * deliberately absent: their substrate has no selectable identity. */
 export type CadSelection =
   | {kind:'hole';hole:BoardHole}
-  | {kind:'wire';id:string;segmentIndex?:number}
+  | {kind:'wire';id:string;segmentIndex?:number;vertexIndex?:number}
   | {kind:'component';id:string};
 
 export type CadPickTag =
   | {kind:'hole';boardId:string;columns:number;face:'top'|'bottom'}
-  | {kind:'wire';id:string;segmentIndex?:number}
+  | {kind:'wire';id:string;segmentIndex?:number;vertexIndex?:number}
   | {kind:'component';id:string};
 
 export interface CadObject {
@@ -37,7 +37,8 @@ function tagFor(object:CadObject):CadPickTag|null {
 
 export function selectionKey(target:CadSelection):string {
   if(target.kind==='component')return 'component:'+target.id;
-  if(target.kind==='wire')return 'wire:'+target.id+':'+(target.segmentIndex??'endpoint');
+  if(target.kind==='wire')return 'wire:'+target.id+':'+(target.vertexIndex===undefined
+    ?'edge:'+String(target.segmentIndex??'whole'):'vertex:'+target.vertexIndex);
   const hole=target.hole;
   return 'hole:'+(hole.boardId??'board-primary')+':'+hole.column+':'+hole.row+':'+(hole.side??'top');
 }
@@ -47,7 +48,8 @@ export function selectionForIntersection(hit:CadIntersection):CadSelection|null 
   if(!tag)return null;
   if(tag.kind==='component')return tag.id?{kind:'component',id:tag.id}:null;
   if(tag.kind==='wire')return tag.id?{kind:'wire',id:tag.id,
-    ...(tag.segmentIndex===undefined?{}:{segmentIndex:tag.segmentIndex})}:null;
+    ...(tag.segmentIndex===undefined?{}:{segmentIndex:tag.segmentIndex}),
+    ...(tag.vertexIndex===undefined?{}:{vertexIndex:tag.vertexIndex})}:null;
   if(hit.instanceId===undefined||!Number.isInteger(hit.instanceId)||
      hit.instanceId<0||!Number.isInteger(tag.columns)||tag.columns<=0||!tag.boardId)
     return null;
