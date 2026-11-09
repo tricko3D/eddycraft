@@ -23,6 +23,7 @@ import type {CadPickTag} from '../cad-interaction/selection-resolver';
 import {WireSegmentGizmo} from './WireSegmentGizmo';
 import {previewInsertedVertex} from '../wiring/engine/segments';
 import {remapMovedVertices} from '../wiring/engine/segment-selection';
+import {redundantWireVertices} from '../wiring/engine/redundant-vertices';
 import {componentObstacles} from '../wiring/editor/component-obstacles';
 import {snapSingleWireCut,type SingleWireCut} from '../wiring/engine/single-cut';
 import {snapWireCut} from '../wiring/engine/cut-snap';
@@ -569,12 +570,41 @@ function GizmoHandle({ wire, direction, project, onPreview, onDragState, onHover
   );
 }
 
+/** Non-interactive CAD cleanup target: the red cubes mark collinear
+ * vertices; the focused vertex is blue. Halos are purely visual and do not
+ * change raycasting, wire selection or board occlusion. */
+function RedundantVertexCube({position,focused=false,review=false}:{
+  position:Vec3;focused?:boolean;review?:boolean;
+}){
+  const color=review?(focused?'#37baff':'#ff4364'):'#f6c94a';
+  return <group position={position} raycast={()=>null}>
+    {review&&<mesh raycast={()=>null} renderOrder={21}>
+      <boxGeometry args={[2.2,2.2,2.2]}/>
+      <meshBasicMaterial color={color} transparent opacity={focused?.28:.16}
+        depthTest={false} depthWrite={false}
+        blending={THREE.AdditiveBlending}/>
+    </mesh>}
+    <mesh raycast={()=>null} renderOrder={22}>
+      <boxGeometry args={[review?1.10:.70,review?1.10:.70,review?1.10:.70]}/>
+      <meshBasicMaterial color={color} transparent opacity={review?.92:.74}
+        depthTest={false} depthWrite={false}/>
+    </mesh>
+    <mesh raycast={()=>null} renderOrder={23}>
+      <boxGeometry args={[review?1.35:.90,review?1.35:.90,review?1.35:.90]}/>
+      <meshBasicMaterial color={color} wireframe transparent opacity={1}
+        depthTest={false} depthWrite={false}/>
+    </mesh>
+  </group>;
+}
+
 export function Wires({displayStyle='shaded',showSolder=true}:{
   displayStyle?:AssemblyDisplayStyle;
   showSolder?:boolean;
 }) {
   const project=useEditor(state=>state.document);
   const wires=project.wires;
+  const saveMergeReview=useEditor(state=>state.saveMergeReview);
+  const redundant=useMemo(()=>redundantWireVertices(project),[project]);
   const activeId = useEditor((state) => state.activeWireId);
   const selectedId = useEditor((state) => state.selectedWireId);
   const active = wires.find(wire => wire.id === activeId);
@@ -642,6 +672,13 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
 
   return (
     <>
+      {!saveMergeReview&&tool!=='wire'&&redundant.map(item=>
+        <RedundantVertexCube key={item.wireId+':'+item.vertexIndex}
+          position={item.point}/>)}
+      {saveMergeReview&&saveMergeReview.vertices.map((item,index)=>
+        <RedundantVertexCube key={item.wireId+':'+item.vertexIndex}
+          position={item.point} review
+          focused={index===saveMergeReview.activeIndex}/>)}
       {wires.map((wire) => {
         const editing = wire.id === activeId;
         const renderWire = preview?.id === wire.id ? preview :
