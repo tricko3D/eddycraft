@@ -59,10 +59,6 @@ export function wireTouchesPoint(project:ProjectDocument,wireId:string,
   return Boolean(wire&&wire.points.slice(1).some((to,i)=>
     pointOnSegment(point,wire.points[i],to,tolerance)));
 }
-function holeTapPoint(board:BoardInstance,hole:BoardHole,bottom:boolean):Vec3{
-  const [x,,z]=boardHoleWorld(board,hole);
-  return [x,bottom?-board.definition.thicknessMm:0,z];
-}
 /** No crossing or coincident conductors are connected without an explicit
  * solder joint in the document. Invalid saved junctions never create edges. */
 export function validElectricalJunction(project:ProjectDocument,
