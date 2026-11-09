@@ -4,7 +4,7 @@ import {assemblyBoards} from '../../domain/document';
 import {boardHoleWorld} from '../../domain/geometry/board-frames';
 import type {PhysicalWire,WireAnchor} from '../model/wire';
 import {orthogonal,simplify} from './geometry';
-import {validateWireProposal} from './collisions';
+import {validateWireProposal,type ComponentObstacle} from './collisions';
 
 /** Destination is a drilled hole on a specific face, never a pixel overlap. */
 export function anchorForHole(project:ProjectDocument,hole:BoardHole):WireAnchor|null {
@@ -40,6 +40,7 @@ export function connectToHole(
   destination:WireAnchor,
   otherWires:readonly PhysicalWire[],
   currentHeading:'x'|'z'='x',
+  obstacles:readonly ComponentObstacle[]=[],
 ):ConnectionProposal {
   const target=anchorPoint(project,destination);
   if(!target)return {route:null,reason:'Destination hole does not exist'};
@@ -58,7 +59,7 @@ export function connectToHole(
       i>0&&!orthogonal(normalized[i-1],point)))return null;
     const candidate:PhysicalWire={...original,points:normalized,
       end:{kind:'connected',anchor:destination}};
-    return validateWireProposal(project,candidate,otherWires).length?null:candidate;
+    return validateWireProposal(project,candidate,otherWires,obstacles).length?null:candidate;
   };
   for(const corner of corners){
     const found=tryRoute([...original.points,corner,horizontal,target]);
