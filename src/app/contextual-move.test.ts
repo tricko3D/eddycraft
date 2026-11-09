@@ -1,5 +1,5 @@
 import {beforeEach,describe,expect,it} from 'vitest';
-import {createDocument} from '../domain/document';
+import {createDocument,holePosition} from '../domain/document';
 import {isDocumentDirty,useEditor} from './store';
 
 function documentWithTargets(){
@@ -115,9 +115,10 @@ describe('Move-first targeting and contextual component edits',()=>{
   });
   it('enters existing wire editing without creating a second wire',()=>{
     const doc=documentWithTargets();
-    doc.wires=[{id:'wire-1',heading:[1,0],netId:null,
-      start:{kind:'boardHole',hole:{column:2,row:2}},end:{kind:'open'},
-      points:[[0,.06,0],[0,3,0]]}];
+    const [x,,z]=holePosition(doc.board,{column:2,row:2});
+    doc.wires=[{id:'wire-1',diameterMm:.54,
+      start:{boardId:'board-primary',face:'top',hole:{column:2,row:2}},
+      end:{kind:'open'},points:[[x,.06,z],[x,3,z]]}];
     useEditor.getState().setDocument(doc);
     useEditor.getState().selectWire('wire-1');
     useEditor.getState().setTool('wire');
