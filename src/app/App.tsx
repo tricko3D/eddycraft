@@ -415,7 +415,7 @@ function CommandStrip({ onCommand }: { onCommand: (id: CommandId) => void }) {
   const tool = useEditor(state => state.tool);
   const pendingMoveTarget=useEditor(state=>state.pendingMoveTarget);
   const wireCutMode=useEditor(state=>state.wireCutMode);
-  const inWiringMode=useEditor(state=>state.tool==='wire'&&state.editSession?.kind==='wire');
+  const inWiringMode=useEditor(state=>state.editSession?.kind==='wire');
   const availability=useCommandContext();
   const visibleGroups=toolsGroups.map(group=>({
     ...group,actions:group.actions.filter(action=>
