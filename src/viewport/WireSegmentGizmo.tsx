@@ -6,6 +6,7 @@ import type {WirePath,ProjectDocument} from '../domain/document';
 import type {Vec3} from '../domain/geometry';
 import {displaceSegment,signedElevationLevels} from '../wiring/engine/segments';
 import {validateWireProposal} from '../wiring/engine/collisions';
+import {componentObstacles} from '../wiring/editor/component-obstacles';
 import {useEditor} from '../app/store';
 import {startPointerDrag,type PointerDragSession} from '../input/pointer-controller';
 import {AxisHandleVisual} from './gizmos/AxisHandleVisual';
@@ -97,7 +98,7 @@ function SegmentHandle({axis,center,stepMm,project,wire,segmentIndex,muted,
           [axis[0]*number*stepMm,axis[1]*number*stepMm,
             axis[2]*number*stepMm],project.wires.filter(w=>w.id!==wire.id));
         if(!moved||validateWireProposal(project,moved,
-          project.wires.filter(w=>w.id!==wire.id)).length){
+          project.wires.filter(w=>w.id!==wire.id),componentObstacles(project)).length){
           setInvalid(true);candidate.current=null;onPreview(null);return;
         }
         const next:WirePath={...wire,points:moved.points};
