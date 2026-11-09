@@ -227,7 +227,7 @@ export function validatePlacement(
     }
     const footprintWires = project.wires.some(wire => {
       if (candidateHoles.has(key(wire.start.hole))) return true;
-      if (wire.throughHoles?.some(j=>candidateHoles.has(key(j.hole)))) return true;
+      if ([wire.start,...(wire.end.kind==='connected'?[wire.end.anchor]:[])].some(j=>candidateHoles.has(key(j.hole)))) return true;
       return wire.points.some(p =>
         Math.abs(p[1]-(candidate.side==='top'?0:-board.thicknessMm)) < 2
         && pointInBoard(board,p[0],p[2])
