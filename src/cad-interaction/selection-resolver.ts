@@ -61,29 +61,70 @@ export function selectionForIntersection(hit:CadIntersection):CadSelection|null 
   }};
 }
 
-/** The gizmo's existing hit-proxy rank is respected above every selectable
- * physical target. The original ray distance resolves ties within a rank. */
+/** Depth is the first authority, matching the actual camera view.
+ * The old categorical ranking could select a pad several millimetres behind
+ * the foreground conductor. Gizmos remain exclusive while actively hit.
+ * A very shallow tolerance allows stable near-coplanar wire/vertex selection
+ * without enabling arbitrary behind-the-model picking.
+ */
+export const PICK_SURFACE_TOLERANCE_MM=0.36;
+export const PICK_LAYER_DEPTH_MM=0.62;
+
 export function cadHitPriority(hit:CadIntersection,preferWires=false):number {
   const explicit=hit.object.userData.editorPickPriority;
   if(typeof explicit==='number'&&Number.isFinite(explicit))return explicit;
   const tag=tagFor(hit.object);
-  return tag?(preferWires&&tag.kind==='wire'
-    ?(tag.vertexIndex===undefined?40:60):PRIORITY[tag.kind]):0;
+  if(!tag)return 0;
+  if(preferWires&&tag.kind==='wire')return tag.vertexIndex===undefined?40:60;
+  return PRIORITY[tag.kind];
 }
 
-export function sortCadIntersections<T extends CadIntersection>(hits:T[],preferWires=false):T[] {
+export function sortCadIntersections<T extends CadIntersection>(
+  hits:T[],preferWires=false,preferredWireId:string|null=null,
+):T[] {
   return [...hits].sort((a,b)=>{
-    const diff=cadHitPriority(b,preferWires)-cadHitPriority(a,preferWires)||a.distance-b.distance;
-    if(diff)return diff;
+    const aGizmo=cadHitPriority(a,preferWires)>=100;
+    const bGizmo=cadHitPriority(b,preferWires)>=100;
+    if(aGizmo!==bGizmo)return aGizmo?-1:1;
+    const distanceDiff=a.distance-b.distance;
+    if(Math.abs(distanceDiff)>PICK_SURFACE_TOLERANCE_MM)return distanceDiff;
+    const aTag=tagFor(a.object),bTag=tagFor(b.object);
+    const priority=(tag:CadPickTag|null)=>{
+      if(!tag)return 0;
+      if(preferWires&&tag.kind==='wire'){
+        return (tag.id===preferredWireId?200:100)+
+          (tag.vertexIndex===undefined?0:10);
+      }
+      return tag.kind==='wire'?3:tag.kind==='hole'?2:1;
+    };
+    const priorityDiff=priority(bTag)-priority(aTag);
+    if(priorityDiff)return priorityDiff;
+    if(distanceDiff)return distanceDiff;
     const ak=selectionForIntersection(a),bk=selectionForIntersection(b);
-    return (ak?selectionKey(ak):'').localeCompare(bk?selectionKey(bk):'');
+    return (ak?selectionKey(ak):'').localeCompare(
+      bk?selectionKey(bk):'');
   });
 }
 
-/** Keep every layer's actual hit available, deduping only duplicate meshes of
- * one semantic object. No geometry/history writes happen during cycling. */
-export function cadCandidates(hits:readonly CadIntersection[],preferWires=false):CadSelection[] {
-  const sorted=sortCadIntersections([...hits],preferWires);
+/** Only keep the first visible depth layer. This same result feeds hover,
+ * pointer-down and click handlers, rather than cycling through the whole ray.
+ * Gizmo hits own the event and prevent selecting anything behind them.
+ */
+export function visibleCadIntersections<T extends CadIntersection>(
+  hits:T[],preferWires=false,preferredWireId:string|null=null,
+):T[] {
+  const sorted=sortCadIntersections(hits,preferWires,preferredWireId);
+  const gizmos=sorted.filter(hit=>cadHitPriority(hit,preferWires)>=100);
+  if(gizmos.length)return gizmos.filter(hit=>
+    hit.distance<=gizmos[0].distance+PICK_SURFACE_TOLERANCE_MM);
+  const depth=Math.min(...sorted.map(hit=>hit.distance));
+  if(!Number.isFinite(depth))return [];
+  return sorted.filter(hit=>hit.distance<=depth+PICK_LAYER_DEPTH_MM);
+}
+
+export function cadCandidates(hits:readonly CadIntersection[],preferWires=false,
+  preferredWireId:string|null=null):CadSelection[] {
+  const sorted=visibleCadIntersections([...hits],preferWires,preferredWireId);
   // Active drag handles own the gesture. Never turn their hidden proxy hits
   // into a selection popup.
   if(sorted.length&&cadHitPriority(sorted[0],preferWires)>=100)return [];
