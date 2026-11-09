@@ -58,7 +58,7 @@ export function netsForBrowser(project:ProjectDocument,
       }
       const physicalPin=physical.get(source.id+'\0'+number);
       const pin:NetBrowserPin={componentId:source.id,
-        reference:source.reference,number,physical:Boolean(physicalPin?.hole)};
+        reference:source.reference,number,physical:Boolean(physicalPin)};
       item.pins.push(pin);
       if(!pin.physical)item.missingPins++;
       const root=physicalPin?graph.groups[physicalPin.id]:undefined;
