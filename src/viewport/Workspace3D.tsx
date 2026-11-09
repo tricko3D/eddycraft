@@ -11,7 +11,8 @@ import { ElectricalOverlay } from './ElectricalOverlay';
 import { prioritizeEditorIntersections } from './gizmos/viewport-picking';
 import {CadPickContext,type CadPick} from '../cad-interaction/pick-context';
 import {cadCandidates,selectionKey,type CadSelection} from '../cad-interaction/selection-resolver';
-import {cycleOverlap,type OverlapCycle} from '../cad-interaction/overlap-cycler';
+import {cycleOverlap,selectOverlapIndex,type OverlapCycle} from '../cad-interaction/overlap-cycler';
+import {keepOverlapOpen} from '../cad-interaction/overlap-proximity';
 import {OverlapPicker} from '../cad-interaction/OverlapPicker';
 import { PlacedComponents } from './PlacedComponents';
 import {ViewportErrorBoundary} from './ViewportErrorBoundary';
@@ -261,6 +262,7 @@ export function Workspace3D({ visibility, displayStyle, projection, onToggleProj
   const [viewSide,setViewSide]=useState<CameraViewSide>('component');
   const lastCandidates=useRef<CadSelection[]>([]);
   const overlapRef=useRef<OverlapCycle|null>(null);
+  const overlapPopupRef=useRef<HTMLDivElement|null>(null);
   const [overlap,setOverlap]=useState<OverlapCycle|null>(null);
   const dismissOverlap=useCallback(()=>{
     overlapRef.current=null;
@@ -293,6 +295,19 @@ export function Workspace3D({ visibility, displayStyle, projection, onToggleProj
     dismissOverlap();
     applySemanticSelection(target,true);
   },[applySemanticSelection,dismissOverlap]);
+  const hoverOverlap=useCallback((index:number)=>{
+    const current=overlapRef.current;
+    if(!current)return;
+    const next=selectOverlapIndex(current,index);
+    if(next===current)return;
+    overlapRef.current=next;
+    setOverlap(next);
+    applySemanticSelection(next.candidates[next.index],false);
+  },[applySemanticSelection]);
+  const activateOverlap=useCallback((index:number)=>{
+    hoverOverlap(index);
+    dismissOverlap();
+  },[hoverOverlap,dismissOverlap]);
   useEffect(()=>{
     const dismissForShortcut=(event:KeyboardEvent)=>{
       if(event.key.toLowerCase()==='w'&&!event.ctrlKey&&!event.metaKey&&!event.altKey)
@@ -301,8 +316,13 @@ export function Workspace3D({ visibility, displayStyle, projection, onToggleProj
     const dismissForBlur=()=>dismissOverlap();
     const dismissForMovement=(event:PointerEvent)=>{
       const current=overlapRef.current;
-      if(current&&Math.hypot(event.clientX-current.x,event.clientY-current.y)>4)
-        dismissOverlap();
+      if(!current)return;
+      const popup=overlapPopupRef.current?.getBoundingClientRect();
+      // The menu may mount one frame after the click. Do not close it while
+      // its first DOM measurement is pending.
+      if(!popup)return;
+      if(!keepOverlapOpen({x:event.clientX,y:event.clientY},
+        {x:current.x,y:current.y},popup))dismissOverlap();
     };
     window.addEventListener('keydown',dismissForShortcut,true);
     window.addEventListener('pointermove',dismissForMovement,true);
@@ -395,7 +415,9 @@ export function Workspace3D({ visibility, displayStyle, projection, onToggleProj
           onProjector={handleProjector} />
       </Canvas>
       </ViewportErrorBoundary>
-      {overlap&&<OverlapPicker state={overlap} project={project}/>}
+      {overlap&&<OverlapPicker state={overlap} project={project}
+        popupRef={overlapPopupRef} onHover={hoverOverlap}
+        onActivate={activateOverlap}/>}
       <button type="button" className="cad-projection-toggle"
         aria-label="Toggle perspective and orthographic projection"
         aria-pressed={projection==='orthographic'}
