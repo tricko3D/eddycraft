@@ -283,6 +283,11 @@ export function Workspace3D({ visibility, displayStyle, projection, onToggleProj
       useEditor.getState().toggleComponentSelection(target.id);
       return;
     }
+    if(additive&&target.kind==='wire'&&useEditor.getState().tool==='wire'){
+      dismissOverlap();
+      useEditor.getState().selectWire(target.id,target.segmentIndex,true);
+      return;
+    }
     const current=lastCandidates.current;
     const matches=current.some(item=>selectionKey(item)===selectionKey(target));
     // Only a true overlap at this click location opens the ephemeral selector.
