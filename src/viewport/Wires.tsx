@@ -21,6 +21,7 @@ import {useCadPick} from '../cad-interaction/pick-context';
 import type {CadPickTag} from '../cad-interaction/selection-resolver';
 import {WireSegmentGizmo} from './WireSegmentGizmo';
 import {componentObstacles} from '../wiring/editor/component-obstacles';
+import {projectSingleWireCut,type SingleWireCut} from '../wiring/engine/single-cut';
 
 
 
@@ -63,14 +64,15 @@ const HATCH_FRAGMENT = `
 varying vec2 vHatchUv;
 uniform float uLengthMm;
 void main() {
-  // Four diagonal crossings around the circumference, spaced in millimetres.
-  float bands = max(uLengthMm / 2.4, 0.35) * 4.0;
-  float phase = fract(vHatchUv.y * bands + vHatchUv.x * 4.0);
-  float ink = 1.0 - smoothstep(0.18, 0.235, phase);
-  if (ink < 0.01) discard;
-  gl_FragColor = vec4(0.018, 0.027, 0.043, 0.94 * ink);
+  // Black/yellow slash stripes wrap around the actual 3D cylinder.
+  float stripe = floor(vHatchUv.y * max(uLengthMm / 1.15, 1.0) +
+    vHatchUv.x * 8.0);
+  vec3 black = vec3(0.015, 0.02, 0.026);
+  vec3 yellow = vec3(1.0, 0.76, 0.04);
+  gl_FragColor = vec4(mod(stripe, 2.0) < 1.0 ? yellow : black, 0.96);
 }
 `;
+
 
 interface WireSegmentProps {
   start: Vec3;
@@ -82,12 +84,13 @@ interface WireSegmentProps {
   onClick?: (event:ThreeEvent<MouseEvent>) => void;
   pickTarget?:CadPickTag;
   onHover?:(hovered:boolean)=>void;
+  onMove?:(event:ThreeEvent<PointerEvent>)=>void;
 }
 
 /** SolidWorks-style dark silhouettes from a slightly enlarged backface shell. */
 export function WireSegment({
   start, end, color = '#F66B2F', radius = 0.27, construction = false,
-  displayStyle='shaded', onClick,pickTarget,onHover,
+  displayStyle='shaded', onClick,pickTarget,onHover,onMove,
 }: WireSegmentProps) {
   const transform = useMemo(() => {
     const startVector = new THREE.Vector3(...start);
@@ -107,6 +110,7 @@ export function WireSegment({
   return (
     <group position={transform.center} quaternion={transform.quaternion}
       userData={pickTarget?{cadPick:pickTarget}:{}}
+      onPointerMove={onMove?event=>{event.stopPropagation();onMove(event);}:undefined}
       onPointerOver={onHover?event=>{event.stopPropagation();onHover(true);}:undefined}
       onPointerOut={onHover?event=>{event.stopPropagation();onHover(false);}:undefined}>
       {(displayStyle==='shaded'||displayStyle==='transparent-edges') &&
@@ -195,6 +199,17 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
   const cutMode=useEditor(s=>s.wireCutMode);
   const addWireCutAt=useEditor(s=>s.addWireCutAt);
   const [hoveredSegment,setHoveredSegment]=useState<number|null>(null);
+  const [hoveredCut,setHoveredCut]=useState<SingleWireCut|null>(null);
+  const cutPlane=useMemo(()=>{
+    if(!cutMode||!hoveredCut)return null;
+    const from=wire.points[hoveredCut.segmentIndex];
+    const to=wire.points[hoveredCut.segmentIndex+1];
+    if(!from||!to)return null;
+    const tangent=new THREE.Vector3(...to).sub(new THREE.Vector3(...from));
+    if(tangent.lengthSq()<1e-8)return null;
+    return {point:hoveredCut.point,rotation:new THREE.Quaternion()
+      .setFromUnitVectors(new THREE.Vector3(0,0,1),tangent.normalize())};
+  },[cutMode,hoveredCut,wire.points]);
   const diameter = wire.diameterMm;
   const color = netId?projectNetColor(project,netId):'#FE7439';
   return (
@@ -208,20 +223,39 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
         <WireSegment key={index} start={piece.from} end={piece.to}
           radius={diameter / 2 + (selected&&selectedSegment===index?0.065:traced?0.025:0)}
           color={color} construction={piece.construction ||
-            (selected&&tool==='wire'&&hoveredSegment===index)}
+            hoveredSegment===index}
           displayStyle={displayStyle}
           pickTarget={{kind:'wire',id:wire.id,segmentIndex:index}}
-          onHover={value=>setHoveredSegment(value?index:current=>current===index?null:current)}
+          onHover={value=>{
+            setHoveredSegment(value?index:current=>current===index?null:current);
+            if(!value&&cutMode)setHoveredCut(current=>
+              current?.segmentIndex===index?null:current);
+          }}
+          onMove={cutMode?event=>{
+            const next=projectSingleWireCut(wire,index,
+              [event.point.x,event.point.y,event.point.z]);
+            setHoveredCut(current=>
+              current?.segmentIndex===next?.segmentIndex&&
+              current&&next&&Math.hypot(...current.point.map((v,i)=>v-next.point[i]))<.03
+                ?current:next);
+          }:undefined}
           onClick={event=>{
             if(cutMode){
               addWireCutAt(wire.id,index,
                 [event.point.x,event.point.y,event.point.z],
-                event.nativeEvent.clientX,event.nativeEvent.clientY);
+                event.nativeEvent.clientX,event.nativeEvent.clientY,
+                event.nativeEvent.shiftKey);
             }else if(editing)selectWire(wire.id,index);
             else if(pick)pick({kind:'wire',id:wire.id,segmentIndex:index},event.nativeEvent);
             else selectWire(wire.id,index);
           }} />
       ))}
+      {cutPlane&&<mesh position={cutPlane.point}
+        quaternion={cutPlane.rotation} renderOrder={15} raycast={()=>null}>
+        <planeGeometry args={[diameter*4.2,diameter*4.2]}/>
+        <meshBasicMaterial color="#ed1b2f" transparent opacity={0.5}
+          depthTest={false} depthWrite={false} side={THREE.DoubleSide}/>
+      </mesh>}
       {showSolder&&<SolderedTerminations wire={wire} project={project}
         displayStyle={displayStyle}/>}
       {!editing && (
