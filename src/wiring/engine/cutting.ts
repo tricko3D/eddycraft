@@ -3,6 +3,7 @@ import type {Vec3} from '../../domain/geometry';
 import {onSegment,simplify} from './geometry';
 import {anchorPoint} from './connections';
 import type {ProjectDocument} from '../../domain/document';
+import {validatePhysicalProposal} from './routing';
 
 export type CutResolution='delete-middle'|'connect-middle';
 export interface IsolatedCuts {
@@ -74,4 +75,20 @@ export function resolveDoubleCut(
     start:a,end:{kind:'connected',anchor:b},
   };
   return [head,tail,middle];
+}
+
+/** The cut decision UI must not offer a resolution that the authoritative
+ * physical validator would reject when committed. IDs are deterministic
+ * placeholders used solely for a transient preview, never saved. */
+export function canResolveDoubleCut(
+  project:ProjectDocument,wire:PhysicalWire,cut:IsolatedCuts,
+  resolution:CutResolution,
+):boolean {
+  const pieces=resolveDoubleCut(project,wire,cut,resolution,
+    ['cut-preview-outer','cut-preview-middle']);
+  if(!pieces)return false;
+  const unrelated=project.wires.filter(item=>item.id!==wire.id);
+  return pieces.every(piece=>!validatePhysicalProposal(project,piece,[
+    ...unrelated,...pieces.filter(other=>other.id!==piece.id),
+  ]));
 }
