@@ -66,8 +66,11 @@ export function decideEditorCommand(context: ModeContext, command: EditorCommand
   if (command === 'clear-selection')
     return mode === 'idle' || mode === 'wire-edit'
       ? {kind:'allow'} : {kind:'reject',reason:lockedMode};
-  if (command === 'select-board' || command === 'select-assembly')
-    return mode === 'idle'
+  if(command==='select-board')
+    return mode==='idle'||mode==='board-join'
+      ? {kind:'allow'} : {kind:'reject',reason:lockedMode};
+  if(command==='select-assembly')
+    return mode==='idle'
       ? {kind:'allow'} : {kind:'reject',reason:lockedMode};
 
   if (command === 'begin-browser-drag' || command==='place-selected' ||
