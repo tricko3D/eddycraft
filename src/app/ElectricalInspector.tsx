@@ -2,20 +2,18 @@ import {useMemo} from 'react';
 import {useEditor} from './store';
 import {electricalForProject} from '../domain/electrical';
 import {candidateWireJunctions,candidateWireHoleTaps} from '../domain/wire-editing';
-import {isRoutableKiCadNet,displayKiCadNetName} from '../domain/kicad-nets';
+import {displayKiCadNetName} from '../domain/kicad-nets';
 
 function nameOfWire(index:number){return 'Wire '+String(index+1).padStart(3,'0');}
 
-/** Electrical controls operate on the persisted construction document.
- * They never edit the imported KiCad schematic or infer a solder joint. */
+/** Physical wire properties derive membership from real attached pins,
+ * not user-assigned KiCad net strings or visual conductor proximity. */
 export function ElectricalInspector({wireId}:{wireId:string}){
   const project=useEditor(s=>s.document);
   const segment=useEditor(s=>s.selectedWireSegmentIndex);
-  const selectWire=useEditor(s=>s.selectWire);
-  const editSegment=useEditor(s=>s.editWireSegment);
   const insertBend=useEditor(s=>s.insertSelectedWireBend);
   const removeBend=useEditor(s=>s.removeSelectedWireBend);
-  const setWireNet=useEditor(s=>s.setWireNet);
+  const reopen=useEditor(s=>s.reopenWireEnd);
   const addWireTap=useEditor(s=>s.addWireTap);
   const addWireHoleTap=useEditor(s=>s.addWireHoleTap);
   const removeJunction=useEditor(s=>s.removeJunction);
@@ -24,8 +22,7 @@ export function ElectricalInspector({wireId}:{wireId:string}){
   const candidates=useMemo(()=>candidateWireJunctions(project,wireId),[project,wireId]);
   const candidateHoles=useMemo(()=>candidateWireHoleTaps(project,wireId),[project,wireId]);
   if(!wire)return null;
-  const knownNets=[...new Set((project.kicad?.components??[])
-    .flatMap(c=>Object.values(c.pins)).filter(isRoutableKiCadNet))].sort();
+  const net=electrical.wireNets[wireId];
   const group=electrical.groups['wire:'+wireId];
   const connected=electrical.groupWires[group]??[];
   const joints=(project.junctions??[]).filter(j=>j.wireIds.includes(wireId));
@@ -40,50 +37,29 @@ export function ElectricalInspector({wireId}:{wireId:string}){
     <section className="property-section">
       <div className="property-section-title phase5-static-heading">Electrical net</div>
       <div className="property-section-body">
-        <label className="inspector-board-choice">
-          Assigned KiCad net
-          <select aria-label="Wire net assignment" value={wire.netId??''}
-            onChange={e=>setWireNet(wireId,e.currentTarget.value||null)}>
-            <option value="">Automatic / unassigned</option>
-            {knownNets.map(net=><option key={net} value={net}>{displayKiCadNetName(net)}</option>)}
-          </select>
-        </label>
-        <div className="property-row"><span>Physical net</span>
-          <span className="property-value">{electrical.wireNets[wireId] ? displayKiCadNetName(electrical.wireNets[wireId]!) : 'Unresolved'}</span>
+        <div className="property-row"><span>Derived KiCad net</span>
+          <span className="property-value">{net?displayKiCadNetName(net):'Unassigned'}</span>
         </div>
         <div className="property-row"><span>Connected wires</span>
           <span className="property-value">{connected.length}</span>
         </div>
-        <p className="property-note">Only soldered holes and explicitly added taps connect conductors. A crossing alone is not a joint.</p>
+        <p className="property-note">Net identity comes from actual attached component pins. Crossing conductors do not connect without intentional solder.</p>
       </div>
     </section>
     <section className="property-section">
       <div className="property-section-title phase5-static-heading">Segment editing</div>
       <div className="property-section-body">
-        <label className="inspector-board-choice">
-          Selected segment
-          <select aria-label="Wire segment" value={activeSegment??''}
-            onChange={e=>selectWire(wireId,Number(e.currentTarget.value))}>
-            <option value="" disabled>Choose a segment</option>
-            {wire.points.slice(1).map((_,i)=>
-              <option key={i} value={i}>Segment {i+1}</option>)}
-          </select>
-        </label>
+        <p className="property-note">In Wire mode, hover a segment for its construction hatch. Click it to expose its lateral and signed-elevation gizmo.</p>
         <div className="phase5-actions">
           <button type="button" disabled={activeSegment===null}
             onClick={insertBend}>Insert bend</button>
           <button type="button" disabled={activeSegment===null||wire.points.length<3}
             onClick={removeBend}>Remove bend</button>
         </div>
-        <p className="property-note">Move a selected segment by one board-pitch step, or by one wire-diameter step vertically. The fixed starting lead cannot move.</p>
-        <div className="phase5-axis-grid">
-          {(['x','y','z'] as const).flatMap(axis=>[-1,1].map(sign=>
-            <button type="button" key={axis+sign}
-              disabled={activeSegment===null||activeSegment===0}
-              onClick={()=>editSegment(axis,sign)}>
-              {sign===-1?'−':'+'}{axis.toUpperCase()}
-            </button>))}
-        </div>
+        {wire.end.kind==='connected'&&<button type="button"
+          className="phase5-tap-button" onClick={()=>reopen(wire.id)}>
+          Reopen connected endpoint for retraction
+        </button>}
       </div>
     </section>
     <section className="property-section">
