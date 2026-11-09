@@ -21,7 +21,7 @@ import {boardHoleWorld} from '../domain/geometry/board-frames';
 import {preservesWiredBoards} from '../domain/wire-board-invariants';
 import {insertWireBend,removeWireBend,translateWireSegment,
   wireJunctionsValid,addSolderTap} from '../domain/wire-editing';
-import {validElectricalJunction,electricalForProject,wireTouchesPoint} from '../domain/electrical';
+import {validElectricalJunction,electricalForProject} from '../domain/electrical';
 import {isRoutableKiCadNet} from '../domain/kicad-nets';
 import {connectToHole,detachConnectedEnd} from '../wiring/engine/connections';
 import {validateWireProposal} from '../wiring/engine/collisions';
@@ -384,10 +384,6 @@ export const useEditor = create<EditorState>((set, get) => ({
       if(!j.wireIds.includes(original.id))return [j];
       const current={...j};
       for(const candidate of [updated[0],updated[1]]){
-        const candidatePoint=j.kind==='solderedTap'?j.pointMm:
-          (()=>{const board=assemblyBoards(doc).find(b=>b.id===j.boardId);
-            return board?boardHoleWorld(board,j.hole):null;})();
-        if(!candidatePoint||!wireTouchesPoint(doc,candidate.id,candidatePoint,.4))continue;
         const mapped={...current,wireIds:current.wireIds.map(id=>
           id===original.id?candidate.id:id)};
         if(validElectricalJunction(doc,mapped))return [mapped];
