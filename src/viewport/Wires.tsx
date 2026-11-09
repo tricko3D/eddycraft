@@ -592,12 +592,6 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
       pendingWireVertex.point);
   },[pendingWireVertex,selectedWire,tool]);
   const editableWire=stagedWire??selectedWire;
-  const livePreviewVertices=useMemo(()=>{
-    if(!preview||!editableWire||!segmentPreviewDelta||
-      preview.id!==editableWire.id)return null;
-    return remapMovedVertices(editableWire,preview,
-      selectedVertexIndices,segmentPreviewDelta);
-  },[preview,editableWire,selectedVertexIndices,segmentPreviewDelta]);
   const cutMode=useEditor(state=>state.wireCutMode);
   const firstCut=useEditor(state=>state.wireCutFirst);
   const pendingDisconnectHole=useEditor(state=>state.pendingDisconnectHole);
@@ -627,6 +621,12 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
   const setWireHandleDragging=useEditor(state=>state.setWireHandleDragging);
   const [preview, setPreview] = useState<WirePath | null>(null);
   const [segmentPreviewDelta,setSegmentPreviewDelta]=useState<Vec3|null>(null);
+  const livePreviewVertices=useMemo(()=>{
+    if(!preview||!editableWire||!segmentPreviewDelta||
+      preview.id!==editableWire.id)return null;
+    return remapMovedVertices(editableWire,preview,
+      selectedVertexIndices,segmentPreviewDelta);
+  },[preview,editableWire,selectedVertexIndices,segmentPreviewDelta]);
   const [draggingHandle, setDraggingHandle] = useState<HandleDirection | null>(null);
   const [hoveredHandle,setHoveredHandle]=useState<HandleDirection|null>(null);
   useEffect(() => {
