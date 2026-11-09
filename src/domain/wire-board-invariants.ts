@@ -10,6 +10,8 @@ export function wiredBoardIds(project:ProjectDocument):Set<string> {
     if(wire.end.kind==='connected')ids.add(wire.end.anchor.boardId);
 
   }
+  for(const joint of project.junctions??[])
+    if(joint.kind==='solderedHole')ids.add(joint.boardId);
   return ids;
 }
 
