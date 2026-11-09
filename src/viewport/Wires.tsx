@@ -116,20 +116,30 @@ export function WireSegment({
       onPointerOver={onHover?event=>{event.stopPropagation();onHover(true);}:undefined}
       onPointerOut={onHover?event=>{event.stopPropagation();onHover(false);}:undefined}>
       {(displayStyle==='shaded'||displayStyle==='transparent-edges') &&
-        <mesh scale={[radius * 1.15, transform.length + 0.014, radius * 1.15]}
+        <mesh raycast={()=>null}
+          scale={[radius * 1.15, transform.length + 0.014, radius * 1.15]}
           onClick={onClick ? (event) => { event.stopPropagation(); onClick(event); } : undefined}>
           <cylinderGeometry args={[1, 1, 1, 16]} />
           <meshBasicMaterial color={OUTLINE_COLOR} side={THREE.BackSide}
             transparent={displayStyle==='transparent-edges'}
             opacity={displayStyle==='transparent-edges'?0.70:1}/>
         </mesh>}
-      <mesh scale={[radius, transform.length, radius]}
+      {/* Only one persistent hit mesh owns pointer events. Its diameter
+          never changes when the visible wire is selected or highlighted. */}
+      <mesh scale={[Math.max(0.54,radius+0.26),transform.length+0.03,
+          Math.max(0.54,radius+0.26)]}
         onClick={onClick ? (event) => { event.stopPropagation(); onClick(event); } : undefined}>
+        <cylinderGeometry args={[1,1,1,12]}/>
+        <meshBasicMaterial color="#fff" transparent opacity={0}
+          depthWrite={false} colorWrite={false}/>
+      </mesh>
+      <mesh raycast={()=>null} scale={[radius, transform.length, radius]}>
         <cylinderGeometry args={[1, 1, 1, 16]} />
         <WireSurfaceMaterial displayStyle={displayStyle} color={color}/>
       </mesh>
       {construction && (
-        <mesh scale={[radius * 1.025, transform.length, radius * 1.025]} renderOrder={3}>
+        <mesh raycast={()=>null}
+          scale={[radius * 1.025, transform.length, radius * 1.025]} renderOrder={3}>
           <cylinderGeometry args={[1, 1, 1, 24]} />
           <shaderMaterial
             vertexShader={HATCH_VERTEX} fragmentShader={HATCH_FRAGMENT}
