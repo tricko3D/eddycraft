@@ -206,6 +206,8 @@ function WireVertex({wire,index,selected,color}:{
   const position=wire.points[index];
   const editorSelect=useEditor(state=>state.selectWire);
   const editorSelectVertex=useEditor(state=>state.selectWireVertex);
+  const activeWireId=useEditor(state=>state.activeWireId);
+  const joinOpenWireEnds=useEditor(state=>state.joinOpenWireEnds);
   const openTip=index===wire.points.length-1&&wire.end.kind==='open';
   const radius=openTip?wire.diameterMm*.83:wire.diameterMm*.58;
   return <group position={position}
@@ -221,6 +223,9 @@ function WireVertex({wire,index,selected,color}:{
       onClick={event=>{
         event.stopPropagation();
         if(event.nativeEvent.shiftKey)editorSelect(wire.id,undefined,false,true);
+        else if(openTip&&activeWireId&&activeWireId!==wire.id&&
+          !event.nativeEvent.ctrlKey&&!event.nativeEvent.metaKey)
+          joinOpenWireEnds(activeWireId,wire.id);
         else editorSelectVertex(wire.id,index,
           event.nativeEvent.ctrlKey||event.nativeEvent.metaKey);
       }}>
