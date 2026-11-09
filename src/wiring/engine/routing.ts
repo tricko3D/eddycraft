@@ -115,7 +115,7 @@ export function extrudeWire(
       const preceding=delta(last,penultimate);
       const scalar=preceding.reduce((v,n,i)=>v+n*direction[i],0);
       if(orthogonal(penultimate,last)&&scalar>EPS &&
-        preceding.filter(n=>Math.abs(n)>EPS).every((n,i)=>Math.abs(n)<EPS||Math.abs(direction[i])>EPS))
+        preceding.every((n,i)=>Math.abs(n)<EPS||Math.abs(direction[i])>EPS))
         points[points.length-1]=target;
       else points.push(target);
     }else points.push(target);
