@@ -32,7 +32,8 @@ function graph():ElectricalGraph{
 describe('Phase 5 net browser',()=>{
   it('lists KiCad nets before placement rather than requiring resolved airwires',()=>{
     const nets=netsForBrowser(fixture());
-    expect(nets.map(net=>net.id)).toEqual(['GND','SIGNAL']);
+    expect(nets.filter(net=>net.kind==='net').map(net=>net.id)).toEqual(['GND','SIGNAL']);
+    expect(nets.find(net=>net.kind==='unconnected')?.pins).toHaveLength(4);
     expect(nets.find(net=>net.id==='SIGNAL')).toMatchObject({
       missingLinks:0,missingPins:3});
   });
@@ -52,10 +53,32 @@ describe('Phase 5 net browser',()=>{
     doc.kicad!.components[0].pins['3']='unconnected-(J1-Pin_3)';
     doc.kicad!.components[1].pins['2']='unconnected-(J2-Pin_2)';
     doc.kicad!.components[2].pins['7']='SINGLE_TEST';
-    const names=netsForBrowser(doc).map(net=>net.id);
+    const names=netsForBrowser(doc).filter(net=>net.kind==='net').map(net=>net.id);
     expect(names).toEqual(['GND','SIGNAL','SINGLE_TEST']);
     expect(netsForBrowser(doc).find(net=>net.id==='SINGLE_TEST')?.pins)
       .toHaveLength(1);
+  });
+  it('nests resolved conductors under their net and leaves unknown conductors unassigned',()=>{
+    const doc=fixture();
+    const base=graph();
+    doc.wires=[{
+      id:'w-signal',netId:null,diameterMm:.54,heading:[1,0],
+      start:{kind:'boardHole',hole:{column:5,row:5}},end:{kind:'open'},
+      points:[[0,.06,0],[0,2,0]],
+    },{
+      id:'w-free',netId:null,diameterMm:.54,heading:[1,0],
+      start:{kind:'boardHole',hole:{column:7,row:5}},end:{kind:'open'},
+      points:[[0,.06,0],[0,2,0]],
+    }];
+    base.wireNets={'w-signal':'SIGNAL','w-free':null};
+    base.groups={'wire:w-signal':'grp-signal','pad:a:1':'grp-signal',
+      'wire:w-free':'grp-free'};
+    const nets=netsForBrowser(doc,base);
+    expect(nets.find(n=>n.id==='SIGNAL')?.wires[0]).toMatchObject({
+      id:'w-signal',pins:[{reference:'J1',number:'2'}],
+    });
+    expect(nets.find(n=>n.kind==='unassigned')?.wires[0].id).toBe('w-free');
+    expect(nets.find(n=>n.kind==='unconnected')?.pins.length).toBeGreaterThan(0);
   });
   it('has no empty or fabricated nets on a document without KiCad',()=>{
     expect(netsForBrowser(createDocument())).toEqual([]);
