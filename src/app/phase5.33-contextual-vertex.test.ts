@@ -138,6 +138,23 @@ describe('Pencil wire vertex insertion',()=>{
     useEditor.getState().redo();
     expect(redundantWireVertices(useEditor.getState().document)).toHaveLength(0);
   });
+  it('Save & Merge All updates the live document even during an active Wire edit',()=>{
+    const {wire}=addStraightVertex();
+    const before=useEditor.getState().document;
+    expect(redundantWireVertices(before)).toHaveLength(1);
+    const cleaned=mergeRedundantWireVertices(before);
+    const review=redundantWireVertices(before);
+    useEditor.getState().setSaveMergeReview({vertices:review,activeIndex:0,saving:true});
+    expect(useEditor.getState().markSavedMerged(
+      before,cleaned,'/tmp/save-review.protocad')).toBe(true);
+    const saved=useEditor.getState();
+    expect(saved.document.wires[0].points).toEqual(wire.points);
+    expect(redundantWireVertices(saved.document)).toHaveLength(0);
+    expect(saved.saveMergeReview).toBeNull();
+    expect(saved.savedSnapshot).toBe(JSON.stringify(cleaned));
+    saved.acceptEditSession();
+    expect(redundantWireVertices(useEditor.getState().document)).toHaveLength(0);
+  });
   it('merges straight vertices on Save without changing true bends',()=>{
     const {wire,inserted}=addStraightVertex();
     const beforeSave=useEditor.getState().document;
