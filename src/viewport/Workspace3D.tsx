@@ -24,6 +24,9 @@ import {beginLoading,type LoadingSession} from '../app/loading-tasks';
 import {finishProjectLoad,placedModelReadiness,
   projectLoadAssets,projectLoadEpoch} from '../app/project-load-lifecycle';
 import {useModelAssets} from './model-assets';
+import {assemblyBoards} from '../domain/document';
+import {boardPhysicalSize} from '../domain/board-assembly';
+import {componentObstacles} from '../wiring/editor/component-obstacles';
 import {cameraMouseButtons,CAMERA_ORBIT} from './camera-navigation';
 import {cameraGridY,cameraUpY,reflectCameraHeight,toggleCameraViewSide,
   type CameraViewSide} from './camera-view-side';
@@ -207,6 +210,41 @@ function BoardProjectionBridge({ onProjector }: {
   return null;
 }
 
+/** Bound picking to the actual 3D assembly rather than the camera's
+ * entire 1000 mm viewing frustum. The radius follows the camera orbit and
+ * grows with connected boards, wires, and loaded component envelopes, so
+ * legitimate off-axis or elevated geometry stays selectable.
+ */
+function VisibleSceneRayBounds(){
+  const project=useEditor(s=>s.document);
+  const records=useModelAssets(s=>s.records);
+  const sphere=useMemo(()=>{
+    const bounds=new THREE.Box3();
+    for(const board of assemblyBoards(project)){
+      const [width,depth]=boardPhysicalSize(board.definition);
+      const radial=Math.hypot(width,depth)/2+4;
+      const x=board.positionMm[0],z=board.positionMm[1];
+      bounds.expandByPoint(new THREE.Vector3(
+        x-radial,-board.definition.thicknessMm-12,z-radial));
+      bounds.expandByPoint(new THREE.Vector3(x+radial,70,z+radial));
+    }
+    for(const wire of project.wires)for(const point of wire.points)
+      bounds.expandByPoint(new THREE.Vector3(...point));
+    for(const obstacle of componentObstacles(project)){
+      bounds.expandByPoint(new THREE.Vector3(...obstacle.min));
+      bounds.expandByPoint(new THREE.Vector3(...obstacle.max));
+    }
+    if(bounds.isEmpty())bounds.setFromCenterAndSize(
+      new THREE.Vector3(),new THREE.Vector3(20,20,20));
+    return bounds.getBoundingSphere(new THREE.Sphere());
+  },[project,records]);
+  useFrame(({camera,raycaster})=>{
+    raycaster.far=Math.min(camera.far,
+      Math.max(50,camera.position.distanceTo(sphere.center)+sphere.radius+12));
+  });
+  return null;
+}
+
 /** Report that the renderer has produced two frames after a fresh Canvas mount.
  * Unlike a timeout, this cannot claim the viewport is ready before drawing.
  */
@@ -249,6 +287,7 @@ function Scene({ visibility, displayStyle, projection, cameraCommand, navigation
         enabled={!manipulating && !wireHandleDragging} zoomEnabled={!zoomLocked}/>
       <CameraController command={cameraCommand} />
       <BoardProjectionBridge onProjector={onProjector}/>
+      <VisibleSceneRayBounds/>
       <GizmoHelper alignment="bottom-right" margin={[68, 68]}>
         <GizmoViewport axisColors={CAD_AXIS_COLORS} labels={CAD_AXIS_LABELS} labelColor="#ffffff" />
       </GizmoHelper>
