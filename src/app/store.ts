@@ -361,9 +361,10 @@ export const useEditor = create<EditorState>((set, get) => ({
     if(decision.kind==='reject')return {notice:decision.reason};
     const current=state.selectedComponentIds;
     const ids=current.includes(id)?current.filter(item=>item!==id):[...current,id];
+    // A Move session was rejected above, so this selection always returns
+    // to Select. Do not compare against an already-narrowed mode.
     return {...selectTarget({kind:'components',ids}),
-      tool:state.editSession?.kind==='move'?'move' as const:'select' as const,
-      notice:null};
+      tool:'select' as const,notice:null};
   }),
   selectComponent: (id) => set((state) => {
     const decision=editorDecision(state,'select-components');
