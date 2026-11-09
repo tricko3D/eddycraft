@@ -239,7 +239,9 @@ function VisibleSceneRayBounds(){
     return bounds.getBoundingSphere(new THREE.Sphere());
   },[project,records]);
   useFrame(({camera,raycaster})=>{
-    raycaster.far=Math.min(camera.far,
+    const cameraFar=camera instanceof THREE.PerspectiveCamera||
+      camera instanceof THREE.OrthographicCamera?camera.far:1000;
+    raycaster.far=Math.min(cameraFar,
       Math.max(50,camera.position.distanceTo(sphere.center)+sphere.radius+12));
   });
   return null;
