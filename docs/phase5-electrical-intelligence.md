@@ -154,3 +154,19 @@ GitHub Actions are temporarily backed up as
 `.github/workflows/verify.yml.bak` on this branch to conserve the available
 quota. See [local verification](local-verification.md) for the offline
 `npm run verify:local` runner and shareable test rundown.
+
+## Net colour presets and hole-picking regression
+
+Net Properties now offers ten conventional, named swatches (yellow, green,
+blue, white, gray, purple, black, orange, red and brown), plus an automatic
+colour control. The former free-form HEX picker and explanatory text are gone.
+Swatches still use the existing net-colour override persistence and Undo/Redo.
+
+Footprint-only selection remains available on both visible faces, but its
+non-rendered selection mesh filters out raycasts over each KiCad pad (including
+rotated and edge-touching pads). Physical board-hole hover and click events
+therefore pass through the footprint selection surface. Wiring and component
+gizmo drag start callbacks rely on the existing R3F event propagation and
+native pointer-capture controller, without calling preventDefault inside
+passive pointer handlers. Test these interactions in the desktop viewport;
+automated raycast and palette tests cover their pure logic.
