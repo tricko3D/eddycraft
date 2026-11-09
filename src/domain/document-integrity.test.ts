@@ -2,8 +2,8 @@ import {describe,expect,it} from 'vitest';
 import {assemblyBoards,createDocument,isProjectDocument,type WirePath} from './document';
 
 const makeWire=(id:string):WirePath=>({
-  id,netId:null,heading:[1,0],points:[[0,0.06,0],[0,1.08,0]],
-  start:{kind:'boardHole',hole:{column:17,row:27}},end:{kind:'open'},
+  id,diameterMm:.54,points:[[0,0.06,0],[0,1.08,0]],
+  start:{boardId:'board-primary',hole:{column:17,row:27},face:'top'},end:{kind:'open'},
 });
 describe('persisted assembly integrity',()=>{
   it('survives serialization with unique board and wire IDs',()=>{
