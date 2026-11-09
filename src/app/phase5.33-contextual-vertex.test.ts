@@ -48,6 +48,10 @@ describe('S contextual wire vertex insertion',()=>{
     expect(inserted.points[2][0]).toBeCloseTo(x6);
     expect(inserted.points[2][2]).toBeCloseTo(z);
     expect(useEditor.getState().pendingWireVertex).toBeNull();
+    expect(useEditor.getState().selectedWireVertexIndex).toBeNull();
+    expect(useEditor.getState().selectedWireVertexIndices).toEqual([]);
+    expect(useEditor.getState().selectedWireSegmentIndices).toEqual([]);
+    expect(useEditor.getState().activeWireId).toBeNull();
     expect(redundantWireVertices(useEditor.getState().document)).toHaveLength(1);
     useEditor.getState().clearSelection();
     const after=useEditor.getState();
@@ -83,7 +87,7 @@ describe('S contextual wire vertex insertion',()=>{
     expect(state.pendingWireVertex).toBeNull();
     expect(state.document.wires[0]).toEqual(inserted);
   });
-  it('moves the inserted cube into a short local bend and retains both endpoints',()=>{
+  it('moves the inserted cube into a broad orthogonal offset and retains both endpoints',()=>{
     const {wire,inserted,board,x6,z}=addStraightVertex();
     useEditor.getState().selectWireVertex(wire.id,2);
     const delta:[number,number,number]=[0,0,board.definition.pitchMm];
@@ -94,10 +98,13 @@ describe('S contextual wire vertex insertion',()=>{
       return next&&Math.abs(point[2]-(z+delta[2]))<.01&&
         Math.abs(next[2]-(z+delta[2]))<.01;
     });
-    expect(shiftedRun).toHaveLength(1);
-    const localRunIndex=shifted!.points.indexOf(shiftedRun[0]);
-    expect(Math.abs(shifted!.points[localRunIndex+1][0]-shiftedRun[0][0]))
-      .toBeLessThan(2);
+    // Keep a broad elevated section, not a 1 mm tight jog.
+    expect(shiftedRun).toHaveLength(2);
+    const offsetLength=shiftedRun.reduce((sum,point)=>{
+      const i=shifted!.points.indexOf(point);
+      return sum+Math.abs(shifted!.points[i+1][0]-point[0]);
+    },0);
+    expect(offsetLength).toBeGreaterThan(board.definition.pitchMm);
     expect(useEditor.getState().commitWireSegmentDrag(shifted!,{
       indices:[],vertices:[2],delta,
     })).toBe(true);
@@ -106,7 +113,8 @@ describe('S contextual wire vertex insertion',()=>{
     expect(result.points[0]).toEqual(wire.points[0]);
     expect(result.points.some(p=>Math.abs(p[0]-x6)<.01&&
       Math.abs(p[2]-(z+delta[2]))<.01)).toBe(true);
-    expect(redundantWireVertices(useEditor.getState().document)).toHaveLength(0);
+    // The chosen point stays editable on the offset plateau until Save.
+    expect(redundantWireVertices(useEditor.getState().document)).toHaveLength(1);
   });
   it('canceling a review preserves every straight vertex',()=>{
     addStraightVertex();
