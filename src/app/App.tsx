@@ -109,7 +109,7 @@ const ribbon: Record<RibbonTab, RibbonGroup[]> = {
       { id: 'finish-wire', label: 'Finish Wire', icon: Check, help: 'Finish this wire and stay in Wire mode · Space' },
       { id: 'delete-wire', label: 'Delete Wire', icon: Trash2, help: 'Remove the selected wire · Delete' },
       { id: 'cut-wire', label: 'Pliers', icon: Scissors,
-        help: 'Snap two cuts to drilled grid points, then resolve the isolated span' },
+        help: 'Single click splits a wire; Shift-click twice isolates a section' },
     ] },
     { title: 'Wire editing', actions: [
       { id: 'edit-wire', label: 'Edit Segment', icon: Settings2 },
