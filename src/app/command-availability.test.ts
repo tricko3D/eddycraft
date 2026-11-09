@@ -71,7 +71,7 @@ describe('contextual CAD commands',()=>{
   });
   it('shows wire actions only for a wire and footer actions when applicable',()=>{
     expect(commandAvailable('delete-wire',{...base,selectedWireId:'wire'})).toBe(true);
-    expect(commandAvailable('finish-wire',{...base,activeWireId:'wire'})).toBe(true);
+    expect(commandAvailable('finish-wire',{...base,activeWireId:'wire',editorMode:'wire-edit'})).toBe(true);
     expect(commandAvailable('undo',{...base,history:1})).toBe(true);
     expect(commandAvailable('redo',{...base,future:1})).toBe(true);
     expect(commandAvailable('resolve-footprints',{...base,hasMissingFootprints:true})).toBe(true);
