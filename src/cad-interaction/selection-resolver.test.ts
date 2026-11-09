@@ -56,6 +56,22 @@ describe('Phase 5.33 semantic viewport picking',()=>{
         {kind:'wire',id:'close',segmentIndex:1},
       ]);
   });
+  it('treats the nearest rendered but nonselectable component as an occluder',()=>{
+    const body=node(undefined,{userData:{cadOccluder:true}});
+    const wire=node({kind:'wire',id:'hidden',segmentIndex:0});
+    expect(cadCandidates([hit(1,body),hit(3,wire)],true,'hidden'))
+      .toEqual([]);
+  });
+  it('keeps a stable ordering across intersecting depth tolerances',()=>{
+    const hole=node({kind:'hole',boardId:'b',columns:10,face:'top'});
+    const edge=node({kind:'wire',id:'w',segmentIndex:0});
+    const vertex=node({kind:'wire',id:'w',vertexIndex:1});
+    const hits=[hit(2,hole,11),hit(2.3,edge),hit(2.5,vertex)];
+    const order=(list:ReturnType<typeof hit>[])=>sortCadIntersections(
+      list,true,'w').map(item=>item.object);
+    expect(order(hits)).toEqual(order([...hits].reverse()));
+    expect(order(hits)[0]).toBe(edge);
+  });
   it('never selects a wire hidden significantly behind a foreground component',()=>{
     const component=node({kind:'component',id:'U2'});
     const wire=node({kind:'wire',id:'w',segmentIndex:0});
