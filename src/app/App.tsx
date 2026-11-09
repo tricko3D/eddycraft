@@ -1718,8 +1718,10 @@ export function App() {
             // W acts on the selection directly, unlike the pick-first Move button.
             state.setTool('move');
             setActiveTab('assembly');
+          }else if(action==='start-wire'){
+            state.setTool('wire');
+            setActiveTab('assembly');
           }else if(action)runCommand(action);
-          else state.setNotice('Select a component, footprint or wire before pressing W.');
         }
         if (key === 's') {
           event.preventDefault();
