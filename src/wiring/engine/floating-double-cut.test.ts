@@ -19,10 +19,6 @@ const wire:PhysicalWire={
 const cuts={
   first:1,second:1,
   firstPoint:[x6,3,z] as const,secondPoint:[x7,3,z] as const,
-  anchors:[
-    {boardId:board.id,face:'top' as const,hole:{column:6,row:5}},
-    {boardId:board.id,face:'top' as const,hole:{column:7,row:5}},
-  ] as [typeof wire.start,typeof wire.start],
 };
 
 describe('two cuts on an open-ended wire',()=>{
