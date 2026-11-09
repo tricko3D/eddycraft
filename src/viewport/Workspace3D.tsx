@@ -14,6 +14,7 @@ import {cadCandidates,selectionKey,type CadSelection} from '../cad-interaction/s
 import {cycleOverlap,selectOverlapIndex,type OverlapCycle} from '../cad-interaction/overlap-cycler';
 import {keepOverlapOpen} from '../cad-interaction/overlap-proximity';
 import {OverlapPicker} from '../cad-interaction/OverlapPicker';
+import {CutDecision} from '../wiring/ui/CutDecision';
 import { PlacedComponents } from './PlacedComponents';
 import {ViewportErrorBoundary} from './ViewportErrorBoundary';
 import {CameraNormalGizmo} from './CameraNormalGizmo';
@@ -424,6 +425,7 @@ export function Workspace3D({ visibility, displayStyle, projection, onToggleProj
       {overlap&&<OverlapPicker state={overlap} project={project}
         popupRef={overlapPopupRef} onHover={hoverOverlap}
         onActivate={activateOverlap}/>}
+      <CutDecision/>
       <button type="button" className="cad-projection-toggle"
         aria-label="Toggle perspective and orthographic projection"
         aria-pressed={projection==='orthographic'}
