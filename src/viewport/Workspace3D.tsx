@@ -15,6 +15,7 @@ import {cycleOverlap,selectOverlapIndex,type OverlapCycle} from '../cad-interact
 import {keepOverlapOpen} from '../cad-interaction/overlap-proximity';
 import {OverlapPicker} from '../cad-interaction/OverlapPicker';
 import {CutDecision} from '../wiring/ui/CutDecision';
+import {SCISSORS_CURSOR} from '../wiring/ui/scissors-cursor';
 import { PlacedComponents } from './PlacedComponents';
 import {ViewportErrorBoundary} from './ViewportErrorBoundary';
 import {CameraNormalGizmo} from './CameraNormalGizmo';
@@ -341,6 +342,7 @@ export function Workspace3D({ visibility, displayStyle, projection, onToggleProj
     };
   },[dismissOverlap]);
   const preferWires=useEditor(state=>state.tool==='wire');
+  const scissorsActive=useEditor(state=>state.wireCutMode);
   const project=useEditor(state=>state.document);
   const models=useModelAssets(state=>state.records);
   const activeProjectEpoch=projectLoadEpoch(project);
@@ -401,6 +403,7 @@ export function Workspace3D({ visibility, displayStyle, projection, onToggleProj
       <CadPickContext.Provider value={onSemanticPick}>
       <ViewportErrorBoundary>
       <Canvas
+        style={{cursor:scissorsActive?SCISSORS_CURSOR:undefined}}
         events={state=>({...fiberEvents(state),
           filter:hits=>{
             const sorted=prioritizeEditorIntersections(hits,preferWires);
