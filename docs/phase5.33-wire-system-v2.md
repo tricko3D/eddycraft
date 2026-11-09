@@ -1,9 +1,15 @@
 # Phase 5.33: Wire System V2 and Unified CAD Selection
 
-> **Status: approved implementation plan, NOT implemented.**
+> **Status: approved plan, partial implementation on `phase5.33-wire-system-v2`.** The selection-core groundwork is committed, but the complete V2 wire cutover and native acceptance are not implemented.
 > Captures the requirements agreed on 9 November 2026. This is the source of truth for the planned Phase 5.33 replacement, not a description of currently working behavior.
 >
 > **Baseline:** the Phase 5 electrical-intelligence work on `phase5-electrical-intelligence` (PR #19), currently not merged into `dev`. Implementation should use a dedicated branch, proposed name `phase5.33-wire-system-v2`, based on that Phase 5 branch. No implementation branch has been created by this documentation change.
+
+## Implementation checkpoint (9 November 2026)
+
+The implementation branch currently contains the first 5.33.1 groundwork: render-only board substrate, persistent drilled-hole targets, physical hit metadata and sorting, immediate wheel-based overlap selection, contextual W from a selected hole, and pure selection regression tests. This checkpoint **does not pass the 5.33.1 completion gate yet** because the native UI, camera hand-off and focus regression scenarios have not been exercised on a desktop runtime.
+
+5.33.2 through 5.33.8 remain unimplemented. In particular the legacy wire document, extrusion, segment-editing, electrical and cut systems have **not** been replaced with V2. Do not treat this branch as the completed Phase 5.33 release. Local verification with `npm run verify:local` and desktop acceptance remain outstanding; GitHub Actions is still disabled.
 
 ## Goal and non-negotiable decisions
 
