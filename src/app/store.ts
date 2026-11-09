@@ -16,12 +16,10 @@ import {decideEditorCommand,modeFromSession,type EditorCommand} from '../editor/
 import {componentBoardOwner,normalizeBoardOwnership} from '../domain/document/board-ownership';
 import {canMoveSelection} from '../editor/selection-policy';
 import {selectTarget} from '../editor/selection';
-import {boardHoleWorld} from '../domain/geometry/board-frames';
 import {preservesWiredBoards} from '../domain/wire-board-invariants';
 import {electricalForProject} from '../domain/electrical';
 import {connectToHole,detachConnectedEnd,anchorForHole,anchorPoint} from '../wiring/engine/connections';
 import {isRoutableKiCadNet} from '../domain/kicad-nets';
-import {validateWireProposal} from '../wiring/engine/collisions';
 import {componentObstacles} from '../wiring/editor/component-obstacles';
 import {extrudeWire,headingOf,validatePhysicalProposal} from '../wiring/engine/routing';
 import {displaceSegment,insertBend,removeBend} from '../wiring/engine/segments';
