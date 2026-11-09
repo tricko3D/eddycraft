@@ -7,6 +7,7 @@ import {
   type KiCadComponent, type PhysicalFootprint,
 } from '../domain/document';
 import { componentFrame } from '../domain/physical-placement';
+import {footprintSelectionShape} from './footprint-picking';
 
 import { buildBacksideFootprintLegend, footprintLegendLocalY,
   type BacksideFootprintLegend } from '../domain/backside-footprint';
@@ -131,14 +132,10 @@ export function BacksideFootprint({
   const [left,top,right,bottom]=legend.bounds;
   const centerX=(left+right)/2,centerZ=(top+bottom)/2;
   const width=right-left,height=bottom-top;
-  const [physicalLeft,physicalTop,physicalRight,physicalBottom]=footprint.boundsMm;
-  // Pick the actual KiCad body, not the legend texture's label margins.
-  // An invisible mesh avoids taking clicks in otherwise empty surrounding
-  // board space, and no picker exists in Wire mode or while previewing.
-  const pickWidth=Math.max(.35,physicalRight-physicalLeft);
-  const pickHeight=Math.max(.35,physicalBottom-physicalTop);
-  const pickCenterX=(physicalRight+physicalLeft)/2;
-  const pickCenterZ=(physicalBottom+physicalTop)/2;
+  // A plain invisible rectangle still receives raycasts through copper pads.
+  // Cut the imported pad areas out of the selection silhouette so holes
+  // remain pickable even while the footprint is visible and selectable.
+  const pickShape=useMemo(()=>footprintSelectionShape(footprint),[footprint]);
   const pick=(event:ThreeEvent<MouseEvent>)=>{
     event.stopPropagation();
     onSelect?.(event.nativeEvent.ctrlKey||event.nativeEvent.metaKey);
@@ -179,13 +176,14 @@ export function BacksideFootprint({
         </group>;
       })}
       {/* Non-rendered pick surfaces support footprint-only selection.
-          They share the component identity and are omitted during wiring.
+          KiCad pad cutouts leave board-hole hits unobstructed; invisible
+          rectangular meshes blocked both pin hover and initial wiring.
           Gizmo handles retain their higher pointer-intersection priority. */}
       {onSelect && ([
         ...(showComponentSide?[componentY+0.16]:[]),
         ...(showSolderSide?[solderY-0.16]:[]),
       ]).map(y=><mesh key={'pick-'+y}
-        position={[pickCenterX,y,pickCenterZ]}
+        position={[0,y,0]}
         rotation={[-Math.PI/2,0,0]}
         onClick={pick}
         onContextMenu={onContextMenu?context:undefined}
@@ -197,7 +195,7 @@ export function BacksideFootprint({
           event.stopPropagation();
           if(document.body.style.cursor==='pointer')document.body.style.cursor='';
         }}>
-        <planeGeometry args={[pickWidth,pickHeight]}/>
+        <shapeGeometry args={[pickShape]}/>
         <meshBasicMaterial transparent opacity={0} depthWrite={false}
           side={THREE.DoubleSide}/>
       </mesh>)}
