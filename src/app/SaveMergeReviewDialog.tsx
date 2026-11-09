@@ -56,7 +56,6 @@ export function SaveMergeReviewDialog({onConfirm,onCancel}:{
         justifyContent:'space-between',gap:8}}>
         <button type="button" aria-label="Previous straight vertex"
           title="Previous vertex" onClick={()=>navigate(-1)}
-         
           style={{cursor:'pointer',background:'#fff',border:'1px solid #bdc9d8',
             borderRadius:5,padding:6,display:'flex'}}>
           <ChevronLeft size={17}/>
@@ -70,14 +69,14 @@ export function SaveMergeReviewDialog({onConfirm,onCancel}:{
         </div>
         <button type="button" aria-label="Next straight vertex"
           title="Next vertex" onClick={()=>navigate(1)}
-         
           style={{cursor:'pointer',background:'#fff',border:'1px solid #bdc9d8',
             borderRadius:5,padding:6,display:'flex'}}>
           <ChevronRight size={17}/>
         </button>
       </div>
       <div style={{color:'#59697f',fontSize:12,lineHeight:1.5}}>
-        'The blue cube is the vertex currently in view. Use the arrows to find the next one. Cancel returns to Wire editing without merging or saving a project file.'
+        The blue cube is the vertex currently in view. Use the arrows to find the next one.
+        Cancel returns to Wire editing without merging vertices or saving the project.
       </div>
       <div style={{display:'flex',gap:8,justifyContent:'flex-end'}}>
         <button type="button" onClick={onCancel}
