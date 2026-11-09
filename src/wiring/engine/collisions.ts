@@ -28,7 +28,7 @@ export function validateConductorGeometry(
     if(equal(a,b)){errors.push({code:'degenerate',index:i});continue;}
     if(!orthogonal(a,b)){errors.push({code:'diagonal',index:i});continue;}
     if(i>0){
-      const prev=points[i-1],before=points[i-2];
+      const before=points[i-1];
       const axis=[0,1,2].find(k=>Math.abs(a[k]-b[k])>EPS)!;
       if(before&&[0,1,2].every(k=>k===axis||Math.abs(a[k]-before[k])<EPS)&&
         (a[axis]-before[axis])*(b[axis]-a[axis]) < -EPS){
