@@ -19,7 +19,12 @@ export function resolveDoubleCut(
   if(first<0||second<first||second>=wire.points.length-1)return null;
   if(!onSegment(firstPoint,wire.points[first],wire.points[first+1])||
     !onSegment(secondPoint,wire.points[second],wire.points[second+1]))return null;
-  if(first===second&&!onSegment(firstPoint,firstPoint,secondPoint))return null;
+  if(first===second){
+    const a=wire.points[first],b=wire.points[first+1];
+    const axis=[0,1,2].find(i=>Math.abs(a[i]-b[i])>1e-5);
+    if(axis===undefined ||
+      (secondPoint[axis]-firstPoint[axis])*(b[axis]-a[axis])<=0)return null;
+  }
   const firstPoints=simplify([...wire.points.slice(0,first+1),firstPoint]);
   const lastPoints=simplify([secondPoint,...wire.points.slice(second+1)]);
   // The original starting anchor remains on the first outer section.
