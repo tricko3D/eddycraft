@@ -1,7 +1,7 @@
 import {beforeEach,describe,expect,it} from 'vitest';
 import {assemblyBoards,createDocument} from '../domain/document';
 import {boardHoleWorld} from '../domain/geometry/board-frames';
-import {displaceVertices} from '../wiring/engine/segments';
+import {snappedWireVertex} from '../wiring/engine/segments';
 import {redundantWireVertices,mergeRedundantWireVertices}
   from '../wiring/engine/redundant-vertices';
 import {useEditor} from './store';
@@ -25,17 +25,19 @@ function addStraightVertex(){
   const wire=openRoute(),board=assemblyBoards(useEditor.getState().document)[0];
   const [x6,,z]=boardHoleWorld(board,{column:6,row:5});
   const before=useEditor.getState().document;
+  useEditor.getState().toggleWireVertexMode();
   useEditor.getState().setHoveredWireInsertion(wire.id,1,[x6,3,z]);
   expect(useEditor.getState().canStageHoveredWireVertex()).toBe(true);
   expect(useEditor.getState().stageHoveredWireVertex()).toBe(true);
   return {wire,before,inserted:useEditor.getState().document.wires[0],board,x6,z};
 }
 
-describe('S contextual wire vertex insertion',()=>{
+describe('Pencil wire vertex insertion',()=>{
   it('disables insertion near an endpoint and enables an interior hover',()=>{
     const wire=openRoute(),board=assemblyBoards(useEditor.getState().document)[0];
     const [x5,,z]=boardHoleWorld(board,{column:5,row:5});
     const [x6]=boardHoleWorld(board,{column:6,row:5});
+    useEditor.getState().toggleWireVertexMode();
     useEditor.getState().setHoveredWireInsertion(wire.id,1,[x5+.02,3,z]);
     expect(useEditor.getState().canStageHoveredWireVertex()).toBe(false);
     useEditor.getState().setHoveredWireInsertion(wire.id,1,[x6,3,z]);
@@ -78,43 +80,41 @@ describe('S contextual wire vertex insertion',()=>{
     expect(after.selectedWireVertexIndex).toBe(wire.points.length-1);
     expect(after.document).toBe(document);
   });
-  it('clicking an inserted cube selects the actual interior vertex, not the open tip',()=>{
+  it('straight vertices are visible but cannot be selected or pulled',()=>{
     const {wire,inserted}=addStraightVertex();
+    useEditor.getState().cancelWireVertexMode();
     useEditor.getState().selectWireVertex(wire.id,2);
     const state=useEditor.getState();
-    expect(state.selectedWireVertexIndices).toEqual([2]);
+    expect(state.selectedWireVertexIndices).toEqual([]);
+    expect(state.selectedWireVertexIndex).toBeNull();
     expect(state.activeWireId).toBeNull();
-    expect(state.pendingWireVertex).toBeNull();
     expect(state.document.wires[0]).toEqual(inserted);
   });
-  it('moves the inserted cube into a broad orthogonal offset and retains both endpoints',()=>{
-    const {wire,inserted,board,x6,z}=addStraightVertex();
-    useEditor.getState().selectWireVertex(wire.id,2);
-    const delta:[number,number,number]=[0,0,board.definition.pitchMm];
-    const shifted=displaceVertices(inserted,[2],delta);
-    expect(shifted).not.toBeNull();
-    const shiftedRun=shifted!.points.filter((point,index)=>{
-      const next=shifted!.points[index+1];
-      return next&&Math.abs(point[2]-(z+delta[2]))<.01&&
-        Math.abs(next[2]-(z+delta[2]))<.01;
-    });
-    // Keep a broad elevated section, not a 1 mm tight jog.
-    expect(shiftedRun).toHaveLength(2);
-    const offsetLength=shiftedRun.reduce((sum,point)=>{
-      const i=shifted!.points.indexOf(point);
-      return sum+Math.abs(shifted!.points[i+1][0]-point[0]);
-    },0);
-    expect(offsetLength).toBeGreaterThan(board.definition.pitchMm);
-    expect(useEditor.getState().commitWireSegmentDrag(shifted!,{
-      indices:[],vertices:[2],delta,
-    })).toBe(true);
-    const result=useEditor.getState().document.wires[0];
-    expect(result.points.at(-1)).toEqual(wire.points.at(-1));
-    expect(result.points[0]).toEqual(wire.points[0]);
-    expect(result.points.some(p=>Math.abs(p[0]-x6)<.01&&
-      Math.abs(p[2]-(z+delta[2]))<.01)).toBe(true);
-    // The chosen point stays editable on the offset plateau until Save.
-    expect(redundantWireVertices(useEditor.getState().document)).toHaveLength(1);
+  it('Pencil snaps a hovered point to the drilled board pitch',()=>{
+    const wire=openRoute(),board=assemblyBoards(useEditor.getState().document)[0];
+    const [x6,,z]=boardHoleWorld(board,{column:6,row:5});
+    const snapped=snappedWireVertex(useEditor.getState().document,wire,1,
+      [x6+.15,3,z]);
+    expect(snapped).not.toBeNull();
+    expect(snapped![0]).toBeCloseTo(x6);
+    expect(snapped![1]).toBeCloseTo(3);
+    expect(snapped![2]).toBeCloseTo(z);
+  });
+  it('Pencil and Pliers are exclusive, first exit keeps the Wire session',()=>{
+    openRoute();
+    useEditor.getState().toggleWireVertexMode();
+    expect(useEditor.getState().wireVertexMode).toBe(true);
+    expect(useEditor.getState().wireCutMode).toBe(false);
+    useEditor.getState().toggleWireCutMode();
+    expect(useEditor.getState().wireVertexMode).toBe(false);
+    expect(useEditor.getState().wireCutMode).toBe(true);
+    useEditor.getState().cancelWireCut();
+    expect(useEditor.getState().wireCutMode).toBe(false);
+    expect(useEditor.getState().editSession?.kind).toBe('wire');
+    useEditor.getState().toggleWireVertexMode();
+    useEditor.getState().cancelWireVertexMode();
+    expect(useEditor.getState().wireVertexMode).toBe(false);
+    expect(useEditor.getState().editSession?.kind).toBe('wire');
   });
   it('canceling a review preserves every straight vertex',()=>{
     addStraightVertex();
