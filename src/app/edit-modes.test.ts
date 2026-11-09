@@ -265,3 +265,72 @@ describe('Wire mode uses the selected target',()=>{
   expect(useEditor.getState().document.wires).toHaveLength(0);
  });
 });
+
+
+describe('nested Undo/Redo within edit sessions',()=>{
+  it('undoes an extrusion without deleting the previously accepted and saved wire',()=>{
+    const editor=useEditor.getState();
+    editor.setTool('wire');
+    editor.startWire({column:5,row:5});
+    editor.acceptEditSession();
+    const original=useEditor.getState().document;
+    const wire=original.wires[0];
+    expect(wire).toBeDefined();
+    useEditor.getState().markSaved(original,'fixture.protocad');
+    useEditor.getState().selectWire(wire.id);
+    useEditor.getState().setTool('wire');
+    const session=useEditor.getState().editSession;
+    const last=wire.points.at(-1)!;
+    const extended={...wire,points:[...wire.points,
+      [last[0]+original.board.pitchMm,last[1],last[2]] as [number,number,number]]};
+    expect(useEditor.getState().commitWireDrag(extended)).toBe(true);
+    expect(useEditor.getState().history).toHaveLength(1);
+    expect(useEditor.getState().editSession?.undoHistory).toHaveLength(1);
+    useEditor.getState().undo();
+    expect(useEditor.getState().document.wires).toEqual([wire]);
+    expect(useEditor.getState().editSession?.kind).toBe('wire');
+    expect(useEditor.getState().savedSnapshot).toBe(JSON.stringify(original));
+    useEditor.getState().redo();
+    expect(useEditor.getState().document.wires[0].points).toEqual(extended.points);
+    useEditor.getState().acceptEditSession();
+    expect(useEditor.getState().history).toHaveLength(2);
+    useEditor.getState().undo();
+    expect(useEditor.getState().document.wires).toEqual([wire]);
+  });
+
+  it('never crosses the global boundary when local history is exhausted',()=>{
+    useEditor.getState().renameProject('Accepted project');
+    const before=useEditor.getState().document;
+    useEditor.getState().setTool('wire');
+    useEditor.getState().undo();
+    useEditor.getState().redo();
+    expect(useEditor.getState().document).toBe(before);
+    expect(useEditor.getState().history).toHaveLength(1);
+    useEditor.getState().discardEditSession();
+    useEditor.getState().undo();
+    expect(useEditor.getState().document.name).not.toBe('Accepted project');
+  });
+
+  it('undoes Move operations locally, then accepts the entire move as one global change',()=>{
+    const doc=createDocument();
+    doc.kicad={sourcePath:'t',schematicPath:'t',cliVersion:'10',sheets:[],netCount:0,
+      components:[{id:'A',reference:'A',value:'Part',footprint:'Test:Part',
+        libraryId:'Test:Part',sheetPath:'/',pins:{}}]};
+    doc.placements=[{componentId:'A',anchorHole:{column:6,row:6},
+      rotationQuarterTurns:0,side:'top'}];
+    useEditor.getState().setDocument(doc);
+    useEditor.getState().selectComponent('A');
+    useEditor.getState().setTool('move');
+    useEditor.getState().flipSelectedComponent();
+    expect(useEditor.getState().document.placements?.[0].side).toBe('bottom');
+    expect(useEditor.getState().history).toHaveLength(0);
+    useEditor.getState().undo();
+    expect(useEditor.getState().document.placements?.[0].side).toBe('top');
+    useEditor.getState().redo();
+    expect(useEditor.getState().document.placements?.[0].side).toBe('bottom');
+    useEditor.getState().acceptEditSession();
+    expect(useEditor.getState().history).toHaveLength(1);
+    useEditor.getState().undo();
+    expect(useEditor.getState().document.placements?.[0].side).toBe('top');
+  });
+});
