@@ -8,8 +8,8 @@ function setup(){
   const a=boardHoleWorld(board,{column:5,row:5});
   const b=boardHoleWorld(board,{column:8,row:5});
   doc.wires=[{
-    id:'physical-wire',netId:null,diameterMm:.54,heading:[1,0],
-    start:{kind:'boardHole',hole:{column:5,row:5}},end:{kind:'open'},
+    id:'physical-wire',diameterMm:.54,
+    start:{boardId:board.id,face:'top',hole:{column:5,row:5}},end:{kind:'open'},
     points:[[a[0],.06,a[2]] as const,[a[0],3,a[2]] as const,
       [b[0],3,b[2]] as const,[b[0],.06,b[2]] as const],
   }];
