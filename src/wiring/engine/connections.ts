@@ -46,6 +46,8 @@ export function connectToHole(
   if(!target)return {route:null,reason:'Destination hole does not exist'};
   if(original.end.kind!=='open')
     return {route:null,reason:'Reopen the completed endpoint before moving it'};
+  if(original.start.face!==destination.face)
+    return {route:null,reason:'A wire cannot cross from one board face to the other'};
   const from=original.points.at(-1);
   if(!from)return {route:null,reason:'Missing open conductor end'};
   const all=original.points;
@@ -121,6 +123,8 @@ export function joinOpenWireEnds(
 ):ConnectionProposal {
   if(first.id===second.id||first.end.kind!=='open'||second.end.kind!=='open')
     return {route:null,reason:'Both distinct wire ends must be open'};
+  if(first.start.face!==second.start.face)
+    return {route:null,reason:'Cannot join open ends on opposite board faces'};
   const a=first.points.at(-1),b=second.points.at(-1);
   if(!a||!b)return {route:null,reason:'Wire end geometry is missing'};
   const backwards=[...second.points].reverse();
