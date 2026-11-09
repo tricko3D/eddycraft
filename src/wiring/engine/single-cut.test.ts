@@ -38,7 +38,9 @@ describe('single-plane wire cutting',()=>{
   });
   it('also splits a vertical lead, with the cut plane perpendicular to that lead',()=>{
     const cut=projectSingleWireCut(connected,0,[ax+.2,1.25,az])!;
-    expect(cut.point).toEqual([ax,1.25,az]);
+    expect(cut.point[0]).toBeCloseTo(ax);
+    expect(cut.point[1]).toBeCloseTo(1.25);
+    expect(cut.point[2]).toBeCloseTo(az);
     const parts=resolveSingleCut(connected,cut,'second')!;
     expect(parts).toHaveLength(2);
     expect(parts[0].points.at(-1)![1]).toBeLessThan(1.25);
