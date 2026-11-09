@@ -115,6 +115,17 @@ describe('V2 pure wire geometry and connections',()=>{
       end:{kind:'connected',anchor:first.start}};
     expect(joinOpenWireEnds(project,first,completed,[]).route).toBeNull();
   });
+  it('never connects a wire to the opposite face through a drilled hole',()=>{
+    const source=origin();
+    const underside=anchorForHole(project,{row:5,column:5,side:'bottom'})!;
+    expect(connectToHole(project,source,underside,[]).route).toBeNull();
+    expect(connectToHole(project,source,underside,[]).reason)
+      .toContain('one board face');
+  });
+  it('does not silently change wire gauge when joining two conductors',()=>{
+    const first=origin(),second={...origin(5,8),id:'second',diameterMm:.75};
+    expect(joinOpenWireEnds(project,first,second,[]).route).toBeNull();
+  });
   it('rejects a duplicate conductor occupying the same physical space',()=>{
     const wire=origin();
     const other={...wire,id:'w-2'};
