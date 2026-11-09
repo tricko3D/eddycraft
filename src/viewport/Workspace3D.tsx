@@ -340,6 +340,7 @@ export function Workspace3D({ visibility, displayStyle, projection, onToggleProj
       window.removeEventListener('blur',dismissForBlur);
     };
   },[dismissOverlap]);
+  const preferWires=useEditor(state=>state.tool==='wire');
   const project=useEditor(state=>state.document);
   const models=useModelAssets(state=>state.records);
   const activeProjectEpoch=projectLoadEpoch(project);
@@ -402,8 +403,8 @@ export function Workspace3D({ visibility, displayStyle, projection, onToggleProj
       <Canvas
         events={state=>({...fiberEvents(state),
           filter:hits=>{
-            const sorted=prioritizeEditorIntersections(hits);
-            lastCandidates.current=cadCandidates(sorted);
+            const sorted=prioritizeEditorIntersections(hits,preferWires);
+            lastCandidates.current=cadCandidates(sorted,preferWires);
             return sorted;
           },
         })}
