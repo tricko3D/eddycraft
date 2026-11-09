@@ -9,7 +9,7 @@ import {
   GripVertical, Layers3, Lock, Maximize, Plus,
   MousePointer2, Move3D, PanelLeftClose, PanelLeftOpen,
   PanelRightOpen, Ruler, Save as SaveIcon,
-  Search, Settings2, Trash2, Waypoints, RotateCcw, Scissors, X,
+  Search, Settings2, Trash2, Waypoints, RotateCcw, Scissors, Pencil, X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { isDocumentDirty, useEditor } from './store';
@@ -68,7 +68,7 @@ import {
 
 type RibbonTab = 'Assembly' | 'Wiring' | 'Inspect' | 'View' | 'Tools';
 type CommandId =
-  | 'select' | 'wire' | 'finish-wire' | 'delete-wire' | 'cut-wire' | 'unplace-component'
+  | 'select' | 'wire' | 'finish-wire' | 'delete-wire' | 'cut-wire' | 'pencil-wire' | 'unplace-component'
   | 'open' | 'save' | 'new' | 'undo' | 'redo' | 'open-palette'
   | 'view-isometric' | 'view-top' | 'view-bottom' | 'view-front' | 'view-left' | 'view-right'
   | 'toggle-grid' | 'toggle-browser' | 'toggle-inspector'
@@ -112,6 +112,8 @@ const ribbon: Record<RibbonTab, RibbonGroup[]> = {
       { id: 'delete-wire', label: 'Delete Wire', icon: Trash2, help: 'Remove the selected wire · Delete' },
       { id: 'cut-wire', label: 'Pliers', icon: Scissors,
         help: 'Click once to cut, or Shift-click then click again to remove a span. Floating pieces are discarded.' },
+      { id: 'pencil-wire', label: 'Pencil', icon: Pencil,
+        help: 'Snap a vertex preview to a wire segment, click to insert a straight vertex · Escape exits Pencil' },
     ] },
     { title: 'Wire editing', actions: [
       { id: 'edit-wire', label: 'Edit Segment', icon: Settings2 },
@@ -360,7 +362,7 @@ const toolsGroups: { title: string; actions: RibbonAction[] }[] = [
   { title: 'Selection and tools', actions: allActions.filter(action =>
     ['select','wire','move-component'].includes(action.id)) },
   { title: 'Wiring', actions: allActions.filter(action =>
-    ['finish-wire', 'delete-wire', 'cut-wire'].includes(action.id)) },
+    ['finish-wire', 'delete-wire', 'cut-wire', 'pencil-wire'].includes(action.id)) },
   { title: 'Edit wire', actions: allActions.filter(action =>
     ['edit-wire', 'bend-wire', 'junction'].includes(action.id)) },
   { title: 'Inspect', actions: allActions.filter(action =>
@@ -449,19 +451,22 @@ function CommandStrip({ onCommand }: { onCommand: (id: CommandId) => void }) {
   const tool = useEditor(state => state.tool);
   const pendingMoveTarget=useEditor(state=>state.pendingMoveTarget);
   const wireCutMode=useEditor(state=>state.wireCutMode);
+  const wireVertexMode=useEditor(state=>state.wireVertexMode);
   const inWiringMode=useEditor(state=>state.editSession?.kind==='wire');
   const availability=useCommandContext();
   const visibleGroups=toolsGroups.map(group=>({
     ...group,actions:group.actions.filter(action=>
-      !action.disabled && (action.id!=='cut-wire'||inWiringMode) &&
-      commandAvailable(action.id,availability)),
+      !action.disabled &&
+      (!['cut-wire','pencil-wire'].includes(action.id)||inWiringMode) &&
+      (action.id==='pencil-wire'||commandAvailable(action.id,availability))),
   })).filter(group=>group.actions.length>0);
   return (
     <div className="command-strip" role="toolbar" aria-label="CAD tools">
       {visibleGroups.map(group => <div className="command-group" key={group.title} aria-label={group.title}>
         {group.actions.map(({ id, label, icon: Icon, help }) => {
           const active=(id==='select' && tool==='select' && !pendingMoveTarget)
-            || (id==='wire' && tool==='wire' && !wireCutMode)
+            || (id==='wire' && tool==='wire' && !wireCutMode&&!wireVertexMode)
+            || (id==='pencil-wire' && wireVertexMode)
             || (id==='move-component' && (tool==='move'||pendingMoveTarget))
             || (id==='cut-wire' && wireCutMode);
           return <button key={id} className={active ? 'command-tool active' : 'command-tool'}
@@ -1071,20 +1076,6 @@ function Shortcuts({onAction,position}:{
     <div className="shortcut-bar" role="menu" aria-label="Contextual S actions"
       style={{left:x,top:y}}>
       <div className="shortcut-key">S · Actions</div>
-      {state.editSession?.kind==='wire'&&
-        <button type="button" role="menuitem"
-          title={state.canStageHoveredWireVertex()
-            ?'Insert a movable vertex at the wire under the cursor'
-            :'Move the cursor over an interior position on a wire segment'}
-          disabled={!state.canStageHoveredWireVertex()}
-          style={!state.canStageHoveredWireVertex()
-            ?{opacity:0.32,cursor:'not-allowed'}:undefined}
-          onClick={()=>{
-            if(state.stageHoveredWireVertex())
-              useEditor.getState().setShortcutOpen(false);
-          }}>
-          Add vertex at cursor
-        </button>}
       {actions.map(action=><Fragment key={action.id}>
         {action.separatorBefore && <div className="shortcut-divider" role="separator"/>}
         <button type="button" role="menuitem"
@@ -1596,6 +1587,7 @@ export function App() {
         break;
       case 'wire': state.setTool('wire'); break;
       case 'cut-wire': state.toggleWireCutMode();setActiveTab('assembly');break;
+      case 'pencil-wire': state.toggleWireVertexMode();setActiveTab('assembly');break;
       case 'move-component':
         state.armMoveTarget();
         setActiveTab('assembly');
