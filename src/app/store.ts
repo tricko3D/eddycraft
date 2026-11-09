@@ -66,7 +66,7 @@ interface EditorState {
   projectPath: string | null;
   markSaved: (document: ProjectDocument, path: string) => void;
   markSavedMerged:(original:ProjectDocument,merged:ProjectDocument,path:string)=>boolean;
-  saveMergeReview:{vertices:RedundantWireVertex[];activeIndex:number}|null;
+  saveMergeReview:{vertices:RedundantWireVertex[];activeIndex:number;saving?:boolean}|null;
   setSaveMergeReview:(review:EditorState['saveMergeReview'])=>void;
   history: ProjectDocument[];
   future: ProjectDocument[];
