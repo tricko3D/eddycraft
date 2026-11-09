@@ -122,7 +122,7 @@ export function analyzeElectrical(project:ProjectDocument):ElectricalGraph{
         '; electrical connections cannot be verified.',source.id,undefined,'warning');
       continue;
     }
-    const board=boards.find(b=>b.id===(placement.boardId??primary.id));
+    const board=boards.find(b=>b.id===(placement.boardId??boards[0].id));
     if(!board)continue;
     const attachments=new Map(componentLeadAttachments(
       board.definition,placement,footprint).map(a=>[a.padIndex,a]));
