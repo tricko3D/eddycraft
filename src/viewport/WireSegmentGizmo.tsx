@@ -4,7 +4,7 @@ import {useFrame,useThree,type ThreeEvent} from '@react-three/fiber';
 import * as THREE from 'three';
 import type {WirePath,ProjectDocument} from '../domain/document';
 import type {Vec3} from '../domain/geometry';
-import {displaceSegment,signedElevationLevels} from '../wiring/engine/segments';
+import {displaceSegment,displaceSegmentGroup,signedElevationLevels} from '../wiring/engine/segments';
 import {validateWireProposal} from '../wiring/engine/collisions';
 import {componentObstacles} from '../wiring/editor/component-obstacles';
 import {useEditor} from '../app/store';
@@ -24,12 +24,15 @@ interface MoveHandleProps {
   project:ProjectDocument;
   wire:WirePath;
   segmentIndex:number;
+  segmentIndices:readonly number[];
   muted:boolean;
+  passiveDim:boolean;
+  onHover:(hovered:boolean)=>void;
   onPreview:(candidate:WirePath|null)=>void;
   onGesture:(active:boolean)=>void;
 }
-function SegmentHandle({axis,center,stepMm,project,wire,segmentIndex,muted,
-  onPreview,onGesture}:MoveHandleProps) {
+function SegmentHandle({axis,center,stepMm,project,wire,segmentIndex,segmentIndices,
+  muted,passiveDim,onHover,onPreview,onGesture}:MoveHandleProps) {
   const camera=useThree(state=>state.camera);
   const size=useThree(state=>state.size);
   const controls=useThree(state=>state.controls) as {enabled?:boolean}|null;
@@ -61,11 +64,18 @@ function SegmentHandle({axis,center,stepMm,project,wire,segmentIndex,muted,
         :distance*.001;
     group.current?.scale.setScalar(gizmoScreenScale(mmPerPixel,arrowLength,GIZMO_PIXELS.wire));
   });
-  useEffect(()=>()=>{drag.current?.cancel();drag.current=null;},[]);
+  useEffect(()=>()=>{
+    drag.current?.cancel();
+    drag.current=null;
+    if(document.body.style.cursor==='grab'||document.body.style.cursor==='grabbing')
+      document.body.style.cursor='';
+  },[]);
   const begin=(event:ThreeEvent<PointerEvent>)=>{
     if(event.button!==0||drag.current)return;
     event.stopPropagation();
     onGesture(true);
+    onHover(true);
+    document.body.style.cursor='grabbing';
     cursor.current={x:event.clientX,y:event.clientY};
     const from=screenPoint(camera,center,size.width,size.height);
     const to=screenPoint(camera,[
@@ -94,9 +104,13 @@ function SegmentHandle({axis,center,stepMm,project,wire,segmentIndex,muted,
         setSteps(number);
         if(number===0){candidate.current=null;setInvalid(false);onPreview(null);return;}
         const physical=wire;
-        const moved=displaceSegment(physical,segmentIndex,
-          [axis[0]*number*stepMm,axis[1]*number*stepMm,
-            axis[2]*number*stepMm],project.wires.filter(w=>w.id!==wire.id));
+        const delta:Vec3=[
+          axis[0]*number*stepMm,axis[1]*number*stepMm,axis[2]*number*stepMm,
+        ];
+        const others=project.wires.filter(w=>w.id!==wire.id);
+        const moved=segmentIndices.length>1
+          ?displaceSegmentGroup(physical,segmentIndices,delta,others)
+          :displaceSegment(physical,segmentIndex,delta,others);
         if(!moved||validateWireProposal(project,moved,
           project.wires.filter(w=>w.id!==wire.id),componentObstacles(project)).length){
           setInvalid(true);candidate.current=null;onPreview(null);return;
@@ -109,6 +123,8 @@ function SegmentHandle({axis,center,stepMm,project,wire,segmentIndex,muted,
       onFinish:commit=>{
         drag.current=null;
         onGesture(false);
+        onHover(false);
+        document.body.style.cursor='';
         if(commit&&candidate.current)useEditor.getState().commitWireSegmentDrag(candidate.current);
         candidate.current=null;
         onPreview(null);
@@ -120,11 +136,21 @@ function SegmentHandle({axis,center,stepMm,project,wire,segmentIndex,muted,
   };
   return <group position={center} ref={group}
     onPointerDown={muted?undefined:begin}
-    onPointerOver={event=>{event.stopPropagation();setHovered(true);}}
-    onPointerOut={event=>{event.stopPropagation();setHovered(false);}}
+    onPointerOver={event=>{
+      event.stopPropagation();
+      setHovered(true);
+      onHover(true);
+      if(!drag.current)document.body.style.cursor='grab';
+    }}
+    onPointerOut={event=>{
+      event.stopPropagation();
+      setHovered(false);
+      onHover(false);
+      if(!drag.current)document.body.style.cursor='';
+    }}
     onClick={event=>event.stopPropagation()}>
     <group quaternion={quat}>
-      <AxisHandleVisual color={color} opacity={muted ? 0.1 : hovered ? 1 : 0.82}
+      <AxisHandleVisual color={color} opacity={muted ? 0.1 : passiveDim ? 0.5 : hovered ? 1 : 0.82}
         shaftLength={arrowLength} shaftCenterY={arrowLength/2+.16}
         shaftRadius={hovered ? .19 : .14} headCenterY={arrowLength+.16}
         headRadius={hovered ? .47 : .38} headHeight={.72}
@@ -145,31 +171,46 @@ function SegmentHandle({axis,center,stepMm,project,wire,segmentIndex,muted,
 /** Segment editing uses one constrained pointer gesture and one document
  * commit. The endpoint anchors are immutable; the pure solver reconnects
  * adjoining orthogonal elbows. */
-export function WireSegmentGizmo({project,wire,segmentIndex,onPreview,onGesture}:{
+export function WireSegmentGizmo({project,wire,segmentIndex,segmentIndices,onPreview,onGesture}:{
   project:ProjectDocument;wire:WirePath;segmentIndex:number;
+  segmentIndices:readonly number[];
   onPreview:(wire:WirePath|null)=>void;
   onGesture:(active:boolean)=>void;
 }) {
   const [active,setActive]=useState<number|null>(null);
+  const [hoveredHandle,setHoveredHandle]=useState<number|null>(null);
+  const selected=segmentIndices.length?segmentIndices:[segmentIndex];
   const a=wire.points[segmentIndex],b=wire.points[segmentIndex+1];
   if(!a||!b)return null;
   const axis=[0,1,2].find(i=>Math.abs(a[i]-b[i])>1e-5);
   if(axis===undefined)return null;
-  const center:Vec3=[(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2];
+  const center:Vec3=selected.reduce<Vec3>((sum,index)=>{
+    const from=wire.points[index],to=wire.points[index+1];
+    if(!from||!to)return sum;
+    return [sum[0]+(from[0]+to[0])/2,
+      sum[1]+(from[1]+to[1])/2,sum[2]+(from[2]+to[2])/2];
+  },[0,0,0]).map(value=>value/selected.length) as unknown as Vec3;
   const diameter=wire.diameterMm??.54;
   const stepY=diameter+.12;
   const board=project.boardInstances?.find(item=>item.id===
     (wire.start.boardId??'board-primary'));
   const pitch=board?.definition.pitchMm??project.board.pitchMm;
   const handles:[Vec3,number][]=[];
-  if(axis!==0)handles.push([[1,0,0],pitch], [[-1,0,0],pitch]);
-  if(axis!==2)handles.push([[0,0,1],pitch], [[0,0,-1],pitch]);
-  if(axis!==1)handles.push([[0,1,0],stepY], [[0,-1,0],stepY]);
+  if(axis!==0||selected.length>1)
+    handles.push([[1,0,0],pitch], [[-1,0,0],pitch]);
+  if(axis!==2||selected.length>1)
+    handles.push([[0,0,1],pitch], [[0,0,-1],pitch]);
+  if(axis!==1||selected.length>1)
+    handles.push([[0,1,0],stepY], [[0,-1,0],stepY]);
   return <>
     {handles.map(([direction,step],i)=><SegmentHandle
       key={i} axis={direction} center={center} stepMm={step}
       wire={wire} project={project} segmentIndex={segmentIndex}
+      segmentIndices={selected}
       muted={active!==null&&active!==i}
+      passiveDim={active===null&&hoveredHandle!==null&&hoveredHandle!==i}
+      onHover={value=>setHoveredHandle(current=>
+        value?i:current===i?null:current)}
       onPreview={onPreview}
       onGesture={state=>{
         setActive(current=>state?i:current===i?null:current);
