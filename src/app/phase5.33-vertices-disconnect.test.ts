@@ -13,6 +13,32 @@ function twoEndedWire(){
 }
 
 describe('vertex and edge CAD selection',()=>{
+  it('automatically shows extrusion on a new active wire and tracks its last point',()=>{
+    useEditor.getState().setTool('wire');
+    useEditor.getState().startWire(hole(5,5));
+    const before=useEditor.getState();
+    expect(before.activeWireId).toBe(before.document.wires[0].id);
+    expect(before.selectedWireVertexIndex)
+      .toBe(before.document.wires[0].points.length-1);
+    expect(before.selectedWireVertexIndices).toEqual([
+      before.document.wires[0].points.length-1,
+    ]);
+    expect(before.extendActiveWire('up',1)).toBe(true);
+    const after=useEditor.getState();
+    expect(after.selectedWireVertexIndex)
+      .toBe(after.document.wires[0].points.length-1);
+    expect(after.activeWireId).toBe(before.activeWireId);
+  });
+  it('restores default extrusion when Pliers is turned off',()=>{
+    useEditor.getState().setTool('wire');
+    useEditor.getState().startWire(hole(5,5));
+    useEditor.getState().toggleWireCutMode();
+    expect(useEditor.getState().activeWireId).toBeNull();
+    useEditor.getState().toggleWireCutMode();
+    const state=useEditor.getState();
+    expect(state.activeWireId).toBe(state.document.wires[0].id);
+    expect(state.selectedWireVertexIndex).toBe(state.document.wires[0].points.length-1);
+  });
   it('selects an open endpoint as extrusion, and an interior vertex as movement',()=>{
     useEditor.getState().setTool('wire');
     useEditor.getState().startWire(hole(5,5));
