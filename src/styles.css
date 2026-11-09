@@ -147,6 +147,41 @@ button svg { flex: 0 0 auto; }
 .tree-eye { background: transparent; border: 0; width: 24px; height: 24px; display: grid; place-items: center; color: #7a8795; border-radius: 3px; margin-right: 5px; }
 .tree-eye:hover { color: #2d3745; background: #dce8fb; }
 .tree-message { padding: 5px 4px 8px 56px; color: #9ba4ae; font-size: 10.5px; font-style: italic; }
+/* Phase 5: KiCad net browser with physical completion status and pin drill-down. */
+.net-entry .tree-line-label { font:550 10.5px var(--mono); }
+.net-swatch { width:10px;height:10px;flex:0 0 10px;border-radius:3px;
+  border:1px solid #0002; }
+.net-pin-count { font:10px var(--mono); color:#8792a0; flex:0 0 auto; }
+.net-status { flex:0 0 auto; min-width:23px;text-align:right;
+  padding-right:7px; font:650 9px var(--mono);white-space:nowrap; }
+.net-status.incomplete { color:#b34c43; }
+.net-status.complete { color:#3a8064; }
+.tree-line.depth-3.net-pin { padding-left:56px;min-height:23px;
+  gap:7px;font-size:10.5px; }
+.net-pin .tree-line-label { color:#6d7786; }
+.net-pin .tree-line-label strong { color:#3f5064;font-family:var(--mono); }
+.net-pin-dot { width:7px;height:7px;flex:0 0 7px;border-radius:50%;
+  border:1px solid #4e9a75;background:#68b494; }
+.net-pin-dot.missing { border-color:#c9944f;background:#f2c47c; }
+/* Net Properties use the same compact CAD inspector treatment. */
+.net-color-heading {font-size:11px;color:#657488;margin:10px 0 5px;}
+.net-color-palette {display:grid;grid-template-columns:repeat(6,26px);
+  gap:8px;padding:3px 3px 9px;}
+.net-color-option {width:26px;height:26px;border:1px solid rgba(16,34,52,.28);
+  border-radius:5px;display:flex;align-items:center;justify-content:center;
+  cursor:pointer;padding:0;box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);}
+.net-color-option:hover {transform:scale(1.1);}
+.net-color-option[aria-pressed="true"] {outline:2px solid #2867b5;
+  outline-offset:2px;}
+.net-color-option:focus-visible {outline:2px solid #2867b5;
+  outline-offset:2px;}
+.net-color-auto {color:white;border-style:dashed;}
+.net-color-auto svg {filter:drop-shadow(0 1px 2px rgba(0,0,0,.65));}
+.net-inspector-pin {display:flex;align-items:center;justify-content:space-between;
+  padding:5px 0;gap:12px;border-bottom:1px solid #eff1f4;font:10.5px var(--mono);}
+.net-inspector-pin span:first-child {color:#34455f;}
+.net-inspector-pin .resolved {color:#398567;font:10px var(--mono);}
+.net-inspector-pin .unresolved {color:#b47936;font:10px var(--mono);}
 .wire-entry { cursor: pointer; }
 .wire-marker { width: 10px; height: 10px; border-radius: 2px; flex: 0 0 auto; background: #db874c; border: 1px solid #bf6c35; }
 .wire-open { color: #b28447; font-size: 9px; letter-spacing: .3px; margin-right: 7px; }
@@ -178,6 +213,18 @@ button svg { flex: 0 0 auto; }
 .viewport-wrap { flex: 1; min-height: 0; position: relative; overflow: hidden; background: #f1f3f6; }
 .cad-canvas { position: absolute; inset: 0; }
 .cad-canvas canvas { display: block; width: 100%; height: 100%; outline: none; }
+.cad-projection-toggle {
+  position:absolute;top:12px;right:12px;z-index:15;
+  display:flex;align-items:center;justify-content:center;gap:7px;
+  min-height:32px;padding:6px 11px;border:1px solid #becbd8;
+  border-radius:6px;background:rgba(255,255,255,.94);
+  box-shadow:0 2px 9px rgba(34,52,70,.16);
+  color:#33465e;font-family:inherit;font-size:11px;font-weight:600;cursor:pointer;
+}
+.cad-projection-toggle:hover {border-color:#7c9ac9;background:#f1f6ff;color:#2259a7;}
+.cad-projection-toggle[aria-pressed="true"] {border-color:#92acd3;color:#2259a7;}
+.cad-projection-toggle:focus-visible {outline:2px solid #508aea;outline-offset:2px;}
+
 /* Loading belongs to the 3D viewport. Foreground operations blur the
  * rendered scene, while background model conversion never blocks editing. */
 .viewport-loading-overlay {
@@ -832,6 +879,7 @@ button svg { flex: 0 0 auto; }
 .assembly-view-trigger {display:flex;align-items:center;gap:3px;height:29px;min-width:44px;
   justify-content:center;padding:0 7px;background:transparent;border:1px solid transparent;
   border-radius:4px;color:#627080;cursor:pointer;}
+
 .assembly-view-trigger:hover,.assembly-view-trigger.open {color:#235fca;background:#e6edf9;
   border-color:#d2e0f5;}
 .assembly-view-trigger:focus-visible,.assembly-view-dropdown button:focus-visible {
@@ -1244,3 +1292,28 @@ button.component-lock-icon:focus-visible {outline:2px solid #3478e8;outline-offs
 /* Borderless native window edges remain available for resize during startup. */
 .startup-gate {pointer-events:none;}
 .startup-gate .startup-dialog {pointer-events:auto;}
+
+
+/* Phase 5: electrical wire operations share the existing inspector language. */
+.phase5-static-heading {cursor:default;pointer-events:none;}
+.phase5-actions,.phase5-axis-grid {display:grid;gap:6px;margin:7px 0;}
+.phase5-actions {grid-template-columns:repeat(2,minmax(0,1fr));}
+.phase5-axis-grid {grid-template-columns:repeat(3,minmax(0,1fr));}
+.phase5-actions button,.phase5-axis-grid button,.phase5-junction button,
+.phase5-tap-button {font:inherit;font-size:11px;padding:6px 8px;
+  color:#345475;background:#f8fafd;border:1px solid #cbd7e6;
+  border-radius:5px;cursor:pointer;}
+.phase5-actions button:hover:not(:disabled),.phase5-axis-grid button:hover:not(:disabled),
+.phase5-junction button:hover:not(:disabled),.phase5-tap-button:hover:not(:disabled){
+  background:#e7effb;border-color:#8baed5;}
+.phase5-actions button:disabled,.phase5-axis-grid button:disabled {
+  opacity:.43;cursor:default;}
+.phase5-junction {display:flex;align-items:center;justify-content:space-between;
+  gap:8px;font-size:11px;padding:5px 0;border-bottom:1px solid #e2e8f0;}
+.phase5-tap-button {display:block;width:100%;margin:5px 0;text-align:left;}
+.inspector-board-choice select {display:block;width:100%;padding:7px 9px;
+  border:1px solid #cbd7e6;border-radius:5px;background:#fff;
+  color:#334255;font-size:11px;min-width:0;}
+.phase5-actions button:focus-visible,.phase5-axis-grid button:focus-visible,
+.phase5-junction button:focus-visible,.phase5-tap-button:focus-visible,
+.inspector-board-choice select:focus-visible {outline:2px solid #4188d6;outline-offset:2px;}

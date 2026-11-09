@@ -1,0 +1,226 @@
+import type {PhysicalWire} from '../model/wire';
+import {assemblyBoards,type BoardInstance,type ProjectDocument} from '../../domain/document';
+import {boardPhysicalSize} from '../../domain/board-assembly';
+import {worldToBoardXZ,drilledHoleAtLocalXZ,boardHoleWorld} from '../../domain/geometry/board-frames';
+import type {Vec3} from '../../domain/geometry';
+import {closestSegmentDistance,equal,orthogonal,onSegment,EPS} from './geometry';
+
+export interface RouteCollision {
+  code:'degenerate'|'diagonal'|'self-contact'|'other-wire'|'substrate'|'component';
+  index:number;
+  otherWireId?:string;
+  componentId?:string;
+}
+/** Pure conductor clearance. Intended electrical contacts are represented
+ * explicitly elsewhere, not inferred from crossed cylinders. */
+export function validateConductorGeometry(
+  wire:PhysicalWire,
+  otherWires:readonly PhysicalWire[],
+  clearanceMm=.1,
+  isIntentionalContact?:(
+    otherWire:PhysicalWire,index:number,otherIndex:number,
+  )=>boolean,
+):RouteCollision[] {
+  const errors:RouteCollision[]=[];
+  const points=wire.points;
+  for(let i=0;i<points.length-1;i++){
+    const a=points[i],b=points[i+1];
+    if(equal(a,b)){errors.push({code:'degenerate',index:i});continue;}
+    if(!orthogonal(a,b)){errors.push({code:'diagonal',index:i});continue;}
+    if(i>0){
+      const before=points[i-1];
+      const axis=[0,1,2].find(k=>Math.abs(a[k]-b[k])>EPS)!;
+      if(before&&[0,1,2].every(k=>k===axis||Math.abs(a[k]-before[k])<EPS)&&
+        (a[axis]-before[axis])*(b[axis]-a[axis]) < -EPS){
+        errors.push({code:'self-contact',index:i});
+        continue;
+      }
+    }
+    for(let j=0;j<i-1;j++){
+      if(!orthogonal(points[j],points[j+1]))continue;
+      const dist=closestSegmentDistance(a,b,points[j],points[j+1]);
+      if(dist<wire.diameterMm+clearanceMm-EPS)
+        errors.push({code:'self-contact',index:i});
+    }
+    for(const other of otherWires){
+      if(other.id===wire.id)continue;
+      for(let j=0;j<other.points.length-1;j++){
+        if(closestSegmentDistance(a,b,other.points[j],other.points[j+1])<
+          (wire.diameterMm+other.diameterMm)/2+clearanceMm-EPS &&
+          !isIntentionalContact?.(other,i,j)){
+          errors.push({code:'other-wire',index:i,otherWireId:other.id});
+          break;
+        }
+      }
+    }
+  }
+  return errors;
+}
+
+/** Clip an axis-aligned conductor against the solid substrate's expanded
+ * three-dimensional envelope, after transforming to each board frame.
+ * Valid vertical drilled-hole entries are the sole allowed penetration.
+ */
+function intersectsBoardSolid(a:Vec3,b:Vec3,board:BoardInstance,radius:number):boolean {
+  const [ax,az]=worldToBoardXZ(board,a[0],a[2]);
+  const [bx,bz]=worldToBoardXZ(board,b[0],b[2]);
+  const [width,depth]=boardPhysicalSize(board.definition);
+  let low=0,high=1;
+  const clip=(x0:number,x1:number,min:number,max:number):boolean=>{
+    const d=x1-x0;
+    if(Math.abs(d)<EPS)return x0>=min&&x0<=max;
+    const t0=(min-x0)/d,t1=(max-x0)/d;
+    low=Math.max(low,Math.min(t0,t1));
+    high=Math.min(high,Math.max(t0,t1));
+    return low<=high;
+  };
+  return clip(ax,bx,-width/2-radius,width/2+radius)&&
+    clip(az,bz,-depth/2-radius,depth/2+radius)&&
+    clip(a[1],b[1],-board.definition.thicknessMm-radius,radius);
+}
+export function validateBoardGeometry(
+  project:ProjectDocument,
+  wire:PhysicalWire,
+  clearanceMm=.08,
+):RouteCollision[] {
+  const errors:RouteCollision[]=[];
+  const r=wire.diameterMm/2+clearanceMm;
+  const owner=assemblyBoards(project).find(b=>b.id===wire.start.boardId);
+  // This V2 route is on one face of the board. A drilled hole can terminate
+  // a lead but must never be an unrestricted tunnel to the opposite face.
+  // The check is independent of whether the crossing happens to coincide
+  // with the hole lattice.
+  if(owner){
+    const surface=wire.start.face==='top'?.06:
+      -owner.definition.thicknessMm-.06;
+    if(wire.points.some(p=>wire.start.face==='top'
+      ?p[1]<surface-EPS:p[1]>surface+EPS))
+      errors.push({code:'substrate',index:0});
+  }
+  for(let i=0;i<wire.points.length-1;i++){
+    const a=wire.points[i],b=wire.points[i+1];
+    for(const board of assemblyBoards(project)){
+      if(!intersectsBoardSolid(a,b,board,r))continue;
+      if(Math.hypot(b[0]-a[0],b[2]-a[2])>EPS){
+        errors.push({code:'substrate',index:i});continue;
+      }
+      const [x,z]=worldToBoardXZ(board,a[0],a[2]);
+      const hole=drilledHoleAtLocalXZ(board.definition,x,z);
+      if(!hole){
+        errors.push({code:'substrate',index:i});continue;
+      }
+      const [hx,,hz]=boardHoleWorld(board,hole);
+      if(Math.hypot(hx-a[0],hz-a[2])>EPS ||
+        wire.diameterMm>board.definition.holeRadiusMm*2-.04)
+        errors.push({code:'substrate',index:i});
+    }
+  }
+  return errors;
+}
+/** Geometry-neutral envelopes obtained from loaded 3D model parts.
+ * Three.js stays outside the pure wire engine. Distances are millimetres.
+ */
+export interface ComponentObstacle {
+  componentId:string;
+  min:Vec3;
+  max:Vec3;
+}
+function segmentIntersectsEnvelope(
+  a:Vec3,b:Vec3,obstacle:ComponentObstacle,radius:number,
+):boolean {
+  let t0=0,t1=1;
+  for(let i=0;i<3;i++){
+    const min=obstacle.min[i]-radius,max=obstacle.max[i]+radius;
+    const d=b[i]-a[i];
+    if(Math.abs(d)<EPS){
+      if(a[i]<min||a[i]>max)return false;
+      continue;
+    }
+    const near=Math.min((min-a[i])/d,(max-a[i])/d);
+    const far=Math.max((min-a[i])/d,(max-a[i])/d);
+    t0=Math.max(t0,near);
+    t1=Math.min(t1,far);
+    if(t0>t1)return false;
+  }
+  return true;
+}
+export function validateComponentGeometry(
+  wire:PhysicalWire,obstacles:readonly ComponentObstacle[],
+  clearanceMm=.08,
+):RouteCollision[] {
+  const faults:RouteCollision[]=[];
+  const radius=wire.diameterMm/2+clearanceMm;
+  for(let index=0;index<wire.points.length-1;index++){
+    const a=wire.points[index],b=wire.points[index+1];
+    // Only the solder collar at a real endpoint is exempt. A long lead
+    // travelling through a loaded 3D body still collides beyond that collar.
+    const vertical=Math.hypot(b[0]-a[0],b[2]-a[2])<EPS;
+    const firstLead=vertical&&index===0;
+    const lastLead=vertical&&wire.end.kind==='connected'&&
+      index===wire.points.length-2;
+    let from=a,to=b;
+    if(firstLead||lastLead){
+      const length=Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2]);
+      const collarMm=wire.diameterMm+2*clearanceMm;
+      if(length<=collarMm)continue;
+      const ratio=collarMm/length;
+      if(firstLead)from=[
+        a[0]+ratio*(b[0]-a[0]),a[1]+ratio*(b[1]-a[1]),
+        a[2]+ratio*(b[2]-a[2]),
+      ];
+      if(lastLead)to=[
+        b[0]-ratio*(b[0]-a[0]),b[1]-ratio*(b[1]-a[1]),
+        b[2]-ratio*(b[2]-a[2]),
+      ];
+    }
+    for(const obstacle of obstacles){
+      if(segmentIntersectsEnvelope(from,to,obstacle,radius)){
+        faults.push({code:'component',index,componentId:obstacle.componentId});
+        break;
+      }
+    }
+  }
+  return faults;
+}
+/** A contact is permitted only when it is a declared solder location.
+ * Two independently anchored wires may share the same soldered board hole;
+ * crossing cylinders on different axes require an explicit wire-wire joint.
+ * Other accidental intersections remain physical collisions.
+ */
+function sameAnchor(a:PhysicalWire,b:PhysicalWire):boolean {
+  const anchors=(wire:PhysicalWire)=>[
+    wire.start,...(wire.end.kind==='connected'?[wire.end.anchor]:[]),
+  ];
+  return anchors(a).some(x=>anchors(b).some(y=>
+    x.boardId===y.boardId&&x.hole.row===y.hole.row&&
+    x.hole.column===y.hole.column));
+}
+function sharedEndSegment(wire:PhysicalWire,index:number):boolean {
+  return index===0 || (wire.end.kind==='connected'&&index===wire.points.length-2);
+}
+function axisOf(from:Vec3,to:Vec3):number {
+  return [0,1,2].findIndex(k=>Math.abs(from[k]-to[k])>EPS);
+}
+export function validateWireProposal(
+  project:ProjectDocument,wire:PhysicalWire,others:readonly PhysicalWire[],
+  obstacles:readonly ComponentObstacle[]=[],
+):RouteCollision[] {
+  const allow=(other:PhysicalWire,i:number,j:number):boolean=>{
+    const a=wire.points[i],b=wire.points[i+1];
+    const c=other.points[j],d=other.points[j+1];
+    if(sameAnchor(wire,other)&&sharedEndSegment(wire,i)&&
+      sharedEndSegment(other,j) &&
+      axisOf(a,b)===1&&axisOf(c,d)===1)return true;
+    if(axisOf(a,b)===axisOf(c,d))return false;
+    return (project.junctions??[]).some(junction=>
+      junction.kind==='solderedTap' &&
+      junction.wireIds.includes(wire.id)&&junction.wireIds.includes(other.id)&&
+      onSegment(junction.pointMm,a,b,.08) &&
+      onSegment(junction.pointMm,c,d,.08));
+  };
+  return [
+    ...validateConductorGeometry(wire,others,.1,allow),
+    ...validateBoardGeometry(project,wire),
+    ...validateComponentGeometry(wire,obstacles),
+  ];
+}

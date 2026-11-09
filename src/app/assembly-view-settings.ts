@@ -1,11 +1,14 @@
 /** Per-device viewport display preferences, deliberately not embedded in the
  * KiCad/ProtoCad project document. Hidden objects remain part of the design. */
-export type AssemblyLayer = 'footprintComponentSide'|'footprintSolderSide'|'components'|'wires'|'board'|'grid';
+export type AssemblyLayer = 'footprintComponentSide'|'footprintSolderSide'|'components'|'wires'|'airwires'|'board'|'copper'|'solder'|'grid';
+import type {CameraProjection} from '../viewport/camera-projection';
+
 export type AssemblyDisplayStyle = 'shaded'|'unshaded'|'wireframe'|'transparent-edges';
 export type AssemblyVisibility = Record<AssemblyLayer,boolean>;
 export interface AssemblyViewSettings {
   visibility:AssemblyVisibility;
   style:AssemblyDisplayStyle;
+  projection:CameraProjection;
 }
 export const ASSEMBLY_VIEW_KEY='protocad.assembly-view';
 export const DEFAULT_ASSEMBLY_VIEW:AssemblyViewSettings={
@@ -14,13 +17,17 @@ export const DEFAULT_ASSEMBLY_VIEW:AssemblyViewSettings={
     footprintSolderSide:true,
     components:true,
     wires:true,
+    airwires:true,
     board:true,
+    copper:true,
+    solder:true,
     grid:true,
   },
   style:'shaded',
+  projection:'perspective',
 };
 export const ASSEMBLY_LAYERS:readonly AssemblyLayer[]=[
-  'footprintComponentSide','footprintSolderSide','components','wires','board','grid',
+  'footprintComponentSide','footprintSolderSide','components','wires','airwires','board','copper','solder','grid',
 ];
 export const DISPLAY_STYLES:readonly AssemblyDisplayStyle[]=[
   'shaded','unshaded','wireframe','transparent-edges',
@@ -32,7 +39,8 @@ export function isAssemblyDisplayStyle(value:unknown):value is AssemblyDisplaySt
 
 export function parseAssemblyViewSettings(value:unknown):AssemblyViewSettings {
   if(!value || typeof value!=='object' || Array.isArray(value))
-    return {visibility:{...DEFAULT_ASSEMBLY_VIEW.visibility},style:'shaded'};
+    return {...DEFAULT_ASSEMBLY_VIEW,
+      visibility:{...DEFAULT_ASSEMBLY_VIEW.visibility}};
   const input=value as Record<string,unknown>;
   const rawVisibility=input.visibility && typeof input.visibility==='object'
     && !Array.isArray(input.visibility)
@@ -48,6 +56,7 @@ export function parseAssemblyViewSettings(value:unknown):AssemblyViewSettings {
   return {
     visibility,
     style:isAssemblyDisplayStyle(input.style)?input.style:'shaded',
+    projection:input.projection==='orthographic'?'orthographic':'perspective',
   };
 }
 export function loadAssemblyViewSettings(

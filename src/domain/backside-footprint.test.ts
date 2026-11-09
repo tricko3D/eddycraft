@@ -61,6 +61,15 @@ describe('opposite-face footprint silkscreen',()=>{
     expect(pad2Number.x).toBeGreaterThan(footprint.pads[1].atMm[0]);
     expect(pad2Number.align).toBe('left');
   });
+  it('keeps footprint pin numbers and net labels readable at ordinary board zoom',()=>{
+    const guide=buildBacksideFootprintLegend(footprint,component);
+    const pinNumbers=guide.labels.filter(label=>label.role==='number');
+    const netLabels=guide.labels.filter(label=>label.role==='net');
+    expect(pinNumbers.length).toBeGreaterThan(0);
+    expect(netLabels.length).toBeGreaterThan(0);
+    expect(pinNumbers.every(label=>label.fontMm>=1)).toBe(true);
+    expect(netLabels.every(label=>label.fontMm>=1)).toBe(true);
+  });
   it('reserves enough texture bounds for net labels extending beyond body',()=>{
     const legend=buildBacksideFootprintLegend(footprint,component);
     expect(legend.bounds[0]).toBeLessThan(footprint.boundsMm[0]);

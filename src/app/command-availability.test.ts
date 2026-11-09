@@ -20,41 +20,45 @@ describe('contextual CAD commands',()=>{
     const mixed=commandContextFromState(state);
     expect(mixed.placedComponent).toBe(true);
     expect(mixed.movableSelection).toBe(false);
-    expect(commandAvailable('move-component',mixed)).toBe(false);
+    expect(commandAvailable('move-component',mixed)).toBe(true);
+    // The command is exposed so it can await a new target, but a mixed
+    // locked group is still rejected when actually entering Move.
     // Bulk-unplace is a different command and explicitly removes unlocked parts.
     expect(commandAvailable('unplace-component',mixed)).toBe(true);
     const allPlaced=commandContextFromState({...state,selectedComponentIds:['A']});
     expect(commandAvailable('move-component',allPlaced)).toBe(true);
     const unplaced=commandContextFromState({...state,selectedComponentIds:['A','C']});
-    expect(commandAvailable('move-component',unplaced)).toBe(false);
+    expect(commandAvailable('move-component',unplaced)).toBe(true);
   });
 
   it('hides unavailable and redundant actions entirely',()=>{
-    for(const command of ['place-component','rotate-component','move-component',
+    for(const command of ['place-component','rotate-component',
       'unplace-component','view-3d-model','delete-wire','finish-wire',
       'export-glb','measure']) {
       expect(commandAvailable(command,base),command).toBe(false);
     }
     expect(commandAvailable('select',base)).toBe(true);
+    expect(commandAvailable('move-component',base)).toBe(true);
     expect(commandAvailable('wire',base)).toBe(true);
   });
-  it('reveals Move/Unplace only after a physically placed part is selected',()=>{
+  it('reveals Unplace only after a physically placed part is selected, while Move stays armed',()=>{
     const context={...base,selectedComponentId:'U1',placedComponent:true};
     expect(commandAvailable('move-component',context)).toBe(true);
     expect(commandAvailable('unplace-component',context)).toBe(true);
     expect(commandAvailable('view-3d-model',context)).toBe(true);
     expect(commandAvailable('delete-wire',context)).toBe(false);
   });
-  it('hides Move and Unplace for a locked part without hiding model inspection',()=>{
+  it('keeps pick-first Move visible but hides Unplace for locked parts',()=>{
     const locked={...base,selectedComponentId:'U1',placedComponent:true,
       lockedPlacement:true};
-    expect(commandAvailable('move-component',locked)).toBe(false);
+    expect(commandAvailable('move-component',locked)).toBe(true);
     expect(commandAvailable('unplace-component',locked)).toBe(false);
     expect(commandAvailable('view-3d-model',locked)).toBe(true);
   });
   it('hides wire mutations when another mode owns the transaction',()=>{
     const duringMove={...base,editorMode:'component-move' as const,history:2,
       selectedWireId:'wire',activeWireId:'wire'};
+    expect(commandAvailable('move-component',duringMove)).toBe(true);
     expect(commandAvailable('delete-wire',duringMove)).toBe(false);
     expect(commandAvailable('finish-wire',duringMove)).toBe(false);
     expect(commandAvailable('undo',duringMove)).toBe(true);
