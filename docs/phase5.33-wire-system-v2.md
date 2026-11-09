@@ -15,7 +15,7 @@
 
 **Additional hardening in this pass:** collision-checked raised dogleg fallback when both one-bend routes are blocked; mutual collision validation between all pieces created by a double cut; and automatic two-cut removal validated by the same geometry rules as the commit. Corresponding regression tests have been added.
 
-**Manual checkpoint:** [Phase 5 native testing, one case at a time](phase5-native-testing-checkpoint.md). The highest-priority regression is case 11: dragging the temporary cube must move that vertex alone, not the original open tip or entire segment.
+**Manual checkpoint:** [Phase 5 native testing, one case at a time](phase5-native-testing-checkpoint.md). The vertex drag regression is case 11. Cases 10, 13, and 31 additionally verify that straight vertices persist after deselection and that Save reviews and merges them.
 
 **Outstanding acceptance:** `npm run verify:local` (TypeScript, frontend tests, production build and Rust tests), native mouse/trackpad behavior on macOS and Windows, complete interaction matrix from §5.33.8, and resolving any failures. The draft PR must remain unmerged until these gates pass. GitHub Actions remains disabled and backed up as `.github/workflows/verify.yml.bak`.
 
@@ -172,7 +172,9 @@ Required invariants:
 
 A single solver should reconstruct needed adjoining orthogonal bends instead of translating vertices into unintended diagonal segments.
 
-**Contextual S, Add vertex at cursor:** The existing S actions menu exposes a grayed-out Add vertex at cursor item if the pointer is not over an eligible internal section of a wire or is too close to an existing vertex. On valid hover, the item stages a cube at the closest point on the conductor centreline. The inserted collinear point remains transient and does **not** modify the document. Dragging the cube reconstructs the orthogonal bends and commits the validated result. Leaving it unmoved or changing selection discards it, automatically merging the point back into the straight section. Ctrl/Cmd+S remains Save.
+**Contextual S, Add vertex at cursor:** The S actions menu grays out Add vertex at cursor without a valid interior wire hover. At a valid point it immediately inserts an editable collinear vertex and draws a cube. The cube **remains present after deselection and accepting the Wire edit session**. Moving it still creates the necessary orthogonal bends. Only Save & Merge All removes collinear vertices; actual bend vertices stay. Ctrl/Cmd+S remains Save.
+**Save review and merge:** Save collects all straight, non-bend internal vertices across every physical wire. If none exist, Save behaves as before. Otherwise the desktop displays a modal with a count, Previous/Next navigation that focuses the active vertex in 3D, glowing red cubes for other redundant vertices, and a glowing blue cube for the active one. Cancel preserves all editable vertices without writing. **Save & Merge All** removes only redundant collinear points, retains wire anchors, physical bends, junction references, and wire IDs, then writes the cleaned project. A failed native save does not mutate the working document. A successful cleanup is a single undoable document revision (or remains within the active Wire edit transaction). The generated recovery snapshot reflects the saved geometry.
+
 
 ## 5.33.5: Direct Segment Editing and Signed Elevation
 
