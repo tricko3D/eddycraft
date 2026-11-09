@@ -245,7 +245,7 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
               current&&next&&Math.hypot(...current.point.map((v,i)=>v-next.point[i]))<.03
                 ?current:next);
           }:undefined}
-          onDoubleClick={event=>{
+          onDoubleClick={()=>{
             if(!cutMode&&tool==='wire')selectWire(wire.id,undefined,false,true);
           }}
           onClick={event=>{
