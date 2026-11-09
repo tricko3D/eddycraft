@@ -275,7 +275,7 @@ function Scene({ visibility, displayStyle, projection, cameraCommand, navigation
         position={[0,cameraGridY(viewSide),0]} />}
       {visibility.board && <BoardsScene displayStyle={displayStyle} showCopper={visibility.copper}/>}
       {(visibility.wires||reviewingWireVertices) &&
-        <Wires displayStyle={displayStyle} showSolder={visibility.solder}/>} }
+        <Wires displayStyle={displayStyle} showSolder={visibility.solder}/>}
       <ElectricalOverlay showAirwires={visibility.airwires}/>
       {(visibility.components || visibility.footprintComponentSide ||
         visibility.footprintSolderSide) && <PlacedComponents
