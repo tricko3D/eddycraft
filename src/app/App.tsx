@@ -860,8 +860,8 @@ function Inspector({onChangeBoard,onRotateBoard}:{
               <PropertyRow label="Start" value={wire.start.face==='bottom'
                 ?'Underside drilled hole':'Top drilled hole'} />
               <PropertyRow label="End" value={wire.end.kind==='connected'
-                ?'Connected to '+wire.end.boardId+
-                  ', C'+(wire.end.hole.column+1)+', R'+(wire.end.hole.row+1)
+                ?'Connected to '+wire.end.anchor.boardId+
+                  ', C'+(wire.end.anchor.hole.column+1)+', R'+(wire.end.hole.row+1)
                 :'Open'} />
             </PropertySection>
             <ElectricalInspector wireId={wire.id}/>
