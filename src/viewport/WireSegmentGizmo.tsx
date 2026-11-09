@@ -4,7 +4,6 @@ import {useFrame,useThree,type ThreeEvent} from '@react-three/fiber';
 import * as THREE from 'three';
 import type {WirePath,ProjectDocument} from '../domain/document';
 import type {Vec3} from '../domain/geometry';
-import {physicalWireOf,physicalWiresOf} from '../wiring/editor/proposal-adapter';
 import {displaceSegment,signedElevationLevels} from '../wiring/engine/segments';
 import {validateWireProposal} from '../wiring/engine/collisions';
 import {useEditor} from '../app/store';
@@ -93,10 +92,10 @@ function SegmentHandle({axis,center,stepMm,project,wire,segmentIndex,muted,
           Math.round((dx*v.x+dy*v.y)/(v.x*v.x+v.y*v.y))));
         setSteps(number);
         if(number===0){candidate.current=null;setInvalid(false);onPreview(null);return;}
-        const physical=physicalWireOf(project,wire);
+        const physical=wire;
         const moved=displaceSegment(physical,segmentIndex,
           [axis[0]*number*stepMm,axis[1]*number*stepMm,
-            axis[2]*number*stepMm],physicalWiresOf(project).filter(w=>w.id!==wire.id));
+            axis[2]*number*stepMm],project.wires.filter(w=>w.id!==wire.id));
         if(!moved||validateWireProposal(project,moved,
           physicalWiresOf(project).filter(w=>w.id!==wire.id)).length){
           setInvalid(true);candidate.current=null;onPreview(null);return;
