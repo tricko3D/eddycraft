@@ -82,23 +82,29 @@ export function cadHitPriority(hit:CadIntersection,preferWires=false):number {
 export function sortCadIntersections<T extends CadIntersection>(
   hits:T[],preferWires=false,preferredWireId:string|null=null,
 ):T[] {
+  // Compute the closest surface once. Pairwise "within tolerance" comparisons
+  // are not transitive and can reorder the same geometry between pointer moves.
+  const front=hits.reduce((min,hit)=>
+    cadHitPriority(hit,preferWires)>=100?min:Math.min(min,hit.distance),Infinity);
+  const priority=(tag:CadPickTag|null)=>{
+    if(!tag)return 0;
+    if(preferWires&&tag.kind==='wire')
+      return (tag.id===preferredWireId?200:100)+
+        (tag.vertexIndex===undefined?0:10);
+    return tag.kind==='wire'?3:tag.kind==='hole'?2:1;
+  };
   return [...hits].sort((a,b)=>{
     const aGizmo=cadHitPriority(a,preferWires)>=100;
     const bGizmo=cadHitPriority(b,preferWires)>=100;
     if(aGizmo!==bGizmo)return aGizmo?-1:1;
+    if(aGizmo&&bGizmo)return a.distance-b.distance;
+    const aLayer=a.distance<=front+PICK_SURFACE_TOLERANCE_MM?0:1;
+    const bLayer=b.distance<=front+PICK_SURFACE_TOLERANCE_MM?0:1;
+    if(aLayer!==bLayer)return aLayer-bLayer;
+    if(aLayer===1&&a.distance!==b.distance)return a.distance-b.distance;
+    const rankDiff=priority(tagFor(b.object))-priority(tagFor(a.object));
+    if(rankDiff)return rankDiff;
     const distanceDiff=a.distance-b.distance;
-    if(Math.abs(distanceDiff)>PICK_SURFACE_TOLERANCE_MM)return distanceDiff;
-    const aTag=tagFor(a.object),bTag=tagFor(b.object);
-    const priority=(tag:CadPickTag|null)=>{
-      if(!tag)return 0;
-      if(preferWires&&tag.kind==='wire'){
-        return (tag.id===preferredWireId?200:100)+
-          (tag.vertexIndex===undefined?0:10);
-      }
-      return tag.kind==='wire'?3:tag.kind==='hole'?2:1;
-    };
-    const priorityDiff=priority(bTag)-priority(aTag);
-    if(priorityDiff)return priorityDiff;
     if(distanceDiff)return distanceDiff;
     const ak=selectionForIntersection(a),bk=selectionForIntersection(b);
     return (ak?selectionKey(ak):'').localeCompare(
