@@ -1293,10 +1293,10 @@ export const useEditor = create<EditorState>((set, get) => ({
         notice:'Cannot separate boards while soldered wiring would need to move.'});
       return;
     }
-    set({...pushDocument(state,{...state.document,
+    const active=state.editSession??newEditSession(state,'board-join');
+    set({...pushDocument({...state,editSession:active},{...state.document,
       boardInstances:updated}),
       pendingEdgeJoin:null,selectedBoardId:targetId,
-      editSession:state.editSession??newEditSession(state,'board-join'),
       boardSelectionActive:true,notice:null});
   },
   cancelBoardJoin:()=>set({pendingEdgeJoin:null}),
@@ -1795,7 +1795,9 @@ export const useEditor = create<EditorState>((set, get) => ({
     if(!assemblyBoards(state.document).some(board=>board.id===id))
       return {notice:'The selected board no longer exists.'};
     return {...selectTarget({kind:'board'}),selectedBoardId:id,
-      pendingEdgeJoin:null,activeWireId:null,tool:'select' as const,pendingMoveTarget:false};
+      editSession:state.editSession??newEditSession(state,'board-join'),
+      pendingEdgeJoin:state.pendingEdgeJoin,activeWireId:null,
+      tool:'select' as const,pendingMoveTarget:false,notice:null};
   }),
   deleteWire: (id) => set((state) => {
     const decision=editorDecision(state,'delete-wire');
