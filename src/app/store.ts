@@ -1610,14 +1610,15 @@ export const useEditor = create<EditorState>((set, get) => ({
     if(!inserted||validatePhysicalProposal(state.document,inserted,
       state.document.wires.filter(w=>w.id!==wire.id),
       componentObstacles(state.document)))return false;
-    const vertex=hover.segmentIndex+1;
     // A collinear vertex is now real editable document geometry. It survives
     // deselection and is only merged when the user chooses Save & Merge All.
     set({...pushDocument(state,{...state.document,
       wires:state.document.wires.map(w=>w.id===wire.id?inserted:w)}),
       ...selectTarget({kind:'wire',id:wire.id}),
-      activeWireId:null,selectedWireVertexIndices:[vertex],
-      selectedWireVertexIndex:vertex,selectedWireSegmentIndex:null,
+      // Insertion is non-modal: the new cube is visible but deliberately
+      // *not* selected, and no movement gizmo appears until it is clicked.
+      activeWireId:null,selectedWireVertexIndices:[],
+      selectedWireVertexIndex:null,selectedWireSegmentIndex:null,
       selectedWireSegmentIndices:[],selectedWholeWire:false,
       pendingWireVertex:null,
       hoveredWireInsertion:null,shortcutOpen:false,notice:null});
