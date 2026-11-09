@@ -57,8 +57,13 @@ export function resolveDoubleCut(
     ...wire,id:ids[0],points:lastPoints,start:wire.end.anchor,
     end:{kind:'open'},
   }:null;
-  if(firstPoints.length<2||!tail||tail.points.length<2)return null;
-  if(resolution==='delete-middle')return [head,tail];
+  if(firstPoints.length<2||(tail&&tail.points.length<2))return null;
+  // The original wire may already have an open end. Cutting twice can
+  // isolate an unanchored middle and a loose free tail. In that case only
+  // the anchored head is persisted unless the user elects to solder the
+  // isolated middle to both selected board holes.
+  const anchoredOuters=tail?[head,tail]:[head];
+  if(resolution==='delete-middle')return anchoredOuters;
   const [a,b]=cut.anchors;
   if(!a||!b||!anchorPoint(project,a)||!anchorPoint(project,b))return null;
   const start=anchorPoint(project,a),end=anchorPoint(project,b);
@@ -74,7 +79,7 @@ export function resolveDoubleCut(
     id:ids[1],diameterMm:wire.diameterMm,points:middlePoints,
     start:a,end:{kind:'connected',anchor:b},
   };
-  return [head,tail,middle];
+  return [...anchoredOuters,middle];
 }
 
 /** The cut decision UI must not offer a resolution that the authoritative
