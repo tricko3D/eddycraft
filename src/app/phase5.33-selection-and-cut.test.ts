@@ -46,7 +46,7 @@ describe('Phase 5.33 cutting and multi-segment selection',()=>{
     expect(useEditor.getState().selectedWholeWire).toBe(true);
     expect(useEditor.getState().selectedWireSegmentIndex).toBeNull();
     expect(useEditor.getState().selectedWireSegmentIndices).toEqual(
-      [0,1,2,3]);
+      Array.from({length:wire.points.length-1},(_,i)=>i));
   });
   it('prioritizes actual wire geometry over drilled holes in Wire mode',()=>{
     const base=(pick:unknown,distance:number,instanceId?:number):CadIntersection=>({
