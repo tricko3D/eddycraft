@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
 import { useFrame, useThree } from '@react-three/fiber';
 import {Html} from '@react-three/drei';
+import {Unplug} from 'lucide-react';
 import * as THREE from 'three';
 import { useEditor } from '../app/store';
 import { axisFor, type ExtrusionDirection, type Vec3 } from '../domain/geometry';
@@ -555,6 +556,18 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
   const selectedWire=wires.find(wire=>wire.id===selectedId);
   const cutMode=useEditor(state=>state.wireCutMode);
   const firstCut=useEditor(state=>state.wireCutFirst);
+  const pendingDisconnectHole=useEditor(state=>state.pendingDisconnectHole);
+  const disconnectWireAtHole=useEditor(state=>state.disconnectWireAtHole);
+  const disconnectCandidates=useMemo(()=>{
+    if(!pendingDisconnectHole)return [];
+    const board=pendingDisconnectHole.boardId??assemblyBoards(project)[0].id;
+    const equals=(anchor:{boardId:string;hole:{column:number;row:number}})=>
+      anchor.boardId===board&&
+      anchor.hole.column===pendingDisconnectHole.column&&
+      anchor.hole.row===pendingDisconnectHole.row;
+    return wires.map((wire,index)=>({wire,index})).filter(({wire})=>
+      equals(wire.start)||(wire.end.kind==='connected'&&equals(wire.end.anchor)));
+  },[pendingDisconnectHole,wires,project]);
   const electrical=useMemo(()=>electricalForProject(project),[project]);
   const selectedNetId=useEditor(state=>state.selectedNetId);
   const tracedGroups=new Set<string>();
@@ -593,6 +606,38 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
           traced={tracedGroups.has(electrical.groups['wire:'+wire.id])}
           displayStyle={displayStyle} showSolder={showSolder}/>;
       })}
+      {pendingDisconnectHole&&disconnectCandidates.length>0&&
+        (() => {
+          const board=assemblyBoards(project).find(item=>
+            item.id===(pendingDisconnectHole.boardId??assemblyBoards(project)[0].id));
+          if(!board)return null;
+          const [x,,z]=boardHoleWorld(board,pendingDisconnectHole);
+          const y=pendingDisconnectHole.side==='bottom'
+            ?-board.definition.thicknessMm-1.5:1.5;
+          return <Html position={[x,y,z]} center
+            style={{pointerEvents:'auto'}} zIndexRange={[120,100]}>
+            <div onPointerDown={event=>event.stopPropagation()}
+              onClick={event=>event.stopPropagation()}
+              style={{display:'grid',gap:4,padding:6,
+                borderRadius:7,border:'1px solid #94a3b8',
+                background:'#f8fafc',boxShadow:'0 3px 14px #0005',
+                minWidth:148}}>
+              {disconnectCandidates.map(({wire,index})=>
+                <button key={wire.id} type="button"
+                  title={wire.end.kind==='open'
+                    ?'Continue the existing open wire endpoint'
+                    :'Disconnect this wire from the selected hole'}
+                  onClick={event=>{event.stopPropagation();disconnectWireAtHole(wire.id);}}
+                  style={{border:'1px solid #bfcbd9',borderRadius:5,
+                    display:'flex',alignItems:'center',gap:7,
+                    padding:'5px 7px',fontSize:12,color:'#27384d',
+                    background:'#fff',cursor:'pointer',whiteSpace:'nowrap'}}>
+                  <Unplug size={15}/>
+                  Wire {String(index+1).padStart(3,'0')}
+                </button>)}
+            </div>
+          </Html>;
+        })()}
       {showSolder&&(project.junctions??[]).filter(j=>j.kind==='solderedTap').map(j=>
         <mesh key={j.id} position={j.kind==='solderedTap'?j.pointMm:[0,0,0]}
           raycast={()=>null}>
