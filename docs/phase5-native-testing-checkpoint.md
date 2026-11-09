@@ -1,0 +1,63 @@
+# Phase 5 native testing checkpoint
+
+**Branch:** `phase5.33-wire-system-v2`, PR #20. **Status:** manual acceptance pending. Do not merge into dev until the user has tested the interactions and the local verification suite passes.
+
+This is the **current Phase 5 + Phase 5.33 behavior**, not the superseded Phase 5 inspector/legacy wire workflow. Keep GitHub Actions disabled. A recent `npm run verify:local` report from an earlier commit is not proof that this checkpoint passes.
+
+## How to record a run
+
+Run the cases **in order, one at a time**. Each has one small action and one visible expected result. Send back a result like `05 PASS` or `05 FAIL: clicking the cube moves the last segment`. Stop on a failure that prevents later cases, rather than guessing results. If a feature needs a KiCad import or a second board you do not have prepared, mark `N/A`.
+
+**Base project:** open or import an ordinary KiCad project with a drilled perfboard, at least two exposed holes a few columns apart, and one placed component. Where nets or airwires are tested, use a project with two placed pins sharing a named net. Begin each block in a fresh project or undo the previous destructive change as needed. Use the 3D Assembly view unless the case says otherwise.
+
+## A. Editing and first wire (01-07)
+
+- [ ] **01. Board selection:** Click an empty green substrate region. **Expected:** no board selection in the 3D viewport; choosing the board in Assembly Browser still selects it.
+- [ ] **02. Hole picking:** Click an exposed drilled hole. **Expected:** that exact visible hole is selected, not a component or an invisible hole underneath.
+- [ ] **03. Enter Wiring:** With that hole selected, press `W`. **Expected:** a wire starts at the hole; Wire toolbar and Accept/Discard are present; open-tip extrusion arrows appear automatically.
+- [ ] **04. Extrusion:** Pull a horizontal arrow once. **Expected:** only the open endpoint advances by one snapped step, the start hole stays anchored, and the arrows follow the new last vertex.
+- [ ] **05. Stop at substrate:** Pull the open endpoint toward and then beyond the opposite face of the board. **Expected:** any move that would cross the substrate is rejected.
+- [ ] **06. Nearby hole:** With an open tip lowered close to a target hole, click the nearby hole. **Expected:** a collision-free completion is found when unobstructed, possibly retracting the unfinished final lead, without crossing through the board.
+- [ ] **07. Re-enter a wire:** Select an unfinished wire, leave and re-enter Wire editing using `W`. **Expected:** its extrusion gizmo appears automatically at its open tip.
+
+## B. Edges, vertices and the reported regression (08-15)
+
+- [ ] **08. Stable hover:** Move slowly along a wire edge and hold the pointer still. **Expected:** black/yellow hover stripes stay stable, without flashing.
+- [ ] **09. Add vertex via S:** Hover the middle of a long straight edge and press `S`. **Expected:** `Add vertex at cursor` is enabled; at an endpoint or with no valid hovered edge, it is gray/disabled.
+- [ ] **10. Stage a cube:** Activate `Add vertex at cursor`. **Expected:** a cube appears at that exact projected spot with movement arrows; the wire itself has not yet changed.
+- [ ] **11. Critical vertex drag:** Click the **new cube**, then drag one perpendicular move arrow one snapped step. **Expected:** **that vertex alone moves**, adding bends on either side; the previous elbow and the last open endpoint remain where they were. **The entire straight segment must not translate or resume tip extrusion.**
+- [ ] **12. Undo vertex drag:** Undo case 11. **Expected:** the new bends disappear and the original straight conductor is restored.
+- [ ] **13. Unmoved vertex:** Stage another vertex with `S`, then click empty space without moving it. **Expected:** the temporary cube disappears; no extra saved vertex remains.
+- [ ] **14. Geometry selection:** Click an edge, then Ctrl-click (Cmd-click on macOS) a vertex or another edge. **Expected:** additive selection affects only those geometric elements; their grouped gizmo acts on that selection.
+- [ ] **15. Whole-wire selection:** Shift-click the wire. **Expected:** the whole conductor becomes selected, without changing its soldered anchor locations.
+
+## C. Picking, disconnecting and joining (16-19)
+
+- [ ] **16. Wire over pad:** Hover/click a visible wire directly in front of a pad, then rotate the camera so the pad is unobstructed. **Expected:** the front wire wins first; only the newly visible pad becomes selectable after rotation. Hidden rear layers are not cycled through.
+- [ ] **17. Occupied-hole W:** Select a hole already connected to a wire and press `W`. **Expected:** an in-scene disconnect icon appears, not a new duplicate wire.
+- [ ] **18. Disconnect:** Click that icon on a wire connected at both ends. **Expected:** it disconnects only that end and selects the new open tip with extrusion arrows.
+- [ ] **19. Join two wires:** Make two separate wires with open endpoints, activate one open endpoint, then click the other. **Expected:** `Join wires` appears on hover and, when physically valid, one continuous conductor retains both original board anchors.
+
+## D. Pliers and geometry rejection (20-24)
+
+- [ ] **20. Pliers visibility:** Enter Wire mode and activate Pliers; leave Wire mode. **Expected:** Pliers is available only during Wire editing; no separate cut decision dialog appears.
+- [ ] **21. Cut snap:** Move the scissors pointer slowly along a wire. **Expected:** the translucent red cut plane jumps between valid snapped positions rather than following the mouse freely.
+- [ ] **22. One cut on an open wire:** Cut an unfinished wire ahead of its anchored end. **Expected:** the anchored portion survives; the fully detached tail disappears automatically, without a dialog.
+- [ ] **23. One/two cuts on a completed wire:** Cut a wire soldered at both ends, then separately try Shift-click and a second cut to isolate a middle span. **Expected:** one cut leaves two anchored stubs; two cuts remove the middle immediately, retaining the anchored outer sections.
+- [ ] **24. Physical invalid moves:** Try to push a wire through the substrate or another wire or placed component. **Expected:** invalid candidate is rejected, unchanged wire remains, and no edit is silently committed.
+
+## E. Electrical Phase 5 baseline and persistence (25-31)
+
+- [ ] **25. Named net browser:** Open `Nets` in the Assembly Browser. **Expected:** named KiCad nets and their pin membership appear, including unresolved pins, without creating any wire.
+- [ ] **26. Net selection:** Select a net. **Expected:** matching connected wires/pins highlight; remaining airwires for the selected net are orange animated dashes, while other airwires remain red.
+- [ ] **27. Visibility:** Toggle Airwires, Copper, and Solder separately in display settings. **Expected:** each display layer changes independently, without deleting real wire geometry or changing derived connectivity.
+- [ ] **28. Net color:** Select a named net and choose a preset color. **Expected:** corresponding physical wires reflect the override; Undo returns to the previous color.
+- [ ] **29. Connection semantics:** Cross two wires without a solder tap, then create an explicit valid junction in a separate attempt. **Expected:** visual crossing alone never joins their nets; a valid physical solder junction does.
+- [ ] **30. Board/face ownership:** Try a valid route on a second joined board or the underside if available. **Expected:** the board offset and underside face are respected, and extrusion cannot go through the board to the opposite face.
+- [ ] **31. Transaction and reopen:** Accept an edit, Undo/Redo, save, and reopen the project. **Expected:** the saved wire geometry, anchors, solder relationships, net colors, and board ownership survive exactly; Discard reverts an unaccepted change.
+
+## Automated gate and status
+
+From the repo root run `npm run verify:local` once after updating to the checkpoint commit. It covers TypeScript, frontend unit tests, frontend build and Rust tests. Save `.verification/report.md` and, on a failure, `.verification/last-run.log`. These automated checks do **not** substitute for the pointer/hover/drag cases above.
+
+**Checkpoint acceptance:** record PASS/FAIL/N/A per numbered case. Do not mark Phase 5 done merely because compilation or unit tests pass. Keep PR #20 in draft and GitHub Actions disabled until the maintainer chooses to merge.
