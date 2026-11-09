@@ -1226,9 +1226,9 @@ export const useEditor = create<EditorState>((set, get) => ({
   },
   cancelBoardJoin:()=>set({pendingEdgeJoin:null}),
   setNotice: (notice) => set({ notice }),
-  setShortcutOpen: (shortcutOpen) => set(state=>({
+  setShortcutOpen: (shortcutOpen) => set({
     shortcutOpen,...(shortcutOpen?{}:{hoveredWireInsertion:null}),
-  })),
+  }),
   startWire: (hole) => {
     if(get().wireCutMode){get().selectHole(hole);return;}
     if(get().activeWireId){
