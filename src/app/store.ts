@@ -391,9 +391,9 @@ export const useEditor = create<EditorState>((set, get) => ({
     return {
       ...selectTarget({kind:'components',ids:[id]}),
       selectedBoardId:componentBoardOwner(state.document,id),
-      tool: state.tool==='move' &&
-        !(state.document.placements??[]).some(p=>p.componentId===id && !p.locked)
-        ? 'select' : state.tool,
+      // Move-session selection was handled above. Here the editor is
+      // necessarily outside Move, so retain the current non-Move tool.
+      tool:state.tool,
     };
   }),
   assignComponentBoard:(componentId,boardId)=>{
