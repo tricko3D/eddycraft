@@ -336,11 +336,23 @@ export const useEditor = create<EditorState>((set, get) => ({
     // Switching from endpoint extrusion to Pliers is a tool change, not a
     // document mutation. Leave the unfinished wire intact as an open end.
     // It must not keep ownership of the pointer while cuts are selected.
-    set({activeWireId:ready.wireCutMode?ready.activeWireId:null,
+    const resume=ready.wireCutMode
+      ?ready.document.wires.find(w=>w.id===ready.selectedWireId&&w.end.kind==='open')
+      :undefined;
+    set({activeWireId:resume?.id??null,
+      selectedWireVertexIndices:resume?[resume.points.length-1]:[],
+      selectedWireVertexIndex:resume?resume.points.length-1:null,
       wireCutMode:!ready.wireCutMode,wireCutFirst:null,wireCutDecision:null,
       notice:null});
   },
-  cancelWireCut:()=>set({wireCutMode:false,wireCutFirst:null,wireCutDecision:null}),
+  cancelWireCut:()=>set(state=>{
+    const resume=state.document.wires.find(w=>w.id===state.selectedWireId&&
+      w.end.kind==='open');
+    return {wireCutMode:false,wireCutFirst:null,wireCutDecision:null,
+      activeWireId:resume?.id??null,
+      selectedWireVertexIndices:resume?[resume.points.length-1]:[],
+      selectedWireVertexIndex:resume?resume.points.length-1:null};
+  }),
   addWireCutAt:(wireId,index,point,x,y,twoCuts=false)=>{
     const state=get();
     if(!state.wireCutMode||state.wireHandleDragging||state.wireCutDecision)return;
@@ -1374,7 +1386,11 @@ export const useEditor = create<EditorState>((set, get) => ({
     const reopened=detachConnectedEnd(wire);
     set({...pushDocument(state,{...state.document,
       wires:state.document.wires.map(w=>w.id===id?reopened:w)}),
-      activeWireId:state.tool==='wire'?id:null,selectedWireId:id,notice:null});
+      activeWireId:state.tool==='wire'?id:null,selectedWireId:id,
+      selectedWireVertexIndices:[reopened.points.length-1],
+      selectedWireVertexIndex:reopened.points.length-1,
+      selectedWireSegmentIndices:[],selectedWireSegmentIndex:null,
+      selectedWholeWire:false,notice:null});
     return true;
   },
   extendActiveWire:(direction,steps)=>{
@@ -1387,6 +1403,10 @@ export const useEditor = create<EditorState>((set, get) => ({
     set({...pushDocument(state,{...state.document,
       wires:state.document.wires.map(w=>w.id===wire.id?proposal.wire!:w)}),
       activeWireId:proposal.wire.end.kind==='connected'?null:state.activeWireId,
+      selectedWireVertexIndices:proposal.wire.end.kind==='open'
+        ?[proposal.wire.points.length-1]:[],
+      selectedWireVertexIndex:proposal.wire.end.kind==='open'
+        ?proposal.wire.points.length-1:null,
       notice:null});
     return true;
   },
@@ -1402,6 +1422,10 @@ export const useEditor = create<EditorState>((set, get) => ({
     set({...pushDocument(state,{...state.document,
       wires:state.document.wires.map(w=>w.id===next.id?next:w)}),
       activeWireId:next.end.kind==='connected'?null:state.activeWireId,
+      selectedWireVertexIndices:next.end.kind==='open'
+        ?[next.points.length-1]:[],
+      selectedWireVertexIndex:next.end.kind==='open'
+        ?next.points.length-1:null,
       notice:null});
     return true;
   },
