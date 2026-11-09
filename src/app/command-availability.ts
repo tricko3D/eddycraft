@@ -52,6 +52,7 @@ export function commandAvailable(id:string|undefined,c:CommandContext):boolean {
     'move-component':'enter-move',
     'wire':'enter-wire',
     'cut-wire':'enter-wire',
+    'pencil-wire':'enter-wire',
     'unplace-component':'unplace',
     'place-all':'place-all',
     'select-all-components':'select-components',
@@ -71,7 +72,7 @@ export function commandAvailable(id:string|undefined,c:CommandContext):boolean {
     case 'delete-wire':return Boolean(c.selectedWireId);
     case 'finish-wire':return Boolean(c.activeWireId);
     // Pliers also switches safely from an unfinished tip to cutting.
-    case 'cut-wire':return mode==='wire-edit';
+    case 'cut-wire':case 'pencil-wire':return mode==='wire-edit';
     case 'move-component':
       // Move can be armed before a component has been selected. Once picked,
       // the store checks the entire selection atomically before entering Move.
