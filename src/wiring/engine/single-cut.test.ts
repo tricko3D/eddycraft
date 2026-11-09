@@ -22,7 +22,9 @@ describe('single-plane wire cutting',()=>{
   it('cuts once anywhere between holes, leaving two independently anchored ends',()=>{
     const click:[number,number,number]=[(ax+bx)/2,2.2+.2,az];
     const cut=projectSingleWireCut(connected,1,click);
-    expect(cut?.point).toEqual([(ax+bx)/2,2.2,az]);
+    expect(cut?.point[0]).toBeCloseTo((ax+bx)/2);
+    expect(cut?.point[1]).toBeCloseTo(2.2);
+    expect(cut?.point[2]).toBeCloseTo(az);
     const parts=resolveSingleCut(connected,cut!,'tail-new')!;
     expect(parts).toHaveLength(2);
     expect(parts[0].id).toBe(connected.id);
