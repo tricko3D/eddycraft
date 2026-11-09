@@ -62,12 +62,12 @@ describe('Phase 5 net browser',()=>{
     const doc=fixture();
     const base=graph();
     doc.wires=[{
-      id:'w-signal',netId:null,diameterMm:.54,heading:[1,0],
-      start:{kind:'boardHole',hole:{column:5,row:5}},end:{kind:'open'},
+      id:'w-signal',diameterMm:.54,
+      start:{boardId:'board-primary',face:'top',hole:{column:5,row:5}},end:{kind:'open'},
       points:[[0,.06,0],[0,2,0]],
     },{
-      id:'w-free',netId:null,diameterMm:.54,heading:[1,0],
-      start:{kind:'boardHole',hole:{column:7,row:5}},end:{kind:'open'},
+      id:'w-free',diameterMm:.54,
+      start:{boardId:'board-primary',face:'top',hole:{column:7,row:5}},end:{kind:'open'},
       points:[[0,.06,0],[0,2,0]],
     }];
     base.wireNets={'w-signal':'SIGNAL','w-free':null};
