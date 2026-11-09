@@ -49,7 +49,7 @@ function PlacedModel({ component, footprint, placement, board, solderedSites, to
   const [hovered,setHovered]=useState(false);
   // The selected part exclusively owns the movement tool until Space.
   // Non-selected models must not steal the move gizmo through 3D raycasts.
-  const interactive=showComponentGeometry && !boardJoining && !wireEditing && componentAcceptsPointer(tool,preview);
+  const interactive=!boardJoining && !wireEditing && componentAcceptsPointer(tool,preview);
   const blockedByMove=Boolean(moveOwner&&moveOwner!==component.id);
   useEffect(()=>{
     if (interactive) return;
@@ -61,6 +61,20 @@ function PlacedModel({ component, footprint, placement, board, solderedSites, to
   const model = useModelAssets(state => state.records[component.footprint]);
   const resolvedFootprint = footprint ?? model?.footprint;
   const frame = componentFrame(board,placement,resolvedFootprint);
+  const selectPart=(additive:boolean)=>{
+    const state=useEditor.getState();
+    if(blockedByMove&&!additive)return;
+    if(additive)state.toggleComponentSelection(component.id);
+    else state.selectComponent(component.id);
+  };
+  const showComponentMenu=(x:number,y:number)=>{
+    const state=useEditor.getState();
+    if(blockedByMove)return;
+    if(!(state.selectedComponentIds.length>1&&
+      state.selectedComponentIds.includes(component.id)))
+      state.selectComponent(component.id);
+    onComponentMenu?.(component.id,x,y);
+  };
   return <>
     {showComponentGeometry && <group position={frame.position} rotation={[0,frame.rotationY,0]}
       onPointerOver={interactive ? event=>{
@@ -75,28 +89,12 @@ function PlacedModel({ component, footprint, placement, board, solderedSites, to
       } : undefined}
       onClick={interactive ? event => {
         event.stopPropagation();
-        const state=useEditor.getState();
-        const additive=event.nativeEvent.ctrlKey||event.nativeEvent.metaKey;
-        // Normal clicks cannot steal a move gizmo, but an explicit modifier
-        // click exits Move and adds/removes this part from the group.
-        if(blockedByMove&&!additive)return;
-        if(additive){
-          state.toggleComponentSelection(component.id);
-        }else{
-          state.selectComponent(component.id);
-        }
+        selectPart(event.nativeEvent.ctrlKey||event.nativeEvent.metaKey);
       } : undefined}
       onContextMenu={interactive ? event => {
         event.stopPropagation();
         event.nativeEvent.preventDefault();
-        const state=useEditor.getState();
-        if(blockedByMove)return;
-        if(!(state.selectedComponentIds.length>1&&
-          state.selectedComponentIds.includes(component.id)))
-          state.selectComponent(component.id);
-        // Opening the context menu must not silently finish Move. The
-        // selection and its gizmo remain until Space or an explicit action.
-        onComponentMenu?.(component.id,event.nativeEvent.clientX,event.nativeEvent.clientY);
+        showComponentMenu(event.nativeEvent.clientX,event.nativeEvent.clientY);
       } : undefined}>
       <group scale={[1,frame.normal,1]}>
         <group position={[-frame.anchor[0],0,-frame.anchor[1]]}>
@@ -119,7 +117,9 @@ function PlacedModel({ component, footprint, placement, board, solderedSites, to
       <BacksideFootprint board={board} placement={placement} component={component}
         footprint={resolvedFootprint} preview={preview}
         showComponentSide={showFootprintComponentSide}
-        showSolderSide={showFootprintSolderSide}/>}
+        showSolderSide={showFootprintSolderSide}
+        onSelect={interactive?selectPart:undefined}
+        onContextMenu={interactive?showComponentMenu:undefined}/>}
     {showComponentGeometry && !preview && resolvedFootprint &&
       <ComponentSolderJoints board={board} placement={placement}
         footprint={resolvedFootprint} solderedSites={solderedSites}
@@ -240,7 +240,8 @@ export function PlacedComponents({ onComponentMenu, showComponents = true,showSo
     gesture,groupPlacements,boardInstances,modelRecords,footprints]);
   // Keep the gizmo mounted for the entire pointer gesture, even while the
   // committed model is temporarily replaced by its translucent preview.
-  const showGizmo = Boolean(showComponents && selectedPlacement && selectedComponent
+  const showGizmo = Boolean((showComponents || showFootprintComponentSide ||
+    showFootprintSolderSide) && selectedPlacement && selectedComponent
     && selectionMovable
     && tool==='move' && (!gesture ||
        gesture.source==='move' || gesture.source==='rotate'));
