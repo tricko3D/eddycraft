@@ -43,12 +43,8 @@ export function resolveDoubleCut(
   if(!start||!end)return null;
   // A cut can be above an actual drilled hole: the anchored middle acquires
   // two orthogonal vertical leads down to the corresponding physical faces.
-  if(!equal(start[0]===firstPoint[0]&&start[2]===firstPoint[2]
-      ?[start[0],0,start[2]]:[Infinity,0,Infinity],
-      [firstPoint[0],0,firstPoint[2]]) ||
-    !equal(end[0]===secondPoint[0]&&end[2]===secondPoint[2]
-      ?[end[0],0,end[2]]:[Infinity,0,Infinity],
-      [secondPoint[0],0,secondPoint[2]]))return null;
+  if(Math.hypot(start[0]-firstPoint[0],start[2]-firstPoint[2])>1e-4 ||
+    Math.hypot(end[0]-secondPoint[0],end[2]-secondPoint[2])>1e-4)return null;
   const middlePoints=simplify([start,firstPoint,
     ...wire.points.slice(first+1,second+1),secondPoint,end]);
   if(middlePoints.length<2)return null;
