@@ -3,7 +3,7 @@
 > **Status: approved plan, partial implementation on `phase5.33-wire-system-v2`.** The selection-core groundwork is committed, but the complete V2 wire cutover and native acceptance are not implemented.
 > Captures the requirements agreed on 9 November 2026. This is the source of truth for the planned Phase 5.33 replacement, not a description of currently working behavior.
 >
-> **Baseline:** the Phase 5 electrical-intelligence work on `phase5-electrical-intelligence` (PR #19), currently not merged into `dev`. Implementation should use a dedicated branch, proposed name `phase5.33-wire-system-v2`, based on that Phase 5 branch. No implementation branch has been created by this documentation change.
+> **Baseline:** the Phase 5 electrical-intelligence work on `phase5-electrical-intelligence` (PR #19), currently not merged into `dev`. Implementation is proceeding on dedicated branch `phase5.33-wire-system-v2` based on the Phase 5 branch, currently as a draft and not ready to merge.
 
 ## Implementation checkpoint (9 November 2026)
 
