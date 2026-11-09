@@ -194,9 +194,14 @@ function rememberSkipDiscardEditConfirmation():void {
 let saveMergeReviewResolver:((confirmed:boolean)=>void)|null=null;
 function closeSaveMergeReview(confirmed:boolean):void {
   const resolve=saveMergeReviewResolver;
+  if(!resolve)return;
   saveMergeReviewResolver=null;
-  useEditor.getState().setSaveMergeReview(null);
-  resolve?.(confirmed);
+  const state=useEditor.getState();
+  if(confirmed&&state.saveMergeReview){
+    // Do not expose unchanged cubes again while the native file write runs.
+    state.setSaveMergeReview({...state.saveMergeReview,saving:true});
+  }else state.setSaveMergeReview(null);
+  resolve(confirmed);
 }
 async function confirmSaveMergeReview():Promise<boolean> {
   const vertices=redundantWireVertices(useEditor.getState().document);
@@ -230,31 +235,38 @@ async function saveAssembly(): Promise<boolean> {
   if (!path) return false;
   const document = useEditor.getState().document;
   if(!await confirmSaveMergeReview())return false;
-  if(useEditor.getState().document!==document){
-    useEditor.getState().setNotice('Project changed during save review. Save again to review the updated vertices.');
-    return false;
+  try {
+    if(useEditor.getState().document!==document){
+      useEditor.getState().setNotice('Project changed during save review. Save again to review the updated vertices.');
+      return false;
+    }
+    const originalRedundant=redundantWireVertices(document);
+    const cleaned=mergeRedundantWireVertices(document);
+    const remaining=redundantWireVertices(cleaned);
+    if(remaining.length){
+      useEditor.getState().setNotice(
+        'Save canceled: some straight wire vertices could not be merged. No changes written.');
+      return false;
+    }
+    await invoke('save_project',{path,contents:JSON.stringify(cleaned,null,2)});
+    if(!useEditor.getState().markSavedMerged(document,cleaned,path)){
+      useEditor.getState().setNotice('Project changed while saving. Review and save again.');
+      return false;
+    }
+    const mergedCount=originalRedundant.length;
+    useEditor.getState().setNotice(mergedCount
+      ?`Saved. Merged ${mergedCount} straight ${mergedCount===1?'vertex':'vertices'}.`
+      :'Project saved.');
+    await writeRecoverySnapshot(cleaned).catch((error: unknown)=>{
+      console.error('ProtoCad recovery snapshot failed:',error);
+    });
+    return true;
+  } finally {
+    // If the native write failed, dismiss the saving state and leave the
+    // original editable vertices untouched for another attempt.
+    if(useEditor.getState().saveMergeReview?.saving)
+      useEditor.getState().setSaveMergeReview(null);
   }
-  const originalRedundant=redundantWireVertices(document);
-  const cleaned=mergeRedundantWireVertices(document);
-  const remaining=redundantWireVertices(cleaned);
-  if(remaining.length){
-    useEditor.getState().setNotice(
-      'Save canceled: some straight wire vertices could not be merged. No changes written.');
-    return false;
-  }
-  await invoke('save_project',{path,contents:JSON.stringify(cleaned,null,2)});
-  if(!useEditor.getState().markSavedMerged(document,cleaned,path)){
-    useEditor.getState().setNotice('Project changed while saving. Review and save again.');
-    return false;
-  }
-  const mergedCount=originalRedundant.length;
-  useEditor.getState().setNotice(mergedCount
-    ?`Saved. Merged ${mergedCount} straight ${mergedCount===1?'vertex':'vertices'}.`
-    :'Project saved.');
-  await writeRecoverySnapshot(cleaned).catch((error: unknown)=>{
-    console.error('ProtoCad recovery snapshot failed:',error);
-  });
-  return true;
 }
 
 async function openAssembly(): Promise<boolean> {
@@ -1748,6 +1760,10 @@ export function App() {
     function onKeyboard(event: KeyboardEvent) {
       if(startupOpen) return; // The startup gate cannot be dismissed by keyboard.
       if(saveMergeReview){
+        if(saveMergeReview.saving){
+          event.preventDefault();
+          return;
+        }
         if(event.key==='Escape')closeSaveMergeReview(false);
         else if(event.key==='ArrowRight'||event.key==='ArrowLeft'){
           const direction=event.key==='ArrowRight'?1:-1;
