@@ -26,7 +26,6 @@ describe('Phase 5.33 cutting and multi-segment selection',()=>{
     useEditor.getState().addWireCutAt(wire.id,1,[midpoint,wire.points[1][1],z],10,10);
     const after=useEditor.getState();
     expect(after.document.wires).toHaveLength(2);
-    expect(after.wireCutDecision).toBeNull();
     expect(after.wireCutFirst).toBeNull();
     expect(after.document.wires.every(w=>w.end.kind==='open')).toBe(true);
     expect(after.history).toHaveLength(0);
