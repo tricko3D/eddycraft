@@ -23,6 +23,10 @@ import {insertWireBend,removeWireBend,translateWireSegment,
   wireJunctionsValid,addSolderTap} from '../domain/wire-editing';
 import {validElectricalJunction,electricalForProject} from '../domain/electrical';
 import {isRoutableKiCadNet} from '../domain/kicad-nets';
+import {connectToHole,detachConnectedEnd} from '../wiring/engine/connections';
+import {validateWireProposal} from '../wiring/engine/collisions';
+import {physicalWireOf,physicalWiresOf,endpointFromAnchor,verifiedDestination}
+  from '../wiring/editor/proposal-adapter';
 
 export type ActiveTool = 'select' | 'wire' | 'move';
 export type EditMode = 'board-join' | 'wire' | 'move';
@@ -118,6 +122,8 @@ interface EditorState {
   /** Pure selection. Never creates wire geometry or enters an edit session. */
   selectHole:(hole:BoardHole)=>void;
   startWire: (hole: BoardHole) => void;
+  connectActiveWire:(hole:BoardHole)=>boolean;
+  reopenWireEnd:(id:string)=>boolean;
   extendActiveWire: (direction: ExtrusionDirection, signedSteps: number) => boolean;
   commitWireDrag: (next: WirePath) => boolean;
   finishCurrentWire: () => void;
@@ -319,7 +325,10 @@ export const useEditor = create<EditorState>((set, get) => ({
       // Arm Move without opening a transaction; selecting a valid target opens
       // the same single edit session the direct-selection path already uses.
       editSession:desired&&!state.editSession?newEditSession(state,desired):state.editSession,
-      activeWireId:tool==='wire'?(state.selectedWireId??state.activeWireId):null,
+      activeWireId:tool==='wire'
+        ?(state.document.wires.find(w=>w.id===(state.selectedWireId??state.activeWireId))?.end.kind==='open'
+          ?(state.selectedWireId??state.activeWireId):null)
+        :null,
       selectedNetId:tool==='wire'?null:state.selectedNetId,
       selectedComponentId:tool==='wire'?null:state.selectedComponentId,
       selectedComponentIds:tool==='wire'?[]:state.selectedComponentIds,
@@ -1036,6 +1045,10 @@ export const useEditor = create<EditorState>((set, get) => ({
   setNotice: (notice) => set({ notice }),
   setShortcutOpen: (shortcutOpen) => set({ shortcutOpen }),
   startWire: (hole) => {
+    if(get().activeWireId){
+      get().connectActiveWire(hole);
+      return;
+    }
     set((state) => {
     const decision=editorDecision(state,'select-hole');
     if(decision.kind==='reject')return {notice:decision.reason};
@@ -1067,8 +1080,8 @@ export const useEditor = create<EditorState>((set, get) => ({
         [x,surfaceY+outward*DEFAULT_WIRE_DIAMETER*2,z],
       ],
       heading: [1, 0],
-      start: { kind: 'boardHole', hole:{column,row},
-        ...(owner.id===boards[0].id?{}:{boardId:owner.id}) },
+      start: { kind: 'boardHole', hole:{column,row},face:underside?'bottom':'top',
+        boardId:owner.id },
       end: { kind: 'open' },
     };
     return {
@@ -1081,6 +1094,51 @@ export const useEditor = create<EditorState>((set, get) => ({
       notice: null,
     };
     });
+  },
+  /** One validated destination resolution, shared by top and underside
+   * clicked-hole completion. No inferred KiCad net is persisted here. */
+  connectActiveWire:(hole)=>{
+    const state=get();
+    if(state.tool!=='wire'||!state.activeWireId||state.wireHandleDragging)return false;
+    const wire=state.document.wires.find(w=>w.id===state.activeWireId);
+    const anchor=verifiedDestination(state.document,hole);
+    if(!wire||!anchor||wire.end.kind!=='open')return false;
+    const physical=physicalWireOf(state.document,wire);
+    const others=physicalWiresOf(state.document).filter(w=>w.id!==wire.id);
+    const last=wire.points.at(-1)!,previous=wire.points.at(-2)!;
+    const heading=Math.abs(last[2]-previous[2])>Math.abs(last[0]-previous[0])
+      ?'z' as const:'x' as const;
+    const result=connectToHole(state.document,physical,anchor,others,heading);
+    if(!result.route){
+      set({notice:result.reason??'No clear physical route to that hole.'});
+      return false;
+    }
+    const connected:WirePath={...wire,points:result.route.points,
+      end:endpointFromAnchor(anchor)};
+    // Validate from the immutable pre-click document; the endpoint-state
+    // change is intentional, so use that state for the edit validator.
+    if(!isPhysicalWireEdit({...wire,end:connected.end},connected,state.document) ||
+      !wireJunctionsValid(state.document,connected)){
+      set({notice:'The connection collides with the board or existing solder.'});
+      return false;
+    }
+    set({...pushDocument(state,{...state.document,wires:state.document.wires.map(w=>
+      w.id===wire.id?connected:w)}),
+      activeWireId:null,selectedWireId:wire.id,selectedWireSegmentIndex:null,
+      notice:null});
+    return true;
+  },
+  /** Reopening a completed end is an explicit topology edit. */
+  reopenWireEnd:(id)=>{
+    const state=get(),wire=state.document.wires.find(w=>w.id===id);
+    if(!wire||wire.end.kind==='open'||state.wireHandleDragging ||
+      (state.editSession&&state.editSession.kind!=='wire'))return false;
+    const next=detachConnectedEnd(physicalWireOf(state.document,wire));
+    if(next.end.kind!=='open')return false;
+    set({...pushDocument(state,{...state.document,wires:state.document.wires.map(w=>
+      w.id===id?{...w,end:{kind:'open' as const}}:w)}),
+      activeWireId:state.tool==='wire'?id:null,selectedWireId:id,notice:null});
+    return true;
   },
   extendActiveWire: (direction, signedSteps) => {
     const state = get();
