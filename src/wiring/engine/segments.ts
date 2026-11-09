@@ -53,6 +53,53 @@ export function displaceSegment(
   const result={...wire,points:normalized};
   return result.points.some((p,i)=>i>0&&!orthogonal(result.points[i-1],p))?null:result;
 }
+/** Translate several selected sections as one rigid shape. Unselected
+ * sections keep their positions; only boundary elbows are reconstructed.
+ * Disjoint selections use descending span order so original section indices
+ * remain stable while later boundary joints are inserted.
+ */
+export function displaceSegmentGroup(
+  wire:PhysicalWire,
+  selectedIndices:readonly number[],
+  displacement:Vec3,
+  _others:readonly PhysicalWire[],
+):PhysicalWire|null {
+  const indices=[...new Set(selectedIndices)].sort((a,b)=>a-b);
+  if(!indices.length||!displacement.every(Number.isFinite)||
+    displacement.filter(n=>Math.abs(n)>1e-5).length!==1)return null;
+  if(indices.some(index=>!Number.isInteger(index)||index<1||
+    index>=wire.points.length-1 ||
+    (wire.end.kind==='connected'&&index===wire.points.length-2)))return null;
+  if(indices.length===1)return displaceSegment(wire,indices[0],displacement,_others);
+
+  const spans:{first:number;last:number}[]=[];
+  for(const index of indices){
+    const previous=spans.at(-1);
+    if(previous&&previous.last===index-1)previous.last=index;
+    else spans.push({first:index,last:index});
+  }
+  let points:Vec3[]=[...wire.points];
+  for(const {first,last} of spans.reverse()){
+    const translated=points.slice(first,last+2).map((p):Vec3=>[
+      p[0]+displacement[0],p[1]+displacement[1],p[2]+displacement[2],
+    ]);
+    const previous=points[first-1],following=points[last+2];
+    if(!previous||(wire.end.kind==='connected'&&!following))return null;
+    const originalFirst=points[first],originalLast=points[last+1];
+    const leading=(!orthogonal(previous,translated[0])&&
+      !equal(previous,translated[0]))?[originalFirst]:[];
+    const trailing=following&&!orthogonal(translated.at(-1)!,following)&&
+      !equal(translated.at(-1)!,following)?[originalLast]:[];
+    points=[...points.slice(0,first),...leading,...translated,
+      ...trailing,...points.slice(last+2)];
+  }
+  points=simplify(points);
+  if(points.length<2||!equal(points[0],wire.points[0])||
+    (wire.end.kind==='connected'&&!equal(points.at(-1)!,wire.points.at(-1)!))||
+    points.some((point,i)=>i>0&&!orthogonal(points[i-1],point)))return null;
+  return {...wire,points};
+}
+
 export function signedElevationLevels(
   deltaMm:number,diameterMm:number,clearanceMm=.12,
 ):number {
