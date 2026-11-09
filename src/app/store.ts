@@ -641,7 +641,8 @@ export const useEditor = create<EditorState>((set, get) => ({
   canStageHoveredWireVertex:()=>{
     const state=get(),hover=state.hoveredWireInsertion;
     if(state.tool!=='wire'||state.editSession?.kind!=='wire'||
-      state.wireCutMode||state.wireHandleDragging||!hover?.point)return false;
+      state.wireCutMode||state.wireHandleDragging||!hover?.point||
+      (state.activeWireId&&state.activeWireId!==hover.wireId))return false;
     const wire=state.document.wires.find(w=>w.id===hover.wireId);
     return Boolean(wire&&previewInsertedVertex(wire,hover.segmentIndex,hover.point));
   },
