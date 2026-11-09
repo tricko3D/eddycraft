@@ -1,6 +1,9 @@
 import type {PhysicalWire} from '../model/wire';
 import type {Vec3} from '../../domain/geometry';
 import {onSegment,simplify,EPS} from './geometry';
+import {assemblyBoards,type ProjectDocument} from '../../domain/document';
+import {boardHoleWorld} from '../../domain/geometry/board-frames';
+import {snapWireCut} from './cut-snap';
 
 /** An unrestricted single cut is projected onto the 3D conductor centreline.
  * The cutting plane is orthogonal to the segment, not the perfboard grid. */
@@ -29,6 +32,36 @@ export function projectSingleWireCut(
   return {wireId:wire.id,segmentIndex,point:[
     a[0]+t*d[0],a[1]+t*d[1],a[2]+t*d[2],
   ]};
+}
+
+/** Quantize the cut to the actual board-hole lattice when the conductor
+ * follows the grid. Other valid 3D wire sections use the same spatial pitch,
+ * except vertical leads which snap to the conductor elevation increment.
+ * Both the red plane and the commit call this exact function.
+ */
+export function snapSingleWireCut(project:ProjectDocument,
+  wire:PhysicalWire,segmentIndex:number,pointer:Vec3):SingleWireCut|null {
+  const projected=projectSingleWireCut(wire,segmentIndex,pointer);
+  if(!projected)return null;
+  const hole=snapWireCut(project,wire,segmentIndex,projected.point);
+  if(hole)return projectSingleWireCut(wire,segmentIndex,hole.point);
+  const a=wire.points[segmentIndex],b=wire.points[segmentIndex+1];
+  const axis=[0,1,2].find(i=>Math.abs(a[i]-b[i])>EPS);
+  if(axis===undefined)return null;
+  const board=assemblyBoards(project).find(board=>board.id===wire.start.boardId)
+    ??assemblyBoards(project)[0];
+  const step=axis===1?wire.diameterMm+.12:board.definition.pitchMm;
+  if(step<=EPS)return null;
+  const origin=axis===1?a[1]:boardHoleWorld(board,{
+    column:0,row:0,
+  })[axis];
+  const snap=origin+Math.round((projected.point[axis]-origin)/step)*step;
+  const target:Vec3=[
+    axis===0?snap:projected.point[0],
+    axis===1?snap:projected.point[1],
+    axis===2?snap:projected.point[2],
+  ];
+  return projectSingleWireCut(wire,segmentIndex,target);
 }
 
 /** Split at exactly one 3D plane. Each surviving wire must keep a real
