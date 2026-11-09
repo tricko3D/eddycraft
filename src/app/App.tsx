@@ -39,6 +39,7 @@ import { PlaceAllDialog } from './PlaceAllDialog';
 import { CadSelect } from './CadSelect';
 import { DiagnosticsStatusBar } from './DiagnosticsStatusBar';
 import {ElectricalInspector} from './ElectricalInspector';
+import {SaveMergeReviewDialog} from './SaveMergeReviewDialog';
 import {wireEndIsSoldered,projectNetColor,electricalForProject,electricalNetColor} from '../domain/electrical';
 import {NET_COLOR_SWATCHES} from './net-color-palette';
 import {isRoutableKiCadNet,displayKiCadNetName} from '../domain/kicad-nets';
@@ -1325,6 +1326,15 @@ export function App() {
   useEffect(()=>()=>{browserDragRef.current?.cancel();},[]);
   const [helpOpen, setHelpOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'assembly' | 'schematic'>('assembly');
+  const saveMergeReview=useEditor(state=>state.saveMergeReview);
+  useEffect(()=>{
+    if(!saveMergeReview)return;
+    const target=saveMergeReview.vertices[saveMergeReview.activeIndex];
+    if(!target)return;
+    setActiveTab('assembly');
+    setCameraCommand(previous=>({...previous,focus:target.point,
+      revision:previous.revision+1}));
+  },[saveMergeReview]);
   const [schematicFocus, setSchematicFocus] = useState<SchematicFocusRequest | null>(null);
   const [modelSettingsOpen, setModelSettingsOpen] = useState(false);
   const [appLogOpen, setAppLogOpen] = useState(false);
@@ -1701,6 +1711,19 @@ export function App() {
   useEffect(() => {
     function onKeyboard(event: KeyboardEvent) {
       if(startupOpen) return; // The startup gate cannot be dismissed by keyboard.
+      if(saveMergeReview){
+        if(event.key==='Escape')closeSaveMergeReview(false);
+        else if(event.key==='ArrowRight'||event.key==='ArrowLeft'){
+          const direction=event.key==='ArrowRight'?1:-1;
+          useEditor.getState().setSaveMergeReview({
+            ...saveMergeReview,
+            activeIndex:(saveMergeReview.activeIndex+direction+
+              saveMergeReview.vertices.length)%saveMergeReview.vertices.length,
+          });
+        }
+        event.preventDefault();
+        return;
+      }
       if (pendingUnplaceId||pendingBulkUnplaceIds.length) {
         if (event.key==='Escape'){
           setPendingUnplaceId(null);
@@ -1832,7 +1855,8 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyboard);
   }, [paletteOpen, runCommand, modelSettingsOpen, modelPreviewId,
     repairDialogOpen, appLogOpen, boardLibraryOpen, placeAllOpen, componentMenu, contextMenu,
-    pendingUnplaceId,pendingBulkUnplaceIds,requestUnplace,requestBulkUnplace,startupOpen]);
+    pendingUnplaceId,pendingBulkUnplaceIds,requestUnplace,requestBulkUnplace,
+    startupOpen,saveMergeReview]);
 
   const browserStyle = useMemo(() => ({ width: browserWidth }), [browserWidth]);
   const inspectorStyle = useMemo(() => ({ width: inspectorWidth }), [inspectorWidth]);
@@ -2043,6 +2067,9 @@ export function App() {
           setPlaceAllOpen(false);
           void useEditor.getState().placeAllAsync(options,replaceExisting);
         }}/>}
+      {saveMergeReview&&<SaveMergeReviewDialog
+        onConfirm={()=>closeSaveMergeReview(true)}
+        onCancel={()=>closeSaveMergeReview(false)}/>}
       {appLogOpen && <ApplicationLogDialog onClose={() => setAppLogOpen(false)} />}
       {pendingBulkUnplaceIds.length>0 && <ConfirmUnplaceDialog
         reference={`${pendingBulkUnplaceIds.length} selected components`}
