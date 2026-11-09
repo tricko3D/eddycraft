@@ -47,7 +47,22 @@ describe('S contextual wire vertex insertion',()=>{
     expect(useEditor.getState().document).toBe(untouched);
     useEditor.getState().clearSelection();
     expect(useEditor.getState().pendingWireVertex).toBeNull();
+    expect(useEditor.getState().selectedWireId).toBeNull();
+    expect(useEditor.getState().editSession?.kind).toBe('wire');
     expect(useEditor.getState().document).toBe(untouched);
+  });
+  it('keeps the original extrusion tip selected when clicking empty space',()=>{
+    const wire=openRoute();
+    const editor=useEditor.getState();
+    expect(editor.activeWireId).toBe(wire.id);
+    expect(editor.selectedWireVertexIndex).toBe(wire.points.length-1);
+    const document=editor.document;
+    editor.clearSelection();
+    const after=useEditor.getState();
+    expect(after.activeWireId).toBe(wire.id);
+    expect(after.selectedWireVertexIndex).toBe(wire.points.length-1);
+    expect(after.editSession?.kind).toBe('wire');
+    expect(after.document).toBe(document);
   });
   it('commits a new bend only after moving the staged vertex',()=>{
     const wire=openRoute(),board=assemblyBoards(useEditor.getState().document)[0];
