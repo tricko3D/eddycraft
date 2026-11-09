@@ -130,14 +130,22 @@ export function displaceVertices(
     if(!left||!right)return null;
     const lead:Vec3=[left[0],left[1],left[2]];
     const trail:Vec3=[right[0],right[1],right[2]];
+    // Retain an elevated elbow at an anchored lead boundary so a sideways
+    // vertex drag never introduces a new horizontal section at board level.
+    const incoming=points[first];
+    const outgoing=points[last];
+    const boundaryNearAnchor=first===1&&axis!==1;
+    const farBoundaryNearAnchor=last===points.length-2&&axis!==1;
     lead[axis]=moved[0][axis];
     trail[axis]=moved.at(-1)![axis];
+    const leadingPoint:Vec3=boundaryNearAnchor?incoming:lead;
+    const trailingPoint:Vec3=farBoundaryNearAnchor?outgoing:trail;
     points=[
       ...points.slice(0,first),
-      ...(!orthogonal(left,moved[0])&&!equal(left,moved[0])?[lead]:[]),
+      ...(!orthogonal(left,moved[0])&&!equal(left,moved[0])?[leadingPoint]:[]),
       ...moved,
       ...(!orthogonal(moved.at(-1)!,right)&&!equal(moved.at(-1)!,right)
-        ?[trail]:[]),
+        ?[trailingPoint]:[]),
       ...points.slice(last+1),
     ];
   }
