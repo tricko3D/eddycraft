@@ -7,11 +7,13 @@
 
 ## Implementation checkpoint (9 November 2026)
 
-**Code present on the Phase 5.33 branch:** shared semantic viewport selection, persistent physical hole targets, wheel and hover overlap cycling with icons, render-only substrate, contextual W, single V2 physical wire schema (no net ID or legacy migration), anchored start and destination completion, endpoint retraction, underside-UP termination, shared geometry/collision checks, direct segment elevation gizmos, signed level labels, two-cut pliers resolution, a derived electrical graph and net-oriented browser hierarchy. The old route-drag, wire-editing and wire-route modules are no longer in the current branch tree. Existing regression tests cover key physical operations and atomic edit-session undo/redo.
+**Code present on the Phase 5.33 branch:** shared semantic viewport selection, persistent physical hole targets, wheel and hover overlap cycling with icons, render-only substrate, contextual W, single V2 physical wire schema (no net ID or legacy migration), anchored start and destination completion, endpoint retraction, underside-UP termination, shared geometry/collision checks, direct segment elevation gizmos, signed level labels, automatic two-cut removal of floating sections, a derived electrical graph and net-oriented browser hierarchy. The old route-drag, wire-editing and wire-route modules are no longer in the current branch tree. Existing regression tests cover key physical operations and atomic edit-session undo/redo.
 
 **Local testing feedback update (9 November 2026):** Pliers appears only while the Wire edit session is active. A single click can split a physical wire at a 3D point along a conductor, without requiring two cut positions. Two-cut isolation remains available by holding Shift on the first cut. A two-ended wire becomes two anchored, open-ended pieces; an unfinished wire keeps its anchored side and discards the unanchored offcut because the document does not persist free-floating conductor scraps. Pliers shows a scissors cursor and a translucent-red 50% opacity cut plane perpendicular to the current wire segment. Hovering a wire displays alternating black/yellow diagonal construction stripes. Wire mode prioritizes wires over pads and components, supports distinct vertex/edge selection, Ctrl/Cmd additive geometry selection, and Shift-click whole-wire selection. Selected internal segments can be moved together with anchored endpoints fixed. Sibling gizmo arrows dim 50% during hover and 90% during an active drag.
 
-**Additional hardening in this pass:** collision-checked raised dogleg fallback when both one-bend routes are blocked; mutual collision validation between all pieces created by a double cut; and cut dialog option availability based on the same physical validation as the eventual commit. Corresponding regression tests have been added.
+**Simplification (9 November 2026):** The user removed the detached-piece retention workflow entirely. Single cuts and Shift two-cut isolation now discard every fully floating fragment automatically. The optional Keep/Delete dialog and reconnect-middle choice are removed from the code and test contracts. 
+
+**Additional hardening in this pass:** collision-checked raised dogleg fallback when both one-bend routes are blocked; mutual collision validation between all pieces created by a double cut; and automatic two-cut removal validated by the same geometry rules as the commit. Corresponding regression tests have been added.
 
 **Outstanding acceptance:** `npm run verify:local` (TypeScript, frontend tests, production build and Rust tests), native mouse/trackpad behavior on macOS and Windows, complete interaction matrix from §5.33.8, and resolving any failures. The draft PR must remain unmerged until these gates pass. GitHub Actions remains disabled and backed up as `.github/workflows/verify.yml.bak`.
 
@@ -24,7 +26,7 @@ Replace the legacy wiring implementation with one physically coherent, interacti
 - The **physical assembly document** owns wire geometry, anchoring and explicit solder. The electrical graph is **derived**, never a second mutable netlist.
 - The **viewport** owns rendering and hit-testing, not validation or electrical identity. Every wire operation uses one validated proposal/preview/commit path.
 - The **green board substrate is render-only for viewport hit selection**. A board can still be selected from the Assembly Browser/editor. Board holes, copper pads and component pins remain individually pickable.
-- **No new modal confirmation for ordinary Move, wire extrusion or segment edits.** One existing edit-session Accept/Discard operation governs committed changes. The cut-resolution decision is intentionally an exception because it changes topology.
+- **No new modal confirmation for ordinary Move, wire extrusion or segment edits.** One existing edit-session Accept/Discard operation governs committed changes. Cutting commits immediately when the result is physically valid, within the existing edit session.
 - **GitHub Actions remains disabled:** the workflow is backed up as `.github/workflows/verify.yml.bak` on the Phase 5 branch. Use `npm run verify:local` and report logs instead of consuming Actions quota.
 
 ## Architecture and ownership
@@ -77,7 +79,7 @@ src/wiring/
   editor/         wire-controller.ts, wire-state.ts, wire-transactions.ts
   viewport/       WireScene.tsx, WireGizmos.tsx,
                   WireSegmentGizmo.tsx, WireElevationLabel.tsx
-  ui/             CutDecision.tsx, WireProperties.tsx, NetHierarchy.tsx
+  ui/             WireProperties.tsx, NetHierarchy.tsx
 ```
 
 The shared selector must not know what Move, Wire or Cut means. It resolves *which object* the user intended. The owning tool/controller resolves *what action* follows.
@@ -184,22 +186,11 @@ A single solver should reconstruct needed adjoining orthogonal bends instead of 
 
 The Pliers command is visible only during an active Wire editing session. The scissors cursor and a red plane at 50% opacity, normal to the hovered conductor segment, preview the single cut position. A **single click** cuts at a grid-quantized position on the segment, with vertical lead cuts snapped to physical elevation increments. The red plane uses exactly the same position as the committed split. A two-ended conductor becomes two independent anchored wires with open cut ends; cutting an unfinished wire retains its anchored piece and discards the unanchored offcut because floating scraps are not part of the physical wire document. Cutting is a topology operation, not merely deleting polyline vertices.
 
-**Unresolved acceptance feedback:** The previous single-cut implementation silently deletes an unanchored tail when the original wire's far endpoint was open. This is not accepted behavior. A keep/delete decision is required whenever a cut produces such a floating section. The exact board-hole placement interaction for retaining a *single-cut* loose tail must be agreed before implementing it; do not pretend that the two-hole choices available to a two-cut isolation already exist for a one-cut split.
+**Final cutting rule:** A fully floating piece is always discarded automatically. There is no Keep/Delete dialog, no reattachment of a detached middle piece, and no persisted unanchored wire. A single cut on a wire with one open end retains only its anchored section; cutting a wire connected at both ends retains both anchored outer pieces.
 
-**Optional two-cut isolation:** Shift-click the first position, then click a second position. Both positions must snap to valid drilled-grid locations on the selected conductor. The existing decision remains: delete the isolated middle section, or keep it by soldering both its ends to their chosen board holes, including when the original wire had an open far end.
+**Optional two-cut isolation:** Shift-click the first position, then click a second position. Both positions snap to valid board-hole grid locations on the selected conductor. The second click immediately removes the middle section, with no confirmation. If the far end of the original wire was already open, its detached far tail is discarded as well. If both original ends were connected, both anchored outer sections survive with open cut ends. Invalid or colliding results are rejected without changing the document.
 
-For two cuts isolating a middle span, show a small **custom contextual dialog at the cursor** *before committing*:
-
-**Delete this wire**
-- Remove the isolated **middle** span.
-- Keep the two outer spans, each with its original physical anchor and an **open end at the cut**.
-
-**Connect both ends to board**
-- **Keep the middle** as a separate, newly anchored wire with **both of its ends connected to the valid board holes under the two cuts**.
-- Its **explicit KiCad net assignment is undefined/null**. Later derived net inference is a separate calculation; do not write a fake permanent net ID.
-- Keep the outer spans with their original connections and **open cut ends**; they do not remain electrically linked to the middle merely through proximity.
-
-The decision and all resulting geometry/solder changes form **one atomic undoable operation**. Never commit floating outer sections; if a cut yields an unanchored survivor, it must be rejected or resolved. The connect-to-board option is only available when both locations have valid underlying holes and collision-free terminations. Restore dependent solder/connection references consistently on undo.
+Each successful cutting operation remains part of **one atomic undoable edit session**. Keep only solder junction references that still touch an anchored surviving section. No floating middle section or detached tail receives an inferred anchor or a fabricated net assignment.
 
 ## 5.33.7: Electrical Graph and Unified Nets Browser
 
@@ -232,7 +223,7 @@ Do not ship old and new wire runtimes together. Develop V2 separately, integrate
 | Segments | Hover hatching, click-selection, lateral and vertical gizmos, live preview |
 | Elevation | Signed layer indicator for endpoint and segment, correct face-relative reference |
 | Collision | Invalid self-crossing, overlapping conductor, component/substrate collision rejected |
-| Cuts | Both outcomes, anchor invariants, explicit unassigned middle, atomic Undo/Redo |
+| Cuts | Single and Shift two-cut removal, automatic floating-fragment discard, anchor invariants, atomic Undo/Redo |
 | Electrical | Net inference, wire tree, unconnected pins, shorts, airwires all agree |
 | Persistence | New-schema projects reopen identically; no legacy migration |
 | Editor | One valid Accept/Discard transaction, stable focus and pointer/camera ownership |
@@ -246,7 +237,7 @@ Run local TypeScript checking, frontend tests, Rust tests, production build and 
 3. **5.33.3** Hole-target creation, one-bend completion, underside-UP termination and reversible endpoint disconnection.
 4. **5.33.4** Shared geometry/collision validator applied to **every** wire operation, including self-intersections and elevated crossings.
 5. **5.33.5** Direct segment hover/select, 3D gizmos, height labels and constraint-preserving live previews.
-6. **5.33.6** Pliers and atomic topology split with both contextual resolution outcomes.
+6. **5.33.6** Pliers and atomic topology splits, automatically discarding disconnected floating fragments.
 7. **5.33.7** Derived electrical graph, correct Properties assignment and complete Nets hierarchy, no separate Wires tree.
 8. **5.33.8** Delete legacy runtime, consolidate tests/documentation, local verification and native acceptance.
 
