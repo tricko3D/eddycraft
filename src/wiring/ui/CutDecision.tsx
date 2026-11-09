@@ -1,5 +1,6 @@
 import {Scissors,X,Link2,Trash2} from 'lucide-react';
 import {useEditor} from '../../app/store';
+import {canResolveDoubleCut} from '../engine/cutting';
 
 /** Cutting is the one intentional topology-choice popup. The physical
  * document remains untouched until one option commits exactly one revision. */
@@ -7,7 +8,18 @@ export function CutDecision() {
   const decision=useEditor(state=>state.wireCutDecision);
   const resolve=useEditor(state=>state.resolveWireCut);
   const cancel=useEditor(state=>state.cancelWireCut);
+  const project=useEditor(state=>state.document);
   if(!decision)return null;
+  const wire=project.wires.find(item=>item.id===decision.first.wireId);
+  const cut={first:decision.first.segmentIndex,second:decision.second.segmentIndex,
+    firstPoint:decision.first.point,secondPoint:decision.second.point,
+    anchors:[decision.first.anchor,decision.second.anchor] as const};
+  const availability=wire?{
+    delete:canResolveDoubleCut(project,wire,{
+      ...cut,anchors:[...cut.anchors]},'delete-middle'),
+    connect:canResolveDoubleCut(project,wire,{
+      ...cut,anchors:[...cut.anchors]},'connect-middle'),
+  }:{delete:false,connect:false};
   const width=238,height=139;
   const left=Math.max(8,Math.min(decision.clientX+12,window.innerWidth-width-8));
   const top=Math.max(8,Math.min(decision.clientY+10,window.innerHeight-height-8));
@@ -31,10 +43,16 @@ export function CutDecision() {
           padding:2,display:'flex'}}><X size={14}/></button>
     </div>
     <div style={{display:'grid',gap:5}}>
-      <button style={buttonStyle} onClick={()=>resolve('delete-middle')}>
+      <button style={{...buttonStyle,opacity:availability.delete?1:.45,
+        cursor:availability.delete?'pointer':'not-allowed'}}
+        disabled={!availability.delete} onClick={()=>resolve('delete-middle')}>
         <Trash2 size={15}/>Delete this wire
       </button>
-      <button style={buttonStyle} onClick={()=>resolve('connect-middle')}>
+      <button style={{...buttonStyle,opacity:availability.connect?1:.45,
+        cursor:availability.connect?'pointer':'not-allowed'}}
+        disabled={!availability.connect}
+        title={!availability.connect?'Both holes must admit a collision-free physical connection':undefined}
+        onClick={()=>resolve('connect-middle')}>
         <Link2 size={15}/>Connect both ends to board
       </button>
     </div>
