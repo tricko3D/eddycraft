@@ -16,6 +16,8 @@ import {startPointerDrag,type PointerDragSession} from '../input/pointer-control
 import {AxisHandleVisual} from './gizmos/AxisHandleVisual';
 import {GIZMO_PIXELS} from './gizmos/gizmo-theme';
 import {gizmoScreenScale} from './gizmos/screen-size';
+import {useCadPick} from '../cad-interaction/pick-context';
+import type {CadPickTag} from '../cad-interaction/selection-resolver';
 
 /** Six clearly visible endpoint-axis arrows, each handle supports signed drag. */
 const ARROWS: ExtrusionDirection[] = ['forward', 'backward', 'left', 'right', 'up', 'down'];
@@ -72,13 +74,14 @@ interface WireSegmentProps {
   radius?: number;
   construction?: boolean;
   displayStyle?:AssemblyDisplayStyle;
-  onClick?: () => void;
+  onClick?: (event:ThreeEvent<MouseEvent>) => void;
+  pickTarget?:CadPickTag;
 }
 
 /** SolidWorks-style dark silhouettes from a slightly enlarged backface shell. */
 export function WireSegment({
   start, end, color = '#F66B2F', radius = 0.27, construction = false,
-  displayStyle='shaded', onClick,
+  displayStyle='shaded', onClick,pickTarget,
 }: WireSegmentProps) {
   const transform = useMemo(() => {
     const startVector = new THREE.Vector3(...start);
@@ -96,17 +99,18 @@ export function WireSegment({
   if (transform.length < 1e-6) return null;
 
   return (
-    <group position={transform.center} quaternion={transform.quaternion}>
+    <group position={transform.center} quaternion={transform.quaternion}
+      userData={pickTarget?{cadPick:pickTarget}:{}}>
       {(displayStyle==='shaded'||displayStyle==='transparent-edges') &&
         <mesh scale={[radius * 1.15, transform.length + 0.014, radius * 1.15]}
-          onClick={onClick ? (event) => { event.stopPropagation(); onClick(); } : undefined}>
+          onClick={onClick ? (event) => { event.stopPropagation(); onClick(event); } : undefined}>
           <cylinderGeometry args={[1, 1, 1, 16]} />
           <meshBasicMaterial color={OUTLINE_COLOR} side={THREE.BackSide}
             transparent={displayStyle==='transparent-edges'}
             opacity={displayStyle==='transparent-edges'?0.70:1}/>
         </mesh>}
       <mesh scale={[radius, transform.length, radius]}
-        onClick={onClick ? (event) => { event.stopPropagation(); onClick(); } : undefined}>
+        onClick={onClick ? (event) => { event.stopPropagation(); onClick(event); } : undefined}>
         <cylinderGeometry args={[1, 1, 1, 16]} />
         <WireSurfaceMaterial displayStyle={displayStyle} color={color}/>
       </mesh>
@@ -177,6 +181,7 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
   showSolder:boolean;
 }) {
   const selectWire = useEditor((s) => s.selectWire);
+  const pick=useCadPick();
   const selectedSegment=useEditor(s=>s.selectedWireSegmentIndex);
   const diameter = wireDiameter(wire);
   const color = netId?projectNetColor(project,netId):'#FE7439';
@@ -190,13 +195,22 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
           radius={diameter / 2 + (selected&&selectedSegment===index?0.065:traced?0.025:0)}
           color={color} construction={piece.construction}
           displayStyle={displayStyle}
-          onClick={() => { if (!editing) selectWire(wire.id,index); }} />
+          pickTarget={{kind:'wire',id:wire.id,segmentIndex:index}}
+          onClick={event => {if(!editing){
+            if(pick)pick({kind:'wire',id:wire.id,segmentIndex:index},event.nativeEvent);
+            else selectWire(wire.id,index);
+          }}} />
       ))}
       {showSolder&&<SolderedTerminations wire={wire} project={project}
         displayStyle={displayStyle}/>}
       {!editing && (
         <mesh position={wire.points[wire.points.length - 1]}
-          onClick={(event) => { event.stopPropagation(); selectWire(wire.id); }}>
+          userData={{cadPick:{kind:'wire',id:wire.id}}}
+          onClick={event=>{
+            event.stopPropagation();
+            if(pick)pick({kind:'wire',id:wire.id},event.nativeEvent);
+            else selectWire(wire.id);
+          }}>
           <sphereGeometry args={[diameter * 0.64, 16, 12]} />
           <WireSurfaceMaterial displayStyle={displayStyle} color={color}/>
         </mesh>
