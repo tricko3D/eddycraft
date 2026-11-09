@@ -1533,7 +1533,7 @@ export function App() {
         else state.finishWire();
         break;
       case 'wire': state.setTool('wire'); break;
-      case 'cut-wire': state.toggleWireCutMode();setActiveTab('Wiring');break;
+      case 'cut-wire': state.toggleWireCutMode();setActiveTab('assembly');break;
       case 'move-component':
         state.armMoveTarget();
         setActiveTab('assembly');
