@@ -14,7 +14,7 @@ describe('Pliers visibility and activation',()=>{
     expect(commandAvailable('cut-wire',ctx)).toBe(true);
     expect(commandAvailable('cut-wire',{...ctx,activeWireId:null})).toBe(true);
     expect(commandAvailable('cut-wire',{...ctx,dragging:true})).toBe(false);
-    expect(commandAvailable('cut-wire',{...ctx,editorMode:'component-move'})).toBe(false);
+    expect(commandAvailable('cut-wire',{...ctx,editorMode:'component-move' as const})).toBe(false);
   });
 
   it('switches from a live wire tip into cutting without changing the document',()=>{
