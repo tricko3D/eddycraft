@@ -425,7 +425,7 @@ function CommandStrip({ onCommand }: { onCommand: (id: CommandId) => void }) {
       {visibleGroups.map(group => <div className="command-group" key={group.title} aria-label={group.title}>
         {group.actions.map(({ id, label, icon: Icon, help }) => {
           const active=(id==='select' && tool==='select' && !pendingMoveTarget)
-            || (id==='wire' && tool==='wire')
+            || (id==='wire' && tool==='wire' && !wireCutMode)
             || (id==='move-component' && (tool==='move'||pendingMoveTarget))
             || (id==='cut-wire' && wireCutMode);
           return <button key={id} className={active ? 'command-tool active' : 'command-tool'}
