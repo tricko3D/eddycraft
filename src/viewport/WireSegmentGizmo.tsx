@@ -121,10 +121,10 @@ function SegmentHandle({axis,center,stepMm,project,wire,segmentIndex,muted,
     onPointerOut={event=>{event.stopPropagation();setHovered(false);}}
     onClick={event=>event.stopPropagation()}>
     <group quaternion={quat}>
-      <AxisHandleVisual color={color} opacity={muted?.1:hovered?1:.82}
+      <AxisHandleVisual color={color} opacity={muted ? 0.1 : hovered ? 1 : 0.82}
         shaftLength={arrowLength} shaftCenterY={arrowLength/2+.16}
-        shaftRadius={hovered?.19:.14} headCenterY={arrowLength+.16}
-        headRadius={hovered?.47:.38} headHeight={.72}
+        shaftRadius={hovered ? .19 : .14} headCenterY={arrowLength+.16}
+        headRadius={hovered ? .47 : .38} headHeight={.72}
         hitRadius={.38} hitLength={arrowLength} hitHeadRadius={.54}
         renderOrder={8}/>
     </group>
@@ -150,6 +150,7 @@ export function WireSegmentGizmo({project,wire,segmentIndex,onPreview,onGesture}
   onPreview:(wire:WirePath|null)=>void;
   onGesture:(active:boolean)=>void;
 }) {
+  const [active,setActive]=useState<number|null>(null);
   const a=wire.points[segmentIndex],b=wire.points[segmentIndex+1];
   if(!a||!b)return null;
   const axis=[0,1,2].find(i=>Math.abs(a[i]-b[i])>1e-5);
@@ -164,7 +165,6 @@ export function WireSegmentGizmo({project,wire,segmentIndex,onPreview,onGesture}
   if(axis!==0)handles.push([[1,0,0],pitch], [[-1,0,0],pitch]);
   if(axis!==2)handles.push([[0,0,1],pitch], [[0,0,-1],pitch]);
   if(axis!==1)handles.push([[0,1,0],stepY], [[0,-1,0],stepY]);
-  const [active,setActive]=useState<number|null>(null);
   return <>
     {handles.map(([direction,step],i)=><SegmentHandle
       key={i} axis={direction} center={center} stepMm={step}
