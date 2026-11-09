@@ -18,6 +18,7 @@ import {GIZMO_PIXELS} from './gizmos/gizmo-theme';
 import {gizmoScreenScale} from './gizmos/screen-size';
 import {useCadPick} from '../cad-interaction/pick-context';
 import type {CadPickTag} from '../cad-interaction/selection-resolver';
+import {WireSegmentGizmo} from './WireSegmentGizmo';
 
 /** Six clearly visible endpoint-axis arrows, each handle supports signed drag. */
 const ARROWS: ExtrusionDirection[] = ['forward', 'backward', 'left', 'right', 'up', 'down'];
@@ -76,12 +77,13 @@ interface WireSegmentProps {
   displayStyle?:AssemblyDisplayStyle;
   onClick?: (event:ThreeEvent<MouseEvent>) => void;
   pickTarget?:CadPickTag;
+  onHover?:(hovered:boolean)=>void;
 }
 
 /** SolidWorks-style dark silhouettes from a slightly enlarged backface shell. */
 export function WireSegment({
   start, end, color = '#F66B2F', radius = 0.27, construction = false,
-  displayStyle='shaded', onClick,pickTarget,
+  displayStyle='shaded', onClick,pickTarget,onHover,
 }: WireSegmentProps) {
   const transform = useMemo(() => {
     const startVector = new THREE.Vector3(...start);
@@ -100,7 +102,9 @@ export function WireSegment({
 
   return (
     <group position={transform.center} quaternion={transform.quaternion}
-      userData={pickTarget?{cadPick:pickTarget}:{}}>
+      userData={pickTarget?{cadPick:pickTarget}:{}}
+      onPointerOver={onHover?event=>{event.stopPropagation();onHover(true);}:undefined}
+      onPointerOut={onHover?event=>{event.stopPropagation();onHover(false);}:undefined}>
       {(displayStyle==='shaded'||displayStyle==='transparent-edges') &&
         <mesh scale={[radius * 1.15, transform.length + 0.014, radius * 1.15]}
           onClick={onClick ? (event) => { event.stopPropagation(); onClick(event); } : undefined}>
@@ -183,6 +187,8 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
   const selectWire = useEditor((s) => s.selectWire);
   const pick=useCadPick();
   const selectedSegment=useEditor(s=>s.selectedWireSegmentIndex);
+  const tool=useEditor(s=>s.tool);
+  const [hoveredSegment,setHoveredSegment]=useState<number|null>(null);
   const diameter = wireDiameter(wire);
   const color = netId?projectNetColor(project,netId):'#FE7439';
   return (
@@ -193,13 +199,16 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
       ).map((piece, index) => (
         <WireSegment key={index} start={piece.from} end={piece.to}
           radius={diameter / 2 + (selected&&selectedSegment===index?0.065:traced?0.025:0)}
-          color={color} construction={piece.construction}
+          color={color} construction={piece.construction ||
+            (selected&&tool==='wire'&&hoveredSegment===index)}
           displayStyle={displayStyle}
-          pickTarget={!editing?{kind:'wire',id:wire.id,segmentIndex:index}:undefined}
-          onClick={!editing?event=>{
-            if(pick)pick({kind:'wire',id:wire.id,segmentIndex:index},event.nativeEvent);
+          pickTarget={{kind:'wire',id:wire.id,segmentIndex:index}}
+          onHover={value=>setHoveredSegment(value?index:current=>current===index?null:current)}
+          onClick={event=>{
+            if(editing)selectWire(wire.id,index);
+            else if(pick)pick({kind:'wire',id:wire.id,segmentIndex:index},event.nativeEvent);
             else selectWire(wire.id,index);
-          }:undefined} />
+          }} />
       ))}
       {showSolder&&<SolderedTerminations wire={wire} project={project}
         displayStyle={displayStyle}/>}
@@ -404,6 +413,9 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
   const activeId = useEditor((state) => state.activeWireId);
   const selectedId = useEditor((state) => state.selectedWireId);
   const active = wires.find(wire => wire.id === activeId);
+  const selectedSegmentIndex=useEditor(state=>state.selectedWireSegmentIndex);
+  const tool=useEditor(state=>state.tool);
+  const selectedWire=wires.find(wire=>wire.id===selectedId);
   const electrical=useMemo(()=>electricalForProject(project),[project]);
   const selectedNetId=useEditor(state=>state.selectedNetId);
   const tracedGroups=new Set<string>();
@@ -432,9 +444,9 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
     <>
       {wires.map((wire) => {
         const editing = wire.id === activeId;
-        const renderWire = editing && preview?.id === wire.id ? preview : wire;
+        const renderWire = preview?.id === wire.id ? preview : wire;
         return <WireMesh key={wire.id} wire={renderWire} project={project}
-          originalWire={editing && renderWire !== wire ? wire : undefined}
+          originalWire={renderWire !== wire ? wire : undefined}
           selected={wire.id === selectedId} editing={editing}
           netId={electrical.wireNets[wire.id]??null}
           traced={tracedGroups.has(electrical.groups['wire:'+wire.id])}
@@ -446,7 +458,12 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
           <sphereGeometry args={[0.35,14,10]}/>
           <WireSurfaceMaterial displayStyle={displayStyle} color="#CACED6" metal/>
         </mesh>)}
-      {active && (
+      {tool==='wire'&&selectedWire&&selectedSegmentIndex!==null&&
+        selectedSegmentIndex>=1&&selectedSegmentIndex<selectedWire.points.length-2&&
+        <WireSegmentGizmo key={selectedWire.id+':'+selectedSegmentIndex}
+          project={project} wire={selectedWire} segmentIndex={selectedSegmentIndex}
+          onPreview={setPreview} onGesture={setWireHandleDragging}/>}
+      {active && selectedSegmentIndex===null && (
         <group key={active.id}>
           {ARROWS.map((direction) =>
             <GizmoHandle key={direction} wire={active} direction={direction}
