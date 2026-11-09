@@ -106,6 +106,15 @@ export function sortCadIntersections<T extends CadIntersection>(
   });
 }
 
+function isOccluder(hit:CadIntersection):boolean {
+  let node:CadObject|null|undefined=hit.object;
+  while(node){
+    if(node.userData.cadOccluder===true)return true;
+    node=node.parent;
+  }
+  return false;
+}
+
 /** Only keep the first visible depth layer. This same result feeds hover,
  * pointer-down and click handlers, rather than cycling through the whole ray.
  * Gizmo hits own the event and prevent selecting anything behind them.
@@ -113,7 +122,12 @@ export function sortCadIntersections<T extends CadIntersection>(
 export function visibleCadIntersections<T extends CadIntersection>(
   hits:T[],preferWires=false,preferredWireId:string|null=null,
 ):T[] {
-  const sorted=sortCadIntersections(hits,preferWires,preferredWireId);
+  // Decorative raycastable meshes never define the first visible picking
+  // surface. Only explicitly selectable geometry, physical occluders and
+  // gizmo handles are eligible to block the pointer.
+  const relevant=hits.filter(hit=>Boolean(selectionForIntersection(hit))||
+    isOccluder(hit)||cadHitPriority(hit,preferWires)>=100);
+  const sorted=sortCadIntersections(relevant,preferWires,preferredWireId);
   const gizmos=sorted.filter(hit=>cadHitPriority(hit,preferWires)>=100);
   if(gizmos.length)return gizmos.filter(hit=>
     hit.distance<=gizmos[0].distance+PICK_SURFACE_TOLERANCE_MM);
