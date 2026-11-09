@@ -143,11 +143,11 @@ export function joinOpenWireEnds(
     const joined=candidateRoute([]);
     if(joined)return {route:joined};
   }
-  const permutations:[[number,number,number],...number[][]]=[
+  const permutations:readonly (readonly [0|1|2,0|1|2,0|1|2])[]=[
     [0,2,1],[2,0,1],[1,0,2],[1,2,0],[0,1,2],[2,1,0],
   ];
   for(const axes of permutations){
-    const p:[number,number,number]=[...a];
+    const p:[number,number,number]=[a[0],a[1],a[2]];
     const points:Vec3[]=[];
     for(const axis of axes){
       p[axis]=b[axis];
