@@ -1201,29 +1201,22 @@ export const useEditor = create<EditorState>((set, get) => ({
     const state=get();
     if(state.tool!=='wire'||!state.activeWireId||state.wireHandleDragging)return false;
     const wire=state.document.wires.find(w=>w.id===state.activeWireId);
-    const anchor=verifiedDestination(state.document,hole);
+    const anchor=anchorForHole(state.document,hole);
     if(!wire||!anchor||wire.end.kind!=='open')return false;
-    const physical=physicalWireOf(state.document,wire);
-    const others=physicalWiresOf(state.document).filter(w=>w.id!==wire.id);
-    const last=wire.points.at(-1)!,previous=wire.points.at(-2)!;
-    const heading=Math.abs(last[2]-previous[2])>Math.abs(last[0]-previous[0])
+    const last=wire.points.at(-1)!,before=wire.points.at(-2)!;
+    const heading=Math.abs(last[2]-before[2])>Math.abs(last[0]-before[0])
       ?'z' as const:'x' as const;
-    const result=connectToHole(state.document,physical,anchor,others,heading);
-    if(!result.route){
-      set({notice:result.reason??'No clear physical route to that hole.'});
-      return false;
+    const others=state.document.wires.filter(w=>w.id!==wire.id);
+    const proposal=connectToHole(state.document,wire,anchor,others,heading);
+    if(!proposal.route){
+      set({notice:proposal.reason??'No clear route to the destination.'});return false;
     }
-    const connected:WirePath={...wire,points:result.route.points,
-      end:endpointFromAnchor(anchor)};
-    // Validate from the immutable pre-click document; the endpoint-state
-    // change is intentional, so use that state for the edit validator.
-    if(!isPhysicalWireEdit({...wire,end:connected.end},connected,state.document) ||
-      !wireJunctionsValid(state.document,connected)){
-      set({notice:'The connection collides with the board or existing solder.'});
-      return false;
+    if(validatePhysicalProposal(state.document,proposal.route,others)||
+      !validJunctionsAfterEdit(state.document,proposal.route)){
+      set({notice:'Destination cannot be connected physically.'});return false;
     }
-    set({...pushDocument(state,{...state.document,wires:state.document.wires.map(w=>
-      w.id===wire.id?connected:w)}),
+    set({...pushDocument(state,{...state.document,
+      wires:state.document.wires.map(w=>w.id===wire.id?proposal.route!:w)}),
       activeWireId:null,selectedWireId:wire.id,selectedWireSegmentIndex:null,
       notice:null});
     return true;
@@ -1231,69 +1224,49 @@ export const useEditor = create<EditorState>((set, get) => ({
   /** Reopening a completed end is an explicit topology edit. */
   reopenWireEnd:(id)=>{
     const state=get(),wire=state.document.wires.find(w=>w.id===id);
-    if(!wire||wire.end.kind==='open'||state.wireHandleDragging ||
+    if(!wire||wire.end.kind==='open'||state.wireHandleDragging||
       (state.editSession&&state.editSession.kind!=='wire'))return false;
-    const next=detachConnectedEnd(physicalWireOf(state.document,wire));
-    if(next.end.kind!=='open')return false;
-    set({...pushDocument(state,{...state.document,wires:state.document.wires.map(w=>
-      w.id===id?{...w,end:{kind:'open' as const}}:w)}),
+    const reopened=detachConnectedEnd(wire);
+    set({...pushDocument(state,{...state.document,
+      wires:state.document.wires.map(w=>w.id===id?reopened:w)}),
       activeWireId:state.tool==='wire'?id:null,selectedWireId:id,notice:null});
     return true;
   },
-  extendActiveWire: (direction, signedSteps) => {
-    const state = get();
-    const wire = state.document.wires.find((w) => w.id === state.activeWireId);
-    if (!wire||wire.end.kind!=='open') return false;
-    const updated = dragWireRoute(wire, axisFor(direction, wire.heading), signedSteps, state.document);
-    if (!updated || !wireJunctionsValid(state.document,updated) ||
-      validateWireProposal(state.document,physicalWireOf(state.document,updated),
-        physicalWiresOf(state.document).filter(w=>w.id!==wire.id)).length)return false;
-    set({
-      ...pushDocument(state, {
-        ...state.document,
-        wires: state.document.wires.map((w) => w.id === wire.id ? updated : w),
-      }),
-      notice: null,
-    });
+  extendActiveWire:(direction,steps)=>{
+    const state=get(),wire=state.document.wires.find(w=>w.id===state.activeWireId);
+    if(!wire||wire.end.kind!=='open')return false;
+    const others=state.document.wires.filter(w=>w.id!==wire.id);
+    const proposal=extrudeWire(state.document,wire,axisFor(direction,headingOf(wire)),steps,others);
+    if(!proposal.wire||!validJunctionsAfterEdit(state.document,proposal.wire))return false;
+    set({...pushDocument(state,{...state.document,
+      wires:state.document.wires.map(w=>w.id===wire.id?proposal.wire!:w)}),
+      activeWireId:proposal.wire.end.kind==='connected'?null:state.activeWireId,
+      notice:null});
     return true;
   },
-  commitWireDrag: (next) => {
-    const state = get();
-    if(!state.activeWireId || next.id!==state.activeWireId)return false;
-    const original=state.document.wires.find(wire=>wire.id===next.id);
-    if(!original||!isPhysicalWireEdit(
-      next.end.kind!==original.end.kind?{...original,end:next.end}:original,
-      next,state.document) ||
-      validateWireProposal(state.document,physicalWireOf(state.document,next),
-        physicalWiresOf(state.document).filter(w=>w.id!==next.id)).length){
-      set({notice:'Invalid wire drag: route must remain orthogonal, anchored and physically clear.'});
-      return false;
-    }
-    const verified:WirePath={...next,
-      throughHoles:routeThroughHoles(next,state.document)};
-    if(!wireJunctionsValid(state.document,verified)){
-      set({notice:'Remove the attached solder tap before moving this segment.'});
-      return false;
-    }
-    set({
-      ...pushDocument(state, {
-        ...state.document,
-        wires: state.document.wires.map(wire => wire.id === next.id ? verified : wire),
-      }),
-      activeWireId:verified.end.kind==='connected'?null:state.activeWireId,
-      notice: null,
-    });
+  commitWireDrag:(next)=>{
+    const state=get(),original=state.document.wires.find(w=>w.id===state.activeWireId);
+    if(!original||next.id!==original.id||
+      JSON.stringify(next.start)!==JSON.stringify(original.start)||
+      next.diameterMm!==original.diameterMm||
+      validatePhysicalProposal(state.document,next,
+        state.document.wires.filter(w=>w.id!==next.id))||
+      !validJunctionsAfterEdit(state.document,next))return false;
+    set({...pushDocument(state,{...state.document,
+      wires:state.document.wires.map(w=>w.id===next.id?next:w)}),
+      activeWireId:next.end.kind==='connected'?null:state.activeWireId,
+      notice:null});
     return true;
   },
-  /** One validated immutable segment edit, no history on pointer movement. */
   commitWireSegmentDrag:(next)=>{
-    const state=get(),old=state.document.wires.find(w=>w.id===next.id);
-    if(state.tool!=='wire'||state.editSession?.kind!=='wire'||
-      !old||state.selectedWireId!==next.id||state.wireHandleDragging||
-      !isPhysicalWireEdit(old,next,state.document))return false;
-    if(!wireJunctionsValid(state.document,next)||
-      validateWireProposal(state.document,physicalWireOf(state.document,next),
-        physicalWiresOf(state.document).filter(w=>w.id!==next.id)).length)return false;
+    const state=get(),original=state.document.wires.find(w=>w.id===next.id);
+    if(!original||state.editSession?.kind!=='wire'||
+      state.selectedWireId!==next.id||state.wireHandleDragging||
+      JSON.stringify(original.start)!==JSON.stringify(next.start)||
+      JSON.stringify(original.end)!==JSON.stringify(next.end)||
+      validatePhysicalProposal(state.document,next,
+        state.document.wires.filter(w=>w.id!==next.id))||
+      !validJunctionsAfterEdit(state.document,next))return false;
     set({...pushDocument(state,{...state.document,
       wires:state.document.wires.map(w=>w.id===next.id?next:w)}),notice:null});
     return true;
@@ -1317,22 +1290,16 @@ export const useEditor = create<EditorState>((set, get) => ({
   editWireSegment:(direction,steps)=>{
     const state=get(),wire=state.document.wires.find(w=>w.id===state.selectedWireId);
     const i=state.selectedWireSegmentIndex;
-    if(!wire||i===null||!Number.isInteger(steps)||Math.abs(steps)>20||
-      state.wireHandleDragging||state.placementGesture||
+    if(!wire||i===null||state.wireHandleDragging||!Number.isInteger(steps)||
       (state.editSession&&state.editSession.kind!=='wire'))return false;
-    const board=assemblyBoards(state.document).find(b=>b.id===
-      (wire.start.boardId??assemblyBoards(state.document)[0].id))!;
-    const step=direction==='y'?(wire.diameterMm??DEFAULT_WIRE_DIAMETER):
-      board.definition.pitchMm;
-    const delta:[number,number,number]=direction==='x'?[step*steps,0,0]:
-      direction==='y'?[0,step*steps,0]:[0,0,step*steps];
-    const changed=translateWireSegment(state.document,wire,i,delta);
-    if(!changed||!wireJunctionsValid(state.document,changed) ||
-      validateWireProposal(state.document,physicalWireOf(state.document,changed),
-        physicalWiresOf(state.document).filter(w=>w.id!==wire.id)).length){
-      set({notice:'Segment movement would collide with a conductor or board, or detach solder.'});
-      return false;
-    }
+    const board=assemblyBoards(state.document).find(b=>b.id===wire.start.boardId)!;
+    const pitch=direction==='y'?wire.diameterMm+.12:board.definition.pitchMm;
+    const delta:Vec3=direction==='x'?[steps*pitch,0,0]:
+      direction==='y'?[0,steps*pitch,0]:[0,0,steps*pitch];
+    const others=state.document.wires.filter(w=>w.id!==wire.id);
+    const changed=displaceSegment(wire,i,delta,others);
+    if(!changed||validatePhysicalProposal(state.document,changed,others)||
+      !validJunctionsAfterEdit(state.document,changed))return false;
     set({...pushDocument(state,{...state.document,
       wires:state.document.wires.map(w=>w.id===wire.id?changed:w)}),notice:null});
     return true;
@@ -1340,23 +1307,19 @@ export const useEditor = create<EditorState>((set, get) => ({
   insertSelectedWireBend:()=>{
     const state=get(),wire=state.document.wires.find(w=>w.id===state.selectedWireId);
     const i=state.selectedWireSegmentIndex;
-    if(!wire||i===null||state.wireHandleDragging||
-      (state.editSession&&state.editSession.kind!=='wire'))return false;
-    const changed=insertWireBend(state.document,wire,i);
+    if(!wire||i===null||state.wireHandleDragging)return false;
+    const changed=insertBend(state.document,wire,i,state.document.wires.filter(w=>w.id!==wire.id));
     if(!changed)return false;
     set({...pushDocument(state,{...state.document,
-      wires:state.document.wires.map(w=>w.id===wire.id?changed:w)}),
-      selectedWireSegmentIndex:i,notice:null});
+      wires:state.document.wires.map(w=>w.id===wire.id?changed:w)}),notice:null});
     return true;
   },
   removeSelectedWireBend:()=>{
     const state=get(),wire=state.document.wires.find(w=>w.id===state.selectedWireId);
     const i=state.selectedWireSegmentIndex;
-    if(!wire||i===null||state.wireHandleDragging||
-      (state.editSession&&state.editSession.kind!=='wire'))return false;
-    const vertex=i+1<wire.points.length-1?i+1:i;
-    const changed=removeWireBend(state.document,wire,vertex);
-    if(!changed||!wireJunctionsValid(state.document,changed))return false;
+    if(!wire||i===null||state.wireHandleDragging)return false;
+    const changed=removeBend(state.document,wire,i,state.document.wires.filter(w=>w.id!==wire.id));
+    if(!changed)return false;
     set({...pushDocument(state,{...state.document,
       wires:state.document.wires.map(w=>w.id===wire.id?changed:w)}),
       selectedWireSegmentIndex:Math.min(i,changed.points.length-2),notice:null});
