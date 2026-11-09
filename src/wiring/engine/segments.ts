@@ -2,7 +2,8 @@ import type {PhysicalWire} from '../model/wire';
 import type {Vec3} from '../../domain/geometry';
 import {equal,orthogonal,simplify} from './geometry';
 import {validateWireProposal} from './collisions';
-import type {ProjectDocument} from '../../domain/document';
+import {assemblyBoards,type ProjectDocument} from '../../domain/document';
+import {boardHoleWorld} from '../../domain/geometry/board-frames';
 
 /** Adjacent elbows are reconstructed from their original outer vertices.
  * This avoids diagonal stretches caused by translating the two ends alone. */
@@ -203,8 +204,7 @@ export function snappedWireVertex(
   const origin=axis===1?a[axis]:
     boardHoleWorld(owner,{column:0,row:0})[axis];
   const quantized=origin+Math.round((point[axis]-origin)/step)*step;
-  const snapped:Vec3=[a[0],a[1],a[2]];
-  const mutable:[number,number,number]=[snapped[0],snapped[1],snapped[2]];
+  const mutable:[number,number,number]=[a[0],a[1],a[2]];
   mutable[axis]=quantized;
   return vertexAtSegment(wire,index,mutable);
 }
