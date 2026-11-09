@@ -3,12 +3,15 @@ import {assemblyBoards,type BoardInstance,type ProjectDocument} from './document
 /** Soldered wire anchors belong to physical boards, not a global hole grid.
  * Legacy anchors without a board ID belong to the first board. */
 export function wiredBoardIds(project:ProjectDocument):Set<string> {
-  const primary=assemblyBoards(project)[0].id;
+
   const ids=new Set<string>();
   for(const wire of project.wires){
-    ids.add(wire.start.boardId??primary);
-    for(const joint of wire.throughHoles??[])ids.add(joint.boardId??primary);
+    ids.add(wire.start.boardId);
+    if(wire.end.kind==='connected')ids.add(wire.end.anchor.boardId);
+
   }
+  for(const joint of project.junctions??[])
+    if(joint.kind==='solderedHole')ids.add(joint.boardId);
   return ids;
 }
 

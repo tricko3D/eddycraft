@@ -78,7 +78,6 @@ export function PlacementGizmos({componentId,placement,board,boardInstance,footp
   const begin=(mode:PlanarAction,event:ThreeEvent<PointerEvent>)=>{
     if(event.button!==0 || placement.locked) return;
     event.stopPropagation();
-    event.nativeEvent.preventDefault();
     dragRef.current?.cancel();
     if(groupMode){
       if(!useEditor.getState().beginGroupGesture(mode==='rotate'?'rotate':'move'))return;

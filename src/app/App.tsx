@@ -9,7 +9,7 @@ import {
   GripVertical, Layers3, Lock, Maximize, Plus,
   MousePointer2, Move3D, PanelLeftClose, PanelLeftOpen,
   PanelRightOpen, Ruler, Save as SaveIcon,
-  Search, Settings2, Trash2, Waypoints, X,
+  Search, Settings2, Trash2, Waypoints, RotateCcw, Scissors, Pencil, X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { isDocumentDirty, useEditor } from './store';
@@ -37,6 +37,14 @@ import { StartupDialog } from './StartupDialog';
 import { PlaceAllDialog } from './PlaceAllDialog';
 import { CadSelect } from './CadSelect';
 import { DiagnosticsStatusBar } from './DiagnosticsStatusBar';
+import {ElectricalInspector} from './ElectricalInspector';
+import {SaveMergeReviewDialog} from './SaveMergeReviewDialog';
+import {DiscardChangesDialog} from './DiscardChangesDialog';
+import {requiresDiscardConfirmation} from './discard-confirmation';
+import {wireEndIsSoldered,projectNetColor,electricalForProject,electricalNetColor} from '../domain/electrical';
+import {NET_COLOR_SWATCHES} from './net-color-palette';
+import {isRoutableKiCadNet,displayKiCadNetName} from '../domain/kicad-nets';
+import {netsForBrowser} from '../domain/net-browser';
 import type { Diagnostic } from '../domain/diagnostics';
 import {
   loadAssemblyViewSettings, saveAssemblyViewSettings, toggleAssemblyLayer,
@@ -50,6 +58,7 @@ import {decideEditorCommand,modeFromSession} from '../editor/machine';
 import {contextActions,type ActionContext} from '../editor/context-actions';
 import {canMoveSelection} from '../editor/selection-policy';
 import {selectionTarget} from '../editor/selection';
+import {contextualWCommand} from './contextual-w';
 import {startPointerDrag,type PointerDragSession} from '../input/pointer-controller';
 import {rotateBoardVector} from '../domain/board-assembly';
 import {boardHoleWorld} from '../domain/geometry/board-frames';
@@ -60,7 +69,7 @@ import {
 
 type RibbonTab = 'Assembly' | 'Wiring' | 'Inspect' | 'View' | 'Tools';
 type CommandId =
-  | 'select' | 'wire' | 'finish-wire' | 'delete-wire' | 'unplace-component'
+  | 'select' | 'wire' | 'finish-wire' | 'delete-wire' | 'cut-wire' | 'pencil-wire' | 'unplace-component'
   | 'open' | 'save' | 'new' | 'undo' | 'redo' | 'open-palette'
   | 'view-isometric' | 'view-top' | 'view-bottom' | 'view-front' | 'view-left' | 'view-right'
   | 'toggle-grid' | 'toggle-browser' | 'toggle-inspector'
@@ -86,11 +95,9 @@ const ribbon: Record<RibbonTab, RibbonGroup[]> = {
   Assembly: [
     { title: 'Selection', actions: [
       { id: 'select', label: 'Select', icon: MousePointer2, help: 'Select a hole or a wire · Escape' },
-      { id: 'wire', label: 'Wiring', icon: Cable, help: 'Start manual extrusion · W' },
-    ] },
-    { title: 'Components', actions: [
+      { id: 'wire', label: 'Wiring', icon: Cable, help: 'Start manual conductor wiring from a board hole' },
       { id: 'move-component', label: 'Move', icon: Move3D,
-        help: 'Manipulate the selected placed component with 3D handles' },
+        help: 'Click a component or footprint to move, or move the selected group' },
     ] },
     { title: 'Workspace', actions: [
       { id: 'view-isometric', label: 'Isometric', icon: Box },
@@ -99,14 +106,20 @@ const ribbon: Record<RibbonTab, RibbonGroup[]> = {
   ],
   Wiring: [
     { title: 'Manual wiring', actions: [
-      { id: 'wire', label: 'Wiring', icon: Cable, help: 'Start a conductor from a board hole · W' },
-      { id: 'finish-wire', label: 'Finish Wire', icon: Check, help: 'Finish this wire and stay in Wire mode · Space' },
+      { id: 'wire', label: 'Wiring', icon: Cable, help: 'Start a conductor from a board hole' },
+      { id: 'move-component', label: 'Move', icon: Move3D,
+        help: 'Click a component or footprint to move, or move the selected group' },
+      { id: 'finish-wire', label: 'Accept Wire Edit', icon: Check, help: 'Accept Wire editing and review straight vertices · Space' },
       { id: 'delete-wire', label: 'Delete Wire', icon: Trash2, help: 'Remove the selected wire · Delete' },
+      { id: 'cut-wire', label: 'Pliers', icon: Scissors,
+        help: 'Click once to cut, or Shift-click then click again to remove a span. Floating pieces are discarded.' },
+      { id: 'pencil-wire', label: 'Pencil', icon: Pencil,
+        help: 'Snap a vertex preview to a wire segment, click to insert a straight vertex · Escape exits Pencil' },
     ] },
-    { title: 'Editing · planned', actions: [
-      { id: 'edit-wire', label: 'Edit Segment', icon: Settings2, disabled: true },
-      { id: 'bend-wire', label: 'Add Bend', icon: Waypoints, disabled: true },
-      { id: 'junction', label: 'Solder Tap', icon: GitBranch, disabled: true },
+    { title: 'Wire editing', actions: [
+      { id: 'edit-wire', label: 'Edit Segment', icon: Settings2 },
+      { id: 'bend-wire', label: 'Add Bend', icon: Waypoints },
+      { id: 'junction', label: 'Solder Tap', icon: GitBranch },
     ] },
   ],
   Inspect: [
@@ -115,8 +128,8 @@ const ribbon: Record<RibbonTab, RibbonGroup[]> = {
       { id: 'view-3d-model', label: 'View 3D Model', icon: Box },
       { id: 'measure', label: 'Measure', icon: Ruler, disabled: true },
     ] },
-    { title: 'Electrical · requires KiCad', actions: [
-      { id: 'highlight-net', label: 'Highlight Net', icon: GitBranch, disabled: true },
+    { title: 'Electrical', actions: [
+      { id: 'highlight-net', label: 'Trace Connections', icon: GitBranch },
     ] },
   ],
   View: [
@@ -166,10 +179,34 @@ function wireLength(wire: WirePath) {
   }, 0);
 }
 
-/** Manual Save writes ONLY to the user-selected project path. */
+const DONT_ASK_DISCARD_EDIT_KEY='protocad:discardEdit:skipConfirmation:v1';
+function skipDiscardEditConfirmation():boolean {
+  try{return window.localStorage.getItem(DONT_ASK_DISCARD_EDIT_KEY)==='true';}
+  catch{return false;}
+}
+function rememberSkipDiscardEditConfirmation():void {
+  try{window.localStorage.setItem(DONT_ASK_DISCARD_EDIT_KEY,'true');}
+  catch{/* Private storage disabled, confirmation remains enabled. */}
+}
+
+// The review belongs to accepting Wire edit mode, never to saving the project.
+function closeSaveMergeReview(confirmed:boolean):void {
+  const state=useEditor.getState();
+  if(!state.saveMergeReview)return;
+  if(confirmed)state.confirmWireEditMerge();
+  else state.setSaveMergeReview(null);
+}
+
+/** Manual project Save writes the working document without simplifying wires.
+ * The Wire edit checkmark independently reviews redundant vertices.
+ */
 async function saveAssembly(): Promise<boolean> {
   if (!isTauri()) throw new Error('Saving requires the ProtoCad desktop application.');
   const initial = useEditor.getState();
+  if(initial.wireHandleDragging||initial.placementGesture){
+    initial.setNotice('Finish the active drag before saving.');
+    return false;
+  }
   let path = initial.projectPath;
   if (!path) {
     path = await save({
@@ -179,14 +216,16 @@ async function saveAssembly(): Promise<boolean> {
     });
   }
   if (!path) return false;
-
   const document = useEditor.getState().document;
-  await invoke('save_project', { path, contents: JSON.stringify(document, null, 2) });
-  useEditor.getState().markSaved(document, path);
-  // Preserve a recovery file independently of the manually saved project.
-  await writeRecoverySnapshot(document).catch((error: unknown) => {
-    // The normal project has been saved successfully. Recovery is secondary.
-    console.error('ProtoCad recovery snapshot failed:', error);
+  await invoke('save_project',{path,contents:JSON.stringify(document,null,2)});
+  if(useEditor.getState().document!==document){
+    useEditor.getState().setNotice('Project changed while saving. Save again to capture the latest edits.');
+    return false;
+  }
+  useEditor.getState().markSaved(document,path);
+  useEditor.getState().setNotice('Project saved.');
+  await writeRecoverySnapshot(document).catch((error: unknown)=>{
+    console.error('ProtoCad recovery snapshot failed:',error);
   });
   return true;
 }
@@ -293,11 +332,11 @@ const menus: Record<MenuName, MenuItem[]> = {
   ],
   Tools: [
     { title: 'Wiring', id: 'wire', shortcut: 'W' },
-    { title: 'Finish wire', id: 'finish-wire', shortcut: 'Space' },
+    { title: 'Accept Wire edit', id: 'finish-wire', shortcut: 'Space' },
     { title: 'Delete wire', id: 'delete-wire', shortcut: 'Delete' },
     { separator: true },
     { title: 'Measure', id: 'measure', planned: true },
-    { title: 'Solder junction', id: 'junction', planned: true },
+    { title: 'Solder junction', id: 'junction' },
     { separator: true },
     { title: 'Command palette', id: 'open-palette', shortcut: 'Ctrl+K' },
   ],
@@ -315,11 +354,10 @@ const menus: Record<MenuName, MenuItem[]> = {
   ],
 };
 const toolsGroups: { title: string; actions: RibbonAction[] }[] = [
-  { title: 'Select', actions: allActions.filter(action => ['select'].includes(action.id)) },
-  { title: 'Placement', actions: allActions.filter(action =>
-    ['move-component'].includes(action.id)) },
+  { title: 'Selection and tools', actions: allActions.filter(action =>
+    ['select','wire','move-component'].includes(action.id)) },
   { title: 'Wiring', actions: allActions.filter(action =>
-    ['wire', 'finish-wire', 'delete-wire'].includes(action.id)) },
+    ['finish-wire', 'delete-wire', 'cut-wire', 'pencil-wire'].includes(action.id)) },
   { title: 'Edit wire', actions: allActions.filter(action =>
     ['edit-wire', 'bend-wire', 'junction'].includes(action.id)) },
   { title: 'Inspect', actions: allActions.filter(action =>
@@ -406,18 +444,26 @@ function Header({ onCommand, showGrid, browserOpen, inspectorOpen, navigationPre
 }
 function CommandStrip({ onCommand }: { onCommand: (id: CommandId) => void }) {
   const tool = useEditor(state => state.tool);
+  const pendingMoveTarget=useEditor(state=>state.pendingMoveTarget);
+  const wireCutMode=useEditor(state=>state.wireCutMode);
+  const wireVertexMode=useEditor(state=>state.wireVertexMode);
+  const inWiringMode=useEditor(state=>state.editSession?.kind==='wire');
   const availability=useCommandContext();
   const visibleGroups=toolsGroups.map(group=>({
     ...group,actions:group.actions.filter(action=>
-      !action.disabled && commandAvailable(action.id,availability)),
+      !action.disabled &&
+      (!['cut-wire','pencil-wire'].includes(action.id)||inWiringMode) &&
+      commandAvailable(action.id,availability)),
   })).filter(group=>group.actions.length>0);
   return (
     <div className="command-strip" role="toolbar" aria-label="CAD tools">
       {visibleGroups.map(group => <div className="command-group" key={group.title} aria-label={group.title}>
         {group.actions.map(({ id, label, icon: Icon, help }) => {
-          const active=(id==='select' && tool==='select')
-            || (id==='wire' && tool==='wire')
-            || (id==='move-component' && tool==='move');
+          const active=(id==='select' && tool==='select' && !pendingMoveTarget)
+            || (id==='wire' && tool==='wire' && !wireCutMode&&!wireVertexMode)
+            || (id==='pencil-wire' && wireVertexMode)
+            || (id==='move-component' && (tool==='move'||pendingMoveTarget))
+            || (id==='cut-wire' && wireCutMode);
           return <button key={id} className={active ? 'command-tool active' : 'command-tool'}
             aria-pressed={active} title={help||label}
             onClick={() => onCommand(id)}><Icon size={16} strokeWidth={1.75} /><span>{label}</span></button>;
@@ -437,11 +483,13 @@ function TreeToggle({ open, onClick }: { open: boolean; onClick: () => void }) {
 }
 
 function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
-  onStartComponentDrag, focusComponent, onClose, onAddBoard,onPlaceAll }: {
+  onStartComponentDrag, focusComponent, onClose, onAddBoard,onPlaceAll,onNetSelect,onPinLocate }: {
   showBoard: boolean;
   onToggleBoard: () => void;
   onAddBoard:()=>void;
   onPlaceAll:()=>void;
+  onNetSelect:(id:string)=>void;
+  onPinLocate:(componentId:string,padNumber:string)=>void;
   onWireMenu: (id: string, x: number, y: number) => void;
   onComponentMenu: (id: string, x: number, y: number) => void;
   onStartComponentDrag: (id:string, x:number, y:number, pointerId:number, captureTarget:Element)=>void;
@@ -450,6 +498,7 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
 }) {
   const document = useEditor((state) => state.document);
   const selectedWireId = useEditor((state) => state.selectedWireId);
+  const selectedNetId = useEditor(state=>state.selectedNetId);
   const selectedBoardId=useEditor(state=>state.selectedBoardId);
   const boardSelectionActive=useEditor(state=>state.boardSelectionActive);
   const assemblySelected=useEditor(state=>state.assemblySelected);
@@ -460,8 +509,10 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
   const selectComponent = useEditor((state) => state.selectComponent);
   const browserScroll = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState({
-    boards: true, components: true, wires: true,
+    boards: true, components: true, nets: true,
   });
+  const [expandedNets,setExpandedNets]=useState<Set<string>>(()=>new Set());
+  const [expandedWireIds,setExpandedWireIds]=useState<Set<string>>(()=>new Set());
   const [filter, setFilter] = useState('');
   useEffect(() => {
     if (!focusComponent) return;
@@ -483,9 +534,17 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
   const placedIds = new Set(placements.map(placement => placement.componentId));
   const filteredComponents = (document.kicad?.components ?? [])
     .filter(component => matches(`${component.reference} ${component.value} ${component.footprint}`));
-  const filteredWires = document.wires
-    .map((wire, index) => ({ wire, index }))
-    .filter(({ wire, index }) => matches(`Wire ${String(index + 1).padStart(3, '0')}`) || matches(wire.id));
+  const nets=useMemo(()=>netsForBrowser(document),[document]);
+  const filteredNets=nets.filter(item=>
+    matches(item.kind==='net'?item.id:item.kind==='unassigned'?'Unassigned':'Unconnected')||
+    (item.kind==='net'&&matches(displayKiCadNetName(item.id)))||
+    item.pins.some(pin=>matches(pin.reference+' '+pin.number))||
+    item.wires.some(wire=>matches('Wire '+String(wire.index+1).padStart(3,'0'))));
+  const toggleNet=(id:string)=>setExpandedNets(previous=>{
+    const next=new Set(previous);
+    if(next.has(id))next.delete(id);else next.add(id);
+    return next;
+  });
 
   return (
     <aside className="browser-panel" aria-label="Assembly browser">
@@ -599,32 +658,87 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
         </div>}
         <div className="tree-section">
           <div className="tree-line depth-1">
-            <TreeToggle open={expanded.wires} onClick={() => toggle('wires')} />
-            <Cable size={15} />
-            <button className="tree-line-label" onClick={() => toggle('wires')}>Wires</button>
-            <span className="tree-count">{document.wires.length}</span>
+            <TreeToggle open={expanded.nets} onClick={() => toggle('nets')} />
+            <GitBranch size={15}/>
+            <button className="tree-line-label" onClick={() => toggle('nets')}>Nets</button>
+            <span className="tree-count">{nets.length}</span>
           </div>
-          {expanded.wires && filteredWires.length === 0 && <div className="tree-message">
-            {document.wires.length ? 'No matching wires' : 'Press W, then click a board hole'}
-          </div>}
-          {expanded.wires && filteredWires.map(({ wire, index }) => (
-            <div
-              className={selectedWireId === wire.id ? 'tree-line depth-2 wire-entry selected' : 'tree-line depth-2 wire-entry'}
-              key={wire.id}
-              onContextMenu={(event) => {
-                event.preventDefault();
-                selectWire(wire.id);
-                onWireMenu(wire.id, event.clientX, event.clientY);
-              }}
-            >
-              <span className="tree-indent" />
-              <span className="wire-marker" />
-              <button className="tree-line-label" title={wire.id} onClick={() => selectWire(wire.id)}>
-                Wire {String(index + 1).padStart(3, '0')}
-              </button>
-              <span className="wire-open">OPEN</span>
-            </div>
-          ))}
+          {expanded.nets && filteredNets.map(net=>{
+            const open=expandedNets.has(net.id);
+            const real=net.kind==='net';
+            const label=real?displayKiCadNetName(net.id):
+              net.kind==='unassigned'?'Unassigned':'Unconnected';
+            const unresolved=net.missingLinks>0||net.missingPins>0;
+            const status=net.missingLinks>0?net.missingLinks+' OPEN':
+              net.missingPins>0?net.missingPins+' MISSING':'OK';
+            const summary=net.missingLinks+' missing physical link(s), '+
+              net.missingPins+' pin(s) without physical attachment';
+            return <Fragment key={net.id}>
+              <div className={selectedNetId===net.id
+                ?'tree-line depth-2 net-entry selected':'tree-line depth-2 net-entry'}>
+                <TreeToggle open={open} onClick={()=>toggleNet(net.id)}/>
+                <span className="net-swatch" style={{
+                  backgroundColor:projectNetColor(document,real?net.id:null)}}/>
+                <button type="button" className="tree-line-label" title={label}
+                  onClick={()=>real?onNetSelect(net.id):toggleNet(net.id)}>{label}</button>
+                <span className="net-pin-count"
+                  title={real?net.pins.length+' pin(s)':net.wires.length+' wire(s)'}>
+                  {real?net.pins.length:net.kind==='unassigned'?net.wires.length:net.pins.length}
+                </span>
+                {real&&<span className={unresolved?'net-status incomplete':'net-status complete'}
+                  title={summary}>{status}</span>}
+              </div>
+              {open && net.wires.map(wire=>{
+                const expandedWire=expandedWireIds.has(wire.id);
+                const member=document.wires.find(item=>item.id===wire.id);
+                return <Fragment key={wire.id}>
+                  <div className={selectedWireId===wire.id
+                    ?'tree-line depth-3 wire-entry selected':'tree-line depth-3 wire-entry'}
+                    onContextMenu={event=>{
+                      event.preventDefault();
+                      selectWire(wire.id);
+                      onWireMenu(wire.id,event.clientX,event.clientY);
+                    }}>
+                    <TreeToggle open={expandedWire} onClick={()=>
+                      setExpandedWireIds(previous=>{
+                        const next=new Set(previous);
+                        if(next.has(wire.id))next.delete(wire.id);else next.add(wire.id);
+                        return next;
+                      })}/>
+                    <Cable size={13}/>
+                    <button className="tree-line-label" title={wire.id}
+                      onClick={()=>selectWire(wire.id)}>
+                      Wire {String(wire.index+1).padStart(3,'0')}
+                    </button>
+                    <span className="wire-open">{member&&wireEndIsSoldered(document,wire.id)
+                      ?'CONNECTED':'OPEN'}</span>
+                  </div>
+                  {expandedWire&&wire.pins.map(pin=><div
+                    key={wire.id+':'+pin.componentId+':'+pin.number}
+                    className="tree-line depth-3 net-pin" style={{paddingLeft:55}}>
+                    <span className="net-pin-dot"/>
+                    <button type="button" className="tree-line-label"
+                      onClick={()=>onPinLocate(pin.componentId,pin.number)}>
+                      <strong>{pin.reference}</strong> · Pin {pin.number}
+                    </button>
+                  </div>)}
+                </Fragment>;
+              })}
+              {open && net.kind==='unconnected'&&net.pins.map(pin=><div
+                key={pin.componentId+':'+pin.number}
+                className="tree-line depth-3 net-pin">
+                <span className={pin.physical?'net-pin-dot':'net-pin-dot missing'}/>
+                <button type="button" className="tree-line-label"
+                  onClick={()=>onPinLocate(pin.componentId,pin.number)}>
+                  <strong>{pin.reference}</strong> · Pin {pin.number}
+                </button>
+              </div>)}
+            </Fragment>;
+          })}
+          {expanded.nets && filteredNets.length===0 &&
+            <div className="tree-message">
+              {nets.length?'No matching nets':'No electrical connections or wires'}
+            </div>}
         </div>
       </div>
     </aside>
@@ -685,12 +799,18 @@ function Inspector({onChangeBoard,onRotateBoard}:{
 }) {
   const document = useEditor((state) => state.document);
   const selectedWireId = useEditor((state) => state.selectedWireId);
+  const selectedNetId = useEditor(state=>state.selectedNetId);
+  const setNetColor = useEditor(state=>state.setNetColor);
   const selectedHole = useEditor((state) => state.selectedHole);
   const selectedComponentId = useEditor((state) => state.selectedComponentId);
   const selectedBoardId = useEditor((state) => state.selectedBoardId);
   const boardSelectionActive=useEditor(state=>state.boardSelectionActive);
   const assignComponentBoard=useEditor(state=>state.assignComponentBoard);
   const wire = document.wires.find((item) => item.id === selectedWireId);
+  const netDetails=useMemo(()=>netsForBrowser(document).find(net=>net.id===selectedNetId),[document,selectedNetId]);
+  const electrical=useMemo(()=>electricalForProject(document),[document]);
+  const netPhysicalWires=selectedNetId?document.wires.filter(w=>electrical.wireNets[w.id]===selectedNetId).length:0;
+  const netFaults=selectedNetId?electrical.faults.filter(f=>f.code==='short'&&f.message.includes(selectedNetId)).length:0;
   const component = document.kicad?.components.find(item => item.id === selectedComponentId);
   const placement = document.placements?.find(item => item.componentId === selectedComponentId);
   const boards=assemblyBoards(document);
@@ -710,13 +830,13 @@ function Inspector({onChangeBoard,onRotateBoard}:{
       </div>
       <div className="inspector-scroll">
         <div className="inspector-selection">
-          {component ? <Box size={19} /> : wire ? <Cable size={19} /> : selectedHole ? <Grid2X2 size={19} /> : boardSelectionActive?<CircuitBoard size={19}/>:<Box size={19}/>}
+          {component ? <Box size={19} /> : wire ? <Cable size={19} /> : netDetails?<GitBranch size={19}/>: selectedHole ? <Grid2X2 size={19} /> : boardSelectionActive?<CircuitBoard size={19}/>:<Box size={19}/>}
           <div>
             <strong>{component ? `${component.reference} · ${component.value}` :
               wire ? `Wire ${String(document.wires.indexOf(wire) + 1).padStart(3, '0')}` :
-              selectedHole ? `Hole ${selectedHole.column + 1}, ${selectedHole.row + 1}` : boardSelectionActive?activeBoard.name:document.name}</strong>
+              netDetails ? displayKiCadNetName(netDetails.id) : selectedHole ? `Hole ${selectedHole.column + 1}, ${selectedHole.row + 1}` : boardSelectionActive?activeBoard.name:document.name}</strong>
             <small>{component ? 'KiCad component' : wire ? 'Open conductor' :
-              selectedHole ? 'Board hole' : boardSelectionActive?'Perfboard instance':'Assembly'}</small>
+              netDetails?'KiCad electrical net': selectedHole ? 'Board hole' : boardSelectionActive?'Perfboard instance':'Assembly'}</small>
           </div>
         </div>
         {component ? (
@@ -751,17 +871,17 @@ function Inspector({onChangeBoard,onRotateBoard}:{
             <PropertySection title="Pin connections">
               {Object.entries(component.pins).length
                 ? Object.entries(component.pins).map(([pin, net]) =>
-                  <PropertyRow key={pin} label={`Pin ${pin}`} value={net || 'Unconnected'} />)
+                  <PropertyRow key={pin} label={`Pin ${pin}`} value={isRoutableKiCadNet(net)?displayKiCadNetName(net):'No connect (NC)'} />)
                 : <p className="property-note">No connected pins in the netlist.</p>}
             </PropertySection>
           </>
         ) : wire ? (
           <>
             <PropertySection title="General">
-              <PropertyRow label="Net" value="Unassigned" />
+              <PropertyRow label="Net" value={electrical.wireNets[wire.id]
+                ?displayKiCadNetName(electrical.wireNets[wire.id]!):'Unassigned'} />
               <PropertyRow label="Diameter" value={`${formatMm(wire.diameterMm ?? DEFAULT_WIRE_DIAMETER)} mm`} mono />
-              <PropertyRow label="Status" value="Open endpoint" />
-            <PropertyRow label="Through-hole joints" value={String(wire.throughHoles?.length ?? 0)} mono />
+              <PropertyRow label="Status" value={wireEndIsSoldered(document,wire.id)?"Soldered endpoint":"Open endpoint"} />
               <PropertyRow label="Object ID" value={wire.id.slice(0, 8)} mono />
             </PropertySection>
             <PropertySection title="Geometry">
@@ -775,8 +895,58 @@ function Inspector({onChangeBoard,onRotateBoard}:{
               </>}
             </PropertySection>
             <PropertySection title="Termination">
-              <PropertyRow label="Start" value="Board hole" />
-              <PropertyRow label="End" value="Open" />
+              <PropertyRow label="Start" value={wire.start.face==='bottom'
+                ?'Underside drilled hole':'Top drilled hole'} />
+              <PropertyRow label="End" value={wire.end.kind==='connected'
+                ?'Connected to '+wire.end.anchor.boardId+
+                  ', C'+(wire.end.anchor.hole.column+1)+', R'+(wire.end.anchor.hole.row+1)
+                :'Open'} />
+            </PropertySection>
+            <ElectricalInspector wireId={wire.id}/>
+          </>
+        ) : netDetails ? (
+          <>
+            <PropertySection title="Electrical net">
+              <PropertyRow label="Name" value={displayKiCadNetName(netDetails.id)} mono/>
+              <div className="net-color-heading">Colour</div>
+              <div className="net-color-palette" role="group"
+                aria-label="Net colour swatches">
+                {NET_COLOR_SWATCHES.map(swatch=>{
+                  const active=document.netColors?.[netDetails.id]===swatch.hex;
+                  return <button key={swatch.name} type="button"
+                    className="net-color-option"
+                    style={{backgroundColor:swatch.hex,color:swatch.darkText?'#25313f':'#ffffff'}}
+                    title={swatch.name} aria-label={swatch.name}
+                    aria-pressed={active}
+                    onClick={()=>setNetColor(netDetails.id,swatch.hex)}>
+                    {active&&<Check size={14} strokeWidth={3}/>}
+                  </button>;
+                })}
+                <button type="button" className="net-color-option net-color-auto"
+                  style={{backgroundColor:electricalNetColor(netDetails.id)}}
+                  aria-label="Automatic net colour" title="Automatic net colour"
+                  aria-pressed={!document.netColors?.[netDetails.id]}
+                  onClick={()=>setNetColor(netDetails.id,null)}>
+                  <RotateCcw size={13}/>
+                </button>
+              </div>
+            </PropertySection>
+            <PropertySection title="Connectivity">
+              <PropertyRow label="KiCad pins" value={String(netDetails.pins.length)} mono/>
+              <PropertyRow label="Physical pads resolved"
+                value={String(netDetails.pins.length-netDetails.missingPins)} mono/>
+              <PropertyRow label="Unresolved pads" value={String(netDetails.missingPins)} mono/>
+              <PropertyRow label="Missing physical links" value={String(netDetails.missingLinks)} mono/>
+              <PropertyRow label="Connected wires" value={String(netPhysicalWires)} mono/>
+              <PropertyRow label="Short circuit warnings" value={String(netFaults)} mono/>
+            </PropertySection>
+            <PropertySection title="Source pins">
+              {netDetails.pins.map(pin=><div className="net-inspector-pin"
+                key={pin.componentId+':'+pin.number}>
+                <span>{pin.reference} · {pin.number}</span>
+                <span className={pin.physical?'resolved':'unresolved'}>
+                  {pin.physical?'Pad resolved':'Pad unresolved'}</span>
+              </div>)}
             </PropertySection>
           </>
         ) : selectedHole && holeCoordinates ? (
@@ -885,7 +1055,8 @@ function Shortcuts({onAction,position}:{
     : undefined;
   const target=selectionTarget(state);
   const selection:ActionContext['selection']=
-    target.kind==='components'?(target.ids.length>1?'components':'component'):target.kind;
+    target.kind==='components'?(target.ids.length>1?'components':'component'):
+    target.kind==='net'?'none':target.kind;
   const actions=contextActions({
     mode:modeFromSession(state.editSession),selection,
     placed:single!==undefined,locked:Boolean(single?.locked),
@@ -1141,6 +1312,17 @@ export function App() {
   useEffect(()=>()=>{browserDragRef.current?.cancel();},[]);
   const [helpOpen, setHelpOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'assembly' | 'schematic'>('assembly');
+  const [discardDialogOpen,setDiscardDialogOpen]=useState(false);
+  const saveMergeReview=useEditor(state=>state.saveMergeReview);
+  useEffect(()=>{
+    if(!saveMergeReview)return;
+    const target=saveMergeReview.vertices[saveMergeReview.activeIndex];
+    if(!target)return;
+    setActiveTab('assembly');
+    setCameraCommand(previous=>({...previous,
+      focus:[target.point[0],target.point[1],target.point[2]],
+      revision:previous.revision+1}));
+  },[saveMergeReview]);
   const [schematicFocus, setSchematicFocus] = useState<SchematicFocusRequest | null>(null);
   const [modelSettingsOpen, setModelSettingsOpen] = useState(false);
   const [appLogOpen, setAppLogOpen] = useState(false);
@@ -1400,10 +1582,11 @@ export function App() {
         else state.finishWire();
         break;
       case 'wire': state.setTool('wire'); break;
+      case 'cut-wire': state.toggleWireCutMode();setActiveTab('assembly');break;
+      case 'pencil-wire': state.toggleWireVertexMode();setActiveTab('assembly');break;
       case 'move-component':
-        if (canMoveSelection(state.selectedComponentIds,state.document.placements??[])) {
-          state.setTool('move');setActiveTab('assembly');
-        }
+        state.armMoveTarget();
+        setActiveTab('assembly');
         break;
       case 'unplace-component':
         if(state.selectedComponentIds.length>1)requestBulkUnplace();
@@ -1411,7 +1594,35 @@ export function App() {
           placement=>placement.componentId===state.selectedComponentId && !placement.locked))
           requestUnplace(state.selectedComponentId);
         break;
-      case 'finish-wire': state.finishCurrentWire(); break;
+      case 'finish-wire':
+        if(state.editSession?.kind==='wire')state.acceptEditSession();
+        else state.finishCurrentWire();
+        break;
+      case 'edit-wire':
+        if(state.selectedWireId){
+          setInspectorOpen(true);setActiveTab('assembly');
+          state.selectWire(state.selectedWireId,state.selectedWireSegmentIndex??0);
+        }else setNotice('Select a physical wire to edit its segments.');
+        break;
+      case 'bend-wire':
+        if(state.selectedWireId){
+          if(state.selectedWireSegmentIndex===null)
+            state.selectWire(state.selectedWireId,0);
+          useEditor.getState().insertSelectedWireBend();
+          setInspectorOpen(true);
+        }else setNotice('Select a physical wire first.');
+        break;
+      case 'junction':
+        if(state.selectedWireId){
+          setInspectorOpen(true);setActiveTab('assembly');
+          setNotice('Use Solder taps in the wire properties to select an explicit conductor crossing.');
+        }else setNotice('Select a wire to inspect available solder crossings.');
+        break;
+      case 'highlight-net':
+        if(state.selectedWireId||state.selectedComponentId){
+          setInspectorOpen(true);setActiveTab('assembly');
+        }else setNotice('Select a physical wire or placed KiCad component to trace connections.');
+        break;
       case 'delete-wire':
         if (state.selectedWireId) state.deleteWire(state.selectedWireId);
         break;
@@ -1455,10 +1666,30 @@ export function App() {
     state.setShortcutOpen(false);
   }, [runNative, requestDocumentAction, toggleLayer,requestUnplace,requestBulkUnplace,openPlaceAll]);
 
+  /** Escape from an active tool is separate from discarding its edit session.
+   * Warn only if the document changed since this session began. */
+  const requestDiscardEditSession=useCallback(()=>{
+    const state=useEditor.getState();
+    if(!state.editSession)return;
+    if(state.wireHandleDragging||state.placementGesture){
+      state.discardEditSession();
+      return;
+    }
+    if(requiresDiscardConfirmation(
+      state.editSession.document,state.document,skipDiscardEditConfirmation()))
+      setDiscardDialogOpen(true);
+    else state.discardEditSession();
+  },[]);
+  const confirmDiscardEditSession=useCallback((dontAskAgain:boolean)=>{
+    if(dontAskAgain)rememberSkipDiscardEditConfirmation();
+    setDiscardDialogOpen(false);
+    useEditor.getState().discardEditSession();
+  },[]);
+
   const runContextAction=useCallback((id:string)=>{
     const state=useEditor.getState();
     if(id==='accept-edit'){state.acceptEditSession();return;}
-    if(id==='discard-edit'){state.discardEditSession();return;}
+    if(id==='discard-edit'){requestDiscardEditSession();return;}
     if(id==='toggle-lock'){
       const p=state.document.placements?.find(x=>x.componentId===state.selectedComponentId);
       if(p)state.setSelectedPlacementLocked(!p.locked);
@@ -1487,11 +1718,31 @@ export function App() {
       return;
     }
     runCommand(id as CommandId);
-  },[runCommand]);
+  },[runCommand,requestDiscardEditSession]);
 
   useEffect(() => {
     function onKeyboard(event: KeyboardEvent) {
       if(startupOpen) return; // The startup gate cannot be dismissed by keyboard.
+      if(saveMergeReview){
+        if(event.key==='Escape')closeSaveMergeReview(false);
+        else if(event.key==='ArrowRight'||event.key==='ArrowLeft'){
+          const direction=event.key==='ArrowRight'?1:-1;
+          useEditor.getState().setSaveMergeReview({
+            ...saveMergeReview,
+            activeIndex:(saveMergeReview.activeIndex+direction+
+              saveMergeReview.vertices.length)%saveMergeReview.vertices.length,
+          });
+        }
+        event.preventDefault();
+        return;
+      }
+      if(discardDialogOpen){
+        if(event.key==='Escape'){
+          event.preventDefault();
+          setDiscardDialogOpen(false);
+        }
+        return;
+      }
       if (pendingUnplaceId||pendingBulkUnplaceIds.length) {
         if (event.key==='Escape'){
           setPendingUnplaceId(null);
@@ -1536,9 +1787,20 @@ export function App() {
         setComponentMenu(null);
         setHelpOpen(false);
         const editor=useEditor.getState();
-        if(editor.editSession)editor.discardEditSession();
+        event.preventDefault();
+        if(editor.shortcutOpen){editor.setShortcutOpen(false);return;}
+        // First Escape leaves the currently armed Pliers/Pencil tool.
+        // Second Escape asks to discard a dirty editing session.
+        if(editor.tool==='wire'&&editor.wireVertexMode){
+          editor.cancelWireVertexMode();
+          return;
+        }
+        if(editor.tool==='wire'&&editor.wireCutMode){
+          editor.cancelWireCut();
+          return;
+        }
+        if(editor.editSession)requestDiscardEditSession();
         else editor.finishWire();
-        editor.setShortcutOpen(false);
         return;
       }
       if (input || paletteOpen) return;
@@ -1566,7 +1828,38 @@ export function App() {
       } else if ((event.ctrlKey || event.metaKey) && key === 'n') {
         event.preventDefault(); runCommand('new');
       } else if (!event.ctrlKey && !event.metaKey && !event.altKey) {
-        if (key === 'w') runCommand('wire');
+        if (key === 'w') {
+          event.preventDefault();
+          const state=useEditor.getState();
+          const action=contextualWCommand(selectionTarget(state));
+          if(action==='move-component' && !canMoveSelection(
+            state.selectedComponentIds,state.document.placements??[])){
+            state.setNotice('Select only unlocked, placed components or footprints to move.');
+          }else if(action==='move-component'){
+            // W acts on the selection directly, unlike the pick-first Move button.
+            state.setTool('move');
+            setActiveTab('assembly');
+          }else if(action==='start-wire'){
+            const hole=state.selectedHole;
+            if(hole){
+              const primary=state.document.boardInstances?.[0]?.id??'board-primary';
+              const board=hole.boardId??primary;
+              const anchored=state.document.wires.some(w=>
+                (w.start.boardId===board&&w.start.hole.column===hole.column&&
+                  w.start.hole.row===hole.row)||
+                (w.end.kind==='connected'&&w.end.anchor.boardId===board&&
+                  w.end.anchor.hole.column===hole.column&&
+                  w.end.anchor.hole.row===hole.row));
+              if(anchored){
+                if(state.tool!=='wire')state.setTool('wire');
+                useEditor.getState().requestWireAtHole(hole);
+              }else if(state.activeWireId)state.connectActiveWire(hole);
+              else if(state.tool==='wire')state.startWire(hole);
+              else state.setTool('wire');
+            }else state.setTool('wire');
+            setActiveTab('assembly');
+          }else if(action)runCommand(action);
+        }
         if (key === 's') {
           event.preventDefault();
           setShortcutPosition({...lastPointer.current});
@@ -1592,7 +1885,8 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyboard);
   }, [paletteOpen, runCommand, modelSettingsOpen, modelPreviewId,
     repairDialogOpen, appLogOpen, boardLibraryOpen, placeAllOpen, componentMenu, contextMenu,
-    pendingUnplaceId,pendingBulkUnplaceIds,requestUnplace,requestBulkUnplace,startupOpen]);
+    pendingUnplaceId,pendingBulkUnplaceIds,requestUnplace,requestBulkUnplace,
+    startupOpen,saveMergeReview,discardDialogOpen,requestDiscardEditSession]);
 
   const browserStyle = useMemo(() => ({ width: browserWidth }), [browserWidth]);
   const inspectorStyle = useMemo(() => ({ width: inspectorWidth }), [inspectorWidth]);
@@ -1614,6 +1908,18 @@ export function App() {
               <ProjectTree showBoard={showBoard} onToggleBoard={() => toggleLayer('board')}
                 onAddBoard={()=>{setBoardLibraryTargetId(null);setBoardLibraryOpen(true);}}
                 onPlaceAll={openPlaceAll}
+                onNetSelect={id=>{
+                  useEditor.getState().selectNet(id);
+                  if(useEditor.getState().selectedNetId===id){
+                    setInspectorOpen(true);
+                    setActiveTab('assembly');
+                  }
+                }}
+                onPinLocate={(componentId,padNumber)=>{
+                  useEditor.getState().locatePin(componentId,padNumber);
+                  setActiveTab('assembly');
+                  setInspectorOpen(true);
+                }}
                 onClose={() => setBrowserOpen(false)}
                 focusComponent={browserFocus}
                 onStartComponentDrag={beginBrowserDrag}
@@ -1670,7 +1976,10 @@ export function App() {
                   }} />
               : <>
                 <Workspace3D visibility={assemblyView.visibility}
-                  displayStyle={assemblyView.style} cameraCommand={cameraCommand}
+                  displayStyle={assemblyView.style} projection={assemblyView.projection}
+                  onToggleProjection={()=>setAssemblyView(view=>({
+                    ...view,projection:view.projection==='perspective'?'orthographic':'perspective',
+                  }))} cameraCommand={cameraCommand}
                   navigationInput={navigationInput}
                   onProjector={updateProjector}
                   onComponentMenu={(id, x, y) => {
@@ -1694,7 +2003,7 @@ export function App() {
               <button type="button" className="cad-mode-discard"
                 title="Discard changes (Escape)" aria-label="Discard editing changes"
                 onClick={()=>{browserDragRef.current=null;
-                  useEditor.getState().discardEditSession();}}>
+                  requestDiscardEditSession();}}>
                 <X size={22} strokeWidth={3}/>
               </button>
             </div>}
@@ -1788,6 +2097,12 @@ export function App() {
           setPlaceAllOpen(false);
           void useEditor.getState().placeAllAsync(options,replaceExisting);
         }}/>}
+      {saveMergeReview&&<SaveMergeReviewDialog
+        onConfirm={()=>closeSaveMergeReview(true)}
+        onCancel={()=>closeSaveMergeReview(false)}/>}
+      {discardDialogOpen&&<DiscardChangesDialog
+        onConfirm={confirmDiscardEditSession}
+        onCancel={()=>setDiscardDialogOpen(false)}/>}
       {appLogOpen && <ApplicationLogDialog onClose={() => setAppLogOpen(false)} />}
       {pendingBulkUnplaceIds.length>0 && <ConfirmUnplaceDialog
         reference={`${pendingBulkUnplaceIds.length} selected components`}

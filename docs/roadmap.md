@@ -21,6 +21,8 @@ The accepted `dev` baseline includes:
 
 ## Phase 5: Electrical intelligence
 
+> **Implementation candidate in [PR #19](https://github.com/tricko3D/protocad/pull/19).** The physical graph, explicit solder junctions, Inspector wire editing, net display, airwires and electrical Problems are implemented on the Phase 5 branch. The shared graph is document-derived, not a separate persistent netlist. This phase is **not yet owner-accepted or merged**. See [Phase 5 implementation and native acceptance](phase5-electrical-intelligence.md) for tested scope and the remaining direct-from-free-wire branch-start limitation.
+
 **Goal:** Represent the electrical meaning of the physical assembly in one authoritative graph, shared by visualization, diagnostics and later routing.
 
 ### Implement in order
@@ -34,6 +36,10 @@ The accepted `dev` baseline includes:
 **Already present:** KiCad pin/net metadata, physical wiring geometry and solder visualization, a Problems panel, physical collision checks, and multi-board ownership.
 
 **Done when:** For representative single-board and joined-board projects, ProtoCAD can explain which KiCad connections exist, which are missing and which are electrically wrong. Graph, highlighting, airwires and DRC agree, and saved/reopened assemblies retain their meaning.
+
+## Phase 5.33: Wire System V2 and Unified CAD Selection (planned)
+
+> **Approved implementation plan, not yet implemented.** [Read the complete Phase 5.33 architecture, workflows, use cases and acceptance gates](phase5.33-wire-system-v2.md). This replaces the existing wiring runtime instead of layering patches onto it: no migration layer, no dual runtime. Scope includes render-only viewport board substrate, ephemeral scroll-wheel overlap selection, reliable pad selection/contextual W, anchored wire creation and connection, physical collision rules, 3D segment and height editing, pliers cutting, and wire grouping inside Nets. The current Phase 5 code remains the reference baseline until V2 is integrated.
 
 ## Phase 6: KiCad synchronization and recovery
 

@@ -16,7 +16,7 @@ pub(crate) fn save_snapshot(root: &Path, project_id: &str, contents: &str) -> Re
     let target = snapshot_path(root, project_id)?;
     let data: serde_json::Value = serde_json::from_str(contents)
         .map_err(|error| format!("Invalid recovery JSON: {error}"))?;
-    if data.get("schemaVersion").and_then(|value| value.as_u64()) != Some(1) {
+    if data.get("schemaVersion").and_then(|value| value.as_u64()) != Some(2) {
         return Err("Unsupported recovery document schema".into());
     }
     if data.get("id").and_then(|value| value.as_str()) != Some(project_id) {
@@ -54,8 +54,8 @@ mod tests {
         fs::create_dir_all(&root).unwrap();
         let manual = root.join("user-project.protocad");
         fs::write(&manual, "manual work").unwrap();
-        let first = r#"{"schemaVersion":1,"id":"project-1","name":"Draft","wires":[]}"#;
-        let second = r#"{"schemaVersion":1,"id":"project-1","name":"Revised","wires":[]}"#;
+        let first = r#"{"schemaVersion":2,"id":"project-1","name":"Draft","wires":[]}"#;
+        let second = r#"{"schemaVersion":2,"id":"project-1","name":"Revised","wires":[]}"#;
         save_snapshot(&root, "project-1", first).unwrap();
         save_snapshot(&root, "project-1", second).unwrap();
         let recovery = snapshot_path(&root, "project-1").unwrap();
@@ -71,7 +71,7 @@ mod tests {
         assert!(snapshot_path(&root, "a/b").is_err());
         assert!(snapshot_path(&root, "").is_err());
         assert!(save_snapshot(&root, "valid", "not json").is_err());
-        assert!(save_snapshot(&root, "valid", r#"{"schemaVersion":1,"id":"other"}"#).is_err());
+        assert!(save_snapshot(&root, "valid", r#"{"schemaVersion":2,"id":"other"}"#).is_err());
         assert!(!root.exists());
     }
 }

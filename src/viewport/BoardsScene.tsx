@@ -91,7 +91,7 @@ function inSameGroup(boards:BoardInstance[],a:string,b:string):boolean {
 }
 
 /** Every board exposes its drilled grid and physical identity. */
-export function BoardsScene({displayStyle}:{displayStyle:AssemblyDisplayStyle}) {
+export function BoardsScene({displayStyle,showCopper=true}:{displayStyle:AssemblyDisplayStyle;showCopper?:boolean}) {
   const document=useEditor(s=>s.document);
   const selected=useEditor(s=>s.selectedBoardId);
   const boardSelectionActive=useEditor(s=>s.boardSelectionActive);
@@ -100,7 +100,6 @@ export function BoardsScene({displayStyle}:{displayStyle:AssemblyDisplayStyle}) 
   const selectedComponentIds=useEditor(s=>s.selectedComponentIds);
   const selectedWireId=useEditor(s=>s.selectedWireId);
   const pending=useEditor(s=>s.pendingEdgeJoin);
-  const select=useEditor(s=>s.selectBoard);
   const join=useEditor(s=>s.clickBoardEdge);
   const detach=useEditor(s=>s.detachBoard);
   const boards=assemblyBoards(document);
@@ -118,9 +117,8 @@ export function BoardsScene({displayStyle}:{displayStyle:AssemblyDisplayStyle}) 
       return <group key={instance.id}
         position={[instance.positionMm[0],0,instance.positionMm[1]]}
         rotation={[0,instance.rotationQuarterTurns*Math.PI/2,0]}>
-        <Board definition={instance.definition} boardId={instance.id} displayStyle={displayStyle}
-          interactive={editSession?.kind!=='board-join'}
-          onSelect={()=>select(instance.id)}/>
+        <Board definition={instance.definition} boardId={instance.id} displayStyle={displayStyle} showCopper={showCopper}
+          interactive={editSession?.kind!=='board-join'}/>
         {boardSelectionActive&&selected===instance.id&&<lineSegments
           position={[0,-instance.definition.thicknessMm/2,0]} raycast={()=>null}>
           <edgesGeometry args={[new THREE.BoxGeometry(width,

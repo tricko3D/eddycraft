@@ -4,11 +4,12 @@ import { componentAcceptsPointer } from './component-interaction';
 import { componentFrame } from '../domain/physical-placement';
 import {assemblyBoards} from '../domain/document';
 import type {
-  BoardDefinition, ComponentPlacement, KiCadComponent, PhysicalFootprint, WirePath,
+  BoardDefinition, ComponentPlacement, KiCadComponent, PhysicalFootprint,
 } from '../domain/document';
 import { ComponentGeometry, ComponentCollisionGlow, ComponentSelectionEdges, SelectionOutline } from './PhysicalComponent';
 import {collidingComponentIds} from '../domain/component-collisions';
 import { ComponentSolderJoints } from './ComponentSolder';
+import {solderedBoardSites} from '../domain/solder';
 import type { AssemblyDisplayStyle } from '../app/assembly-view-settings';
 import { BacksideFootprint } from './BacksideFootprint';
 import { PlacementGizmos } from './PlacementGizmos';
@@ -17,19 +18,21 @@ import {worldGizmoLayout,groupGizmoLayout} from './gizmos/world-frame';
 import {canMoveSelection} from '../editor/selection-policy';
 import { useModelAssets,prioritizeFootprint } from './model-assets';
 import {beginLoading,type LoadingSession} from '../app/loading-tasks';
+import {useCadPick} from '../cad-interaction/pick-context';
 
-function PlacedModel({ component, footprint, placement, board, wires, tool,
+function PlacedModel({ component, footprint, placement, board, solderedSites, tool,
   preview = false, warning = false, collisionPhase,
-  showComponentGeometry = true,
+  showComponentGeometry = true, showSolder = true,
   showFootprintComponentSide = false, showFootprintSolderSide = true,
   displayStyle = 'shaded', onComponentMenu }: {
   component: KiCadComponent;
   footprint?: PhysicalFootprint;
   placement: ComponentPlacement;
   board: BoardDefinition;
-  wires: WirePath[];
+  solderedSites:ReadonlySet<string>;
   tool: ActiveTool;
   showComponentGeometry?:boolean;
+  showSolder?:boolean;
   showFootprintComponentSide?:boolean;
   showFootprintSolderSide?:boolean;
   displayStyle?:AssemblyDisplayStyle;
@@ -45,9 +48,10 @@ function PlacedModel({ component, footprint, placement, board, wires, tool,
   const boardJoining=useEditor(state=>state.editSession?.kind==='board-join');
   const wireEditing=useEditor(state=>state.editSession?.kind==='wire');
   const [hovered,setHovered]=useState(false);
+  const pick=useCadPick();
   // The selected part exclusively owns the movement tool until Space.
   // Non-selected models must not steal the move gizmo through 3D raycasts.
-  const interactive=showComponentGeometry && !boardJoining && !wireEditing && componentAcceptsPointer(tool,preview);
+  const interactive=!boardJoining && !wireEditing && componentAcceptsPointer(tool,preview);
   const blockedByMove=Boolean(moveOwner&&moveOwner!==component.id);
   useEffect(()=>{
     if (interactive) return;
@@ -59,8 +63,31 @@ function PlacedModel({ component, footprint, placement, board, wires, tool,
   const model = useModelAssets(state => state.records[component.footprint]);
   const resolvedFootprint = footprint ?? model?.footprint;
   const frame = componentFrame(board,placement,resolvedFootprint);
+  const selectPart=(additive:boolean,event?:MouseEvent)=>{
+    if(event&&pick){
+      pick({kind:'component',id:component.id},event,additive);
+      return;
+    }
+    const state=useEditor.getState();
+    if(blockedByMove&&!additive)return;
+    if(additive)state.toggleComponentSelection(component.id);
+    else state.selectComponent(component.id);
+  };
+  const showComponentMenu=(x:number,y:number)=>{
+    const state=useEditor.getState();
+    if(blockedByMove)return;
+    if(!(state.selectedComponentIds.length>1&&
+      state.selectedComponentIds.includes(component.id)))
+      state.selectComponent(component.id);
+    onComponentMenu?.(component.id,x,y);
+  };
   return <>
     {showComponentGeometry && <group position={frame.position} rotation={[0,frame.rotationY,0]}
+      userData={interactive?{cadPick:{kind:'component',id:component.id}}:
+        wireEditing?{cadOccluder:true}:{}}
+      // In Wire mode the actual rendered component can occlude conductors.
+      // It cannot be selected, but its nearest surface stops hidden wire hits.
+      onPointerMove={wireEditing?event=>event.stopPropagation():undefined}
       onPointerOver={interactive ? event=>{
         event.stopPropagation();
         // The body is selectable, but it is not a drag handle. The real
@@ -73,28 +100,12 @@ function PlacedModel({ component, footprint, placement, board, wires, tool,
       } : undefined}
       onClick={interactive ? event => {
         event.stopPropagation();
-        const state=useEditor.getState();
-        const additive=event.nativeEvent.ctrlKey||event.nativeEvent.metaKey;
-        // Normal clicks cannot steal a move gizmo, but an explicit modifier
-        // click exits Move and adds/removes this part from the group.
-        if(blockedByMove&&!additive)return;
-        if(additive){
-          state.toggleComponentSelection(component.id);
-        }else{
-          state.selectComponent(component.id);
-        }
+        selectPart(event.nativeEvent.ctrlKey||event.nativeEvent.metaKey,event.nativeEvent);
       } : undefined}
       onContextMenu={interactive ? event => {
         event.stopPropagation();
         event.nativeEvent.preventDefault();
-        const state=useEditor.getState();
-        if(blockedByMove)return;
-        if(!(state.selectedComponentIds.length>1&&
-          state.selectedComponentIds.includes(component.id)))
-          state.selectComponent(component.id);
-        // Opening the context menu must not silently finish Move. The
-        // selection and its gizmo remain until Space or an explicit action.
-        onComponentMenu?.(component.id,event.nativeEvent.clientX,event.nativeEvent.clientY);
+        showComponentMenu(event.nativeEvent.clientX,event.nativeEvent.clientY);
       } : undefined}>
       <group scale={[1,frame.normal,1]}>
         <group position={[-frame.anchor[0],0,-frame.anchor[1]]}>
@@ -117,21 +128,25 @@ function PlacedModel({ component, footprint, placement, board, wires, tool,
       <BacksideFootprint board={board} placement={placement} component={component}
         footprint={resolvedFootprint} preview={preview}
         showComponentSide={showFootprintComponentSide}
-        showSolderSide={showFootprintSolderSide}/>}
+        showSolderSide={showFootprintSolderSide} selected={selected&&!preview}
+        onSelect={interactive?selectPart:undefined}
+        onContextMenu={interactive?showComponentMenu:undefined}/>}
     {showComponentGeometry && !preview && resolvedFootprint &&
       <ComponentSolderJoints board={board} placement={placement}
-        footprint={resolvedFootprint} wires={wires} displayStyle={displayStyle}/>}
+        footprint={resolvedFootprint} solderedSites={solderedSites}
+        displayStyle={displayStyle} showSolder={showSolder}/>}
   </>;
 }
 
 /** The committed placement stays unchanged until a gesture finishes. During
  * drag/rotation the selected instance is visually substituted by translucent
  * geometry, but document history and serialization remain untouched. */
-export function PlacedComponents({ onComponentMenu, showComponents = true,
+export function PlacedComponents({ onComponentMenu, showComponents = true,showSolder=true,
   showFootprintComponentSide = false, showFootprintSolderSide = true,
   displayStyle = 'shaded' }: {
   onComponentMenu?: (id: string, x: number, y: number) => void;
   showComponents?:boolean;
+  showSolder?:boolean;
   showFootprintComponentSide?:boolean;
   showFootprintSolderSide?:boolean;
   displayStyle?: AssemblyDisplayStyle;
@@ -140,7 +155,15 @@ export function PlacedComponents({ onComponentMenu, showComponents = true,
   const modelRecords=useModelAssets(state=>state.records);
   const boardInstances=assemblyBoards(project);
   const primaryId=boardInstances[0].id;
-  const wires=useEditor(state=>state.document.wires);
+  const solderedByBoard=useMemo(()=>{
+    const sites=new Map<string,Set<string>>();
+    for(const wire of project.wires)for(const {board,hole} of solderedBoardSites(project,wire)){
+      const keys=sites.get(board.id)??new Set<string>();
+      keys.add(hole.column+':'+hole.row);
+      sites.set(board.id,keys);
+    }
+    return sites;
+  },[project]);
   const components = useEditor(state=>state.document.kicad?.components);
   const footprints = useEditor(state=>state.document.kicad?.footprints);
   const placements = useEditor(state=>state.document.placements);
@@ -228,7 +251,8 @@ export function PlacedComponents({ onComponentMenu, showComponents = true,
     gesture,groupPlacements,boardInstances,modelRecords,footprints]);
   // Keep the gizmo mounted for the entire pointer gesture, even while the
   // committed model is temporarily replaced by its translucent preview.
-  const showGizmo = Boolean(showComponents && selectedPlacement && selectedComponent
+  const showGizmo = Boolean((showComponents || showFootprintComponentSide ||
+    showFootprintSolderSide) && selectedPlacement && selectedComponent
     && selectionMovable
     && tool==='move' && (!gesture ||
        gesture.source==='move' || gesture.source==='rotate'));
@@ -246,8 +270,8 @@ export function PlacedComponents({ onComponentMenu, showComponents = true,
         <PlacedModel component={component}
           footprint={footprints?.[component.footprint]}
           placement={placement} board={instance.definition}
-          wires={instance.id===primaryId?wires:[]} tool={tool}
-          showComponentGeometry={showComponents}
+          solderedSites={solderedByBoard.get(instance.id)??new Set<string>()} tool={tool}
+          showComponentGeometry={showComponents} showSolder={showSolder}
           showFootprintComponentSide={showFootprintComponentSide}
           showFootprintSolderSide={showFootprintSolderSide}
           displayStyle={displayStyle}
@@ -271,8 +295,8 @@ export function PlacedComponents({ onComponentMenu, showComponents = true,
         <PlacedModel component={ghostComponent}
           footprint={footprints?.[ghostComponent.footprint]}
           placement={ghost} board={instance.definition}
-          wires={instance.id===primaryId?wires:[]} tool={tool} preview
-          showComponentGeometry={showComponents}
+          solderedSites={solderedByBoard.get(instance.id)??new Set<string>()} tool={tool} preview
+          showComponentGeometry={showComponents} showSolder={showSolder}
           showFootprintComponentSide={showFootprintComponentSide}
           showFootprintSolderSide={showFootprintSolderSide}
           displayStyle={displayStyle}

@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
 import { useFrame, useThree } from '@react-three/fiber';
+import {Html} from '@react-three/drei';
+import {Unplug} from 'lucide-react';
 import * as THREE from 'three';
 import { useEditor } from '../app/store';
 import { axisFor, type ExtrusionDirection, type Vec3 } from '../domain/geometry';
-import { dragWireRoute } from '../domain/route-drag';
-import { routeSegments, wireDiameter } from '../domain/wire-route';
-import { previewWirePieces } from '../domain/wire-render';
+import {extrudeWire,headingOf} from '../wiring/engine/routing';
+
+
 import { solderedBoardSites } from '../domain/solder';
+import {electricalForProject,projectNetColor} from '../domain/electrical';
 import {assemblyBoards,type ProjectDocument,type WirePath} from '../domain/document';
 import {boardHoleWorld,boardAtWorldXZ} from '../domain/geometry/board-frames';
 import type { AssemblyDisplayStyle } from '../app/assembly-view-settings';
@@ -15,6 +18,16 @@ import {startPointerDrag,type PointerDragSession} from '../input/pointer-control
 import {AxisHandleVisual} from './gizmos/AxisHandleVisual';
 import {GIZMO_PIXELS} from './gizmos/gizmo-theme';
 import {gizmoScreenScale} from './gizmos/screen-size';
+import {useCadPick} from '../cad-interaction/pick-context';
+import type {CadPickTag} from '../cad-interaction/selection-resolver';
+import {WireSegmentGizmo} from './WireSegmentGizmo';
+import {remapMovedVertices} from '../wiring/engine/segment-selection';
+import {redundantWireVertices,isRedundantWireVertex} from '../wiring/engine/redundant-vertices';
+import {componentObstacles} from '../wiring/editor/component-obstacles';
+import {snapSingleWireCut,type SingleWireCut} from '../wiring/engine/single-cut';
+import {snapWireCut} from '../wiring/engine/cut-snap';
+
+
 
 /** Six clearly visible endpoint-axis arrows, each handle supports signed drag. */
 const ARROWS: ExtrusionDirection[] = ['forward', 'backward', 'left', 'right', 'up', 'down'];
@@ -55,29 +68,36 @@ const HATCH_FRAGMENT = `
 varying vec2 vHatchUv;
 uniform float uLengthMm;
 void main() {
-  // Four diagonal crossings around the circumference, spaced in millimetres.
-  float bands = max(uLengthMm / 2.4, 0.35) * 4.0;
-  float phase = fract(vHatchUv.y * bands + vHatchUv.x * 4.0);
-  float ink = 1.0 - smoothstep(0.18, 0.235, phase);
-  if (ink < 0.01) discard;
-  gl_FragColor = vec4(0.018, 0.027, 0.043, 0.94 * ink);
+  // Black/yellow slash stripes wrap around the actual 3D cylinder.
+  float stripe = floor(vHatchUv.y * max(uLengthMm / 1.15, 1.0) +
+    vHatchUv.x * 8.0);
+  vec3 black = vec3(0.015, 0.02, 0.026);
+  vec3 yellow = vec3(1.0, 0.76, 0.04);
+  gl_FragColor = vec4(mod(stripe, 2.0) < 1.0 ? yellow : black, 0.96);
 }
 `;
+
 
 interface WireSegmentProps {
   start: Vec3;
   end: Vec3;
   color?: string;
   radius?: number;
+  /** Stable interaction radius, unaffected by hover or selection. */
+  hitRadius?:number;
   construction?: boolean;
   displayStyle?:AssemblyDisplayStyle;
-  onClick?: () => void;
+  onClick?: (event:ThreeEvent<MouseEvent>) => void;
+  onDoubleClick?: (event:ThreeEvent<MouseEvent>)=>void;
+  pickTarget?:CadPickTag;
+  onHover?:(hovered:boolean)=>void;
+  onMove?:(event:ThreeEvent<PointerEvent>)=>void;
 }
 
 /** SolidWorks-style dark silhouettes from a slightly enlarged backface shell. */
 export function WireSegment({
-  start, end, color = '#F66B2F', radius = 0.27, construction = false,
-  displayStyle='shaded', onClick,
+  start, end, color = '#F66B2F', radius = 0.27,hitRadius=0.52, construction = false,
+  displayStyle='shaded', onClick,onDoubleClick,pickTarget,onHover,onMove,
 }: WireSegmentProps) {
   const transform = useMemo(() => {
     const startVector = new THREE.Vector3(...start);
@@ -95,22 +115,36 @@ export function WireSegment({
   if (transform.length < 1e-6) return null;
 
   return (
-    <group position={transform.center} quaternion={transform.quaternion}>
+    <group position={transform.center} quaternion={transform.quaternion}
+      userData={pickTarget?{cadPick:pickTarget}:{}}
+      onDoubleClick={onDoubleClick?event=>{event.stopPropagation();onDoubleClick(event);}:undefined}
+      onPointerMove={onMove?event=>{event.stopPropagation();onMove(event);}:undefined}
+      onPointerOver={onHover?event=>{event.stopPropagation();onHover(true);}:undefined}
+      onPointerOut={onHover?event=>{event.stopPropagation();onHover(false);}:undefined}>
       {(displayStyle==='shaded'||displayStyle==='transparent-edges') &&
-        <mesh scale={[radius * 1.15, transform.length + 0.014, radius * 1.15]}
-          onClick={onClick ? (event) => { event.stopPropagation(); onClick(); } : undefined}>
+        <mesh raycast={()=>null}
+          scale={[radius * 1.15, transform.length + 0.014, radius * 1.15]}
+          onClick={onClick ? (event) => { event.stopPropagation(); onClick(event); } : undefined}>
           <cylinderGeometry args={[1, 1, 1, 16]} />
           <meshBasicMaterial color={OUTLINE_COLOR} side={THREE.BackSide}
             transparent={displayStyle==='transparent-edges'}
             opacity={displayStyle==='transparent-edges'?0.70:1}/>
         </mesh>}
-      <mesh scale={[radius, transform.length, radius]}
-        onClick={onClick ? (event) => { event.stopPropagation(); onClick(); } : undefined}>
+      {/* Only one persistent hit mesh owns pointer events. Its diameter
+          never changes when the visible wire is selected or highlighted. */}
+      <mesh scale={[hitRadius,transform.length+0.03,hitRadius]}
+        onClick={onClick ? (event) => { event.stopPropagation(); onClick(event); } : undefined}>
+        <cylinderGeometry args={[1,1,1,12]}/>
+        <meshBasicMaterial color="#fff" transparent opacity={0}
+          depthWrite={false} colorWrite={false}/>
+      </mesh>
+      <mesh raycast={()=>null} scale={[radius, transform.length, radius]}>
         <cylinderGeometry args={[1, 1, 1, 16]} />
         <WireSurfaceMaterial displayStyle={displayStyle} color={color}/>
       </mesh>
       {construction && (
-        <mesh scale={[radius * 1.025, transform.length, radius * 1.025]} renderOrder={3}>
+        <mesh raycast={()=>null}
+          scale={[radius * 1.025, transform.length, radius * 1.025]} renderOrder={3}>
           <cylinderGeometry args={[1, 1, 1, 24]} />
           <shaderMaterial
             vertexShader={HATCH_VERTEX} fragmentShader={HATCH_FRAGMENT}
@@ -164,33 +198,181 @@ function SolderedTerminations({wire,project,displayStyle}:{
   );
 }
 
-function WireMesh({ wire, originalWire, selected, editing, project, displayStyle }: {
+/** Persistent vertex target, with visuals excluded from raycasting.
+ * Endpoints and bend vertices are distinct from selectable wire edges. */
+function WireVertex({wire,index,selected,color}:{
+  wire:WirePath;index:number;selected:boolean;color:string;
+}){
+  const [hovered,setHovered]=useState(false);
+  const position=wire.points[index];
+  const editorSelect=useEditor(state=>state.selectWire);
+  const editorSelectVertex=useEditor(state=>state.selectWireVertex);
+  const activeWireId=useEditor(state=>state.activeWireId);
+  const joinOpenWireEnds=useEditor(state=>state.joinOpenWireEnds);
+  const openTip=index===wire.points.length-1&&wire.end.kind==='open';
+  const joinTarget=Boolean(openTip&&activeWireId&&activeWireId!==wire.id);
+  const radius=openTip?wire.diameterMm*.83:wire.diameterMm*.58;
+  return <group position={position}
+    userData={{cadPick:{kind:'wire',id:wire.id,vertexIndex:index}}}>
+    <mesh raycast={()=>null}>
+      <boxGeometry args={[radius*1.5,radius*1.5,radius*1.5]}/>
+      <meshBasicMaterial color={selected?'#facc15':hovered?'#ffe5a0':color}
+        transparent opacity={selected||hovered?1:.48} depthTest/>
+    </mesh>
+    <mesh
+      onPointerOver={event=>{event.stopPropagation();setHovered(true);}}
+      onPointerOut={event=>{event.stopPropagation();setHovered(false);}}
+      onClick={event=>{
+        event.stopPropagation();
+        if(event.nativeEvent.shiftKey)editorSelect(wire.id,undefined,false,true);
+        else if(openTip&&activeWireId&&activeWireId!==wire.id&&
+          !event.nativeEvent.ctrlKey&&!event.nativeEvent.metaKey)
+          joinOpenWireEnds(activeWireId,wire.id);
+        else editorSelectVertex(wire.id,index,
+          event.nativeEvent.ctrlKey||event.nativeEvent.metaKey);
+      }}>
+      <boxGeometry args={[Math.max(1.05,wire.diameterMm*1.65),
+        Math.max(1.05,wire.diameterMm*1.65),
+        Math.max(1.05,wire.diameterMm*1.65)]}/>
+      <meshBasicMaterial transparent opacity={0} colorWrite={false}
+        depthWrite={false}/>
+    </mesh>
+    {hovered&&joinTarget&&<Html position={[0,1.9,0]} center
+      style={{pointerEvents:'none'}}>
+      <div style={{whiteSpace:'nowrap',padding:'3px 6px',
+        borderRadius:4,background:'#152b3e',color:'#fff',
+        fontSize:11,fontWeight:600}}>Join wires</div>
+    </Html>}
+    {(hovered||selected)&&<mesh raycast={()=>null}>
+      <boxGeometry args={[Math.max(1.1,radius*1.5),
+        Math.max(1.1,radius*1.5),Math.max(1.1,radius*1.5)]}/>
+      <meshBasicMaterial color={joinTarget?'#38bdf8':
+        openTip?'#22c55e':'#facc15'}
+        wireframe transparent opacity={.8} depthTest={false}/>
+    </mesh>}
+  </group>;
+}
+
+function WireMesh({ wire, originalWire, selected, editing, project, displayStyle, netId, traced,showSolder,previewVertexIndices }: {
   wire: WirePath;
   originalWire?: WirePath;
+  previewVertexIndices?: readonly number[];
   selected: boolean;
   editing: boolean;
   project: ProjectDocument;
   displayStyle:AssemblyDisplayStyle;
+  netId:string|null;
+  traced:boolean;
+  showSolder:boolean;
 }) {
   const selectWire = useEditor((s) => s.selectWire);
-  const diameter = wireDiameter(wire);
-  const color = selected ? '#3278FF' : '#FE7439';
+  const pick=useCadPick();
+  const selectedSegment=useEditor(s=>s.selectedWireSegmentIndex);
+  const selectedSegments=useEditor(s=>s.selectedWireSegmentIndices);
+  const selectedWhole=useEditor(s=>s.selectedWholeWire);
+  const selectedVertices=useEditor(s=>s.selectedWireVertexIndices);
+  const tool=useEditor(s=>s.tool);
+  const cutMode=useEditor(s=>s.wireCutMode);
+  const pencilMode=useEditor(s=>s.wireVertexMode);
+  const stageHoveredWireVertex=useEditor(s=>s.stageHoveredWireVertex);
+  const addWireCutAt=useEditor(s=>s.addWireCutAt);
+  const setHoveredWireInsertion=useEditor(s=>s.setHoveredWireInsertion);
+  const [hoveredSegment,setHoveredSegment]=useState<number|null>(null);
+  const [hoveredCut,setHoveredCut]=useState<SingleWireCut|null>(null);
+  const existingDoubleCut=useEditor(st=>Boolean(st.wireCutFirst));
+  const cutPlane=useMemo(()=>{
+    if(!cutMode||!hoveredCut||hoveredSegment!==hoveredCut.segmentIndex)return null;
+    const from=wire.points[hoveredCut.segmentIndex];
+    const to=wire.points[hoveredCut.segmentIndex+1];
+    if(!from||!to)return null;
+    const tangent=new THREE.Vector3(...to).sub(new THREE.Vector3(...from));
+    if(tangent.lengthSq()<1e-8)return null;
+    return {point:hoveredCut.point,rotation:new THREE.Quaternion()
+      .setFromUnitVectors(new THREE.Vector3(0,0,1),tangent.normalize())};
+  },[cutMode,hoveredCut,wire.points]);
+  const diameter = wire.diameterMm;
+  const color = netId?projectNetColor(project,netId):'#FE7439';
   return (
     <group>
-      {(originalWire
-        ? previewWirePieces(originalWire, wire)
-        : routeSegments(wire).map(({ from, to }) => ({ from, to, construction: false }))
-      ).map((piece, index) => (
+      {wire.points.slice(1).map((to,index)=>({
+        from:wire.points[index],to,
+        construction:Boolean(originalWire&&
+          (index>=originalWire.points.length-1||
+           JSON.stringify(originalWire.points[index+1])!==JSON.stringify(to))),
+      })).map((piece,index)=>(
         <WireSegment key={index} start={piece.from} end={piece.to}
-          radius={diameter / 2} color={color} construction={piece.construction}
+          hitRadius={Math.max(0.52,diameter/2+0.24)}
+          radius={diameter / 2 + (selected&&(selectedWhole||
+            selectedSegments.includes(index)||selectedSegment===index)
+            ?0.065:traced?0.025:0)}
+          color={color} construction={piece.construction ||
+            hoveredSegment===index}
           displayStyle={displayStyle}
-          onClick={() => { if (!editing) selectWire(wire.id); }} />
+          pickTarget={{kind:'wire',id:wire.id,segmentIndex:index}}
+          onHover={value=>{
+            setHoveredSegment(value?index:current=>current===index?null:current);
+            if(!value&&cutMode)setHoveredCut(current=>
+              current?.segmentIndex===index?null:current);
+            if(!value&&pencilMode)
+              setHoveredWireInsertion(null);
+          }}
+          onMove={cutMode?event=>{
+            const hit:[number,number,number]=[
+              event.point.x,event.point.y,event.point.z,
+            ];
+            const next=existingDoubleCut||event.nativeEvent.shiftKey
+              ?snapWireCut(project,wire,index,hit)
+              :snapSingleWireCut(project,wire,index,hit);
+            setHoveredCut(current=>
+              current?.segmentIndex===next?.segmentIndex&&
+              current&&next&&Math.hypot(...current.point.map((v,i)=>v-next.point[i]))<.03
+                ?current:next);
+          }:pencilMode?event=>{
+            setHoveredWireInsertion(wire.id,index,
+              [event.point.x,event.point.y,event.point.z]);
+          }:undefined}
+          onClick={event=>{
+            if(cutMode){
+              addWireCutAt(wire.id,index,
+                [event.point.x,event.point.y,event.point.z],
+                event.nativeEvent.clientX,event.nativeEvent.clientY,
+                event.nativeEvent.shiftKey);
+            }else if(pencilMode){
+              setHoveredWireInsertion(wire.id,index,
+                [event.point.x,event.point.y,event.point.z]);
+              stageHoveredWireVertex();
+            }else if(tool==='wire'&&event.nativeEvent.shiftKey){
+              selectWire(wire.id,undefined,false,true);
+            }else if(tool==='wire'&&(event.nativeEvent.ctrlKey||
+              event.nativeEvent.metaKey)){
+              selectWire(wire.id,index,true);
+            }else if(editing)selectWire(wire.id,index);
+            else if(pick)pick({kind:'wire',id:wire.id,segmentIndex:index},
+              event.nativeEvent,event.nativeEvent.ctrlKey||event.nativeEvent.metaKey);
+            else selectWire(wire.id,index);
+          }} />
       ))}
-      <SolderedTerminations wire={wire} project={project}
-        displayStyle={displayStyle}/>
-      {!editing && (
+      {tool==='wire'&&!cutMode&&!pencilMode&&wire.points.map((_,index)=>
+        !isRedundantWireVertex(wire,index)&&
+        <WireVertex key={index} wire={wire} index={index}
+          selected={selected&&(previewVertexIndices??selectedVertices).includes(index)}
+          color={color}/>)}`
+      {cutPlane&&<mesh position={cutPlane.point}
+        quaternion={cutPlane.rotation} renderOrder={15} raycast={()=>null}>
+        <planeGeometry args={[diameter*4.2,diameter*4.2]}/>
+        <meshBasicMaterial color="#ed1b2f" transparent opacity={0.5}
+          depthTest={false} depthWrite={false} side={THREE.DoubleSide}/>
+      </mesh>}
+      {showSolder&&<SolderedTerminations wire={wire} project={project}
+        displayStyle={displayStyle}/>}
+      {tool!=='wire'&&!editing && (
         <mesh position={wire.points[wire.points.length - 1]}
-          onClick={(event) => { event.stopPropagation(); selectWire(wire.id); }}>
+          userData={{cadPick:{kind:'wire',id:wire.id}}}
+          onClick={event=>{
+            event.stopPropagation();
+            if(pick)pick({kind:'wire',id:wire.id},event.nativeEvent);
+            else selectWire(wire.id);
+          }}>
           <sphereGeometry args={[diameter * 0.64, 16, 12]} />
           <WireSurfaceMaterial displayStyle={displayStyle} color={color}/>
         </mesh>
@@ -201,13 +383,15 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
 
 type HandleDirection = ExtrusionDirection;
 
-function GizmoHandle({ wire, direction, project, onPreview, onDragState, muted }: {
+function GizmoHandle({ wire, direction, project, onPreview, onDragState, onHoverState, muted, passiveDim }: {
   wire: WirePath;
   direction: HandleDirection;
   project: ProjectDocument;
   onPreview: (wire: WirePath | null) => void;
   onDragState: (dragging: boolean) => void;
+  onHoverState:(hovered:boolean)=>void;
   muted: boolean;
+  passiveDim:boolean;
 }) {
   const camera = useThree((state) => state.camera);
   const controls = useThree((state) => state.controls) as {enabled?:boolean} | null;
@@ -215,12 +399,12 @@ function GizmoHandle({ wire, direction, project, onPreview, onDragState, muted }
   const size = useThree((state) => state.size);
   const original = wire.points[wire.points.length - 1];
   const handleGroup=useRef<THREE.Group>(null);
-  const axis: Vec3 = axisFor(direction, wire.heading);
+  const axis: Vec3 = axisFor(direction,headingOf(wire));
   const vertical = Math.abs(axis[1]) > 0.5;
   const boards=assemblyBoards(project);
   const owner=boardAtWorldXZ(project,original[0],original[2])??
     boards.find(board=>board.id===wire.start.boardId)??boards[0];
-  const stepMm=vertical?wireDiameter(wire):owner.definition.pitchMm;
+  const stepMm=vertical?wire.diameterMm+.12:owner.definition.pitchMm;
   // All four handles share the exact 3D wire endpoint. Up and down travel
   // along its real vertical axis, not off to the side of the conductor.
   const visualOffset: Vec3 = [0, 0, 0];
@@ -253,12 +437,13 @@ function GizmoHandle({ wire, direction, project, onPreview, onDragState, muted }
   const screenStep = useRef({ x: 1, y: 0 });
   const candidateRef = useRef<WirePath | null>(null);
   const [hovered, setHovered] = useState(false);
+  const [verticalLevel,setVerticalLevel]=useState(0);
   const commitWireDrag = useEditor((state) => state.commitWireDrag);
 
   const color = AXIS_COLORS[direction];
   const active = hovered || dragging.current;
   // The held axis remains prominent; all others fade immediately on pointer-down.
-  const opacity = muted ? 0.075 : active ? 1 : 0.84;
+  const opacity = muted ? 0.1 : passiveDim ? 0.5 : active ? 1 : 0.84;
   const shaftRadius = active ? 0.21 : 0.14;
   const coneRadius = active ? 0.47 : 0.38;
   const highlightColor = active ? '#102948' : '#1D3857';
@@ -300,9 +485,9 @@ function GizmoHandle({ wire, direction, project, onPreview, onDragState, muted }
   function begin(event: ThreeEvent<PointerEvent>) {
     if(event.button!==0||dragging.current)return;
     event.stopPropagation();
-    event.nativeEvent.preventDefault();
     dragging.current=true;
     onDragState(true);
+    onHoverState(true);
     originalMouse.current={x:event.clientX,y:event.clientY};
     calculateScreenStep();
     candidateRef.current=null;
@@ -317,7 +502,11 @@ function GizmoHandle({ wire, direction, project, onPreview, onDragState, muted }
         const dy=native.clientY-originalMouse.current.y;
         const steps=Math.max(-150,Math.min(150,
           Math.round((dx*sx+dy*sy)/(sx*sx+sy*sy))));
-        const candidate=steps===0?null:dragWireRoute(wire,axis,steps,project);
+        const proposal=steps===0?null:extrudeWire(project,wire,axis,steps,
+          project.wires.filter(other=>other.id!==wire.id),componentObstacles(project));
+        const candidate=proposal?.wire??null;
+        setVerticalLevel(vertical?
+          steps*axis[1]*(wire.start.face==='bottom'?-1:1):0);
         candidateRef.current=candidate;
         onPreview(candidate);
       },
@@ -325,10 +514,12 @@ function GizmoHandle({ wire, direction, project, onPreview, onDragState, muted }
         dragSession.current=null;
         dragging.current=false;
         onDragState(false);
+        onHoverState(false);
         if(commit&&candidateRef.current)commitWireDrag(candidateRef.current);
         candidateRef.current=null;
         onPreview(null);
         setHovered(false);
+        setVerticalLevel(0);
       },
     });
   }
@@ -339,6 +530,7 @@ function GizmoHandle({ wire, direction, project, onPreview, onDragState, muted }
       event.stopPropagation();
       if (!dragging.current) {
         setHovered(true);
+        onHoverState(true);
         document.body.style.cursor = 'grab';
       }
     },
@@ -346,6 +538,7 @@ function GizmoHandle({ wire, direction, project, onPreview, onDragState, muted }
       event.stopPropagation();
       if (!dragging.current) {
         setHovered(false);
+        onHoverState(false);
         document.body.style.cursor = '';
       }
     },
@@ -367,6 +560,13 @@ function GizmoHandle({ wire, direction, project, onPreview, onDragState, muted }
           hitRadius={0.38} hitLength={arrowLength}
           hitHeadRadius={0.54} renderOrder={8}/>
       </group>
+      {vertical&&verticalLevel!==0&&
+        <Html position={[0,3.6,0]} center style={{pointerEvents:'none'}}>
+          <div style={{color:'#fff',background:'#24354a',borderRadius:4,
+            padding:'3px 7px',whiteSpace:'nowrap',fontWeight:700,fontSize:12}}>
+            {verticalLevel>0?'+':''}{verticalLevel}
+          </div>
+        </Html>}
       {active && <mesh position={tip} quaternion={arrowQuaternion}>
         <coneGeometry args={[coneRadius * 1.04, 0.8, 12]} />
         <meshBasicMaterial color={highlightColor} transparent opacity={0.06}
@@ -376,20 +576,130 @@ function GizmoHandle({ wire, direction, project, onPreview, onDragState, muted }
   );
 }
 
-export function Wires({displayStyle='shaded'}:{
+/** Inert straight vertices remain gray. The focused vertex in an edit-accept
+ * review alternates glowing blue/red like a warning beacon. Animate materials
+ * directly in the render loop rather than rerendering the scene or hit proxies. */
+function RedundantVertexCube({position,focused=false,review=false}:{
+  position:Vec3;focused?:boolean;review?:boolean;
+}){
+  const coreRef=useRef<THREE.MeshBasicMaterial>(null);
+  const outlineRef=useRef<THREE.MeshBasicMaterial>(null);
+  const haloRef=useRef<THREE.MeshBasicMaterial>(null);
+  useFrame(({clock})=>{
+    if(!review||!focused)return;
+    // About three color changes per second, with a strong glow at each beat.
+    const t=clock.getElapsedTime();
+    const blue=Math.floor(t*3.2)%2===0;
+    const color=blue?'#168cff':'#ff284c';
+    const intensity=0.78+0.22*Math.sin(t*Math.PI*6.4)**2;
+    if(coreRef.current){
+      coreRef.current.color.set(color);
+      coreRef.current.opacity=1;
+    }
+    if(outlineRef.current){
+      outlineRef.current.color.set(color);
+      outlineRef.current.opacity=intensity;
+    }
+    if(haloRef.current){
+      haloRef.current.color.set(color);
+      haloRef.current.opacity=0.24+0.23*intensity;
+    }
+  });
+  const color=review&&focused?'#168cff':'#939aa5';
+  return <group position={position}>
+    {/* Gray reference cube consumes clicks outside review, never selects a
+        vertex or accidentally selects the wire underneath. */}
+    {!review&&<mesh userData={{cadOccluder:true,editorPickPriority:120}}
+      onPointerDown={event=>event.stopPropagation()}
+      onClick={event=>event.stopPropagation()}
+      onPointerOver={event=>event.stopPropagation()}>
+      <boxGeometry args={[1.20,1.20,1.20]}/>
+      <meshBasicMaterial transparent opacity={0} colorWrite={false}
+        depthWrite={false}/>
+    </mesh>}
+    {review&&focused&&<mesh raycast={()=>null} renderOrder={21}>
+      <boxGeometry args={[2.6,2.6,2.6]}/>
+      <meshBasicMaterial ref={haloRef} color={color} transparent opacity={0.42}
+        depthTest={false} depthWrite={false}
+        blending={THREE.AdditiveBlending}/>
+    </mesh>}
+    <mesh raycast={()=>null} renderOrder={22}>
+      <boxGeometry args={[review ? 1.10 : 0.70,review ? 1.10 : 0.70,review ? 1.10 : 0.70]}/>
+      <meshBasicMaterial ref={coreRef} color={color} transparent
+        opacity={review&&focused ? 1 : 0.85}
+        depthTest={false} depthWrite={false}/>
+    </mesh>
+    <mesh raycast={()=>null} renderOrder={23}>
+      <boxGeometry args={[review ? 1.35 : 0.90,review ? 1.35 : 0.90,review ? 1.35 : 0.90]}/>
+      <meshBasicMaterial ref={outlineRef} color={color} wireframe transparent
+        opacity={review&&focused ? 1 : 0.70}
+        depthTest={false} depthWrite={false}/>
+    </mesh>
+  </group>;
+}
+
+export function Wires({displayStyle='shaded',showSolder=true}:{
   displayStyle?:AssemblyDisplayStyle;
+  showSolder?:boolean;
 }) {
   const project=useEditor(state=>state.document);
   const wires=project.wires;
+  const saveMergeReview=useEditor(state=>state.saveMergeReview);
+  const redundant=useMemo(()=>redundantWireVertices(project),[project]);
   const activeId = useEditor((state) => state.activeWireId);
   const selectedId = useEditor((state) => state.selectedWireId);
   const active = wires.find(wire => wire.id === activeId);
+  const selectedSegmentIndex=useEditor(state=>state.selectedWireSegmentIndex);
+  const selectedSegmentIndices=useEditor(state=>state.selectedWireSegmentIndices);
+  const selectedVertexIndices=useEditor(state=>state.selectedWireVertexIndices);
+  const selectedWholeWire=useEditor(state=>state.selectedWholeWire);
+  const tool=useEditor(state=>state.tool);
+  const selectedWire=wires.find(wire=>wire.id===selectedId);
+  const editableWire=selectedWire;
+  const cutMode=useEditor(state=>state.wireCutMode);
+  const pencilMode=useEditor(state=>state.wireVertexMode);
+  const hoveredWireInsertion=useEditor(state=>state.hoveredWireInsertion);
+  const firstCut=useEditor(state=>state.wireCutFirst);
+  const pendingDisconnectHole=useEditor(state=>state.pendingDisconnectHole);
+  const disconnectWireAtHole=useEditor(state=>state.disconnectWireAtHole);
+  const disconnectCandidates=useMemo(()=>{
+    if(!pendingDisconnectHole)return [];
+    const board=pendingDisconnectHole.boardId??assemblyBoards(project)[0].id;
+    const equals=(anchor:{boardId:string;hole:{column:number;row:number}})=>
+      anchor.boardId===board&&
+      anchor.hole.column===pendingDisconnectHole.column&&
+      anchor.hole.row===pendingDisconnectHole.row;
+    return wires.map((wire,index)=>({wire,index})).filter(({wire})=>
+      equals(wire.start)||(wire.end.kind==='connected'&&equals(wire.end.anchor)));
+  },[pendingDisconnectHole,wires,project]);
+  const electrical=useMemo(()=>electricalForProject(project),[project]);
+  const selectedNetId=useEditor(state=>state.selectedNetId);
+  const tracedGroups=new Set<string>();
+  if(selectedId){
+    const root=electrical.groups['wire:'+selectedId];
+    if(root)tracedGroups.add(root);
+  }else if(selectedNetId)for(const pin of electrical.pins){
+    if(pin.netId===selectedNetId){
+      const root=electrical.groups[pin.id];
+      if(root)tracedGroups.add(root);
+    }
+  }
   const setWireHandleDragging=useEditor(state=>state.setWireHandleDragging);
   const [preview, setPreview] = useState<WirePath | null>(null);
+  const [segmentPreviewDelta,setSegmentPreviewDelta]=useState<Vec3|null>(null);
+  const livePreviewVertices=useMemo(()=>{
+    if(!preview||!editableWire||!segmentPreviewDelta||
+      preview.id!==editableWire.id)return null;
+    return remapMovedVertices(editableWire,preview,
+      selectedVertexIndices,segmentPreviewDelta);
+  },[preview,editableWire,selectedVertexIndices,segmentPreviewDelta]);
   const [draggingHandle, setDraggingHandle] = useState<HandleDirection | null>(null);
+  const [hoveredHandle,setHoveredHandle]=useState<HandleDirection|null>(null);
   useEffect(() => {
     setDraggingHandle(null);
+    setHoveredHandle(null);
     setPreview(null);
+    setSegmentPreviewDelta(null);
     return () => {
       // Finishing/deleting a wire mid-gesture must never strand OrbitControls.
       useEditor.getState().setWireHandleDragging(false);
@@ -398,20 +708,118 @@ export function Wires({displayStyle='shaded'}:{
 
   return (
     <>
+      {/* Persistent cubes must be visible as soon as S inserts a point,
+          including while the editor is still in Wiring mode. */}
+      {!saveMergeReview&&redundant.map(item=>
+        <RedundantVertexCube key={item.wireId+':'+item.vertexIndex}
+          position={item.point}/>)}
+      {saveMergeReview&&saveMergeReview.vertices.map((item,index)=>
+        <RedundantVertexCube key={item.wireId+':'+item.vertexIndex}
+          position={item.point} review
+          focused={index===saveMergeReview.activeIndex}/>)}
+      {/* Pencil's snapped candidate uses non-interactive preview geometry,
+          so moving across it never changes the pointer's actual wire target. */}
+      {pencilMode&&!saveMergeReview&&hoveredWireInsertion?.point&&
+        <group position={hoveredWireInsertion.point} raycast={()=>null}>
+          <mesh raycast={()=>null} renderOrder={20}>
+            <boxGeometry args={[1.12,1.12,1.12]}/>
+            <meshBasicMaterial color="#51c8f1" transparent opacity={0.52}
+              depthTest={false} depthWrite={false}/>
+          </mesh>
+          <mesh raycast={()=>null} renderOrder={21}>
+            <boxGeometry args={[1.3,1.3,1.3]}/>
+            <meshBasicMaterial color="#9febff" wireframe transparent opacity={0.95}
+              depthTest={false} depthWrite={false}/>
+          </mesh>
+        </group>}
       {wires.map((wire) => {
         const editing = wire.id === activeId;
-        const renderWire = editing && preview?.id === wire.id ? preview : wire;
+        const renderWire = preview?.id === wire.id ? preview : wire;
         return <WireMesh key={wire.id} wire={renderWire} project={project}
-          originalWire={editing && renderWire !== wire ? wire : undefined}
+          originalWire={preview?.id === wire.id ? wire : undefined}
           selected={wire.id === selectedId} editing={editing}
-          displayStyle={displayStyle}/>;
+          previewVertexIndices={preview?.id===wire.id
+            ?livePreviewVertices??undefined:undefined}
+          netId={electrical.wireNets[wire.id]??null}
+          traced={tracedGroups.has(electrical.groups['wire:'+wire.id])}
+          displayStyle={displayStyle} showSolder={showSolder}/>;
       })}
-      {active && (
+      {pendingDisconnectHole&&disconnectCandidates.length>0&&
+        (() => {
+          const board=assemblyBoards(project).find(item=>
+            item.id===(pendingDisconnectHole.boardId??assemblyBoards(project)[0].id));
+          if(!board)return null;
+          const [x,,z]=boardHoleWorld(board,pendingDisconnectHole);
+          const y=pendingDisconnectHole.side==='bottom'
+            ?-board.definition.thicknessMm-1.5:1.5;
+          return <Html position={[x,y,z]} center
+            style={{pointerEvents:'auto'}} zIndexRange={[120,100]}>
+            <div onPointerDown={event=>event.stopPropagation()}
+              onClick={event=>event.stopPropagation()}
+              style={{display:'grid',gap:4,padding:6,
+                borderRadius:7,border:'1px solid #94a3b8',
+                background:'#f8fafc',boxShadow:'0 3px 14px #0005',
+                minWidth:148}}>
+              {disconnectCandidates.map(({wire,index})=>
+                <button key={wire.id} type="button"
+                  title={wire.end.kind==='open'
+                    ?'Continue the existing open wire endpoint'
+                    :'Disconnect this wire from the selected hole'}
+                  onClick={event=>{event.stopPropagation();disconnectWireAtHole(wire.id);}}
+                  style={{border:'1px solid #bfcbd9',borderRadius:5,
+                    display:'flex',alignItems:'center',gap:7,
+                    padding:'5px 7px',fontSize:12,color:'#27384d',
+                    background:'#fff',cursor:'pointer',whiteSpace:'nowrap'}}>
+                  <Unplug size={15}/>
+                  Wire {String(index+1).padStart(3,'0')}
+                </button>)}
+            </div>
+          </Html>;
+        })()}
+      {showSolder&&(project.junctions??[]).filter(j=>j.kind==='solderedTap').map(j=>
+        <mesh key={j.id} position={j.kind==='solderedTap'?j.pointMm:[0,0,0]}
+          raycast={()=>null}>
+          <sphereGeometry args={[0.35,14,10]}/>
+          <WireSurfaceMaterial displayStyle={displayStyle} color="#CACED6" metal/>
+        </mesh>)}
+      {firstCut&&<mesh position={firstCut.point} raycast={()=>null}>
+        <sphereGeometry args={[.47,12,10]}/>
+        <meshBasicMaterial color="#f9b83a" depthTest={false}/>
+      </mesh>}
+      {!cutMode&&tool==='wire'&&editableWire&&
+        (() => {
+          const current=editableWire;
+          const movable=selectedWholeWire
+            ?Array.from({length:Math.max(0,current.points.length-
+                (current.end.kind==='open'?2:3))},(_,i)=>i+1)
+            :selectedSegmentIndices.filter(i=>i>=1&&
+                i<current.points.length-1 &&
+                (current.end.kind==='open'||i<current.points.length-2));
+          const vertices=selectedWholeWire?[]:
+            selectedVertexIndices.filter(i=>i>0&&i<current.points.length-1);
+          return (movable.length>0||vertices.length>0)&&
+            <WireSegmentGizmo key={current.id+':e'+movable.join(',')+
+              ':v'+vertices.join(',')}
+              project={project} wire={current}
+              segmentIndex={selectedSegmentIndex??movable[0]??Math.max(0,vertices[0]-1)}
+              segmentIndices={movable} vertexIndices={vertices}
+              onPreview={(candidate,delta)=>{
+                setPreview(candidate);
+                setSegmentPreviewDelta(delta??null);
+              }} onGesture={setWireHandleDragging}/>;
+        })()}
+      {!cutMode&&active && !selectedWholeWire&&selectedSegmentIndex===null &&
+        selectedVertexIndices.length===1&&
+        selectedVertexIndices[0]===active.points.length-1 && (
         <group key={active.id}>
           {ARROWS.map((direction) =>
             <GizmoHandle key={direction} wire={active} direction={direction}
               project={project} onPreview={setPreview}
               muted={draggingHandle !== null && draggingHandle !== direction}
+              passiveDim={draggingHandle===null&&hoveredHandle!==null&&
+                hoveredHandle!==direction}
+              onHoverState={value=>setHoveredHandle(current=>
+                value?direction:current===direction?null:current)}
               onDragState={value => {
                 setWireHandleDragging(value);
                 setDraggingHandle(current =>
