@@ -3,7 +3,7 @@ import {assemblyBoards,createDocument} from '../../domain/document';
 import {boardHoleWorld} from '../../domain/geometry/board-frames';
 import type {PhysicalWire} from '../model/wire';
 import {validatePhysicalProposal} from './routing';
-import {projectSingleWireCut,resolveSingleCut} from './single-cut';
+import {projectSingleWireCut,snapSingleWireCut,resolveSingleCut} from './single-cut';
 
 const project=createDocument();
 const board=assemblyBoards(project)[0];
@@ -35,6 +35,23 @@ describe('single-plane wire cutting',()=>{
     expect(parts[1].points[0]).toEqual(connected.points.at(-1));
     expect(validatePhysicalProposal(project,parts[0],[parts[1]])).toBeNull();
     expect(validatePhysicalProposal(project,parts[1],[parts[0]])).toBeNull();
+  });
+  it('snaps the cut plane to the closest board-grid interval',()=>{
+    const fromHole=bx-board.definition.pitchMm;
+    const snapped=snapSingleWireCut(project,connected,1,[
+      fromHole+.18,2.2,az,
+    ]);
+    expect(snapped).not.toBeNull();
+    expect(snapped!.point[0]).toBeCloseTo(fromHole);
+    expect(snapped!.point[1]).toBeCloseTo(2.2);
+    expect(resolveSingleCut(connected,snapped!,'new-end')).toHaveLength(2);
+  });
+  it('snaps along a vertical lead instead of moving freely',()=>{
+    const lower=snapSingleWireCut(project,connected,0,[ax,1.18,az]);
+    const higher=snapSingleWireCut(project,connected,0,[ax,1.25,az]);
+    expect(lower).not.toBeNull();
+    expect(higher).not.toBeNull();
+    expect(lower!.point[1]).toBeCloseTo(higher!.point[1]);
   });
   it('also splits a vertical lead, with the cut plane perpendicular to that lead',()=>{
     const cut=projectSingleWireCut(connected,0,[ax+.2,1.25,az])!;
