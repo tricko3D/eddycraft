@@ -575,7 +575,9 @@ function GizmoHandle({ wire, direction, project, onPreview, onDragState, onHover
 function RedundantVertexCube({position,focused=false,review=false}:{
   position:Vec3;focused?:boolean;review?:boolean;
 }){
-  const color=review?(focused?'#37baff':'#ff4364'):'#f6c94a';
+  // Neutral light-blue denotes an editable, unselected straight vertex.
+  // Red/blue glowing review colors appear only while confirming Save.
+  const color=review?(focused?'#37baff':'#ff4364'):'#b7d6e8';
   return <group position={position} raycast={()=>null}>
     {review&&<mesh raycast={()=>null} renderOrder={21}>
       <boxGeometry args={[2.2,2.2,2.2]}/>
