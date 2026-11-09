@@ -131,6 +131,15 @@ describe('V2 pure wire geometry and connections',()=>{
       {...wire,id:'w2',points:[[0,2.1,-5],[0,2.1,5]]}])
         .some(f=>f.code==='other-wire')).toBe(true);
   });
+  it('rejects a 180 degree retraced lead instead of treating it as a valid connection',()=>{
+    const source=origin();
+    const [x,,z]=source.points[0];
+    const folded:PhysicalWire={...source,points:[
+      [x,.06,z],[x,3,z],[x,.2,z],[x,1.5,z],
+    ]};
+    expect(validateConductorGeometry(folded,[])
+      .some(error=>error.code==='self-contact')).toBe(true);
+  });
   it('detects nonadjacent self-contact and diagonal sections',()=>{
     const wire=origin();
     const bad:Vec3[]=[[0,2,0],[5,2,0],[5,2,5],[0,2,5],[0,2,0]];
