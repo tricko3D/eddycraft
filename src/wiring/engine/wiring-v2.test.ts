@@ -3,7 +3,7 @@ import {createDocument,assemblyBoards} from '../../domain/document';
 import {boardHoleWorld} from '../../domain/geometry/board-frames';
 import type {Vec3} from '../../domain/geometry';
 import type {PhysicalWire} from '../model/wire';
-import {anchorForHole,anchorPoint,connectToHole,detachConnectedEnd,
+import {anchorForHole,anchorPoint,connectToHole,joinOpenWireEnds,detachConnectedEnd,
   undersideUpDestination} from './connections';
 import {validateConductorGeometry,validateBoardGeometry} from './collisions';
 import {orthogonal,closestSegmentDistance} from './geometry';
@@ -60,6 +60,60 @@ describe('V2 pure wire geometry and connections',()=>{
     expect(validateConductorGeometry(result,[crossingX,crossingZ])).toEqual([]);
     expect(validateBoardGeometry(project,result)).toEqual([]);
     expect(result.points.every((p,i,all)=>i===0||orthogonal(all[i-1],p))).toBe(true);
+  });
+  it('connects the hole directly beneath a low open endpoint',()=>{
+    const [x5,,z5]=boardHoleWorld(board,{row:5,column:5});
+    const [x6]=boardHoleWorld(board,{row:5,column:6});
+    const wire:PhysicalWire={...origin(),points:[
+      [x5,.06,z5],[x5,3,z5],[x6,3,z5],[x6,.20,z5],
+    ]};
+    const hole=anchorForHole(project,{row:5,column:6,side:'top'})!;
+    const found=connectToHole(project,wire,hole,[],'x');
+    expect(found.reason).toBeUndefined();
+    expect(found.route?.points.at(-1)).toEqual(anchorPoint(project,hole));
+    expect(validateBoardGeometry(project,found.route!)).toEqual([]);
+  });
+  it('backtracks a low dangling lead to reach the adjacent board hole',()=>{
+    const [x5,,z5]=boardHoleWorld(board,{row:5,column:5});
+    const [x6]=boardHoleWorld(board,{row:5,column:6});
+    const wire:PhysicalWire={...origin(),points:[
+      [x5,.06,z5],[x5,3,z5],[x6,3,z5],[x6,.2,z5],
+    ]};
+    const destination=anchorForHole(project,{row:5,column:7,side:'top'})!;
+    const found=connectToHole(project,wire,destination,[],'x');
+    expect(found.route).not.toBeNull();
+    expect(found.route?.end).toEqual({kind:'connected',anchor:destination});
+    expect(found.route?.points).not.toContainEqual([x6,.2,z5]);
+    expect(validateBoardGeometry(project,found.route!)).toEqual([]);
+    expect(validateConductorGeometry(found.route!,[])).toEqual([]);
+  });
+  it('joins two open wire tips while retaining their two board anchors',()=>{
+    const [x5,,z5]=boardHoleWorld(board,{row:5,column:5});
+    const [x6]=boardHoleWorld(board,{row:5,column:6});
+    const [x7]=boardHoleWorld(board,{row:5,column:7});
+    const [x8]=boardHoleWorld(board,{row:5,column:8});
+    const first:PhysicalWire={...origin(),points:[
+      [x5,.06,z5],[x5,3,z5],[x6,3,z5],
+    ]};
+    const second:PhysicalWire={
+      ...origin(5,8),id:'second',points:[
+        [x8,.06,z5],[x8,3,z5],[x7,3,z5],
+      ],
+    };
+    const joined=joinOpenWireEnds(project,first,second,[]);
+    expect(joined.route).not.toBeNull();
+    expect(joined.route?.start).toEqual(first.start);
+    expect(joined.route?.end).toEqual({kind:'connected',anchor:second.start});
+    expect(joined.route?.points.at(-1)).toEqual(second.points[0]);
+    expect(validateBoardGeometry(project,joined.route!)).toEqual([]);
+    expect(validateConductorGeometry(joined.route!,[])).toEqual([]);
+  });
+  it('refuses joining a wire to itself or a completed endpoint',()=>{
+    const first=origin();
+    expect(joinOpenWireEnds(project,first,first,[]).route).toBeNull();
+    const completed:PhysicalWire={...origin(5,7),id:'second',
+      end:{kind:'connected',anchor:first.start}};
+    expect(joinOpenWireEnds(project,first,completed,[]).route).toBeNull();
   });
   it('rejects a duplicate conductor occupying the same physical space',()=>{
     const wire=origin();
