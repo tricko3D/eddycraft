@@ -22,7 +22,8 @@ import {useCadPick} from '../cad-interaction/pick-context';
 import type {CadPickTag} from '../cad-interaction/selection-resolver';
 import {WireSegmentGizmo} from './WireSegmentGizmo';
 import {componentObstacles} from '../wiring/editor/component-obstacles';
-import {projectSingleWireCut,type SingleWireCut} from '../wiring/engine/single-cut';
+import {snapSingleWireCut,type SingleWireCut} from '../wiring/engine/single-cut';
+import {snapWireCut} from '../wiring/engine/cut-snap';
 
 
 
@@ -259,8 +260,9 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
   const addWireCutAt=useEditor(s=>s.addWireCutAt);
   const [hoveredSegment,setHoveredSegment]=useState<number|null>(null);
   const [hoveredCut,setHoveredCut]=useState<SingleWireCut|null>(null);
+  const existingDoubleCut=useEditor(st=>Boolean(st.wireCutFirst));
   const cutPlane=useMemo(()=>{
-    if(!cutMode||!hoveredCut)return null;
+    if(!cutMode||!hoveredCut||hoveredSegment!==hoveredCut.segmentIndex)return null;
     const from=wire.points[hoveredCut.segmentIndex];
     const to=wire.points[hoveredCut.segmentIndex+1];
     if(!from||!to)return null;
@@ -294,8 +296,12 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
               current?.segmentIndex===index?null:current);
           }}
           onMove={cutMode?event=>{
-            const next=projectSingleWireCut(wire,index,
-              [event.point.x,event.point.y,event.point.z]);
+            const hit:[number,number,number]=[
+              event.point.x,event.point.y,event.point.z,
+            ];
+            const next=existingDoubleCut||event.nativeEvent.shiftKey
+              ?snapWireCut(project,wire,index,hit)
+              :snapSingleWireCut(project,wire,index,hit);
             setHoveredCut(current=>
               current?.segmentIndex===next?.segmentIndex&&
               current&&next&&Math.hypot(...current.point.map((v,i)=>v-next.point[i]))<.03
