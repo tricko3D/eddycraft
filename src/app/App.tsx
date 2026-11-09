@@ -493,7 +493,7 @@ function CommandStrip({ onCommand }: { onCommand: (id: CommandId) => void }) {
     ...group,actions:group.actions.filter(action=>
       !action.disabled &&
       (!['cut-wire','pencil-wire'].includes(action.id)||inWiringMode) &&
-      (action.id==='pencil-wire'||commandAvailable(action.id,availability))),
+      commandAvailable(action.id,availability)),
   })).filter(group=>group.actions.length>0);
   return (
     <div className="command-strip" role="toolbar" aria-label="CAD tools">
