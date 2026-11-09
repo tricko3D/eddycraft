@@ -43,6 +43,9 @@ function SegmentHandle({axis,center,stepMm,project,wire,segmentIndex,muted,
   const [steps,setSteps]=useState(0);
   const [invalid,setInvalid]=useState(false);
   const vertical=Math.abs(axis[1])>0.5;
+  const displayedLevels=signedElevationLevels(
+    steps*axis[1]*stepMm*(wire.start.face==='bottom'?-1:1),
+    wire.diameterMm??.54,stepMm-(wire.diameterMm??.54));
   const arrowLength=2.3;
   const color=vertical?'#21c55d':axis[0]?'#0078ff':'#00b8ff';
   const quat=useMemo(()=>new THREE.Quaternion().setFromUnitVectors(
@@ -133,10 +136,7 @@ function SegmentHandle({axis,center,stepMm,project,wire,segmentIndex,muted,
       <div style={{whiteSpace:'nowrap',background:invalid?'#9f2222':'#223044',
         color:'#fff',fontSize:12,fontWeight:700,padding:'3px 7px',
         borderRadius:4}}>
-        {signedElevationLevels(steps*stepMm,wire.diameterMm??.54,
-          stepMm-(wire.diameterMm??.54))>0?'+':''}
-        {signedElevationLevels(steps*stepMm,wire.diameterMm??.54,
-          stepMm-(wire.diameterMm??.54))}
+        {displayedLevels>0?'+':''}{displayedLevels}
       </div>
     </Html>}
   </group>;
