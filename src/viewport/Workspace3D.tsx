@@ -274,7 +274,10 @@ export function Workspace3D({ visibility, displayStyle, projection, onToggleProj
   const applySemanticSelection=useCallback((target:CadSelection,beginWire:boolean)=>{
     const editor=useEditor.getState();
     if(target.kind==='component')editor.selectComponent(target.id);
-    else if(target.kind==='wire')editor.selectWire(target.id,target.segmentIndex);
+    else if(target.kind==='wire'){
+      if(target.vertexIndex!==undefined)editor.selectWireVertex(target.id,target.vertexIndex);
+      else editor.selectWire(target.id,target.segmentIndex);
+    }
     else if(beginWire && editor.tool==='wire')editor.startWire(target.hole);
     else editor.selectHole(target.hole);
   },[]);
@@ -286,7 +289,9 @@ export function Workspace3D({ visibility, displayStyle, projection, onToggleProj
     }
     if(additive&&target.kind==='wire'&&useEditor.getState().tool==='wire'){
       dismissOverlap();
-      useEditor.getState().selectWire(target.id,target.segmentIndex,true);
+      if(target.vertexIndex!==undefined)
+        useEditor.getState().selectWireVertex(target.id,target.vertexIndex,true);
+      else useEditor.getState().selectWire(target.id,target.segmentIndex,true);
       return;
     }
     const current=lastCandidates.current;
