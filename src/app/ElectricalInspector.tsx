@@ -10,10 +10,6 @@ function nameOfWire(index:number){return 'Wire '+String(index+1).padStart(3,'0')
  * not user-assigned KiCad net strings or visual conductor proximity. */
 export function ElectricalInspector({wireId}:{wireId:string}){
   const project=useEditor(s=>s.document);
-  const segment=useEditor(s=>s.selectedWireSegmentIndex);
-  const insertBend=useEditor(s=>s.insertSelectedWireBend);
-  const removeBend=useEditor(s=>s.removeSelectedWireBend);
-  const reopen=useEditor(s=>s.reopenWireEnd);
   const addWireTap=useEditor(s=>s.addWireTap);
   const addWireHoleTap=useEditor(s=>s.addWireHoleTap);
   const removeJunction=useEditor(s=>s.removeJunction);
@@ -31,8 +27,6 @@ export function ElectricalInspector({wireId}:{wireId:string}){
     Math.hypot(j.pointMm[0]-candidate.pointMm[0],
       j.pointMm[1]-candidate.pointMm[1],
       j.pointMm[2]-candidate.pointMm[2])<0.1));
-  const activeSegment=segment!==null&&segment>=0&&segment<wire.points.length-1
-    ?segment:null;
   return <>
     <section className="property-section">
       <div className="property-section-title phase5-static-heading">Electrical net</div>
@@ -44,22 +38,6 @@ export function ElectricalInspector({wireId}:{wireId:string}){
           <span className="property-value">{connected.length}</span>
         </div>
         <p className="property-note">Net identity comes from actual attached component pins. Crossing conductors do not connect without intentional solder.</p>
-      </div>
-    </section>
-    <section className="property-section">
-      <div className="property-section-title phase5-static-heading">Segment editing</div>
-      <div className="property-section-body">
-        <p className="property-note">Hover for black/yellow construction stripes. Click a segment to edit it, Shift/Ctrl-click additional segments to move a group, or double-click to select the whole wire. Grab the arrows to move the selection, with soldered ends staying anchored.</p>
-        <div className="phase5-actions">
-          <button type="button" disabled={activeSegment===null}
-            onClick={insertBend}>Insert bend</button>
-          <button type="button" disabled={activeSegment===null||wire.points.length<3}
-            onClick={removeBend}>Remove bend</button>
-        </div>
-        {wire.end.kind==='connected'&&<button type="button"
-          className="phase5-tap-button" onClick={()=>reopen(wire.id)}>
-          Reopen connected endpoint for retraction
-        </button>}
       </div>
     </section>
     <section className="property-section">
