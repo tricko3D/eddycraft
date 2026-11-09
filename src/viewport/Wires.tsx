@@ -209,6 +209,7 @@ function WireVertex({wire,index,selected,color}:{
   const activeWireId=useEditor(state=>state.activeWireId);
   const joinOpenWireEnds=useEditor(state=>state.joinOpenWireEnds);
   const openTip=index===wire.points.length-1&&wire.end.kind==='open';
+  const joinTarget=Boolean(openTip&&activeWireId&&activeWireId!==wire.id);
   const radius=openTip?wire.diameterMm*.83:wire.diameterMm*.58;
   return <group position={position}
     userData={{cadPick:{kind:'wire',id:wire.id,vertexIndex:index}}}>
@@ -235,10 +236,17 @@ function WireVertex({wire,index,selected,color}:{
       <meshBasicMaterial transparent opacity={0} colorWrite={false}
         depthWrite={false}/>
     </mesh>
+    {hovered&&joinTarget&&<Html position={[0,1.9,0]} center
+      style={{pointerEvents:'none'}}>
+      <div style={{whiteSpace:'nowrap',padding:'3px 6px',
+        borderRadius:4,background:'#152b3e',color:'#fff',
+        fontSize:11,fontWeight:600}}>Join wires</div>
+    </Html>}
     {(hovered||selected)&&<mesh raycast={()=>null}>
       <boxGeometry args={[Math.max(1.1,radius*1.5),
         Math.max(1.1,radius*1.5),Math.max(1.1,radius*1.5)]}/>
-      <meshBasicMaterial color={openTip?'#22c55e':'#facc15'}
+      <meshBasicMaterial color={joinTarget?'#38bdf8':
+        openTip?'#22c55e':'#facc15'}
         wireframe transparent opacity={.8} depthTest={false}/>
     </mesh>}
   </group>;
