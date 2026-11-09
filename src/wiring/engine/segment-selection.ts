@@ -34,3 +34,23 @@ export function remapMovedSegmentSelection(
   }
   return [...matched].sort((a,b)=>a-b);
 }
+
+/** Preserve selected vertex identities after automatically inserted elbows. */
+export function remapMovedVertices(
+  before:PhysicalWire,after:PhysicalWire,
+  selected:readonly number[],displacement:Vec3,
+):number[] {
+  const indices=new Set<number>();
+  for(const index of selected){
+    const p=before.points[index];
+    if(!p)continue;
+    const target:Vec3=[
+      p[0]+displacement[0],p[1]+displacement[1],p[2]+displacement[2],
+    ];
+    const found=after.points.findIndex(candidate=>
+      Math.hypot(candidate[0]-target[0],candidate[1]-target[1],
+        candidate[2]-target[2])<.035);
+    if(found>=0)indices.add(found);
+  }
+  return [...indices].sort((a,b)=>a-b);
+}
