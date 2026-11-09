@@ -125,6 +125,8 @@ export function joinOpenWireEnds(
     return {route:null,reason:'Both distinct wire ends must be open'};
   if(first.start.face!==second.start.face)
     return {route:null,reason:'Cannot join open ends on opposite board faces'};
+  if(Math.abs(first.diameterMm-second.diameterMm)>1e-5)
+    return {route:null,reason:'Different wire diameters require a solder junction, not one merged conductor'};
   const a=first.points.at(-1),b=second.points.at(-1);
   if(!a||!b)return {route:null,reason:'Wire end geometry is missing'};
   const backwards=[...second.points].reverse();
