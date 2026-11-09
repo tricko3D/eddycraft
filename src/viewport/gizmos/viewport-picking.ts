@@ -1,14 +1,9 @@
 import {GIZMO_HIT_PRIORITY} from './gizmo-theme';
-/** Sorting only actual raycast intersections, never overriding mesh hits
- * outside the handle's true proxy. Stable distance order within a priority. */
-export function prioritizeEditorIntersections<T extends {
-  distance:number;object:{userData:{editorPickPriority?:number}};
-}>(hits:T[]):T[] {
-  return [...hits].sort((a,b)=>{
-    const ap=a.object.userData.editorPickPriority??0;
-    const bp=b.object.userData.editorPickPriority??0;
-    return bp-ap || a.distance-b.distance;
-  });
+import {sortCadIntersections,type CadIntersection} from '../../cad-interaction/selection-resolver';
+
+/** Exactly one semantic ranking shared by R3F and the overlap cycler. */
+export function prioritizeEditorIntersections<T extends CadIntersection>(hits:T[]):T[] {
+  return sortCadIntersections(hits);
 }
-/** Shared flag applied to each interactive hit proxy, not its render group. */
+/** Tool hit proxies still outrank selection candidates. */
 export const GIZMO_PICK_DATA={editorPickPriority:GIZMO_HIT_PRIORITY} as const;
