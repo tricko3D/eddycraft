@@ -82,6 +82,7 @@ interface WireSegmentProps {
   construction?: boolean;
   displayStyle?:AssemblyDisplayStyle;
   onClick?: (event:ThreeEvent<MouseEvent>) => void;
+  onDoubleClick?: (event:ThreeEvent<MouseEvent>)=>void;
   pickTarget?:CadPickTag;
   onHover?:(hovered:boolean)=>void;
   onMove?:(event:ThreeEvent<PointerEvent>)=>void;
@@ -90,7 +91,7 @@ interface WireSegmentProps {
 /** SolidWorks-style dark silhouettes from a slightly enlarged backface shell. */
 export function WireSegment({
   start, end, color = '#F66B2F', radius = 0.27, construction = false,
-  displayStyle='shaded', onClick,pickTarget,onHover,onMove,
+  displayStyle='shaded', onClick,onDoubleClick,pickTarget,onHover,onMove,
 }: WireSegmentProps) {
   const transform = useMemo(() => {
     const startVector = new THREE.Vector3(...start);
@@ -110,6 +111,7 @@ export function WireSegment({
   return (
     <group position={transform.center} quaternion={transform.quaternion}
       userData={pickTarget?{cadPick:pickTarget}:{}}
+      onDoubleClick={onDoubleClick?event=>{event.stopPropagation();onDoubleClick(event);}:undefined}
       onPointerMove={onMove?event=>{event.stopPropagation();onMove(event);}:undefined}
       onPointerOver={onHover?event=>{event.stopPropagation();onHover(true);}:undefined}
       onPointerOut={onHover?event=>{event.stopPropagation();onHover(false);}:undefined}>
@@ -195,6 +197,8 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
   const selectWire = useEditor((s) => s.selectWire);
   const pick=useCadPick();
   const selectedSegment=useEditor(s=>s.selectedWireSegmentIndex);
+  const selectedSegments=useEditor(s=>s.selectedWireSegmentIndices);
+  const selectedWhole=useEditor(s=>s.selectedWholeWire);
   const tool=useEditor(s=>s.tool);
   const cutMode=useEditor(s=>s.wireCutMode);
   const addWireCutAt=useEditor(s=>s.addWireCutAt);
@@ -221,7 +225,9 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
            JSON.stringify(originalWire.points[index+1])!==JSON.stringify(to))),
       })).map((piece,index)=>(
         <WireSegment key={index} start={piece.from} end={piece.to}
-          radius={diameter / 2 + (selected&&selectedSegment===index?0.065:traced?0.025:0)}
+          radius={diameter / 2 + (selected&&(selectedWhole||
+            selectedSegments.includes(index)||selectedSegment===index)
+            ?0.065:traced?0.025:0)}
           color={color} construction={piece.construction ||
             hoveredSegment===index}
           displayStyle={displayStyle}
@@ -239,14 +245,22 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
               current&&next&&Math.hypot(...current.point.map((v,i)=>v-next.point[i]))<.03
                 ?current:next);
           }:undefined}
+          onDoubleClick={event=>{
+            if(!cutMode&&tool==='wire')selectWire(wire.id,undefined,false,true);
+          }}
           onClick={event=>{
             if(cutMode){
               addWireCutAt(wire.id,index,
                 [event.point.x,event.point.y,event.point.z],
                 event.nativeEvent.clientX,event.nativeEvent.clientY,
                 event.nativeEvent.shiftKey);
+            }else if(tool==='wire'&&(event.nativeEvent.shiftKey||
+              event.nativeEvent.ctrlKey||event.nativeEvent.metaKey)){
+              selectWire(wire.id,index,true);
             }else if(editing)selectWire(wire.id,index);
-            else if(pick)pick({kind:'wire',id:wire.id,segmentIndex:index},event.nativeEvent);
+            else if(pick)pick({kind:'wire',id:wire.id,segmentIndex:index},
+              event.nativeEvent,event.nativeEvent.shiftKey||
+              event.nativeEvent.ctrlKey||event.nativeEvent.metaKey);
             else selectWire(wire.id,index);
           }} />
       ))}
@@ -473,6 +487,8 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
   const selectedId = useEditor((state) => state.selectedWireId);
   const active = wires.find(wire => wire.id === activeId);
   const selectedSegmentIndex=useEditor(state=>state.selectedWireSegmentIndex);
+  const selectedSegmentIndices=useEditor(state=>state.selectedWireSegmentIndices);
+  const selectedWholeWire=useEditor(state=>state.selectedWholeWire);
   const tool=useEditor(state=>state.tool);
   const selectedWire=wires.find(wire=>wire.id===selectedId);
   const cutMode=useEditor(state=>state.wireCutMode);
@@ -523,12 +539,22 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
         <sphereGeometry args={[.47,12,10]}/>
         <meshBasicMaterial color="#f9b83a" depthTest={false}/>
       </mesh>}
-      {!cutMode&&tool==='wire'&&selectedWire&&selectedSegmentIndex!==null&&
-        selectedSegmentIndex>=1&&selectedSegmentIndex<selectedWire.points.length-2&&
-        <WireSegmentGizmo key={selectedWire.id+':'+selectedSegmentIndex}
-          project={project} wire={selectedWire} segmentIndex={selectedSegmentIndex}
-          onPreview={setPreview} onGesture={setWireHandleDragging}/>}
-      {!cutMode&&active && selectedSegmentIndex===null && (
+      {!cutMode&&tool==='wire'&&selectedWire&&
+        (() => {
+          const movable=selectedWholeWire
+            ?Array.from({length:Math.max(0,selectedWire.points.length-3)},
+                (_,i)=>i+1)
+            :selectedSegmentIndices.filter(i=>i>=1&&
+                i<selectedWire.points.length-1 &&
+                (selectedWire.end.kind==='open'||i<selectedWire.points.length-2));
+          return movable.length>0&&
+            <WireSegmentGizmo key={selectedWire.id+':'+movable.join(',')}
+              project={project} wire={selectedWire}
+              segmentIndex={selectedSegmentIndex??movable[0]}
+              segmentIndices={movable}
+              onPreview={setPreview} onGesture={setWireHandleDragging}/>;
+        })()}
+      {!cutMode&&active && !selectedWholeWire&&selectedSegmentIndex===null && (
         <group key={active.id}>
           {ARROWS.map((direction) =>
             <GizmoHandle key={direction} wire={active} direction={direction}
