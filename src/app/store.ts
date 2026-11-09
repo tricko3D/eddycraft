@@ -1282,7 +1282,9 @@ export const useEditor = create<EditorState>((set, get) => ({
     const state = get();
     if(!state.activeWireId || next.id!==state.activeWireId)return false;
     const original=state.document.wires.find(wire=>wire.id===next.id);
-    if(!original||!isPhysicalWireEdit(original,next,state.document) ||
+    if(!original||!isPhysicalWireEdit(
+      next.end.kind!==original.end.kind?{...original,end:next.end}:original,
+      next,state.document) ||
       validateWireProposal(state.document,physicalWireOf(state.document,next),
         physicalWiresOf(state.document).filter(w=>w.id!==next.id)).length){
       set({notice:'Invalid wire drag: route must remain orthogonal, anchored and physically clear.'});
@@ -1299,6 +1301,7 @@ export const useEditor = create<EditorState>((set, get) => ({
         ...state.document,
         wires: state.document.wires.map(wire => wire.id === next.id ? verified : wire),
       }),
+      activeWireId:verified.end.kind==='connected'?null:state.activeWireId,
       notice: null,
     });
     return true;
