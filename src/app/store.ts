@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import {
   createDocument, holePosition, DEFAULT_WIRE_DIAMETER,
   assemblyBoards, PRIMARY_BOARD_ID,
-  type BoardDefinition, type BoardEdge, type BoardHole, type ProjectDocument, type WirePath, type KiCadImport, type MissingFootprint, type PhysicalFootprint, type ComponentPlacement,
+  type BoardDefinition, type BoardEdge, type BoardHole, type ProjectDocument, type ElectricalJunction, type WirePath, type KiCadImport, type MissingFootprint, type PhysicalFootprint, type ComponentPlacement,
 } from '../domain/document';
 import { axisFor, type ExtrusionDirection } from '../domain/geometry';
 import { validatePlacement, type PlacementValidation } from '../domain/placement-validation';
@@ -392,10 +392,11 @@ export const useEditor = create<EditorState>((set, get) => ({
     // an outer survivor. An isolated middle never inherits stale junctions.
     const retained=(state.document.junctions??[]).flatMap(j=>{
       if(!j.wireIds.includes(original.id))return [j];
-      const current={...j};
       for(const candidate of [updated[0],updated[1]]){
-        const mapped={...current,wireIds:current.wireIds.map(id=>
-          id===original.id?candidate.id:id)};
+        const mapped:ElectricalJunction=j.kind==='solderedHole'
+          ?{...j,wireIds:[candidate.id]}
+          :{...j,wireIds:j.wireIds.map(id=>
+            id===original.id?candidate.id:id)};
         if(validElectricalJunction(doc,mapped))return [mapped];
       }
       return [];
