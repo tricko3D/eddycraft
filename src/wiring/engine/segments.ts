@@ -16,36 +16,34 @@ export function displaceSegment(
     !displacement.every(Number.isFinite))return null;
   const a=wire.points[index],b=wire.points[index+1];
   if(!orthogonal(a,b))return null;
-  const changed:Vec3[]=[...wire.points];
   const newA:Vec3=[a[0]+displacement[0],a[1]+displacement[1],a[2]+displacement[2]];
   const newB:Vec3=[b[0]+displacement[0],b[1]+displacement[1],b[2]+displacement[2]];
   // Only one axis may be moved per drag, and not along the segment itself.
   const axis=[0,1,2].find(k=>Math.abs(a[k]-b[k])>1e-5)!;
   if(Math.abs(displacement[axis])>1e-5 ||
     displacement.filter(n=>Math.abs(n)>1e-5).length!==1)return null;
-  const axisOfMove=[0,1,2].find(k=>Math.abs(displacement[k])>1e-5)!;
-  if(!wire.points[index-1]||!wire.points[index+2])return null;
-  const elbowA:[number,number,number]=[...a],elbowB:[number,number,number]=[...b];
-  elbowA[axisOfMove]=newA[axisOfMove];
-  elbowB[axisOfMove]=newB[axisOfMove];
-  changed.splice(index,2,elbowA,elbowB);
-  // For a lateral change, elbow insertion is only needed when neighbour
-  // segments do not already run along the dragged axis.
-  const points:Vec3[]=[];
-  for(let i=0;i<changed.length;i++){
-    if(i===index && !orthogonal(changed[i-1],changed[i])){
-      const bridge:[number,number,number]=[...changed[i-1]];
-      bridge[axisOfMove]=changed[i][axisOfMove];
-      points.push(bridge);
-    }
-    if(i===index+2 && !orthogonal(changed[i-1],changed[i])){
-      const bridge:[number,number,number]=[...changed[i]];
-      bridge[axisOfMove]=changed[i-1][axisOfMove];
-      points.push(bridge);
-    }
-    points.push(changed[i]);
-  }
+  const previous=wire.points[index-1];
+  const following=wire.points[index+2];
+  if(!previous||!following)return null;
+
+  // Preserve the *original* elevated elbows when a perpendicular drag would
+  // otherwise make a diagonal with an anchored lead. Connecting at the pad
+  // surface instead would create a new wire section through the substrate.
+  // In a straight lead-run-lead wire this yields:
+  // pad -> original elbow -> offset elbow -> offset run ->
+  // original elbow -> pad.
+  // Existing aligned neighbours still extend/contract without extra bends.
+  const needsLeadingElbow=!orthogonal(previous,newA)&&!equal(previous,newA);
+  const needsTrailingElbow=!orthogonal(newB,following)&&!equal(newB,following);
+  const points:Vec3[]=[
+    ...wire.points.slice(0,index),
+    ...(needsLeadingElbow?[a]:[]),
+    newA,newB,
+    ...(needsTrailingElbow?[b]:[]),
+    ...wire.points.slice(index+2),
+  ];
   const normalized=simplify(points);
+  if(normalized.length<2)return null;
   if(!equal(normalized[0],wire.points[0]))return null;
   if(wire.end.kind==='connected'&&!equal(normalized.at(-1)!,wire.points.at(-1)!))
     return null;
