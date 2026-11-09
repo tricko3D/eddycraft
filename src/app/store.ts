@@ -27,7 +27,7 @@ import {validJunction,validJunctionsAfterEdit,addSolderJunction} from '../wiring
 import {resolveDoubleCut,type CutResolution} from '../wiring/engine/cutting';
 import {snapWireCut,type SnappedCut} from '../wiring/engine/cut-snap';
 import {projectSingleWireCut,resolveSingleCut} from '../wiring/engine/single-cut';
-import {remapMovedSegmentSelection} from '../wiring/engine/segment-selection';
+import {remapMovedSegmentSelection,remapMovedVertices} from '../wiring/engine/segment-selection';
 import type {Vec3} from '../domain/geometry';
 
 export type ActiveTool = 'select' | 'wire' | 'move';
@@ -147,7 +147,7 @@ interface EditorState {
   extendActiveWire: (direction: ExtrusionDirection, signedSteps: number) => boolean;
   commitWireDrag: (next: WirePath) => boolean;
   commitWireSegmentDrag:(next:WirePath,movement?:{
-    indices:readonly number[];delta:Vec3;
+    indices:readonly number[];vertices?:readonly number[];delta:Vec3;
   })=>boolean;
   finishCurrentWire: () => void;
   selectWire: (id: string, segmentIndex?: number, additive?:boolean,whole?:boolean) => void;
@@ -1335,6 +1335,8 @@ export const useEditor = create<EditorState>((set, get) => ({
       !validJunctionsAfterEdit(state.document,next))return false;
     const mapped=movement?remapMovedSegmentSelection(
       original,next,movement.indices,movement.delta):state.selectedWireSegmentIndices;
+    const vertices=movement?remapMovedVertices(original,next,
+      movement.vertices??[],movement.delta):state.selectedWireVertexIndices;
     set({...pushDocument(state,{...state.document,
       wires:state.document.wires.map(w=>w.id===next.id?next:w)}),
       selectedWireSegmentIndices:state.selectedWholeWire
@@ -1342,6 +1344,9 @@ export const useEditor = create<EditorState>((set, get) => ({
       selectedWireSegmentIndex:state.selectedWholeWire?null:
         mapped.includes(state.selectedWireSegmentIndex??-1)
           ?state.selectedWireSegmentIndex:mapped.find(i=>i>=1)??mapped[0]??null,
+      selectedWireVertexIndices:state.selectedWholeWire?[]:vertices,
+      selectedWireVertexIndex:vertices.includes(state.selectedWireVertexIndex??-1)
+        ?state.selectedWireVertexIndex:vertices[0]??null,
       notice:null});
     return true;
   },
