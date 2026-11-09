@@ -1,0 +1,68 @@
+import {beforeEach,describe,expect,it} from 'vitest';
+import {assemblyBoards,createDocument} from '../domain/document';
+import {boardHoleWorld} from '../domain/geometry/board-frames';
+import {previewInsertedVertex,displaceVertices} from '../wiring/engine/segments';
+import {useEditor} from './store';
+
+beforeEach(()=>useEditor.getState().setDocument(createDocument()));
+
+function openRoute(){
+  const editor=useEditor.getState(),board=assemblyBoards(editor.document)[0];
+  editor.setTool('wire');
+  editor.startWire({column:5,row:5});
+  const [x5,,z]=boardHoleWorld(board,{column:5,row:5});
+  const [x8]=boardHoleWorld(board,{column:8,row:5});
+  const current=useEditor.getState().document.wires[0];
+  expect(useEditor.getState().commitWireDrag({...current,points:[
+    [x5,.06,z],[x5,3,z],[x8,3,z],
+  ]})).toBe(true);
+  return useEditor.getState().document.wires[0];
+}
+
+describe('S contextual wire vertex insertion',()=>{
+  it('disables insertion near a segment endpoint and enables an interior hover',()=>{
+    const wire=openRoute(),board=assemblyBoards(useEditor.getState().document)[0];
+    const [x5,,z]=boardHoleWorld(board,{column:5,row:5});
+    const [x6]=boardHoleWorld(board,{column:6,row:5});
+    const editor=useEditor.getState();
+    editor.setHoveredWireInsertion(wire.id,1,[x5+.02,3,z]);
+    expect(useEditor.getState().canStageHoveredWireVertex()).toBe(false);
+    editor.setHoveredWireInsertion(wire.id,1,[x6,3,z]);
+    expect(useEditor.getState().canStageHoveredWireVertex()).toBe(true);
+  });
+  it('shows a transient cube without saving an unmodified collinear vertex',()=>{
+    const wire=openRoute(),board=assemblyBoards(useEditor.getState().document)[0];
+    const [x6,,z]=boardHoleWorld(board,{column:6,row:5});
+    const editor=useEditor.getState();
+    editor.setHoveredWireInsertion(wire.id,1,[x6,3,z]);
+    const untouched=useEditor.getState().document;
+    editor.setShortcutOpen(true);
+    expect(useEditor.getState().canStageHoveredWireVertex()).toBe(true);
+    expect(useEditor.getState().stageHoveredWireVertex()).toBe(true);
+    const pending=useEditor.getState().pendingWireVertex!;
+    expect(pending.point).toEqual([x6,3,z]);
+    expect(useEditor.getState().selectedWireVertexIndex).toBe(2);
+    expect(useEditor.getState().document).toBe(untouched);
+    useEditor.getState().clearSelection();
+    expect(useEditor.getState().pendingWireVertex).toBeNull();
+    expect(useEditor.getState().document).toBe(untouched);
+  });
+  it('commits a new bend only after moving the staged vertex',()=>{
+    const wire=openRoute(),board=assemblyBoards(useEditor.getState().document)[0];
+    const [x6,,z]=boardHoleWorld(board,{column:6,row:5});
+    useEditor.getState().setHoveredWireInsertion(wire.id,1,[x6,3,z]);
+    expect(useEditor.getState().stageHoveredWireVertex()).toBe(true);
+    const pending=useEditor.getState().pendingWireVertex!;
+    const virtual=previewInsertedVertex(wire,pending.segmentIndex,pending.point)!;
+    const delta:[number,number,number]=[0,0,board.definition.pitchMm];
+    const shifted=displaceVertices(virtual,[2],delta);
+    expect(shifted).not.toBeNull();
+    expect(useEditor.getState().commitWireSegmentDrag(shifted!,{
+      indices:[],vertices:[2],delta,
+    })).toBe(true);
+    const after=useEditor.getState();
+    expect(after.pendingWireVertex).toBeNull();
+    expect(after.document.wires[0].points.length).toBeGreaterThan(wire.points.length);
+    expect(after.document.wires[0].start).toEqual(wire.start);
+  });
+});
