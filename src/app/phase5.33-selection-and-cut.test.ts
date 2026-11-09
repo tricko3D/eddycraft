@@ -53,12 +53,12 @@ describe('Phase 5.33 cutting and multi-segment selection',()=>{
       distance,object:{userData:{cadPick:pick}},instanceId,
     });
     const hits=[
-      base({kind:'hole',boardId:'board-primary',columns:10,face:'top'},1,54),
-      base({kind:'wire',id:'wire1',segmentIndex:2},2),
-      base({kind:'component',id:'U1'},.5),
+      base({kind:'hole',boardId:'board-primary',columns:10,face:'top'},1.15,54),
+      base({kind:'wire',id:'wire1',segmentIndex:2},1.05),
+      base({kind:'component',id:'U1'},3.5),
     ];
-    expect(cadCandidates(hits)[0].kind).toBe('hole');
-    expect(cadCandidates(hits,true)[0]).toEqual({
+    expect(cadCandidates(hits)[0].kind).toBe('wire');
+    expect(cadCandidates(hits,true,'wire1')[0]).toEqual({
       kind:'wire',id:'wire1',segmentIndex:2,
     });
   });
