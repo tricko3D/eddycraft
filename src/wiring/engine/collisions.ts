@@ -131,14 +131,29 @@ export function validateComponentGeometry(
   const radius=wire.diameterMm/2+clearanceMm;
   for(let index=0;index<wire.points.length-1;index++){
     const a=wire.points[index],b=wire.points[index+1];
-    // The tiny lead on a real anchored pad, from the solder surface to the
-    // first routed section, is an intentional pin contact, not a body crossing.
+    // Only the solder collar at a real endpoint is exempt. A long lead
+    // travelling through a loaded 3D body still collides beyond that collar.
     const vertical=Math.hypot(b[0]-a[0],b[2]-a[2])<EPS;
-    const anchorLead=vertical&&
-      (index===0||wire.end.kind==='connected'&&index===wire.points.length-2);
-    if(anchorLead)continue;
+    const firstLead=vertical&&index===0;
+    const lastLead=vertical&&wire.end.kind==='connected'&&
+      index===wire.points.length-2;
+    let from=a,to=b;
+    if(firstLead||lastLead){
+      const length=Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2]);
+      const collarMm=wire.diameterMm/2+clearanceMm;
+      if(length<=collarMm)continue;
+      const ratio=collarMm/length;
+      if(firstLead)from=[
+        a[0]+ratio*(b[0]-a[0]),a[1]+ratio*(b[1]-a[1]),
+        a[2]+ratio*(b[2]-a[2]),
+      ];
+      if(lastLead)to=[
+        b[0]-ratio*(b[0]-a[0]),b[1]-ratio*(b[1]-a[1]),
+        b[2]-ratio*(b[2]-a[2]),
+      ];
+    }
     for(const obstacle of obstacles){
-      if(segmentIntersectsEnvelope(a,b,obstacle,radius)){
+      if(segmentIntersectsEnvelope(from,to,obstacle,radius)){
         faults.push({code:'component',index,componentId:obstacle.componentId});
         break;
       }
