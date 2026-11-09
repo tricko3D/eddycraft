@@ -18,7 +18,7 @@ import {canMoveSelection} from '../editor/selection-policy';
 import {selectTarget} from '../editor/selection';
 import {preservesWiredBoards} from '../domain/wire-board-invariants';
 import {electricalForProject} from '../domain/electrical';
-import {connectToHole,detachConnectedEnd,anchorForHole,anchorPoint} from '../wiring/engine/connections';
+import {connectToHole,joinOpenWireEnds,detachConnectedEnd,anchorForHole,anchorPoint} from '../wiring/engine/connections';
 import {isRoutableKiCadNet} from '../domain/kicad-nets';
 import {componentObstacles} from '../wiring/editor/component-obstacles';
 import {extrudeWire,headingOf,validatePhysicalProposal} from '../wiring/engine/routing';
@@ -143,6 +143,7 @@ interface EditorState {
   selectHole:(hole:BoardHole)=>void;
   startWire: (hole: BoardHole) => void;
   connectActiveWire:(hole:BoardHole)=>boolean;
+  joinOpenWireEnds:(firstId:string,secondId:string)=>boolean;
   reopenWireEnd:(id:string)=>boolean;
   extendActiveWire: (direction: ExtrusionDirection, signedSteps: number) => boolean;
   commitWireDrag: (next: WirePath) => boolean;
@@ -1367,6 +1368,46 @@ export const useEditor = create<EditorState>((set, get) => ({
       selectedWireSegmentIndices:[],selectedWireVertexIndices:[],
       selectedWireVertexIndex:null,selectedWholeWire:false,
       notice:null});
+    return true;
+  },
+  joinOpenWireEnds:(firstId,secondId)=>{
+    const state=get();
+    if(state.tool!=='wire'||state.editSession?.kind!=='wire'||
+      state.wireHandleDragging||firstId===secondId||
+      state.activeWireId!==firstId)return false;
+    const first=state.document.wires.find(w=>w.id===firstId);
+    const second=state.document.wires.find(w=>w.id===secondId);
+    if(!first||!second||first.end.kind!=='open'||second.end.kind!=='open'){
+      set({notice:'Select an open endpoint of a second wire to join.'});return false;
+    }
+    const others=state.document.wires.filter(w=>
+      w.id!==firstId&&w.id!==secondId);
+    const merged=joinOpenWireEnds(state.document,first,second,others,
+      componentObstacles(state.document));
+    if(!merged.route||validatePhysicalProposal(state.document,merged.route,
+      others,componentObstacles(state.document))){
+      set({notice:merged.reason??'These open wire ends cannot be joined physically.'});
+      return false;
+    }
+    const updated:ProjectDocument={...state.document,
+      wires:[...others,merged.route]};
+    const junctions=(state.document.junctions??[]).flatMap(j=>{
+      if(!j.wireIds.includes(secondId))return [j];
+      const mapped={...j,wireIds:[...new Set(j.wireIds.map(id=>
+        id===secondId?firstId:id))]};
+      return validJunction(updated,mapped)?[mapped]:[];
+    });
+    const result={...updated,junctions};
+    if(junctions.some(j=>!validJunction(result,j))){
+      set({notice:'Cannot join: the connection would invalidate a solder junction.'});
+      return false;
+    }
+    set({...pushDocument(state,result),
+      activeWireId:null,selectedWireId:firstId,
+      selectedWireSegmentIndices:[],selectedWireSegmentIndex:null,
+      selectedWireVertexIndices:[],selectedWireVertexIndex:null,
+      selectedWholeWire:false,pendingWireVertex:null,
+      hoveredWireInsertion:null,notice:null});
     return true;
   },
   /** Reopening a completed end is an explicit topology edit. */
