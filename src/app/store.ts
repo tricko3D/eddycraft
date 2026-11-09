@@ -22,8 +22,8 @@ import {connectToHole,joinOpenWireEnds,detachConnectedEnd,anchorForHole,anchorPo
 import {isRoutableKiCadNet} from '../domain/kicad-nets';
 import {componentObstacles} from '../wiring/editor/component-obstacles';
 import {extrudeWire,headingOf,validatePhysicalProposal} from '../wiring/engine/routing';
-import {displaceSegment,displaceSegmentGroup,insertBend,removeBend,vertexAtSegment,previewInsertedVertex} from '../wiring/engine/segments';
-import {type RedundantWireVertex} from '../wiring/engine/redundant-vertices';
+import {displaceSegment,displaceSegmentGroup,insertBend,removeBend,snappedWireVertex,previewInsertedVertex} from '../wiring/engine/segments';
+import {type RedundantWireVertex,isRedundantWireVertex} from '../wiring/engine/redundant-vertices';
 import {validJunction,validJunctionsAfterEdit,addSolderJunction} from '../wiring/engine/electrical';
 import {resolveDoubleCut} from '../wiring/engine/cutting';
 import {snapWireCut,type SnappedCut} from '../wiring/engine/cut-snap';
@@ -100,6 +100,9 @@ interface EditorState {
   canStageHoveredWireVertex:()=>boolean;
   stageHoveredWireVertex:()=>boolean;
   wireCutMode:boolean;
+  wireVertexMode:boolean;
+  toggleWireVertexMode:()=>void;
+  cancelWireVertexMode:()=>void;
   wireCutFirst:SnappedCut|null;
   toggleWireCutMode:()=>void;
   addWireCutAt:(wireId:string,index:number,point:Vec3,x:number,y:number,twoCuts?:boolean)=>void;
@@ -272,7 +275,7 @@ function exitEditMode() {
     selectedWireSegmentIndices:[],selectedWireVertexIndices:[],
     selectedWireVertexIndex:null,selectedWholeWire:false,
     hoveredWireInsertion:null,pendingWireVertex:null,
-    wireCutMode:false,wireCutFirst:null,
+    wireCutMode:false,wireVertexMode:false,wireCutFirst:null,
     selectedHole:null,pendingDisconnectHole:null,hoveredHole:null,
     shortcutOpen:false, notice:null,
   };
@@ -346,7 +349,8 @@ export const useEditor = create<EditorState>((set, get) => ({
     set({activeWireId:resume?.id??null,
       selectedWireVertexIndices:resume?[resume.points.length-1]:[],
       selectedWireVertexIndex:resume?resume.points.length-1:null,
-      wireCutMode:!ready.wireCutMode,wireCutFirst:null,
+      wireCutMode:!ready.wireCutMode,wireVertexMode:false,
+      hoveredWireInsertion:null,wireCutFirst:null,
       notice:null});
   },
   cancelWireCut:()=>set(state=>{
@@ -357,6 +361,26 @@ export const useEditor = create<EditorState>((set, get) => ({
       selectedWireVertexIndices:resume?[resume.points.length-1]:[],
       selectedWireVertexIndex:resume?resume.points.length-1:null};
   }),
+  toggleWireVertexMode:()=>{
+    if(get().tool!=='wire')get().setTool('wire');
+    const state=get();
+    if(state.tool!=='wire'||state.wireHandleDragging)return;
+    const enabled=!state.wireVertexMode;
+    const resume=enabled?undefined:
+      state.document.wires.find(w=>w.id===state.selectedWireId&&w.end.kind==='open');
+    set({wireVertexMode:enabled,wireCutMode:false,wireCutFirst:null,
+      hoveredWireInsertion:null,pendingWireVertex:null,
+      activeWireId:resume?.id??null,
+      selectedWireSegmentIndices:[],selectedWireSegmentIndex:null,
+      selectedWireVertexIndices:resume?[resume.points.length-1]:[],
+      selectedWireVertexIndex:resume?resume.points.length-1:null,
+      selectedWholeWire:false,notice:null});
+  },
+  cancelWireVertexMode:()=>{
+    const state=get();
+    if(!state.wireVertexMode)return;
+    get().toggleWireVertexMode();
+  },
   addWireCutAt:(wireId,index,point,_x,_y,twoCuts=false)=>{
     const state=get();
     if(!state.wireCutMode||state.wireHandleDragging)return;
@@ -466,7 +490,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   selectedWireSegmentIndices:[],selectedWireVertexIndices:[],
   selectedWireVertexIndex:null,selectedWholeWire:false,
   hoveredWireInsertion:null,pendingWireVertex:null,
-  wireCutMode:false,wireCutFirst:null,
+  wireCutMode:false,wireVertexMode:false,wireCutFirst:null,
   selectedComponentId: null,
   selectedComponentIds:[],
   selectedBoardId:PRIMARY_BOARD_ID,
@@ -504,7 +528,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       // Arm Move without opening a transaction; selecting a valid target opens
       // the same single edit session the direct-selection path already uses.
       editSession:desired&&!state.editSession?newEditSession(state,desired):state.editSession,
-      wireCutMode:false,wireCutFirst:null,
+      wireCutMode:false,wireVertexMode:false,wireCutFirst:null,
       pendingDisconnectHole:null,
       activeWireId:resumable?.id??null,
       selectedWireVertexIndices:resumable?[resumable.points.length-1]:[],
@@ -1552,6 +1576,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     const wire=state.document.wires.find(item=>item.id===id);
     if(!wire||!Number.isInteger(vertexIndex)||vertexIndex<0||
       vertexIndex>=wire.points.length)return {};
+    if(isRedundantWireVertex(wire,vertexIndex))return {};
     if(state.activeWireId&&state.activeWireId!==id)
       return {notice:'Finish the active wire before selecting another.'};
     const isOpenEnd=vertexIndex===wire.points.length-1&&wire.end.kind==='open';
@@ -1579,13 +1604,14 @@ export const useEditor = create<EditorState>((set, get) => ({
   setHoveredWireInsertion:(wireId,segmentIndex,hit)=>{
     const state=get();
     if(state.shortcutOpen)return;
-    if(state.tool!=='wire'||state.wireCutMode||state.wireHandleDragging||
+    if(state.tool!=='wire'||!state.wireVertexMode||
+      state.wireCutMode||state.wireHandleDragging||
       !wireId||segmentIndex===undefined||!hit){
       if(state.hoveredWireInsertion)set({hoveredWireInsertion:null});
       return;
     }
     const wire=state.document.wires.find(w=>w.id===wireId);
-    const point=wire?vertexAtSegment(wire,segmentIndex,hit):null;
+    const point=wire?snappedWireVertex(state.document,wire,segmentIndex,hit):null;
     const prev=state.hoveredWireInsertion;
     if(prev?.wireId===wireId&&prev.segmentIndex===segmentIndex&&
       ((!prev.point&&!point)||(prev.point&&point&&Math.hypot(
@@ -1596,7 +1622,8 @@ export const useEditor = create<EditorState>((set, get) => ({
   canStageHoveredWireVertex:()=>{
     const state=get(),hover=state.hoveredWireInsertion;
     if(state.tool!=='wire'||state.editSession?.kind!=='wire'||
-      state.wireCutMode||state.wireHandleDragging||!hover?.point||
+      !state.wireVertexMode||state.wireCutMode||
+      state.wireHandleDragging||!hover?.point||
       (state.activeWireId&&state.activeWireId!==hover.wireId))return false;
     const wire=state.document.wires.find(w=>w.id===hover.wireId);
     return Boolean(wire&&previewInsertedVertex(wire,hover.segmentIndex,hover.point));
