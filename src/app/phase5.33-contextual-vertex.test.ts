@@ -2,8 +2,7 @@ import {beforeEach,describe,expect,it} from 'vitest';
 import {assemblyBoards,createDocument} from '../domain/document';
 import {boardHoleWorld} from '../domain/geometry/board-frames';
 import {snappedWireVertex} from '../wiring/engine/segments';
-import {redundantWireVertices,mergeRedundantWireVertices}
-  from '../wiring/engine/redundant-vertices';
+import {redundantWireVertices} from '../wiring/engine/redundant-vertices';
 import {useEditor} from './store';
 
 beforeEach(()=>useEditor.getState().setDocument(createDocument()));
@@ -62,11 +61,16 @@ describe('Pencil wire vertex insertion',()=>{
     expect(redundantWireVertices(after.document)).toHaveLength(1);
     expect(after.editSession?.kind).toBe('wire');
   });
-  it('survives accepting the edit session until Save & Merge All',()=>{
+  it('the Wire checkmark opens a merge review rather than silently exiting',()=>{
     const {inserted}=addStraightVertex();
+    const before=useEditor.getState().document;
     useEditor.getState().acceptEditSession();
-    expect(useEditor.getState().document.wires[0]).toEqual(inserted);
-    expect(redundantWireVertices(useEditor.getState().document)).toHaveLength(1);
+    const reviewing=useEditor.getState();
+    expect(reviewing.saveMergeReview?.vertices).toHaveLength(1);
+    expect(reviewing.editSession?.kind).toBe('wire');
+    expect(reviewing.document).toBe(before);
+    expect(reviewing.document.wires[0]).toEqual(inserted);
+    expect(reviewing.history).toHaveLength(0);
   });
   it('keeps the original extrusion tip selected when clicking empty space',()=>{
     const wire=openRoute();
@@ -117,61 +121,70 @@ describe('Pencil wire vertex insertion',()=>{
     expect(useEditor.getState().wireVertexMode).toBe(false);
     expect(useEditor.getState().editSession?.kind).toBe('wire');
   });
-  it('canceling a review preserves every straight vertex',()=>{
+  it('canceling the checkmark review returns to Wire editing with both geometry and history intact',()=>{
     addStraightVertex();
     const before=useEditor.getState().document;
-    const candidates=redundantWireVertices(before);
-    useEditor.getState().setSaveMergeReview({vertices:candidates,activeIndex:0});
-    useEditor.getState().setSaveMergeReview(null);
-    expect(useEditor.getState().document).toBe(before);
-    expect(redundantWireVertices(useEditor.getState().document)).toHaveLength(1);
-  });
-  it('the cleanup revision is undoable after an accepted wire session',()=>{
-    addStraightVertex();
     useEditor.getState().acceptEditSession();
-    const before=useEditor.getState().document;
-    const merged=mergeRedundantWireVertices(before);
-    expect(useEditor.getState().markSavedMerged(before,merged,
-      '/tmp/review.protocad')).toBe(true);
-    expect(redundantWireVertices(useEditor.getState().document)).toHaveLength(0);
-    useEditor.getState().undo();
-    expect(redundantWireVertices(useEditor.getState().document)).toHaveLength(1);
-    useEditor.getState().redo();
-    expect(redundantWireVertices(useEditor.getState().document)).toHaveLength(0);
+    expect(useEditor.getState().saveMergeReview?.vertices).toHaveLength(1);
+    useEditor.getState().setSaveMergeReview(null);
+    const after=useEditor.getState();
+    expect(after.document).toBe(before);
+    expect(after.editSession?.kind).toBe('wire');
+    expect(after.history).toHaveLength(0);
+    expect(redundantWireVertices(after.document)).toHaveLength(1);
+    after.acceptEditSession();
+    expect(useEditor.getState().saveMergeReview?.vertices).toHaveLength(1);
   });
-  it('Save & Merge All updates the live document even during an active Wire edit',()=>{
+  it('confirming merge accepts one atomic Wire edit without saving the project file',()=>{
     const {wire}=addStraightVertex();
-    const before=useEditor.getState().document;
-    expect(redundantWireVertices(before)).toHaveLength(1);
-    const cleaned=mergeRedundantWireVertices(before);
-    const review=redundantWireVertices(before);
-    useEditor.getState().setSaveMergeReview({vertices:review,activeIndex:0,saving:true});
-    expect(useEditor.getState().markSavedMerged(
-      before,cleaned,'/tmp/save-review.protocad')).toBe(true);
-    const saved=useEditor.getState();
-    expect(saved.document.wires[0].points).toEqual(wire.points);
-    expect(redundantWireVertices(saved.document)).toHaveLength(0);
-    expect(saved.saveMergeReview).toBeNull();
-    expect(saved.savedSnapshot).toBe(JSON.stringify(cleaned));
-    saved.acceptEditSession();
-    expect(redundantWireVertices(useEditor.getState().document)).toHaveLength(0);
+    const savedSnapshot=useEditor.getState().savedSnapshot;
+    useEditor.getState().acceptEditSession();
+    expect(useEditor.getState().confirmWireEditMerge()).toBe(true);
+    const after=useEditor.getState();
+    expect(after.document.wires[0].points).toEqual(wire.points);
+    expect(redundantWireVertices(after.document)).toHaveLength(0);
+    expect(after.saveMergeReview).toBeNull();
+    expect(after.editSession).toBeNull();
+    expect(after.tool).toBe('select');
+    expect(after.history).toHaveLength(1);
+    expect(after.projectPath).toBeNull();
+    expect(after.savedSnapshot).toBe(savedSnapshot);
+    expect(after.notice).toContain('Merged 1 straight vertex');
+    after.undo();
+    expect(useEditor.getState().document.wires).toHaveLength(0);
+    useEditor.getState().redo();
+    expect(useEditor.getState().document.wires[0].points).toEqual(wire.points);
   });
-  it('merges straight vertices on Save without changing true bends',()=>{
-    const {wire,inserted}=addStraightVertex();
-    const beforeSave=useEditor.getState().document;
-    const merged=mergeRedundantWireVertices(beforeSave);
-    expect(merged.wires[0].points).toEqual(wire.points);
-    expect(inserted.points.length).toBeGreaterThan(merged.wires[0].points.length);
-    useEditor.getState().setSaveMergeReview({
-      vertices:redundantWireVertices(beforeSave),activeIndex:0,
-    });
-    expect(useEditor.getState().document).toBe(beforeSave);
-    expect(useEditor.getState().markSavedMerged(beforeSave,merged,'/tmp/test.protocad'))
-      .toBe(true);
-    const state=useEditor.getState();
-    expect(state.saveMergeReview).toBeNull();
-    expect(state.document.wires[0].points).toEqual(wire.points);
-    expect(state.savedSnapshot).toBe(JSON.stringify(merged));
-    expect(state.projectPath).toBe('/tmp/test.protocad');
+  it('two unbent Pencil vertices trigger one review and merge both on checkmark confirmation',()=>{
+    const {wire,board,z}=addStraightVertex();
+    const [x7]=boardHoleWorld(board,{column:7,row:5});
+    useEditor.getState().setHoveredWireInsertion(wire.id,2,[x7,3,z]);
+    expect(useEditor.getState().canStageHoveredWireVertex()).toBe(true);
+    expect(useEditor.getState().stageHoveredWireVertex()).toBe(true);
+    expect(redundantWireVertices(useEditor.getState().document)).toHaveLength(2);
+    const before=useEditor.getState().document;
+    useEditor.getState().acceptEditSession();
+    const reviewing=useEditor.getState();
+    expect(reviewing.saveMergeReview?.vertices).toHaveLength(2);
+    expect(reviewing.document).toBe(before);
+    expect(reviewing.editSession?.kind).toBe('wire');
+    expect(reviewing.confirmWireEditMerge()).toBe(true);
+    const after=useEditor.getState();
+    expect(after.document.wires[0].points).toEqual(wire.points);
+    expect(after.document.wires[0].id).toBe(wire.id);
+    expect(redundantWireVertices(after.document)).toHaveLength(0);
+    expect(after.saveMergeReview).toBeNull();
+    expect(after.editSession).toBeNull();
+    expect(after.history).toHaveLength(1);
+    expect(after.projectPath).toBeNull();
+    expect(after.notice).toContain('Merged 2 straight vertices');
+  });
+  it('accepting an edit with no redundant vertices closes without a review',()=>{
+    openRoute();
+    useEditor.getState().acceptEditSession();
+    const after=useEditor.getState();
+    expect(after.editSession).toBeNull();
+    expect(after.saveMergeReview).toBeNull();
+    expect(after.history).toHaveLength(1);
   });
 });
