@@ -21,7 +21,6 @@ import {gizmoScreenScale} from './gizmos/screen-size';
 import {useCadPick} from '../cad-interaction/pick-context';
 import type {CadPickTag} from '../cad-interaction/selection-resolver';
 import {WireSegmentGizmo} from './WireSegmentGizmo';
-import {previewInsertedVertex} from '../wiring/engine/segments';
 import {remapMovedVertices} from '../wiring/engine/segment-selection';
 import {redundantWireVertices} from '../wiring/engine/redundant-vertices';
 import {componentObstacles} from '../wiring/editor/component-obstacles';
@@ -614,14 +613,7 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
   const selectedWholeWire=useEditor(state=>state.selectedWholeWire);
   const tool=useEditor(state=>state.tool);
   const selectedWire=wires.find(wire=>wire.id===selectedId);
-  const pendingWireVertex=useEditor(state=>state.pendingWireVertex);
-  const stagedWire=useMemo(()=>{
-    if(!pendingWireVertex||!selectedWire||
-      pendingWireVertex.wireId!==selectedWire.id||tool!=='wire')return null;
-    return previewInsertedVertex(selectedWire,pendingWireVertex.segmentIndex,
-      pendingWireVertex.point);
-  },[pendingWireVertex,selectedWire,tool]);
-  const editableWire=stagedWire??selectedWire;
+  const editableWire=selectedWire;
   const cutMode=useEditor(state=>state.wireCutMode);
   const firstCut=useEditor(state=>state.wireCutFirst);
   const pendingDisconnectHole=useEditor(state=>state.pendingDisconnectHole);
@@ -681,8 +673,7 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
           focused={index===saveMergeReview.activeIndex}/>)}
       {wires.map((wire) => {
         const editing = wire.id === activeId;
-        const renderWire = preview?.id === wire.id ? preview :
-          stagedWire?.id === wire.id ? stagedWire : wire;
+        const renderWire = preview?.id === wire.id ? preview : wire;
         return <WireMesh key={wire.id} wire={renderWire} project={project}
           originalWire={preview?.id === wire.id ? wire : undefined}
           selected={wire.id === selectedId} editing={editing}
