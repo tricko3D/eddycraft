@@ -57,7 +57,7 @@ export function commandAvailable(id:string|undefined,c:CommandContext):boolean {
     'place-all':'place-all',
     'select-all-components':'select-components',
     'undo':'undo','redo':'redo',
-    'delete-wire':'delete-wire','finish-wire':'finish-current-wire',
+    'delete-wire':'delete-wire','finish-wire':'accept',
     'board-library':'modify-board',
   };
   const command=migrated[id];
@@ -70,7 +70,7 @@ export function commandAvailable(id:string|undefined,c:CommandContext):boolean {
     case 'undo':return c.history>0;
     case 'redo':return c.future>0;
     case 'delete-wire':return Boolean(c.selectedWireId);
-    case 'finish-wire':return Boolean(c.activeWireId);
+    case 'finish-wire':return mode==='wire-edit';
     // Pliers also switches safely from an unfinished tip to cutting.
     case 'cut-wire':case 'pencil-wire':return mode==='wire-edit';
     case 'move-component':
