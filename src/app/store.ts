@@ -21,12 +21,15 @@ import {boardHoleWorld} from '../domain/geometry/board-frames';
 import {preservesWiredBoards} from '../domain/wire-board-invariants';
 import {insertWireBend,removeWireBend,translateWireSegment,
   wireJunctionsValid,addSolderTap} from '../domain/wire-editing';
-import {validElectricalJunction,electricalForProject} from '../domain/electrical';
+import {validElectricalJunction,electricalForProject,wireTouchesPoint} from '../domain/electrical';
 import {isRoutableKiCadNet} from '../domain/kicad-nets';
 import {connectToHole,detachConnectedEnd} from '../wiring/engine/connections';
 import {validateWireProposal} from '../wiring/engine/collisions';
 import {physicalWireOf,physicalWiresOf,endpointFromAnchor,verifiedDestination}
   from '../wiring/editor/proposal-adapter';
+import {resolveDoubleCut,type CutResolution} from '../wiring/engine/cutting';
+import {snapWireCut,type SnappedCut} from '../wiring/engine/cut-snap';
+import type {Vec3} from '../domain/geometry';
 
 export type ActiveTool = 'select' | 'wire' | 'move';
 export type EditMode = 'board-join' | 'wire' | 'move';
@@ -35,6 +38,12 @@ export interface EditSession {
   history:ProjectDocument[];future:ProjectDocument[];
 }
 
+export interface WireCutDecision {
+  first:SnappedCut;
+  second:SnappedCut;
+  clientX:number;
+  clientY:number;
+}
 export interface PlacementGesture {
   componentId: string;
   source: 'browser' | 'move' | 'rotate' | 'command';
@@ -83,6 +92,13 @@ interface EditorState {
   pinLocator:{componentId:string;padNumber:string;revision:number}|null;
   locatePin:(componentId:string,padNumber:string)=>void;
   selectedWireSegmentIndex: number | null;
+  wireCutMode:boolean;
+  wireCutFirst:SnappedCut|null;
+  wireCutDecision:WireCutDecision|null;
+  toggleWireCutMode:()=>void;
+  addWireCutAt:(wireId:string,index:number,point:Vec3,x:number,y:number)=>void;
+  resolveWireCut:(decision:CutResolution)=>boolean;
+  cancelWireCut:()=>void;
   selectedComponentId: string | null;
   selectedComponentIds:string[];
   selectAllComponents:()=>void;
@@ -237,6 +253,7 @@ function exitEditMode() {
     pendingEdgeJoin:null, boardSelectionActive:false, assemblySelected:false,
     selectedComponentId:null, selectedComponentIds:[],
     activeWireId:null, selectedWireId:null, selectedNetId:null, pinLocator:null, selectedWireSegmentIndex:null,
+    wireCutMode:false,wireCutFirst:null,wireCutDecision:null,
     selectedHole:null, hoveredHole:null,
     shortcutOpen:false, notice:null,
   };
@@ -289,10 +306,105 @@ export const useEditor = create<EditorState>((set, get) => ({
   activeWireId: null,
   wireHandleDragging: false,
   setWireHandleDragging: (dragging) => set({wireHandleDragging: dragging}),
+  toggleWireCutMode:()=>{
+    const state=get();
+    if(state.wireCutDecision){set({wireCutDecision:null,wireCutFirst:null,wireCutMode:false});return;}
+    if(state.tool!=='wire'){get().setTool('wire');}
+    const ready=get();
+    if(ready.tool!=='wire'||ready.activeWireId||ready.wireHandleDragging)return;
+    set({wireCutMode:!ready.wireCutMode,wireCutFirst:null,wireCutDecision:null,
+      notice:null});
+  },
+  cancelWireCut:()=>set({wireCutMode:false,wireCutFirst:null,wireCutDecision:null}),
+  addWireCutAt:(wireId,index,point,x,y)=>{
+    const state=get();
+    if(!state.wireCutMode||state.wireHandleDragging||state.wireCutDecision)return;
+    const wire=state.document.wires.find(w=>w.id===wireId);
+    if(!wire)return;
+    const cut=snapWireCut(state.document,wire,index,point);
+    if(!cut){set({notice:'Cut positions must coincide with a drilled board grid point on the wire.'});return;}
+    const previous=state.wireCutFirst;
+    if(!previous){
+      set({wireCutFirst:cut,selectedWireId:wire.id,notice:'Select the second cut position.'});
+      return;
+    }
+    if(previous.wireId!==cut.wireId){
+      set({notice:'Both cuts must be made on the same conductor.'});return;
+    }
+    const distanceToStart=(c:SnappedCut)=>{
+      const p=wire.points[c.segmentIndex];
+      return Math.hypot(p[0]-c.point[0],p[1]-c.point[1],p[2]-c.point[2]);
+    };
+    const first=previous.segmentIndex<cut.segmentIndex ||
+      (previous.segmentIndex===cut.segmentIndex&&
+        distanceToStart(previous)<distanceToStart(cut))?previous:cut;
+    const second=first===previous?cut:previous;
+    if(first.segmentIndex===second.segmentIndex&&
+      Math.hypot(first.point[0]-second.point[0],
+        first.point[1]-second.point[1],
+        first.point[2]-second.point[2])<.25){
+      set({notice:'Choose two distinct cut positions.'});return;
+    }
+    set({wireCutDecision:{first,second,clientX:x,clientY:y},notice:null});
+  },
+  resolveWireCut:(choice)=>{
+    const state=get(),pending=state.wireCutDecision;
+    if(!pending||!state.wireCutMode||state.wireHandleDragging)return false;
+    const original=state.document.wires.find(w=>w.id===pending.first.wireId);
+    if(!original)return false;
+    const physical=physicalWireOf(state.document,original);
+    const pieces=resolveDoubleCut(state.document,physical,{
+      first:pending.first.segmentIndex,second:pending.second.segmentIndex,
+      firstPoint:pending.first.point,secondPoint:pending.second.point,
+      anchors:[pending.first.anchor,pending.second.anchor],
+    },choice,[crypto.randomUUID(),crypto.randomUUID()]);
+    if(!pieces){
+      set({notice:'Both surviving outer sections need real board anchors; connect the far end first.'});
+      return false;
+    }
+    const unrelated=physicalWiresOf(state.document).filter(w=>w.id!==original.id);
+    if(pieces.some(piece=>validateWireProposal(state.document,piece,unrelated).length)){
+      set({notice:'The cut would produce an invalid or colliding physical conductor.'});
+      return false;
+    }
+    const updated:WirePath[]=pieces.map((piece,i)=>({
+      id:piece.id,points:piece.points,diameterMm:piece.diameterMm,
+      netId:i===2?null:original.netId,
+      heading:original.heading,
+      start:{kind:'boardHole',boardId:piece.start.boardId,
+        hole:piece.start.hole,face:piece.start.face},
+      end:piece.end.kind==='connected'?endpointFromAnchor(piece.end.anchor):{kind:'open'},
+    }));
+    const doc={...state.document,wires:[
+      ...state.document.wires.filter(w=>w.id!==original.id),...updated,
+    ]};
+    // Remap solder metadata only when its declared contact still touches
+    // an outer survivor. An isolated middle never inherits stale junctions.
+    const retained=(state.document.junctions??[]).flatMap(j=>{
+      if(!j.wireIds.includes(original.id))return [j];
+      const current={...j};
+      for(const candidate of [updated[0],updated[1]]){
+        const candidatePoint=j.kind==='solderedTap'?j.pointMm:
+          (()=>{const board=assemblyBoards(doc).find(b=>b.id===j.boardId);
+            return board?boardHoleWorld(board,j.hole):null;})();
+        if(!candidatePoint||!wireTouchesPoint(doc,candidate.id,candidatePoint,.4))continue;
+        const mapped={...current,wireIds:current.wireIds.map(id=>
+          id===original.id?candidate.id:id)};
+        if(validElectricalJunction(doc,mapped))return [mapped];
+      }
+      return [];
+    });
+    set({...pushDocument(state,{...doc,junctions:retained}),
+      selectedWireId:updated[0].id,selectedWireSegmentIndex:null,
+      activeWireId:null,wireCutMode:false,wireCutFirst:null,wireCutDecision:null,
+      notice:null});
+    return true;
+  },
   selectedWireId: null,
   selectedNetId: null,
   pinLocator:null,
   selectedWireSegmentIndex: null,
+  wireCutMode:false,wireCutFirst:null,wireCutDecision:null,
   selectedComponentId: null,
   selectedComponentIds:[],
   selectedBoardId:PRIMARY_BOARD_ID,
@@ -326,6 +438,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       // Arm Move without opening a transaction; selecting a valid target opens
       // the same single edit session the direct-selection path already uses.
       editSession:desired&&!state.editSession?newEditSession(state,desired):state.editSession,
+      wireCutMode:false,wireCutFirst:null,wireCutDecision:null,
       activeWireId:tool==='wire'
         ?(state.document.wires.find(w=>w.id===(state.selectedWireId??state.activeWireId))?.end.kind==='open'
           ?(state.selectedWireId??state.activeWireId):null)
@@ -1046,6 +1159,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   setNotice: (notice) => set({ notice }),
   setShortcutOpen: (shortcutOpen) => set({ shortcutOpen }),
   startWire: (hole) => {
+    if(get().wireCutMode){get().selectHole(hole);return;}
     if(get().activeWireId){
       get().connectActiveWire(hole);
       return;
