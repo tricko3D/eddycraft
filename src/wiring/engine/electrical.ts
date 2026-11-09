@@ -4,7 +4,6 @@ import {boardHoleWorld,drilledHoleAtLocalXZ,worldToBoardXZ} from '../../domain/g
 import {closestSegmentDistance,onSegment,EPS} from './geometry';
 import type {Vec3} from '../../domain/geometry';
 import type {PhysicalWire} from '../model/wire';
-import {anchorPoint} from './connections';
 
 export type ExplicitJunction = NonNullable<ProjectDocument['junctions']>[number];
 
