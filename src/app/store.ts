@@ -1367,7 +1367,8 @@ export const useEditor = create<EditorState>((set, get) => ({
       direction==='y'?[0,steps*pitch,0]:[0,0,steps*pitch];
     const others=state.document.wires.filter(w=>w.id!==wire.id);
     const group=state.selectedWholeWire
-      ?Array.from({length:Math.max(0,wire.points.length-3)},(_,j)=>j+1)
+      ?Array.from({length:Math.max(0,wire.points.length-
+          (wire.end.kind==='open'?2:3))},(_,j)=>j+1)
       :state.selectedWireSegmentIndices;
     const changed=group.length>1
       ?displaceSegmentGroup(wire,group,delta,others)
