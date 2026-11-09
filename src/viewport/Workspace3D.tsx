@@ -299,7 +299,7 @@ export function Workspace3D({ visibility, displayStyle, projection, onToggleProj
     // In Wire mode, a single physical wire wins over an overlapping pad
     // or component immediately. Keep the picker only for two or more wires.
     if(preferWires&&target.kind==='wire'&&
-      current.filter(item=>item.kind==='wire').length<=1){
+      new Set(current.filter(item=>item.kind==='wire').map(item=>item.id)).size<=1){
       dismissOverlap();
       applySemanticSelection(target,true);
       return;
