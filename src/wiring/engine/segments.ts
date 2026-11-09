@@ -1,7 +1,8 @@
 import type {PhysicalWire} from '../model/wire';
 import type {Vec3} from '../../domain/geometry';
 import {equal,orthogonal,simplify} from './geometry';
-import {validateConductorGeometry} from './collisions';
+import {validateWireProposal} from './collisions';
+import type {ProjectDocument} from '../../domain/document';
 
 /** Adjacent elbows are reconstructed from their original outer vertices.
  * This avoids diagonal stretches caused by translating the two ends alone. */
@@ -23,8 +24,7 @@ export function displaceSegment(
   if(Math.abs(displacement[axis])>1e-5 ||
     displacement.filter(n=>Math.abs(n)>1e-5).length!==1)return null;
   const axisOfMove=[0,1,2].find(k=>Math.abs(displacement[k])>1e-5)!;
-  const before=wire.points[index-1],after=wire.points[index+2];
-  if(!before||!after)return null;
+  if(!wire.points[index-1]||!wire.points[index+2])return null;
   const elbowA:Vec3=[...a],elbowB:Vec3=[...b];
   elbowA[axisOfMove]=newA[axisOfMove];
   elbowB[axisOfMove]=newB[axisOfMove];
@@ -50,11 +50,29 @@ export function displaceSegment(
   if(wire.end.kind==='connected'&&!equal(normalized.at(-1)!,wire.points.at(-1)!))
     return null;
   const result={...wire,points:normalized};
-  return validateConductorGeometry(result,others).length?null:result;
+  return result.points.some((p,i)=>i>0&&!orthogonal(result.points[i-1],p))?null:result;
 }
 export function signedElevationLevels(
   deltaMm:number,diameterMm:number,clearanceMm=.12,
 ):number {
   const step=diameterMm+clearanceMm;
   return Math.round(deltaMm/step);
+}
+
+export function insertBend(project:ProjectDocument,wire:PhysicalWire,index:number,
+  others:readonly PhysicalWire[]):PhysicalWire|null {
+  if(!Number.isInteger(index)||index<0||index>=wire.points.length-1)return null;
+  const a=wire.points[index],b=wire.points[index+1];
+  const midpoint:Vec3=[(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2];
+  const candidate={...wire,points:[...wire.points.slice(0,index+1),
+    midpoint,...wire.points.slice(index+1)]};
+  return validateWireProposal(project,candidate,others).length?null:candidate;
+}
+export function removeBend(project:ProjectDocument,wire:PhysicalWire,index:number,
+  others:readonly PhysicalWire[]):PhysicalWire|null {
+  const vertex=Math.min(wire.points.length-2,index+1);
+  if(vertex<=0||vertex>=wire.points.length-1)return null;
+  const candidate={...wire,points:wire.points.filter((_,i)=>i!==vertex)};
+  if(candidate.points.some((p,i)=>i>0&&!orthogonal(candidate.points[i-1],p)))return null;
+  return validateWireProposal(project,candidate,others).length?null:candidate;
 }
