@@ -1,0 +1,76 @@
+import {beforeEach,describe,expect,it} from 'vitest';
+import {createDocument} from '../domain/document';
+import {useEditor} from './store';
+
+const hole=(column:number,row:number)=>({column,row});
+beforeEach(()=>useEditor.getState().setDocument(createDocument()));
+
+function twoEndedWire(){
+  useEditor.getState().setTool('wire');
+  useEditor.getState().startWire(hole(5,5));
+  expect(useEditor.getState().connectActiveWire(hole(8,5))).toBe(true);
+  return useEditor.getState().document.wires[0];
+}
+
+describe('vertex and edge CAD selection',()=>{
+  it('selects an open endpoint as extrusion, and an interior vertex as movement',()=>{
+    useEditor.getState().setTool('wire');
+    useEditor.getState().startWire(hole(5,5));
+    const wire=useEditor.getState().document.wires[0];
+    useEditor.getState().selectWireVertex(wire.id,1);
+    expect(useEditor.getState().selectedWireVertexIndices).toEqual([1]);
+    expect(useEditor.getState().activeWireId).toBe(wire.id);
+    useEditor.getState().selectWireVertex(wire.id,0);
+    expect(useEditor.getState().selectedWireVertexIndices).toEqual([0]);
+    expect(useEditor.getState().activeWireId).toBeNull();
+  });
+  it('Ctrl-adds edges and vertices while Shift selects a complete wire',()=>{
+    const wire=twoEndedWire();
+    useEditor.getState().selectWire(wire.id,1);
+    useEditor.getState().selectWireVertex(wire.id,2,true);
+    expect(useEditor.getState().selectedWireSegmentIndices).toEqual([1]);
+    expect(useEditor.getState().selectedWireVertexIndices).toEqual([2]);
+    useEditor.getState().selectWireVertex(wire.id,1,true);
+    expect(useEditor.getState().selectedWireVertexIndices).toEqual([1,2]);
+    useEditor.getState().selectWire(wire.id,undefined,false,true);
+    expect(useEditor.getState().selectedWholeWire).toBe(true);
+    expect(useEditor.getState().selectedWireVertexIndices).toEqual([]);
+  });
+});
+
+describe('W on a hole with existing wire',()=>{
+  it('offers disconnect, then activates the exact newly opened endpoint',()=>{
+    const wire=twoEndedWire();
+    const count=useEditor.getState().document.wires.length;
+    useEditor.getState().requestWireAtHole(hole(8,5));
+    expect(useEditor.getState().pendingDisconnectHole).not.toBeNull();
+    expect(useEditor.getState().document.wires).toHaveLength(count);
+    expect(useEditor.getState().disconnectWireAtHole(wire.id)).toBe(true);
+    const state=useEditor.getState();
+    expect(state.document.wires).toHaveLength(count);
+    expect(state.document.wires[0].end.kind).toBe('open');
+    expect(state.activeWireId).toBe(wire.id);
+    expect(state.selectedWireVertexIndex).toBe(state.document.wires[0].points.length-1);
+    expect(state.pendingDisconnectHole).toBeNull();
+  });
+  it('reverses a two-ended wire when disconnecting its starting anchor',()=>{
+    const wire=twoEndedWire();
+    useEditor.getState().requestWireAtHole(hole(5,5));
+    expect(useEditor.getState().disconnectWireAtHole(wire.id)).toBe(true);
+    const changed=useEditor.getState().document.wires[0];
+    expect(changed.start.hole).toEqual({column:8,row:5});
+    expect(changed.end.kind).toBe('open');
+    expect(changed.points[0]).toEqual(wire.points.at(-1));
+    expect(changed.points.at(-1)).toEqual(wire.points[0]);
+  });
+  it('continues the existing open wire rather than creating another at its anchor',()=>{
+    useEditor.getState().setTool('wire');
+    useEditor.getState().startWire(hole(5,5));
+    const wire=useEditor.getState().document.wires[0];
+    useEditor.getState().requestWireAtHole(hole(5,5));
+    expect(useEditor.getState().document.wires).toHaveLength(1);
+    expect(useEditor.getState().disconnectWireAtHole(wire.id)).toBe(true);
+    expect(useEditor.getState().activeWireId).toBe(wire.id);
+    expect(useEditor.getState().document.wires).toHaveLength(1);
+  });
+});
