@@ -1855,7 +1855,8 @@ export const useEditor = create<EditorState>((set, get) => ({
     activeWireId: null, wireHandleDragging:false, selectedNetId:null, pinLocator:null, selectedHole: null, hoveredHole: null,
     selectedBoardId:assemblyBoards(normalized)[0].id,
     boardSelectionActive:false,pendingEdgeJoin:null,
-    editSession:null,shortcutOpen: false, tool: 'select', pendingMoveTarget:false, notice: null,
+    editSession:null,shortcutOpen:false,tool:'select',pendingMoveTarget:false,
+    wireCutMode:false,wireVertexMode:false,wireCutFirst:null,notice:null,
     });
   },
   undo: () => set((state) => {
