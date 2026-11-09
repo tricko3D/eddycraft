@@ -3,7 +3,7 @@ import {assemblyBoards,type BoardInstance,type ProjectDocument} from '../../doma
 import {boardPhysicalSize} from '../../domain/board-assembly';
 import {worldToBoardXZ,drilledHoleAtLocalXZ,boardHoleWorld} from '../../domain/geometry/board-frames';
 import type {Vec3} from '../../domain/geometry';
-import {closestSegmentDistance,equal,orthogonal,EPS} from './geometry';
+import {closestSegmentDistance,equal,orthogonal,onSegment,EPS} from './geometry';
 
 export interface RouteCollision {
   code:'degenerate'|'diagonal'|'self-contact'|'other-wire'|'substrate'|'component';
@@ -17,6 +17,9 @@ export function validateConductorGeometry(
   wire:PhysicalWire,
   otherWires:readonly PhysicalWire[],
   clearanceMm=.1,
+  isIntentionalContact?:(
+    otherWire:PhysicalWire,index:number,otherIndex:number,
+  )=>boolean,
 ):RouteCollision[] {
   const errors:RouteCollision[]=[];
   const points=wire.points;
@@ -34,7 +37,8 @@ export function validateConductorGeometry(
       if(other.id===wire.id)continue;
       for(let j=0;j<other.points.length-1;j++){
         if(closestSegmentDistance(a,b,other.points[j],other.points[j+1])<
-          (wire.diameterMm+other.diameterMm)/2+clearanceMm-EPS){
+          (wire.diameterMm+other.diameterMm)/2+clearanceMm-EPS &&
+          !isIntentionalContact?.(other,i,j)){
           errors.push({code:'other-wire',index:i,otherWireId:other.id});
           break;
         }
@@ -142,12 +146,44 @@ export function validateComponentGeometry(
   }
   return faults;
 }
+/** A contact is permitted only when it is a declared solder location.
+ * Two independently anchored wires may share the same soldered board hole;
+ * crossing cylinders on different axes require an explicit wire-wire joint.
+ * Other accidental intersections remain physical collisions.
+ */
+function sameAnchor(a:PhysicalWire,b:PhysicalWire):boolean {
+  const anchors=(wire:PhysicalWire)=>[
+    wire.start,...(wire.end.kind==='connected'?[wire.end.anchor]:[]),
+  ];
+  return anchors(a).some(x=>anchors(b).some(y=>
+    x.boardId===y.boardId&&x.hole.row===y.hole.row&&
+    x.hole.column===y.hole.column));
+}
+function sharedEndSegment(wire:PhysicalWire,index:number):boolean {
+  return index===0 || (wire.end.kind==='connected'&&index===wire.points.length-2);
+}
+function axisOf(from:Vec3,to:Vec3):number {
+  return [0,1,2].findIndex(k=>Math.abs(from[k]-to[k])>EPS);
+}
 export function validateWireProposal(
   project:ProjectDocument,wire:PhysicalWire,others:readonly PhysicalWire[],
   obstacles:readonly ComponentObstacle[]=[],
 ):RouteCollision[] {
+  const allow=(other:PhysicalWire,i:number,j:number):boolean=>{
+    const a=wire.points[i],b=wire.points[i+1];
+    const c=other.points[j],d=other.points[j+1];
+    if(sameAnchor(wire,other)&&sharedEndSegment(wire,i)&&
+      sharedEndSegment(other,j) &&
+      axisOf(a,b)===1&&axisOf(c,d)===1)return true;
+    if(axisOf(a,b)===axisOf(c,d))return false;
+    return (project.junctions??[]).some(junction=>
+      junction.kind==='solderedTap' &&
+      junction.wireIds.includes(wire.id)&&junction.wireIds.includes(other.id)&&
+      onSegment(junction.pointMm,a,b,.08) &&
+      onSegment(junction.pointMm,c,d,.08));
+  };
   return [
-    ...validateConductorGeometry(wire,others),
+    ...validateConductorGeometry(wire,others,.1,allow),
     ...validateBoardGeometry(project,wire),
     ...validateComponentGeometry(wire,obstacles),
   ];
