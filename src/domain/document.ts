@@ -432,34 +432,35 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
   }
   if(new Set(candidate.wires.map(wire=>wire?.id)).size!==candidate.wires.length)
     return false;
-  return candidate.wires.every((wire)=>
-    wire&&typeof wire.id==='string'&&wire.id.length>0&&
-    !('netId' in wire)&&!('heading' in wire)&&
-    !('throughHoles' in wire)&&
-    typeof wire.start?.boardId==='string'&&!('kind' in wire.start)&&
-    typeof wire.diameterMm==='number'&&Number.isFinite(wire.diameterMm)&&
-    wire.diameterMm>0&&wire.diameterMm<=5&&
-    Array.isArray(wire.points)&&wire.points.length>=2&&
-    wire.points.every(p=>finiteTuple(p,3))&&
-    typeof wire.start?.boardId==='string'&&
-    (wire.start.face==='top'||wire.start.face==='bottom')&&
-    Number.isInteger(wire.start.hole?.column)&&
-    Number.isInteger(wire.start.hole?.row)&&
-    (candidate.boardInstances??[{id:PRIMARY_BOARD_ID,definition:b}]).some(board=>
-      board.id===wire.start.boardId&&
-      wire.start.hole.column>=0&&wire.start.hole.row>=0&&
-      wire.start.hole.column<board.definition.columns&&
-      wire.start.hole.row<board.definition.rows)&&
-    (wire.end?.kind==='open'||(
-      wire.end?.kind==='connected'&&
-      typeof wire.end.anchor?.boardId==='string'&&
-      (wire.end.anchor.face==='top'||wire.end.anchor.face==='bottom')&&
-      Number.isInteger(wire.end.anchor.hole?.column)&&
-      Number.isInteger(wire.end.anchor.hole?.row)&&
+  return candidate.wires.every((wire)=>{
+    // Capture the endpoint before entering the board callback. TypeScript
+    // can then narrow this discriminated union across the nested closure.
+    const endpoint=wire?.end;
+    return Boolean(wire&&typeof wire.id==='string'&&wire.id.length>0&&
+      !('netId' in wire)&&!('heading' in wire)&&
+      !('throughHoles' in wire)&&
+      typeof wire.start?.boardId==='string'&&!('kind' in wire.start)&&
+      typeof wire.diameterMm==='number'&&Number.isFinite(wire.diameterMm)&&
+      wire.diameterMm>0&&wire.diameterMm<=5&&
+      Array.isArray(wire.points)&&wire.points.length>=2&&
+      wire.points.every(p=>finiteTuple(p,3))&&
+      (wire.start.face==='top'||wire.start.face==='bottom')&&
+      Number.isInteger(wire.start.hole?.column)&&
+      Number.isInteger(wire.start.hole?.row)&&
       (candidate.boardInstances??[{id:PRIMARY_BOARD_ID,definition:b}]).some(board=>
-        board.id===wire.end.anchor.boardId&&
-        wire.end.anchor.hole.column>=0&&wire.end.anchor.hole.row>=0&&
-        wire.end.anchor.hole.column<board.definition.columns&&
-        wire.end.anchor.hole.row<board.definition.rows)))
-  );
-}
+        board.id===wire.start.boardId&&
+        wire.start.hole.column>=0&&wire.start.hole.row>=0&&
+        wire.start.hole.column<board.definition.columns&&
+        wire.start.hole.row<board.definition.rows)&&
+      (endpoint?.kind==='open'||(
+        endpoint?.kind==='connected'&&
+        typeof endpoint.anchor?.boardId==='string'&&
+        (endpoint.anchor.face==='top'||endpoint.anchor.face==='bottom')&&
+        Number.isInteger(endpoint.anchor.hole?.column)&&
+        Number.isInteger(endpoint.anchor.hole?.row)&&
+        (candidate.boardInstances??[{id:PRIMARY_BOARD_ID,definition:b}]).some(board=>
+          board.id===endpoint.anchor.boardId&&
+          endpoint.anchor.hole.column>=0&&endpoint.anchor.hole.row>=0&&
+          endpoint.anchor.hole.column<board.definition.columns&&
+          endpoint.anchor.hole.row<board.definition.rows))));
+  });}
