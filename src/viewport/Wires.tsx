@@ -5,9 +5,9 @@ import {Html} from '@react-three/drei';
 import * as THREE from 'three';
 import { useEditor } from '../app/store';
 import { axisFor, type ExtrusionDirection, type Vec3 } from '../domain/geometry';
-import { dragWireRoute } from '../domain/route-drag';
-import { routeSegments, wireDiameter } from '../domain/wire-route';
-import { previewWirePieces } from '../domain/wire-render';
+import {extrudeWire,headingOf} from '../wiring/engine/routing';
+
+
 import { solderedBoardSites } from '../domain/solder';
 import {electricalForProject,projectNetColor} from '../domain/electrical';
 import {assemblyBoards,type ProjectDocument,type WirePath} from '../domain/document';
@@ -20,8 +20,8 @@ import {gizmoScreenScale} from './gizmos/screen-size';
 import {useCadPick} from '../cad-interaction/pick-context';
 import type {CadPickTag} from '../cad-interaction/selection-resolver';
 import {WireSegmentGizmo} from './WireSegmentGizmo';
-import {physicalWireOf,endpointFromAnchor} from '../wiring/editor/proposal-adapter';
-import {undersideUpDestination,anchorPoint} from '../wiring/engine/connections';
+
+
 
 /** Six clearly visible endpoint-axis arrows, each handle supports signed drag. */
 const ARROWS: ExtrusionDirection[] = ['forward', 'backward', 'left', 'right', 'up', 'down'];
@@ -194,14 +194,17 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
   const cutMode=useEditor(s=>s.wireCutMode);
   const addWireCutAt=useEditor(s=>s.addWireCutAt);
   const [hoveredSegment,setHoveredSegment]=useState<number|null>(null);
-  const diameter = wireDiameter(wire);
+  const diameter = wire.diameterMm;
   const color = netId?projectNetColor(project,netId):'#FE7439';
   return (
     <group>
-      {(originalWire
-        ? previewWirePieces(originalWire, wire)
-        : routeSegments(wire).map(({ from, to }) => ({ from, to, construction: false }))
-      ).map((piece, index) => (
+      {(wire.points.slice(1).map((to,index)=>({
+        from:wire.points[index],to,
+        construction:Boolean(originalWire&&
+          (index>=originalWire.points.length-1||
+           JSON.stringify(originalWire.points[index+1])!==JSON.stringify(to))),
+      }))
+ => (
         <WireSegment key={index} start={piece.from} end={piece.to}
           radius={diameter / 2 + (selected&&selectedSegment===index?0.065:traced?0.025:0)}
           color={color} construction={piece.construction ||
@@ -253,12 +256,12 @@ function GizmoHandle({ wire, direction, project, onPreview, onDragState, muted }
   const size = useThree((state) => state.size);
   const original = wire.points[wire.points.length - 1];
   const handleGroup=useRef<THREE.Group>(null);
-  const axis: Vec3 = axisFor(direction, wire.heading);
+  const axis: Vec3 = axisFor(direction,headingOf(wire));
   const vertical = Math.abs(axis[1]) > 0.5;
   const boards=assemblyBoards(project);
   const owner=boardAtWorldXZ(project,original[0],original[2])??
     boards.find(board=>board.id===wire.start.boardId)??boards[0];
-  const stepMm=vertical?wireDiameter(wire)+.12:owner.definition.pitchMm;
+  const stepMm=vertical?wire.diameterMm+.12:owner.definition.pitchMm;
   // All four handles share the exact 3D wire endpoint. Up and down travel
   // along its real vertical axis, not off to the side of the conductor.
   const visualOffset: Vec3 = [0, 0, 0];
@@ -355,21 +358,9 @@ function GizmoHandle({ wire, direction, project, onPreview, onDragState, muted }
         const dy=native.clientY-originalMouse.current.y;
         const steps=Math.max(-150,Math.min(150,
           Math.round((dx*sx+dy*sy)/(sx*sx+sy*sy))));
-        let candidate=steps===0?null:dragWireRoute(wire,axis,steps,project);
-        if(candidate&&vertical&&axis[1]>0&&wire.end.kind==='open'){
-          const attached=undersideUpDestination(project,
-            physicalWireOf(project,wire),candidate.points.at(-1)![1]);
-          if(attached){
-            const stop=anchorPoint(project,attached);
-            if(stop){
-              // Terminate on the underside pad. Never push the conductor
-              // through to the top face as part of this UP gesture.
-              candidate={...candidate,
-                points:[...candidate.points.slice(0,-1),stop],
-                end:endpointFromAnchor(attached)};
-            }
-          }
-        }
+        const proposal=steps===0?null:extrudeWire(project,wire,axis,steps,
+          project.wires.filter(other=>other.id!==wire.id));
+        const candidate=proposal?.wire??null;
         setVerticalLevel(vertical?
           steps*axis[1]*(wire.start.face==='bottom'?-1:1):0);
         candidateRef.current=candidate;
