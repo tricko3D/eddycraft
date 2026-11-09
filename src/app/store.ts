@@ -23,7 +23,7 @@ import {isRoutableKiCadNet} from '../domain/kicad-nets';
 import {componentObstacles} from '../wiring/editor/component-obstacles';
 import {extrudeWire,headingOf,validatePhysicalProposal} from '../wiring/engine/routing';
 import {displaceSegment,displaceSegmentGroup,insertBend,removeBend,snappedWireVertex,previewInsertedVertex} from '../wiring/engine/segments';
-import {type RedundantWireVertex,isRedundantWireVertex} from '../wiring/engine/redundant-vertices';
+import {type RedundantWireVertex,isRedundantWireVertex,redundantWireVertices,mergeRedundantWireVertices} from '../wiring/engine/redundant-vertices';
 import {validJunction,validJunctionsAfterEdit,addSolderJunction} from '../wiring/engine/electrical';
 import {resolveDoubleCut} from '../wiring/engine/cutting';
 import {snapWireCut,type SnappedCut} from '../wiring/engine/cut-snap';
@@ -65,8 +65,8 @@ interface EditorState {
   /** User-chosen native file path. Null means Save must open a file picker. */
   projectPath: string | null;
   markSaved: (document: ProjectDocument, path: string) => void;
-  markSavedMerged:(original:ProjectDocument,merged:ProjectDocument,path:string)=>boolean;
-  saveMergeReview:{vertices:RedundantWireVertex[];activeIndex:number;saving?:boolean}|null;
+  saveMergeReview:{vertices:RedundantWireVertex[];activeIndex:number}|null;
+  confirmWireEditMerge:()=>boolean;
   setSaveMergeReview:(review:EditorState['saveMergeReview'])=>void;
   history: ProjectDocument[];
   future: ProjectDocument[];
@@ -276,6 +276,7 @@ function exitEditMode() {
     selectedWireVertexIndex:null,selectedWholeWire:false,
     hoveredWireInsertion:null,pendingWireVertex:null,
     wireCutMode:false,wireVertexMode:false,wireCutFirst:null,
+    saveMergeReview:null,
     selectedHole:null,pendingDisconnectHole:null,hoveredHole:null,
     shortcutOpen:false, notice:null,
   };
@@ -302,15 +303,28 @@ export const useEditor = create<EditorState>((set, get) => ({
       get().setWireHandleDragging(false);
       return false;
     }
-    if(decision.kind==='accept-first')get().acceptEditSession();
+    if(decision.kind==='accept-first'){
+      get().acceptEditSession();
+      // The Wire review must be confirmed before starting another command.
+      if(get().editSession)return false;
+    }
     return true;
   },
   acceptEditSession:()=>{
     const state=get();
-    if(!state.editSession)return;
+    if(!state.editSession||state.saveMergeReview)return;
     const decision=editorDecision(state,'accept');
     if(decision.kind==='reject'){
       set({notice:decision.reason});return;
+    }
+    // Accepting Wire mode, not saving the project, is the point at which
+    // redundant straight vertices are reviewed and optionally merged.
+    if(state.editSession.kind==='wire'){
+      const vertices=redundantWireVertices(state.document);
+      if(vertices.length){
+        set({saveMergeReview:{vertices,activeIndex:0}});
+        return;
+      }
     }
     if(state.editSession.kind==='wire'&&
       JSON.stringify(state.editSession.document)!==JSON.stringify(state.document)){
@@ -318,6 +332,27 @@ export const useEditor = create<EditorState>((set, get) => ({
         history:[...state.editSession.history,state.editSession.document].slice(-100),
         future:[]});
     }else set(exitEditMode());
+  },
+  confirmWireEditMerge:()=>{
+    const state=get(),session=state.editSession;
+    if(!session||session.kind!=='wire'||!state.saveMergeReview)return false;
+    const decision=editorDecision(state,'accept');
+    if(decision.kind==='reject'){
+      set({notice:decision.reason});return false;
+    }
+    const count=redundantWireVertices(state.document).length;
+    const merged=mergeRedundantWireVertices(state.document);
+    if(redundantWireVertices(merged).length){
+      set({notice:'Wire edit not accepted: some straight vertices could not be merged.'});
+      return false;
+    }
+    const changed=JSON.stringify(session.document)!==JSON.stringify(merged);
+    set({...exitEditMode(),document:merged,
+      ...(changed?{history:[...session.history,session.document].slice(-100),
+        future:[]}:{}),
+      notice:count?`Wire edit accepted. Merged ${count} straight ${count===1?'vertex':'vertices'}.`:null});
+    // No project-file write: Ctrl/Cmd+S remains a separate operation.
+    return true;
   },
   discardEditSession:()=>{
     const state=get(),snapshot=state.editSession;
@@ -1825,23 +1860,6 @@ export const useEditor = create<EditorState>((set, get) => ({
       savedSnapshot: JSON.stringify(savedDocument),
       projectPath: path,
     }),
-  markSavedMerged:(original,merged,path)=>{
-    const state=get();
-    if(state.document!==original)return false;
-    const updated=merged===original?{}:pushDocument(state,merged);
-    const active=merged.wires.find(w=>w.id===state.activeWireId&&
-      w.end.kind==='open');
-    set({...updated,
-      savedSnapshot:JSON.stringify(merged),projectPath:path,
-      saveMergeReview:null,pendingWireVertex:null,hoveredWireInsertion:null,
-      // Indices change on merge: never leave a stale vertex/edge target.
-      selectedWireSegmentIndices:[],selectedWireSegmentIndex:null,
-      selectedWireVertexIndices:active?[active.points.length-1]:[],
-      selectedWireVertexIndex:active?active.points.length-1:null,
-      selectedWholeWire:false,notice:null,
-    });
-    return true;
-  },
   setDocument: (document, path = null) => {
     const normalized=normalizeBoardOwnership(document);
     set({
