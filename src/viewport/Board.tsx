@@ -256,7 +256,7 @@ function HoleHitTargets({ board, boardId }: { board: BoardDefinition; boardId:st
   };
 
   return <>
-    {<>
+    <>
       <instancedMesh ref={top} args={[undefined,undefined,count]}
         userData={{cadPick:{kind:'hole',boardId,columns:board.columns,face:'top'}}}
         onPointerOver={onHover('top')}
@@ -275,7 +275,7 @@ function HoleHitTargets({ board, boardId }: { board: BoardDefinition; boardId:st
           board.holeRadiusMm+.18,.2,12]}/>
         <meshBasicMaterial transparent opacity={.001} depthWrite={false}/>
       </instancedMesh>
-    </>}
+    </>
     {!moving&&owns(selected)&&<HoleHalo board={board} hole={selected!}
       color="#3475e8"/>}
     {!moving&&owns(hovered)&&<HoleHalo board={board}
@@ -303,7 +303,6 @@ export function Board({displayStyle='shaded',definition,showCopper=true,interact
   showCopper?:boolean;
   definition?:BoardDefinition;
   interactive?:boolean;
-  onSelect?:()=>void;
   boardId?:string;
 }) {
   const defaultBoard = useEditor((s) => s.document.board);
