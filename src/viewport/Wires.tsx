@@ -22,7 +22,7 @@ import {useCadPick} from '../cad-interaction/pick-context';
 import type {CadPickTag} from '../cad-interaction/selection-resolver';
 import {WireSegmentGizmo} from './WireSegmentGizmo';
 import {remapMovedVertices} from '../wiring/engine/segment-selection';
-import {redundantWireVertices} from '../wiring/engine/redundant-vertices';
+import {redundantWireVertices,isRedundantWireVertex} from '../wiring/engine/redundant-vertices';
 import {componentObstacles} from '../wiring/editor/component-obstacles';
 import {snapSingleWireCut,type SingleWireCut} from '../wiring/engine/single-cut';
 import {snapWireCut} from '../wiring/engine/cut-snap';
@@ -273,6 +273,8 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
   const selectedVertices=useEditor(s=>s.selectedWireVertexIndices);
   const tool=useEditor(s=>s.tool);
   const cutMode=useEditor(s=>s.wireCutMode);
+  const pencilMode=useEditor(s=>s.wireVertexMode);
+  const stageHoveredWireVertex=useEditor(s=>s.stageHoveredWireVertex);
   const addWireCutAt=useEditor(s=>s.addWireCutAt);
   const setHoveredWireInsertion=useEditor(s=>s.setHoveredWireInsertion);
   const [hoveredSegment,setHoveredSegment]=useState<number|null>(null);
@@ -311,7 +313,7 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
             setHoveredSegment(value?index:current=>current===index?null:current);
             if(!value&&cutMode)setHoveredCut(current=>
               current?.segmentIndex===index?null:current);
-            if(!value&&tool==='wire'&&!cutMode)
+            if(!value&&pencilMode)
               setHoveredWireInsertion(null);
           }}
           onMove={cutMode?event=>{
@@ -325,7 +327,7 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
               current?.segmentIndex===next?.segmentIndex&&
               current&&next&&Math.hypot(...current.point.map((v,i)=>v-next.point[i]))<.03
                 ?current:next);
-          }:tool==='wire'?event=>{
+          }:pencilMode?event=>{
             setHoveredWireInsertion(wire.id,index,
               [event.point.x,event.point.y,event.point.z]);
           }:undefined}
@@ -335,6 +337,10 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
                 [event.point.x,event.point.y,event.point.z],
                 event.nativeEvent.clientX,event.nativeEvent.clientY,
                 event.nativeEvent.shiftKey);
+            }else if(pencilMode){
+              setHoveredWireInsertion(wire.id,index,
+                [event.point.x,event.point.y,event.point.z]);
+              stageHoveredWireVertex();
             }else if(tool==='wire'&&event.nativeEvent.shiftKey){
               selectWire(wire.id,undefined,false,true);
             }else if(tool==='wire'&&(event.nativeEvent.ctrlKey||
@@ -346,7 +352,8 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
             else selectWire(wire.id,index);
           }} />
       ))}
-      {tool==='wire'&&!cutMode&&wire.points.map((_,index)=>
+      {tool==='wire'&&!cutMode&&!pencilMode&&wire.points.map((_,index)=>
+        !isRedundantWireVertex(wire,index)&&
         <WireVertex key={index} wire={wire} index={index}
           selected={selected&&(previewVertexIndices??selectedVertices).includes(index)}
           color={color}/>)}`
@@ -617,6 +624,8 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
   const selectedWire=wires.find(wire=>wire.id===selectedId);
   const editableWire=selectedWire;
   const cutMode=useEditor(state=>state.wireCutMode);
+  const pencilMode=useEditor(state=>state.wireVertexMode);
+  const hoveredWireInsertion=useEditor(state=>state.hoveredWireInsertion);
   const firstCut=useEditor(state=>state.wireCutFirst);
   const pendingDisconnectHole=useEditor(state=>state.pendingDisconnectHole);
   const disconnectWireAtHole=useEditor(state=>state.disconnectWireAtHole);
@@ -675,6 +684,21 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
         <RedundantVertexCube key={item.wireId+':'+item.vertexIndex}
           position={item.point} review
           focused={index===saveMergeReview.activeIndex}/>)}
+      {/* Pencil's snapped candidate uses non-interactive preview geometry,
+          so moving across it never changes the pointer's actual wire target. */}
+      {pencilMode&&!saveMergeReview&&hoveredWireInsertion?.point&&
+        <group position={hoveredWireInsertion.point} raycast={()=>null}>
+          <mesh raycast={()=>null} renderOrder={20}>
+            <boxGeometry args={[1.12,1.12,1.12]}/>
+            <meshBasicMaterial color="#51c8f1" transparent opacity={0.52}
+              depthTest={false} depthWrite={false}/>
+          </mesh>
+          <mesh raycast={()=>null} renderOrder={21}>
+            <boxGeometry args={[1.3,1.3,1.3]}/>
+            <meshBasicMaterial color="#9febff" wireframe transparent opacity={0.95}
+              depthTest={false} depthWrite={false}/>
+          </mesh>
+        </group>}
       {wires.map((wire) => {
         const editing = wire.id === activeId;
         const renderWire = preview?.id === wire.id ? preview : wire;
