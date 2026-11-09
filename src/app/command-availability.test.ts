@@ -48,7 +48,7 @@ describe('contextual CAD commands',()=>{
     expect(commandAvailable('view-3d-model',context)).toBe(true);
     expect(commandAvailable('delete-wire',context)).toBe(false);
   });
-  it('hides Move and Unplace for a locked part without hiding model inspection',()=>{
+  it('keeps pick-first Move visible but hides Unplace for locked parts',()=>{
     const locked={...base,selectedComponentId:'U1',placedComponent:true,
       lockedPlacement:true};
     expect(commandAvailable('move-component',locked)).toBe(true);
