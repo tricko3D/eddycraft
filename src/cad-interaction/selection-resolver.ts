@@ -67,7 +67,8 @@ export function cadHitPriority(hit:CadIntersection,preferWires=false):number {
   const explicit=hit.object.userData.editorPickPriority;
   if(typeof explicit==='number'&&Number.isFinite(explicit))return explicit;
   const tag=tagFor(hit.object);
-  return tag?(preferWires&&tag.kind==='wire'?40:PRIORITY[tag.kind]):0;
+  return tag?(preferWires&&tag.kind==='wire'
+    ?(tag.vertexIndex===undefined?40:60):PRIORITY[tag.kind]):0;
 }
 
 export function sortCadIntersections<T extends CadIntersection>(hits:T[],preferWires=false):T[] {
