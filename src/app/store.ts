@@ -1574,20 +1574,23 @@ export const useEditor = create<EditorState>((set, get) => ({
       notice:null,
     };
   }),
-  setHoveredWireInsertion:(wireId,segmentIndex,hit)=>set(state=>{
-    if(state.shortcutOpen)return {};
+  setHoveredWireInsertion:(wireId,segmentIndex,hit)=>{
+    const state=get();
+    if(state.shortcutOpen)return;
     if(state.tool!=='wire'||state.wireCutMode||state.wireHandleDragging||
-      !wireId||segmentIndex===undefined||!hit)
-      return state.hoveredWireInsertion?{hoveredWireInsertion:null}:{};
+      !wireId||segmentIndex===undefined||!hit){
+      if(state.hoveredWireInsertion)set({hoveredWireInsertion:null});
+      return;
+    }
     const wire=state.document.wires.find(w=>w.id===wireId);
     const point=wire?vertexAtSegment(wire,segmentIndex,hit):null;
     const prev=state.hoveredWireInsertion;
     if(prev?.wireId===wireId&&prev.segmentIndex===segmentIndex&&
       ((!prev.point&&!point)||(prev.point&&point&&Math.hypot(
         prev.point[0]-point[0],prev.point[1]-point[1],
-        prev.point[2]-point[2])<.10)))return {};
-    return {hoveredWireInsertion:{wireId,segmentIndex,point}};
-  }),
+        prev.point[2]-point[2])<.10)))return;
+    set({hoveredWireInsertion:{wireId,segmentIndex,point}});
+  },
   canStageHoveredWireVertex:()=>{
     const state=get(),hover=state.hoveredWireInsertion;
     if(state.tool!=='wire'||state.editSession?.kind!=='wire'||
