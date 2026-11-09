@@ -840,10 +840,10 @@ function Inspector({onChangeBoard,onRotateBoard}:{
         ) : wire ? (
           <>
             <PropertySection title="General">
-              <PropertyRow label="Net" value={wire.netId?displayKiCadNetName(wire.netId):"Automatic / unassigned"} />
+              <PropertyRow label="Net" value={electrical.wireNets[wire.id]
+                ?displayKiCadNetName(electrical.wireNets[wire.id]!):'Unassigned'} />
               <PropertyRow label="Diameter" value={`${formatMm(wire.diameterMm ?? DEFAULT_WIRE_DIAMETER)} mm`} mono />
               <PropertyRow label="Status" value={wireEndIsSoldered(document,wire.id)?"Soldered endpoint":"Open endpoint"} />
-            <PropertyRow label="Through-hole joints" value={String(wire.throughHoles?.length ?? 0)} mono />
               <PropertyRow label="Object ID" value={wire.id.slice(0, 8)} mono />
             </PropertySection>
             <PropertySection title="Geometry">
@@ -857,8 +857,12 @@ function Inspector({onChangeBoard,onRotateBoard}:{
               </>}
             </PropertySection>
             <PropertySection title="Termination">
-              <PropertyRow label="Start" value="Board hole" />
-              <PropertyRow label="End" value={wireEndIsSoldered(document,wire.id)?"Soldered":"Open"} />
+              <PropertyRow label="Start" value={wire.start.face==='bottom'
+                ?'Underside drilled hole':'Top drilled hole'} />
+              <PropertyRow label="End" value={wire.end.kind==='connected'
+                ?'Connected to '+wire.end.boardId+
+                  ', C'+(wire.end.hole.column+1)+', R'+(wire.end.hole.row+1)
+                :'Open'} />
             </PropertySection>
             <ElectricalInspector wireId={wire.id}/>
           </>
