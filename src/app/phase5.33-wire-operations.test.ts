@@ -54,7 +54,7 @@ describe('Phase 5.33 physical editor integration',()=>{
     const [x1,,z]=boardHoleWorld(board,hole(6,5));
     const [x2]=boardHoleWorld(board,hole(7,5));
     state.toggleWireCutMode();
-    state.addWireCutAt(wire.id,1,[x1,y,z],120,130);
+    state.addWireCutAt(wire.id,1,[x1,y,z],120,130,true);
     state.addWireCutAt(wire.id,1,[x2,y,z],130,130);
     expect(useEditor.getState().wireCutDecision).not.toBeNull();
     expect(useEditor.getState().resolveWireCut('delete-middle')).toBe(true);
@@ -98,7 +98,7 @@ describe('Phase 5.33 physical editor integration',()=>{
     const [x2]=boardHoleWorld(board,hole(7,5));
     const y=wire.points[1][1];
     state.toggleWireCutMode();
-    state.addWireCutAt(wire.id,1,[x1,y,z],120,130);
+    state.addWireCutAt(wire.id,1,[x1,y,z],120,130,true);
     state.addWireCutAt(wire.id,1,[x2,y,z],130,130);
     expect(useEditor.getState().resolveWireCut('connect-middle')).toBe(true);
     const pieces=useEditor.getState().document.wires;
