@@ -550,8 +550,8 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
       {!cutMode&&tool==='wire'&&selectedWire&&
         (() => {
           const movable=selectedWholeWire
-            ?Array.from({length:Math.max(0,selectedWire.points.length-3)},
-                (_,i)=>i+1)
+            ?Array.from({length:Math.max(0,selectedWire.points.length-
+                (selectedWire.end.kind==='open'?2:3))},(_,i)=>i+1)
             :selectedSegmentIndices.filter(i=>i>=1&&
                 i<selectedWire.points.length-1 &&
                 (selectedWire.end.kind==='open'||i<selectedWire.points.length-2));
