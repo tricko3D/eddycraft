@@ -4,7 +4,7 @@ import type {Heading,Vec3} from '../../domain/geometry';
 import {boardAtWorldXZ} from '../../domain/geometry/board-frames';
 import type {PhysicalWire} from '../model/wire';
 import {validateWireProposal,type ComponentObstacle} from './collisions';
-import {anchorPoint,undersideUpDestination} from './connections';
+import {anchorPoint,approachHoleDestination} from './connections';
 import {delta,equal,orthogonal,simplify,EPS} from './geometry';
 
 export function headingOf(wire:Pick<PhysicalWire,'points'>):Heading {
@@ -107,11 +107,12 @@ export function extrudeWire(
     const tip=points.at(-1)!;
     let target=translate(tip,remaining);
     const proposed:PhysicalWire={...source,points};
-    if(direction[1]>EPS){
-      const anchor=undersideUpDestination(project,proposed,target[1]);
+    if((source.start.face==='top'&&direction[1]<-EPS)||
+      (source.start.face==='bottom'&&direction[1]>EPS)){
+      const anchor=approachHoleDestination(project,proposed,target[1]);
       if(anchor){
         const point=anchorPoint(project,anchor);
-        if(!point)return {wire:null,error:'Missing underside destination'};
+        if(!point)return {wire:null,error:'Missing board-hole destination'};
         target=point;
         points.push(target);
         const completed:PhysicalWire={...source,points:simplify(points),
