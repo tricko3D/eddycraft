@@ -300,6 +300,6 @@ export function SelectionOutline({ footprint }: { footprint?: PhysicalFootprint 
   return (
     <Line points={[[left,0.3,top],[right,0.3,top],[right,0.3,bottom],
       [left,0.3,bottom],[left,0.3,top]]}
-      color="#00ef6f" lineWidth={2.4} />
+      color="#00ef6f" lineWidth={2.4} raycast={()=>null}/>
   );
 }
