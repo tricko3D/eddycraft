@@ -7,7 +7,7 @@ import {
   type KiCadComponent, type PhysicalFootprint,
 } from '../domain/document';
 import { componentFrame } from '../domain/physical-placement';
-import {footprintSelectionShape} from './footprint-picking';
+import {footprintBodyRaycast} from './footprint-picking';
 
 import { buildBacksideFootprintLegend, footprintLegendLocalY,
   type BacksideFootprintLegend } from '../domain/backside-footprint';
@@ -132,10 +132,16 @@ export function BacksideFootprint({
   const [left,top,right,bottom]=legend.bounds;
   const centerX=(left+right)/2,centerZ=(top+bottom)/2;
   const width=right-left,height=bottom-top;
-  // A plain invisible rectangle still receives raycasts through copper pads.
-  // Cut the imported pad areas out of the selection silhouette so holes
-  // remain pickable even while the footprint is visible and selectable.
-  const pickShape=useMemo(()=>footprintSelectionShape(footprint),[footprint]);
+  const [pickLeft,pickTop,pickRight,pickBottom]=footprint.boundsMm;
+  const pickWidth=Math.max(.35,Math.abs(pickRight-pickLeft));
+  const pickHeight=Math.max(.35,Math.abs(pickBottom-pickTop));
+  const pickCenterX=(pickLeft+pickRight)/2;
+  const pickCenterZ=(pickTop+pickBottom)/2;
+  // A plain invisible rectangle still receives raycasts through pads.
+  // Filter only the pad regions. This also works for edge-touching pads.
+  const pickRaycast=useMemo(()=>footprintBodyRaycast(
+    footprint,pickCenterX,pickCenterZ),
+    [footprint,pickCenterX,pickCenterZ]);
   const pick=(event:ThreeEvent<MouseEvent>)=>{
     event.stopPropagation();
     onSelect?.(event.nativeEvent.ctrlKey||event.nativeEvent.metaKey);
@@ -175,16 +181,16 @@ export function BacksideFootprint({
           {showComponentSide&&onFace(componentY+0.006)}
         </group>;
       })}
-      {/* Non-rendered pick surfaces support footprint-only selection.
-          KiCad pad cutouts leave board-hole hits unobstructed; invisible
-          rectangular meshes blocked both pin hover and initial wiring.
-          Gizmo handles retain their higher pointer-intersection priority. */}
+      {/* Invisible footprint-body pick surfaces share the component selection.
+          Custom raycasts ignore pad areas so the board hole picker remains
+          reachable even when the footprint overlay itself is visible. */}
       {onSelect && ([
         ...(showComponentSide?[componentY+0.16]:[]),
         ...(showSolderSide?[solderY-0.16]:[]),
       ]).map(y=><mesh key={'pick-'+y}
-        position={[0,y,0]}
+        position={[pickCenterX,y,pickCenterZ]}
         rotation={[-Math.PI/2,0,0]}
+        raycast={pickRaycast}
         onClick={pick}
         onContextMenu={onContextMenu?context:undefined}
         onPointerOver={event=>{
@@ -195,7 +201,7 @@ export function BacksideFootprint({
           event.stopPropagation();
           if(document.body.style.cursor==='pointer')document.body.style.cursor='';
         }}>
-        <shapeGeometry args={[pickShape]}/>
+        <planeGeometry args={[pickWidth,pickHeight]}/>
         <meshBasicMaterial transparent opacity={0} depthWrite={false}
           side={THREE.DoubleSide}/>
       </mesh>)}
