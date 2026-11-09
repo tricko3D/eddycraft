@@ -96,6 +96,17 @@ describe('S contextual wire vertex insertion',()=>{
     const delta:[number,number,number]=[0,0,board.definition.pitchMm];
     const shifted=displaceVertices(virtual,[2],delta);
     expect(shifted).not.toBeNull();
+    // Only a small local jog may move off the original straight run.
+    // The long conductor on both sides of the inserted point stays fixed.
+    const shiftedRun=shifted!.points.filter((point,index)=>{
+      const next=shifted!.points[index+1];
+      return next&&Math.abs(point[2]-(pending.point[2]+delta[2]))<.01&&
+        Math.abs(next[2]-(pending.point[2]+delta[2]))<.01;
+    });
+    expect(shiftedRun).toHaveLength(1);
+    const localRunIndex=shifted!.points.indexOf(shiftedRun[0]);
+    expect(Math.abs(shifted!.points[localRunIndex+1][0]-shiftedRun[0][0]))
+      .toBeLessThan(2);
     expect(useEditor.getState().commitWireSegmentDrag(shifted!,{
       indices:[],vertices:[2],delta,
     })).toBe(true);
