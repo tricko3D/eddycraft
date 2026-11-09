@@ -25,7 +25,7 @@ export function displaceSegment(
     displacement.filter(n=>Math.abs(n)>1e-5).length!==1)return null;
   const axisOfMove=[0,1,2].find(k=>Math.abs(displacement[k])>1e-5)!;
   if(!wire.points[index-1]||!wire.points[index+2])return null;
-  const elbowA:Vec3=[...a],elbowB:Vec3=[...b];
+  const elbowA:[number,number,number]=[...a],elbowB:[number,number,number]=[...b];
   elbowA[axisOfMove]=newA[axisOfMove];
   elbowB[axisOfMove]=newB[axisOfMove];
   changed.splice(index,2,elbowA,elbowB);
@@ -34,12 +34,12 @@ export function displaceSegment(
   const points:Vec3[]=[];
   for(let i=0;i<changed.length;i++){
     if(i===index && !orthogonal(changed[i-1],changed[i])){
-      const bridge:Vec3=[...changed[i-1]];
+      const bridge:[number,number,number]=[...changed[i-1]];
       bridge[axisOfMove]=changed[i][axisOfMove];
       points.push(bridge);
     }
     if(i===index+2 && !orthogonal(changed[i-1],changed[i])){
-      const bridge:Vec3=[...changed[i]];
+      const bridge:[number,number,number]=[...changed[i]];
       bridge[axisOfMove]=changed[i-1][axisOfMove];
       points.push(bridge);
     }
