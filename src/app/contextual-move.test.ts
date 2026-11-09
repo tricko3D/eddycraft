@@ -41,6 +41,33 @@ describe('Move-first targeting and contextual component edits',()=>{
     expect(useEditor.getState().tool).toBe('select');
     expect(useEditor.getState().history.length).toBe(history);
   });
+  it('toolbar Move is pick-first even when another component was selected',()=>{
+    useEditor.getState().setDocument(documentWithTargets());
+    useEditor.getState().selectComponent('A');
+    useEditor.getState().armMoveTarget();
+    expect(useEditor.getState().pendingMoveTarget).toBe(true);
+    expect(useEditor.getState().tool).toBe('select');
+    expect(useEditor.getState().editSession).toBeNull();
+    useEditor.getState().selectComponent('B');
+    expect(useEditor.getState().selectedComponentIds).toEqual(['B']);
+    expect(useEditor.getState().editSession?.kind).toBe('move');
+    expect(useEditor.getState().pendingMoveTarget).toBe(false);
+  });
+  it('W enters Move on the existing selection without waiting for a second click',()=>{
+    useEditor.getState().setDocument(documentWithTargets());
+    useEditor.getState().selectComponent('A');
+    useEditor.getState().setTool('move');
+    expect(useEditor.getState().pendingMoveTarget).toBe(false);
+    expect(useEditor.getState().editSession?.kind).toBe('move');
+  });
+  it('pressing the pick-first Move button a second time cancels arming',()=>{
+    useEditor.getState().setDocument(documentWithTargets());
+    useEditor.getState().armMoveTarget();
+    expect(useEditor.getState().pendingMoveTarget).toBe(true);
+    useEditor.getState().armMoveTarget();
+    expect(useEditor.getState().pendingMoveTarget).toBe(false);
+    expect(useEditor.getState().editSession).toBeNull();
+  });
   it('keeps a preselected group intact when selecting a member after arming Move',()=>{
     useEditor.getState().setDocument(documentWithTargets());
     useEditor.getState().setTool('move');
