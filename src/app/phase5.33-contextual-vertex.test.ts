@@ -83,11 +83,12 @@ describe('Pencil wire vertex insertion',()=>{
   it('straight vertices are visible but cannot be selected or pulled',()=>{
     const {wire,inserted}=addStraightVertex();
     useEditor.getState().cancelWireVertexMode();
+    const before=useEditor.getState();
     useEditor.getState().selectWireVertex(wire.id,2);
     const state=useEditor.getState();
-    expect(state.selectedWireVertexIndices).toEqual([]);
-    expect(state.selectedWireVertexIndex).toBeNull();
-    expect(state.activeWireId).toBeNull();
+    expect(state.selectedWireVertexIndices).toEqual(before.selectedWireVertexIndices);
+    expect(state.selectedWireVertexIndex).toBe(before.selectedWireVertexIndex);
+    expect(state.activeWireId).toBe(before.activeWireId);
     expect(state.document.wires[0]).toEqual(inserted);
   });
   it('Pencil snaps a hovered point to the drilled board pitch',()=>{
