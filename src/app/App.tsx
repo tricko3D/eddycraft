@@ -471,9 +471,10 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
   const selectComponent = useEditor((state) => state.selectComponent);
   const browserScroll = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState({
-    boards: true, components: true, nets: true, wires: true,
+    boards: true, components: true, nets: true,
   });
   const [expandedNets,setExpandedNets]=useState<Set<string>>(()=>new Set());
+  const [expandedWireIds,setExpandedWireIds]=useState<Set<string>>(()=>new Set());
   const [filter, setFilter] = useState('');
   useEffect(() => {
     if (!focusComponent) return;
@@ -497,16 +498,15 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
     .filter(component => matches(`${component.reference} ${component.value} ${component.footprint}`));
   const nets=useMemo(()=>netsForBrowser(document),[document]);
   const filteredNets=nets.filter(item=>
-    (matches(item.id)||matches(displayKiCadNetName(item.id)))||
-    item.pins.some(pin=>matches(pin.reference+' '+pin.number)));
+    matches(item.kind==='net'?item.id:item.kind==='unassigned'?'Unassigned':'Unconnected')||
+    (item.kind==='net'&&matches(displayKiCadNetName(item.id)))||
+    item.pins.some(pin=>matches(pin.reference+' '+pin.number))||
+    item.wires.some(wire=>matches('Wire '+String(wire.index+1).padStart(3,'0'))));
   const toggleNet=(id:string)=>setExpandedNets(previous=>{
     const next=new Set(previous);
     if(next.has(id))next.delete(id);else next.add(id);
     return next;
   });
-  const filteredWires = document.wires
-    .map((wire, index) => ({ wire, index }))
-    .filter(({ wire, index }) => matches(`Wire ${String(index + 1).padStart(3, '0')}`) || matches(wire.id));
 
   return (
     <aside className="browser-panel" aria-label="Assembly browser">
@@ -618,7 +618,7 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
           {expanded.components && filteredComponents.length === 0 &&
             <div className="tree-message">No matching components</div>}
         </div>}
-        {document.kicad && <div className="tree-section">
+        <div className="tree-section">
           <div className="tree-line depth-1">
             <TreeToggle open={expanded.nets} onClick={() => toggle('nets')} />
             <GitBranch size={15}/>
@@ -627,6 +627,9 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
           </div>
           {expanded.nets && filteredNets.map(net=>{
             const open=expandedNets.has(net.id);
+            const real=net.kind==='net';
+            const label=real?displayKiCadNetName(net.id):
+              net.kind==='unassigned'?'Unassigned':'Unconnected';
             const unresolved=net.missingLinks>0||net.missingPins>0;
             const status=net.missingLinks>0?net.missingLinks+' OPEN':
               net.missingPins>0?net.missingPins+' MISSING':'OK';
@@ -636,23 +639,58 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
               <div className={selectedNetId===net.id
                 ?'tree-line depth-2 net-entry selected':'tree-line depth-2 net-entry'}>
                 <TreeToggle open={open} onClick={()=>toggleNet(net.id)}/>
-                <span className="net-swatch"
-                  style={{backgroundColor:projectNetColor(document,net.id)}}/>
-                <button type="button" className="tree-line-label" title={net.id}
-                  onClick={()=>onNetSelect(net.id)}>{displayKiCadNetName(net.id)}</button>
-                <span className="net-pin-count" title={net.pins.length+' pin(s)'}>
-                  {net.pins.length}
+                <span className="net-swatch" style={{
+                  backgroundColor:projectNetColor(document,real?net.id:null)}}/>
+                <button type="button" className="tree-line-label" title={label}
+                  onClick={()=>real?onNetSelect(net.id):toggleNet(net.id)}>{label}</button>
+                <span className="net-pin-count"
+                  title={real?net.pins.length+' pin(s)':net.wires.length+' wire(s)'}>
+                  {real?net.pins.length:net.kind==='unassigned'?net.wires.length:net.pins.length}
                 </span>
-                <span className={unresolved?'net-status incomplete':'net-status complete'}
-                  title={summary}>{status}</span>
+                {real&&<span className={unresolved?'net-status incomplete':'net-status complete'}
+                  title={summary}>{status}</span>}
               </div>
-              {open && net.pins.map(pin=><div
+              {open && net.wires.map(wire=>{
+                const expandedWire=expandedWireIds.has(wire.id);
+                const member=document.wires.find(item=>item.id===wire.id);
+                return <Fragment key={wire.id}>
+                  <div className={selectedWireId===wire.id
+                    ?'tree-line depth-3 wire-entry selected':'tree-line depth-3 wire-entry'}
+                    onContextMenu={event=>{
+                      event.preventDefault();
+                      selectWire(wire.id);
+                      onWireMenu(wire.id,event.clientX,event.clientY);
+                    }}>
+                    <TreeToggle open={expandedWire} onClick={()=>
+                      setExpandedWireIds(previous=>{
+                        const next=new Set(previous);
+                        if(next.has(wire.id))next.delete(wire.id);else next.add(wire.id);
+                        return next;
+                      })}/>
+                    <Cable size={13}/>
+                    <button className="tree-line-label" title={wire.id}
+                      onClick={()=>selectWire(wire.id)}>
+                      Wire {String(wire.index+1).padStart(3,'0')}
+                    </button>
+                    <span className="wire-open">{member&&wireEndIsSoldered(document,wire.id)
+                      ?'CONNECTED':'OPEN'}</span>
+                  </div>
+                  {expandedWire&&wire.pins.map(pin=><div
+                    key={wire.id+':'+pin.componentId+':'+pin.number}
+                    className="tree-line depth-3 net-pin" style={{paddingLeft:55}}>
+                    <span className="net-pin-dot"/>
+                    <button type="button" className="tree-line-label"
+                      onClick={()=>onPinLocate(pin.componentId,pin.number)}>
+                      <strong>{pin.reference}</strong> · Pin {pin.number}
+                    </button>
+                  </div>)}
+                </Fragment>;
+              })}
+              {open && net.kind==='unconnected'&&net.pins.map(pin=><div
                 key={pin.componentId+':'+pin.number}
                 className="tree-line depth-3 net-pin">
-                <span className={pin.physical?'net-pin-dot':'net-pin-dot missing'}
-                  title={pin.physical?'Physical pad resolved':'No physical pad resolved'}/>
+                <span className={pin.physical?'net-pin-dot':'net-pin-dot missing'}/>
                 <button type="button" className="tree-line-label"
-                  title={pin.reference+' pin '+pin.number}
                   onClick={()=>onPinLocate(pin.componentId,pin.number)}>
                   <strong>{pin.reference}</strong> · Pin {pin.number}
                 </button>
@@ -660,37 +698,9 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
             </Fragment>;
           })}
           {expanded.nets && filteredNets.length===0 &&
-            <div className="tree-message">{nets.length?'No matching nets':'No named nets in KiCad import'}</div>}
-        </div>}
-        <div className="tree-section">
-          <div className="tree-line depth-1">
-            <TreeToggle open={expanded.wires} onClick={() => toggle('wires')} />
-            <Cable size={15} />
-            <button className="tree-line-label" onClick={() => toggle('wires')}>Wires</button>
-            <span className="tree-count">{document.wires.length}</span>
-          </div>
-          {expanded.wires && filteredWires.length === 0 && <div className="tree-message">
-            {document.wires.length ? 'No matching wires' : 'Press W, then click a board hole'}
-          </div>}
-          {expanded.wires && filteredWires.map(({ wire, index }) => (
-            <div
-              className={selectedWireId === wire.id ? 'tree-line depth-2 wire-entry selected' : 'tree-line depth-2 wire-entry'}
-              key={wire.id}
-              onContextMenu={(event) => {
-                event.preventDefault();
-                selectWire(wire.id);
-                onWireMenu(wire.id, event.clientX, event.clientY);
-              }}
-            >
-              <span className="tree-indent" />
-              <span className="wire-marker" />
-              <button className="tree-line-label" title={wire.id} onClick={() => selectWire(wire.id)}>
-                Wire {String(index + 1).padStart(3, '0')}
-              </button>
-              <span className="wire-open">{wireEndIsSoldered(document,wire.id)
-                ?'SOLDERED':'OPEN'}</span>
-            </div>
-          ))}
+            <div className="tree-message">
+              {nets.length?'No matching nets':'No electrical connections or wires'}
+            </div>}
         </div>
       </div>
     </aside>
