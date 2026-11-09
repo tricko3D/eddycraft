@@ -270,7 +270,7 @@ function exitEditMode() {
     selectedWireSegmentIndices:[],selectedWireVertexIndices:[],
     selectedWireVertexIndex:null,selectedWholeWire:false,
     wireCutMode:false,wireCutFirst:null,wireCutDecision:null,
-    selectedHole:null, hoveredHole:null,
+    selectedHole:null,pendingDisconnectHole:null,hoveredHole:null,
     shortcutOpen:false, notice:null,
   };
 }
@@ -537,7 +537,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       return {notice:'The selected hole is not on an available board.'};
     return {...selectTarget({kind:'hole',hole}),
       selectedBoardId:owner.id,
-      selectedWireSegmentIndex:null,
+      selectedWireSegmentIndex:null,pendingDisconnectHole:null,
       tool:state.tool==='move'?'select' as const:state.tool,
       notice:null};
   }),
@@ -663,7 +663,9 @@ export const useEditor = create<EditorState>((set, get) => ({
     if(decision.kind==='reject')return {notice:decision.reason};
     if(state.activeWireId)return {};
     return {...selectTarget({kind:'none'}),placementGesture:null,
-      selectedWireSegmentIndex:null,selectedWireSegmentIndices:[],selectedWholeWire:false,
+      selectedWireSegmentIndex:null,selectedWireSegmentIndices:[],
+      selectedWireVertexIndices:[],selectedWireVertexIndex:null,selectedWholeWire:false,
+      pendingDisconnectHole:null,
       tool:state.tool==='move'?'select':state.tool};
   }),
   beginPlacementGesture: (componentId, source) => {
