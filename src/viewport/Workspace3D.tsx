@@ -305,9 +305,15 @@ export function Workspace3D({ visibility, displayStyle, projection, onToggleProj
     applySemanticSelection(next.candidates[next.index],false);
   },[applySemanticSelection]);
   const activateOverlap=useCallback((index:number)=>{
-    hoverOverlap(index);
+    const candidate=overlapRef.current?.candidates[index];
+    if(candidate){
+      hoverOverlap(index);
+      // Clicking a destination in the interactive popup has exactly the
+      // same routing semantics as clicking the underlying physical pad.
+      applySemanticSelection(candidate,true);
+    }
     dismissOverlap();
-  },[hoverOverlap,dismissOverlap]);
+  },[hoverOverlap,dismissOverlap,applySemanticSelection]);
   useEffect(()=>{
     const dismissForShortcut=(event:KeyboardEvent)=>{
       if(event.key.toLowerCase()==='w'&&!event.ctrlKey&&!event.metaKey&&!event.altKey)
