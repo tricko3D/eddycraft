@@ -75,7 +75,7 @@ export function candidateSolderTaps(project:ProjectDocument,wireId:string):Solde
         if(closestSegmentDistance(a,b,c,d)>.06)continue;
         // Orthogonal 3D conductor intersections have at least one common
         // coordinate on each 1D segment, with a true shared point.
-        const point:Vec3=[...a];
+        const point:[number,number,number]=[...a];
         for(let axis=0;axis<3;axis++){
           if(Math.abs(a[axis]-b[axis])>EPS){
             point[axis]=c[axis];continue;
