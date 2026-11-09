@@ -1,4 +1,4 @@
-import { assemblyBoards, type BoardHole, type BoardInstance, type ProjectDocument } from './document';
+import { assemblyBoards, type BoardHole, type ProjectDocument } from './document';
 import { boardHoleWorld, boardToWorldXZ } from './geometry/board-frames';
 import { componentLeadAttachments } from './component-leads';
 import { padWorldPositionForPad } from './physical-placement';
