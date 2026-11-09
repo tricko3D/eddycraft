@@ -1,6 +1,6 @@
 import type {PhysicalWire} from '../model/wire';
 import type {Vec3} from '../../domain/geometry';
-import {equal,orthogonal,simplify,onSegment} from './geometry';
+import {equal,orthogonal,simplify} from './geometry';
 import {validateWireProposal} from './collisions';
 import type {ProjectDocument} from '../../domain/document';
 
@@ -115,61 +115,6 @@ export function displaceVertices(
   if(axis<0||delta.filter(n=>Math.abs(n)>1e-5).length!==1||
     selected.length===0||!delta.every(Number.isFinite)||selected.some(i=>
       !Number.isInteger(i)||i<1||i>=wire.points.length-1))return null;
-  // A point inserted in the middle of a straight run should reshape a
-  // *broad* section of that run. The old 1 mm local jog created two extremely
-  // cramped elbows at the edited cube. Keep the original outside vertices in
-  // place and build a wide offset plateau spanning half of each neighbouring
-  // section. Preserve the chosen vertex as an editable collinear point on
-  // that plateau until Save & Merge All.
-  if(selected.length===1){
-    const index=selected[0];
-    const left=wire.points[index-1],original=wire.points[index];
-    const right=wire.points[index+1];
-    const mainAxis=[0,1,2].find(k=>Math.abs(original[k]-left[k])>1e-5);
-    if(mainAxis!==undefined&&mainAxis!==axis&&
-      [0,1,2].every(k=>k===mainAxis||
-        (Math.abs(original[k]-left[k])<1e-5&&
-         Math.abs(right[k]-original[k])<1e-5))&&
-      (original[mainAxis]-left[mainAxis])*
-      (right[mainAxis]-original[mainAxis])>0){
-      const lengthLeft=Math.abs(original[mainAxis]-left[mainAxis]);
-      const lengthRight=Math.abs(right[mainAxis]-original[mainAxis]);
-      const minShoulder=wire.diameterMm+.12;
-      if(lengthLeft/2<minShoulder||lengthRight/2<minShoulder)return null;
-      const leftShoulder:[number,number,number]=[
-        original[0],original[1],original[2],
-      ];
-      const rightShoulder:[number,number,number]=[
-        original[0],original[1],original[2],
-      ];
-      leftShoulder[mainAxis]-=
-        Math.sign(original[mainAxis]-left[mainAxis])*lengthLeft/2;
-      rightShoulder[mainAxis]+=
-        Math.sign(right[mainAxis]-original[mainAxis])*lengthRight/2;
-      const offset=(p:Vec3):Vec3=>[
-        p[0]+delta[0],p[1]+delta[1],p[2]+delta[2],
-      ];
-      const moved=offset(original);
-      const points=simplify([
-        ...wire.points.slice(0,index),
-        leftShoulder,offset(leftShoulder),moved,
-        offset(rightShoulder),rightShoulder,
-        ...wire.points.slice(index+1),
-      ]);
-      // simplify collapses the chosen point because it is on the offset
-      // section. Put it back as an editable vertex at its new location.
-      const segment=points.findIndex((p,i)=>
-        i<points.length-1&&
-        !equal(moved,p)&&!equal(moved,points[i+1])&&
-        onSegment(moved,p,points[i+1]));
-      if(segment<0)return null;
-      points.splice(segment+1,0,moved);
-      if(points.length<2||!equal(points[0],wire.points[0])||
-        (wire.end.kind==='connected'&&!equal(points.at(-1)!,wire.points.at(-1)!))||
-        points.some((point,i)=>i>0&&!orthogonal(points[i-1],point)))return null;
-      return {...wire,points};
-    }
-  }
   const spans:{first:number;last:number}[]=[];
   for(const i of selected){
     const prev=spans.at(-1);
@@ -241,6 +186,29 @@ export function vertexAtSegment(
     a[2]+projection*d[2],
   ];
 }
+/** Stable lattice snapping for Pencil placement, using the board pitch for
+ * horizontal runs and the existing conductor's step for upright leads. */
+export function snappedWireVertex(
+  project:ProjectDocument,wire:PhysicalWire,index:number,hit:Vec3,
+):Vec3|null {
+  const point=vertexAtSegment(wire,index,hit);
+  if(!point)return null;
+  const a=wire.points[index],b=wire.points[index+1];
+  const axis=[0,1,2].find(i=>Math.abs(b[i]-a[i])>1e-5);
+  if(axis===undefined)return null;
+  const owner=assemblyBoards(project).find(x=>x.id===wire.start.boardId)
+    ??assemblyBoards(project)[0];
+  const step=axis===1?wire.diameterMm+.12:owner.definition.pitchMm;
+  if(step<=0)return null;
+  const origin=axis===1?a[axis]:
+    boardHoleWorld(owner,{column:0,row:0})[axis];
+  const quantized=origin+Math.round((point[axis]-origin)/step)*step;
+  const snapped:Vec3=[a[0],a[1],a[2]];
+  const mutable:[number,number,number]=[snapped[0],snapped[1],snapped[2]];
+  mutable[axis]=quantized;
+  return vertexAtSegment(wire,index,mutable);
+}
+
 export function previewInsertedVertex(
   wire:PhysicalWire,index:number,point:Vec3,
 ):PhysicalWire|null {
