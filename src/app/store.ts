@@ -367,7 +367,8 @@ export const useEditor = create<EditorState>((set, get) => ({
       });
       set({...pushDocument(state,{...updated,junctions:joints}),
         activeWireId:null,selectedWireId:pieces[0].id,
-        selectedWireSegmentIndex:null,
+        selectedWireSegmentIndex:null,selectedWireSegmentIndices:[],
+        selectedWholeWire:false,
         wireCutFirst:null,wireCutDecision:null,notice:null});
       return;
     }
@@ -438,6 +439,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     });
     set({...pushDocument(state,{...doc,junctions:retained}),
       selectedWireId:updated[0].id,selectedWireSegmentIndex:null,
+      selectedWireSegmentIndices:[],selectedWholeWire:false,
       activeWireId:null,wireCutMode:false,wireCutFirst:null,wireCutDecision:null,
       notice:null});
     return true;
@@ -1238,6 +1240,8 @@ export const useEditor = create<EditorState>((set, get) => ({
       }),
       activeWireId: wire.id,
       selectedWireId: wire.id,
+      selectedWireSegmentIndex:null,selectedWireSegmentIndices:[],
+      selectedWholeWire:false,
       selectedHole: null,
       notice: null,
     };
@@ -1268,6 +1272,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     set({...pushDocument(state,{...state.document,
       wires:state.document.wires.map(w=>w.id===wire.id?proposal.route!:w)}),
       activeWireId:null,selectedWireId:wire.id,selectedWireSegmentIndex:null,
+      selectedWireSegmentIndices:[],selectedWholeWire:false,
       notice:null});
     return true;
   },
@@ -1500,7 +1505,9 @@ export const useEditor = create<EditorState>((set, get) => ({
     if(state.tool!=='wire')return {};
     const decision=editorDecision(state,'finish-current-wire');
     if(decision.kind==='reject')return {notice:decision.reason};
-    return {activeWireId:null, selectedWireId:null,shortcutOpen:false,notice:null};
+    return {activeWireId:null,selectedWireId:null,
+      selectedWireSegmentIndex:null,selectedWireSegmentIndices:[],
+      selectedWholeWire:false,shortcutOpen:false,notice:null};
   }),
   finishWire: () => {
     const state=get();
