@@ -108,6 +108,28 @@ describe('S contextual wire vertex insertion',()=>{
       Math.abs(p[2]-(z+delta[2]))<.01)).toBe(true);
     expect(redundantWireVertices(useEditor.getState().document)).toHaveLength(0);
   });
+  it('canceling a review preserves every straight vertex',()=>{
+    addStraightVertex();
+    const before=useEditor.getState().document;
+    const candidates=redundantWireVertices(before);
+    useEditor.getState().setSaveMergeReview({vertices:candidates,activeIndex:0});
+    useEditor.getState().setSaveMergeReview(null);
+    expect(useEditor.getState().document).toBe(before);
+    expect(redundantWireVertices(useEditor.getState().document)).toHaveLength(1);
+  });
+  it('the cleanup revision is undoable after an accepted wire session',()=>{
+    addStraightVertex();
+    useEditor.getState().acceptEditSession();
+    const before=useEditor.getState().document;
+    const merged=mergeRedundantWireVertices(before);
+    expect(useEditor.getState().markSavedMerged(before,merged,
+      '/tmp/review.protocad')).toBe(true);
+    expect(redundantWireVertices(useEditor.getState().document)).toHaveLength(0);
+    useEditor.getState().undo();
+    expect(redundantWireVertices(useEditor.getState().document)).toHaveLength(1);
+    useEditor.getState().redo();
+    expect(redundantWireVertices(useEditor.getState().document)).toHaveLength(0);
+  });
   it('merges straight vertices on Save without changing true bends',()=>{
     const {wire,inserted}=addStraightVertex();
     const beforeSave=useEditor.getState().document;
