@@ -1,5 +1,5 @@
 import type {PhysicalWire} from '../wiring/model/wire';
-import { DEFAULT_WIRE_DIAMETER_MM, type Heading, type Vec3 } from './geometry';
+import { DEFAULT_WIRE_DIAMETER_MM, type Vec3 } from './geometry';
 import {PERFBOARD_PRESETS} from './perfboard-library';
 
 export interface BoardDefinition {
