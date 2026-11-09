@@ -3,8 +3,8 @@ import type {ProjectDocument,BoardHole,BoardInstance} from '../../domain/documen
 import {assemblyBoards} from '../../domain/document';
 import {boardHoleWorld} from '../../domain/geometry/board-frames';
 import type {PhysicalWire,WireAnchor} from '../model/wire';
-import {equal,orthogonal,simplify} from './geometry';
-import {validateConductorGeometry} from './collisions';
+import {orthogonal,simplify} from './geometry';
+import {validateWireProposal} from './collisions';
 
 /** Destination is a drilled hole on a specific face, never a pixel overlap. */
 export function anchorForHole(project:ProjectDocument,hole:BoardHole):WireAnchor|null {
@@ -58,7 +58,7 @@ export function connectToHole(
       i>0&&!orthogonal(points[i-1],point)))continue;
     const candidate:PhysicalWire={...original,points,
       end:{kind:'connected',anchor:destination}};
-    if(!validateConductorGeometry(candidate,otherWires).length)
+    if(!validateWireProposal(project,candidate,otherWires).length)
       return {route:candidate};
   }
   return {route:null,reason:'Both one-bend paths collide or cannot be made orthogonal'};
