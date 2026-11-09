@@ -493,6 +493,9 @@ export const useEditor = create<EditorState>((set, get) => ({
     const pendingMoveTarget=requested==='move'&&!eligible;
     const tool=eligible?requested:'select';
     const desired=tool==='move'?'move':tool==='wire'?'wire':null;
+    const resumable=tool==='wire'
+      ?state.document.wires.find(w=>w.id===(state.selectedWireId??state.activeWireId)&&
+        w.end.kind==='open'):undefined;
     if(state.editSession&&desired!==state.editSession.kind)
       return {notice:'Accept or discard the current editing mode first.'};
     return {placementGesture:null,wireHandleDragging:false,tool,pendingMoveTarget,
@@ -501,10 +504,11 @@ export const useEditor = create<EditorState>((set, get) => ({
       editSession:desired&&!state.editSession?newEditSession(state,desired):state.editSession,
       wireCutMode:false,wireCutFirst:null,wireCutDecision:null,
       pendingDisconnectHole:null,
-      activeWireId:tool==='wire'
-        ?(state.document.wires.find(w=>w.id===(state.selectedWireId??state.activeWireId))?.end.kind==='open'
-          ?(state.selectedWireId??state.activeWireId):null)
-        :null,
+      activeWireId:resumable?.id??null,
+      selectedWireVertexIndices:resumable?[resumable.points.length-1]:[],
+      selectedWireVertexIndex:resumable?resumable.points.length-1:null,
+      selectedWireSegmentIndices:[],selectedWireSegmentIndex:null,
+      selectedWholeWire:false,
       selectedNetId:tool==='wire'?null:state.selectedNetId,
       selectedComponentId:tool==='wire'?null:state.selectedComponentId,
       selectedComponentIds:tool==='wire'?[]:state.selectedComponentIds,
@@ -1270,7 +1274,10 @@ export const useEditor = create<EditorState>((set, get) => ({
       activeWireId: wire.id,
       selectedWireId: wire.id,
       selectedWireSegmentIndex:null,selectedWireSegmentIndices:[],
-      selectedWireVertexIndices:[],selectedWireVertexIndex:null,
+      // A freshly created conductor is already in extrusion mode; don't
+      // require another click on its endpoint to restore the default gizmo.
+      selectedWireVertexIndices:[wire.points.length-1],
+      selectedWireVertexIndex:wire.points.length-1,
       selectedWholeWire:false,
       selectedHole: null,
       pendingDisconnectHole:null,
