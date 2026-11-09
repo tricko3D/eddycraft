@@ -140,7 +140,7 @@ export function validateComponentGeometry(
     let from=a,to=b;
     if(firstLead||lastLead){
       const length=Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2]);
-      const collarMm=wire.diameterMm/2+clearanceMm;
+      const collarMm=wire.diameterMm+2*clearanceMm;
       if(length<=collarMm)continue;
       const ratio=collarMm/length;
       if(firstLead)from=[
