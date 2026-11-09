@@ -128,8 +128,8 @@ export function displaceVertices(
     ]);
     const left=points[first-1],right=points[last+1];
     if(!left||!right)return null;
-    const lead:Vec3=[left[0],left[1],left[2]];
-    const trail:Vec3=[right[0],right[1],right[2]];
+    const lead:[number,number,number]=[left[0],left[1],left[2]];
+    const trail:[number,number,number]=[right[0],right[1],right[2]];
     // Retain an elevated elbow at an anchored lead boundary so a sideways
     // vertex drag never introduces a new horizontal section at board level.
     const incoming=points[first];
