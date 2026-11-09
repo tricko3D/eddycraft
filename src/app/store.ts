@@ -26,6 +26,7 @@ import {displaceSegment,insertBend,removeBend} from '../wiring/engine/segments';
 import {validJunction,validJunctionsAfterEdit,addSolderJunction} from '../wiring/engine/electrical';
 import {resolveDoubleCut,type CutResolution} from '../wiring/engine/cutting';
 import {snapWireCut,type SnappedCut} from '../wiring/engine/cut-snap';
+import {projectSingleWireCut,resolveSingleCut} from '../wiring/engine/single-cut';
 import type {Vec3} from '../domain/geometry';
 
 export type ActiveTool = 'select' | 'wire' | 'move';
@@ -93,7 +94,7 @@ interface EditorState {
   wireCutFirst:SnappedCut|null;
   wireCutDecision:WireCutDecision|null;
   toggleWireCutMode:()=>void;
-  addWireCutAt:(wireId:string,index:number,point:Vec3,x:number,y:number)=>void;
+  addWireCutAt:(wireId:string,index:number,point:Vec3,x:number,y:number,twoCuts?:boolean)=>void;
   resolveWireCut:(decision:CutResolution)=>boolean;
   cancelWireCut:()=>void;
   selectedComponentId: string | null;
@@ -326,16 +327,51 @@ export const useEditor = create<EditorState>((set, get) => ({
       notice:null});
   },
   cancelWireCut:()=>set({wireCutMode:false,wireCutFirst:null,wireCutDecision:null}),
-  addWireCutAt:(wireId,index,point,x,y)=>{
+  addWireCutAt:(wireId,index,point,x,y,twoCuts=false)=>{
     const state=get();
     if(!state.wireCutMode||state.wireHandleDragging||state.wireCutDecision)return;
     const wire=state.document.wires.find(w=>w.id===wireId);
     if(!wire)return;
+    // Default: one click, one real kerf, and one atomic document transaction.
+    // Shift+click starts the optional existing two-cut isolation workflow.
+    if(!twoCuts&&!state.wireCutFirst){
+      const projected=projectSingleWireCut(wire,index,point);
+      if(!projected){
+        set({notice:'Cut position is too close to a segment end.'});return;
+      }
+      const pieces=resolveSingleCut(wire,projected,crypto.randomUUID());
+      if(!pieces){
+        set({notice:'The wire cannot be split at this point.'});return;
+      }
+      const unrelated=state.document.wires.filter(other=>other.id!==wire.id);
+      if(pieces.some(piece=>validatePhysicalProposal(state.document,piece,[
+        ...unrelated,...pieces.filter(other=>other.id!==piece.id),
+      ],componentObstacles(state.document)))){
+        set({notice:'The cut would leave a conductor intersecting the board or another object.'});
+        return;
+      }
+      const updated={...state.document,wires:[...unrelated,...pieces]};
+      const joints=(state.document.junctions??[]).flatMap(j=>{
+        if(!j.wireIds.includes(wire.id))return [j];
+        for(const piece of pieces){
+          const mapped:ElectricalJunction=j.kind==='solderedHole'
+            ?{...j,wireIds:[piece.id]}
+            :{...j,wireIds:j.wireIds.map(id=>id===wire.id?piece.id:id)};
+          if(validJunction(updated,mapped))return [mapped];
+        }
+        return [];
+      });
+      set({...pushDocument(state,{...updated,junctions:joints}),
+        activeWireId:null,selectedWireId:pieces[0].id,
+        selectedWireSegmentIndex:null,
+        wireCutFirst:null,wireCutDecision:null,notice:null});
+      return;
+    }
     const cut=snapWireCut(state.document,wire,index,point);
     if(!cut){set({notice:'Cut positions must coincide with a drilled board grid point on the wire.'});return;}
     const previous=state.wireCutFirst;
     if(!previous){
-      set({wireCutFirst:cut,selectedWireId:wire.id,notice:'Select the second cut position.'});
+      set({wireCutFirst:cut,selectedWireId:wire.id,notice:'Select the second cut position to isolate a section.'});
       return;
     }
     if(previous.wireId!==cut.wireId){
