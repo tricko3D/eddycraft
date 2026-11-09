@@ -8,17 +8,13 @@ function hit(distance:number,object:CadObject,instanceId?:number):CadIntersectio
   return {distance,object,...(instanceId===undefined?{}:{instanceId})};
 }
 describe('Phase 5.33 semantic viewport picking',()=>{
-  it('prioritizes drilled holes, conductors, then model/footprint bodies',()=>{
+  it('returns the visually foremost component instead of hidden pads',()=>{
     const component=node({kind:'component',id:'U1'});
     const wire=node({kind:'wire',id:'w',segmentIndex:2});
     const hole=node({kind:'hole',boardId:'b',columns:20,face:'bottom'});
     const candidates=cadCandidates([hit(.5,component),hit(2,wire),
       hit(3,hole,41)]);
-    expect(candidates).toEqual([
-      {kind:'hole',hole:{boardId:'b',column:1,row:2,side:'bottom'}},
-      {kind:'wire',id:'w',segmentIndex:2},
-      {kind:'component',id:'U1'},
-    ]);
+    expect(candidates).toEqual([{kind:'component',id:'U1'}]);
   });
   it('deduplicates footprint and 3D body hits using the same parent identity',()=>{
     const component=node({kind:'component',id:'J1'});
@@ -43,19 +39,27 @@ describe('Phase 5.33 semantic viewport picking',()=>{
     const edge=node({kind:'wire',id:'w',segmentIndex:1});
     const hole=node({kind:'hole',boardId:'b',columns:20,face:'top'});
     expect(cadCandidates([
-      hit(2,edge),hit(3,vertex),hit(.5,hole,42),
-    ],true)).toEqual([
+      hit(1.12,edge),hit(1.08,vertex),hit(1.18,hole,42),
+    ],true,'w')).toEqual([
       {kind:'wire',id:'w',vertexIndex:2},
       {kind:'wire',id:'w',segmentIndex:1},
       {kind:'hole',hole:{boardId:'b',column:2,row:2,side:'top'}},
     ]);
   });
-  it('keeps deeper selectable layers rather than deleting their ray hits',()=>{
+  it('discards deep layers but keeps an adjacent target on the front surface',()=>{
     const near=node({kind:'wire',id:'front',segmentIndex:0});
+    const adjacent=node({kind:'wire',id:'close',segmentIndex:1});
     const far=node({kind:'wire',id:'back',segmentIndex:1});
-    expect(cadCandidates([hit(8,far),hit(2,near)])).toEqual([
-      {kind:'wire',id:'front',segmentIndex:0},
-      {kind:'wire',id:'back',segmentIndex:1},
-    ]);
+    expect(cadCandidates([hit(8,far),hit(2,near),hit(2.3,adjacent)],true))
+      .toEqual([
+        {kind:'wire',id:'front',segmentIndex:0},
+        {kind:'wire',id:'close',segmentIndex:1},
+      ]);
+  });
+  it('never selects a wire hidden significantly behind a foreground component',()=>{
+    const component=node({kind:'component',id:'U2'});
+    const wire=node({kind:'wire',id:'w',segmentIndex:0});
+    expect(cadCandidates([hit(2,component),hit(4.5,wire)],true,'w'))
+      .toEqual([{kind:'component',id:'U2'}]);
   });
 });
