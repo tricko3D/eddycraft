@@ -420,7 +420,7 @@ function CommandStrip({ onCommand }: { onCommand: (id: CommandId) => void }) {
     <div className="command-strip" role="toolbar" aria-label="CAD tools">
       {visibleGroups.map(group => <div className="command-group" key={group.title} aria-label={group.title}>
         {group.actions.map(({ id, label, icon: Icon, help }) => {
-          const active=(id==='select' && tool==='select')
+          const active=(id==='select' && tool==='select' && !pendingMoveTarget)
             || (id==='wire' && tool==='wire')
             || (id==='move-component' && (tool==='move'||pendingMoveTarget));
           return <button key={id} className={active ? 'command-tool active' : 'command-tool'}
