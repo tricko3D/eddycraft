@@ -42,6 +42,7 @@ function SegmentHandle({axis,center,stepMm,project,wire,segmentIndex,segmentIndi
   const cursor=useRef({x:0,y:0});
   const screenStep=useRef({x:1,y:0});
   const candidate=useRef<WirePath|null>(null);
+  const candidateDelta=useRef<Vec3|null>(null);
   const [hovered,setHovered]=useState(false);
   const [steps,setSteps]=useState(0);
   const [invalid,setInvalid]=useState(false);
@@ -90,6 +91,7 @@ function SegmentHandle({axis,center,stepMm,project,wire,segmentIndex,segmentIndi
     }
     screenStep.current={x:dx,y:dy};
     candidate.current=null;
+    candidateDelta.current=null;
     onPreview(null);
     setSteps(0);
     setInvalid(false);
@@ -102,7 +104,8 @@ function SegmentHandle({axis,center,stepMm,project,wire,segmentIndex,segmentIndi
         const number=Math.max(-150,Math.min(150,
           Math.round((dx*v.x+dy*v.y)/(v.x*v.x+v.y*v.y))));
         setSteps(number);
-        if(number===0){candidate.current=null;setInvalid(false);onPreview(null);return;}
+        if(number===0){candidate.current=null;candidateDelta.current=null;
+          setInvalid(false);onPreview(null);return;}
         const physical=wire;
         const delta:Vec3=[
           axis[0]*number*stepMm,axis[1]*number*stepMm,axis[2]*number*stepMm,
@@ -113,11 +116,13 @@ function SegmentHandle({axis,center,stepMm,project,wire,segmentIndex,segmentIndi
           :displaceSegment(physical,segmentIndex,delta,others);
         if(!moved||validateWireProposal(project,moved,
           project.wires.filter(w=>w.id!==wire.id),componentObstacles(project)).length){
-          setInvalid(true);candidate.current=null;onPreview(null);return;
+          setInvalid(true);candidate.current=null;candidateDelta.current=null;
+          onPreview(null);return;
         }
         const next:WirePath={...wire,points:moved.points};
         setInvalid(false);
         candidate.current=next;
+        candidateDelta.current=delta;
         onPreview(next);
       },
       onFinish:commit=>{
@@ -125,8 +130,12 @@ function SegmentHandle({axis,center,stepMm,project,wire,segmentIndex,segmentIndi
         onGesture(false);
         onHover(false);
         document.body.style.cursor='';
-        if(commit&&candidate.current)useEditor.getState().commitWireSegmentDrag(candidate.current);
+        if(commit&&candidate.current&&candidateDelta.current)
+          useEditor.getState().commitWireSegmentDrag(candidate.current,{
+            indices:segmentIndices,delta:candidateDelta.current,
+          });
         candidate.current=null;
+        candidateDelta.current=null;
         onPreview(null);
         setHovered(false);
         setSteps(0);
