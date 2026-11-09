@@ -1067,7 +1067,10 @@ export const useEditor = create<EditorState>((set, get) => ({
     if(!removable.length)return 0;
     // The confirmation dialog may have been opened in Move mode. Accept the
     // prior checkpoint *only* for a real mutation, never for a no-op request.
-    if(decision.kind==='accept-first')get().acceptEditSession();
+    if(decision.kind==='accept-first'){
+      get().acceptEditSession();
+      if(get().editSession)return 0;
+    }
     const state=get();
     const removeIds=new Set(removable.map(p=>p.componentId));
     set({...pushDocument(state,{...state.document,
@@ -1673,7 +1676,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       state.document.wires.filter(w=>w.id!==wire.id),
       componentObstacles(state.document)))return false;
     // A collinear vertex is now real editable document geometry. It survives
-    // deselection and is only merged when the user chooses Save & Merge All.
+    // deselection and is only merged when the Wire edit is accepted.
     set({...pushDocument(state,{...state.document,
       wires:state.document.wires.map(w=>w.id===wire.id?inserted:w)}),
       ...selectTarget({kind:'wire',id:wire.id}),
