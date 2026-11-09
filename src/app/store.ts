@@ -436,6 +436,961 @@ export const useEditor = create<EditorState>((set, get) => ({
       return;
     }
     const updated={...state.document,wires:[...unrelated,...pieces]};
+    const junctions=(state.document.junctions??[]).flatMap(j=>{
+      if(!j.wireIds.includes(wire.id))return [j];
+      for(const survivor of pieces){
+        const mapped:ElectricalJunction=j.kind==='solderedHole'
+          ?{...j,wireIds:[survivor.id]}
+          :{...j,wireIds:j.wireIds.map(id=>
+              id===wire.id?survivor.id:id)};
+        if(validJunction(updated,mapped))return [mapped];
+      }
+      return [];
+    });
+    set({...pushDocument(state,{...updated,junctions}),
+      selectedWireId:pieces[0].id,selectedWireSegmentIndex:null,
+      selectedWireSegmentIndices:[],selectedWireVertexIndices:[],
+      selectedWireVertexIndex:null,selectedWholeWire:false,
+      activeWireId:null,wireCutFirst:null,notice:null});
+  },
+  selectedWireId: null,
+  selectedNetId: null,
+  pinLocator:null,
+  selectedWireSegmentIndex: null,
+  selectedWireSegmentIndices:[],selectedWireVertexIndices:[],
+  selectedWireVertexIndex:null,selectedWholeWire:false,
+  hoveredWireInsertion:null,pendingWireVertex:null,
+  wireCutMode:false,wireCutFirst:null,
+  selectedComponentId: null,
+  selectedComponentIds:[],
+  selectedBoardId:PRIMARY_BOARD_ID,
+  boardSelectionActive:false,
+  assemblySelected:false,
+  pendingEdgeJoin:null,
+  placementGesture: null,
+  hoveredHole: null,
+  selectedHole: null,
+  pendingDisconnectHole:null,
+  shortcutOpen: false,
+  notice: null,
+  autoPlacementIssues: [],
+
+  setTool:(requested)=>{
+    const pendingHole=get().selectedHole;
+    set(state=>{
+    const command=requested==='move'?'enter-move' as const:
+      requested==='wire'?'enter-wire' as const:null;
+    if(command){
+      const decision=editorDecision(state,command);
+      if(decision.kind==='reject')return {notice:decision.reason};
+    }
+    const eligible=requested!=='move'||canMoveSelection(
+      state.selectedComponentIds,state.document.placements??[]);
+    const pendingMoveTarget=requested==='move'&&!eligible;
+    const tool=eligible?requested:'select';
+    const desired=tool==='move'?'move':tool==='wire'?'wire':null;
+    const resumable=tool==='wire'
+      ?state.document.wires.find(w=>w.id===(state.selectedWireId??state.activeWireId)&&
+        w.end.kind==='open'):undefined;
+    if(state.editSession&&desired!==state.editSession.kind)
+      return {notice:'Accept or discard the current editing mode first.'};
+    return {placementGesture:null,wireHandleDragging:false,tool,pendingMoveTarget,
+      // Arm Move without opening a transaction; selecting a valid target opens
+      // the same single edit session the direct-selection path already uses.
+      editSession:desired&&!state.editSession?newEditSession(state,desired):state.editSession,
+      wireCutMode:false,wireCutFirst:null,
+      pendingDisconnectHole:null,
+      activeWireId:resumable?.id??null,
+      selectedWireVertexIndices:resumable?[resumable.points.length-1]:[],
+      selectedWireVertexIndex:resumable?resumable.points.length-1:null,
+      selectedWireSegmentIndices:[],selectedWireSegmentIndex:null,
+      selectedWholeWire:false,
+      pendingWireVertex:null,hoveredWireInsertion:null,
+      selectedNetId:tool==='wire'?null:state.selectedNetId,
+      selectedComponentId:tool==='wire'?null:state.selectedComponentId,
+      selectedComponentIds:tool==='wire'?[]:state.selectedComponentIds,
+      boardSelectionActive:tool==='wire'?false:state.boardSelectionActive,
+      pendingEdgeJoin:tool==='wire'?null:state.pendingEdgeJoin,
+      selectedHole:tool==='move'?null:state.selectedHole,
+      hoveredHole:tool==='move'?null:state.hoveredHole,
+      shortcutOpen:false,notice:null};
+    });
+    if(requested==='wire'&&pendingHole&&get().tool==='wire'&&
+      get().editSession?.kind==='wire'&&!get().activeWireId)
+      get().startWire(pendingHole);
+  },
+  armMoveTarget:()=>set(state=>{
+    const decision=editorDecision(state,'enter-move');
+    if(decision.kind==='reject')return {notice:decision.reason};
+    if(state.editSession?.kind==='move')return {};
+    if(state.pendingMoveTarget)
+      return {pendingMoveTarget:false,tool:'select' as const,notice:null};
+    // Toolbar Move is always a pick-first command, even if a component
+    // is already selected. Contextual W remains a direct selection command.
+    return {pendingMoveTarget:true,tool:'select' as const,
+      activeWireId:null,shortcutOpen:false,
+      notice:'Click a component or footprint to move. Ctrl/Cmd-click to build a group.'};
+  }),
+  setHoveredHole: (hole) => set({ hoveredHole: hole }),
+  selectHole:(hole)=>set(state=>{
+    const decision=editorDecision(state,'select-hole');
+    if(decision.kind==='reject')return {notice:decision.reason};
+    const boards=assemblyBoards(state.document);
+    const owner=boards.find(item=>item.id===(hole.boardId??boards[0].id));
+    if(!owner||!boardHasHole(owner.definition,hole.column,hole.row))
+      return {notice:'The selected hole is not on an available board.'};
+    return {...selectTarget({kind:'hole',hole}),
+      selectedBoardId:owner.id,
+      selectedWireSegmentIndex:null,pendingDisconnectHole:null,
+      pendingWireVertex:null,hoveredWireInsertion:null,
+      tool:state.tool==='move'?'select' as const:state.tool,
+      notice:null};
+  }),
+  selectAllComponents:()=>set(state=>{
+    const decision=editorDecision(state,'select-components');
+    if(decision.kind==='reject')return {notice:decision.reason};
+    const ids=state.document.kicad?.components.map(c=>c.id)??[];
+    if(!ids.length)return {};
+    return {...selectTarget({kind:'components',ids}),
+      tool:state.editSession?.kind==='move'?'move' as const:'select' as const,
+      notice:null};
+  }),
+  toggleComponentSelection:(id)=>set(state=>{
+    if(!state.document.kicad?.components.some(c=>c.id===id))return {};
+    if(state.editSession?.kind==='move')
+      return {notice:'Accept or discard Move mode before changing the selection.'};
+    const decision=editorDecision(state,'select-components');
+    if(decision.kind==='reject')return {notice:decision.reason};
+    const current=state.selectedComponentIds;
+    const ids=current.includes(id)?current.filter(item=>item!==id):[...current,id];
+    // A Move session was rejected above, so this selection always returns
+    // to Select. Do not compare against an already-narrowed mode.
+    return {...selectTarget({kind:'components',ids}),
+      tool:'select' as const,notice:null};
+  }),
+  selectComponent: (id) => set((state) => {
+    const decision=editorDecision(state,'select-components');
+    if(decision.kind==='reject')return {notice:decision.reason};
+    if (!state.document.kicad?.components.some(component => component.id === id)) return {};
+    if(state.editSession?.kind==='move'){
+      // Clicking an already selected group member must not collapse the group
+      // while its single Move transaction owns the gizmo.
+      if(state.selectedComponentIds.includes(id))return {};
+      return {notice:'Accept or discard Move mode before switching the active selection.'};
+    }
+    if(state.pendingMoveTarget){
+      // Clicking an existing selection moves the whole group. A new target
+      // replaces it, and Ctrl/Cmd-click remains additive via toggleSelection.
+      const ids=state.selectedComponentIds.includes(id)
+        ?state.selectedComponentIds:[id];
+      const target=selectTarget({kind:'components',ids});
+      if(!canMoveSelection(ids,state.document.placements??[]))
+        return {...target,selectedBoardId:componentBoardOwner(state.document,id),
+          notice:'Select only unlocked, placed components or footprints to move.'};
+      return {...target,selectedBoardId:componentBoardOwner(state.document,id),
+        tool:'move' as const, pendingMoveTarget:false,
+        editSession:newEditSession(state,'move'),notice:null};
+    }
+    return {
+      ...selectTarget({kind:'components',ids:[id]}),
+      selectedBoardId:componentBoardOwner(state.document,id),
+      // Move-session selection was handled above. Here the editor is
+      // necessarily outside Move, so retain the current non-Move tool.
+      tool:state.tool,
+    };
+  }),
+  assignComponentBoard:(componentId,boardId)=>{
+    const state=get();
+    const decision=editorDecision(state,'assign-board');
+    if(decision.kind==='reject'){set({notice:decision.reason});return false;}
+    if(!assemblyBoards(state.document).some(item=>item.id===boardId)||
+       !state.document.kicad?.components.some(c=>c.id===componentId))return false;
+    const previous=state.document.placements?.find(p=>p.componentId===componentId);
+    if(previous&&(previous.boardId??assemblyBoards(state.document)[0].id)!==boardId){
+      set({notice:'Unplace the component before assigning a different board.'});return false;
+    }
+    if(state.document.componentBoardAssignments?.[componentId]===boardId){
+      set({selectedBoardId:boardId});return true;
+    }
+    set({...pushDocument(state,{...state.document,componentBoardAssignments:{
+      ...state.document.componentBoardAssignments,[componentId]:boardId,
+    }}),selectedBoardId:boardId});
+    return true;
+  },
+  selectNet:(id)=>set(state=>{
+    const decision=editorDecision(state,'select-assembly');
+    if(decision.kind==='reject')return {notice:decision.reason};
+    if(!state.document.kicad?.components.some(c=>
+      Object.values(c.pins).includes(id)) || !isRoutableKiCadNet(id))return {};
+    return {...selectTarget({kind:'net',id}),activeWireId:null,
+      selectedWireSegmentIndex:null,tool:'select',pendingMoveTarget:false,notice:null};
+  }),
+  setNetColor:(netId,color)=>{
+    const state=get();
+    if(!isRoutableKiCadNet(netId)||!state.document.kicad?.components.some(c=>
+      Object.values(c.pins).includes(netId))||
+      (color!==null&&!/^#[0-9a-f]{6}$/i.test(color)))return false;
+    const previous=state.document.netColors??{};
+    const next={...previous};
+    if(color===null)delete next[netId];
+    else next[netId]=color.toLowerCase();
+    if(JSON.stringify(next)===JSON.stringify(previous))return true;
+    set({...pushDocument(state,{...state.document,netColors:
+      Object.keys(next).length?next:undefined}),notice:null});
+    return true;
+  },
+  locatePin:(componentId,padNumber)=>{
+    const state=get();
+    const source=state.document.kicad?.components.find(c=>c.id===componentId);
+    if(!source||!isRoutableKiCadNet(source.pins[padNumber]??''))return;
+    const decision=editorDecision(state,'select-components');
+    if(decision.kind==='reject'){set({notice:decision.reason});return;}
+    const placed=state.document.placements?.some(p=>p.componentId===componentId);
+    const graph=electricalForProject(state.document);
+    const physical=graph.pins.some(pin=>pin.componentId===componentId&&
+      pin.padNumber===padNumber);
+    set({...selectTarget({kind:'components',ids:[componentId]}),
+      pinLocator:physical?{componentId,padNumber,
+        revision:(state.pinLocator?.revision??0)+1}:null,
+      tool:'select',notice:!placed?'Place '+source.reference+
+        ' before locating pin '+padNumber+'.':
+        !physical?'Physical pad '+source.reference+'.'+padNumber+
+        ' is not available in the imported footprint.':null});
+  },
+  selectAssembly:()=>set(state=>{
+    const decision=editorDecision(state,'select-assembly');
+    if(decision.kind==='reject')return {notice:decision.reason};
+    return {...selectTarget({kind:'assembly'}),activeWireId:null,
+      pendingWireVertex:null,hoveredWireInsertion:null,
+      tool:'select',pendingMoveTarget:false,notice:null};
+  }),
+  clearSelection:()=>set(state=>{
+    const decision=editorDecision(state,'clear-selection');
+    if(decision.kind==='reject')return {notice:decision.reason};
+    if(state.activeWireId)return {};
+    return {...selectTarget({kind:'none'}),placementGesture:null,
+      selectedWireSegmentIndex:null,selectedWireSegmentIndices:[],
+      selectedWireVertexIndices:[],selectedWireVertexIndex:null,selectedWholeWire:false,
+      pendingWireVertex:null,hoveredWireInsertion:null,
+      pendingDisconnectHole:null,
+      tool:state.tool==='move'?'select':state.tool};
+  }),
+  beginPlacementGesture: (componentId, source) => {
+    const state=get();
+    if(state.placementGesture){
+      set({notice:'Release the current component drag before beginning another.'});
+      return false;
+    }
+    if(source==='move'||source==='rotate'){
+      if(state.editSession?.kind!=='move'||state.tool!=='move'){
+        set({notice:'Enter Move mode before using a component gizmo.'});
+        return false;
+      }
+    }else{
+      const decision=editorDecision(state,'begin-browser-drag');
+      if(decision.kind==='reject'){
+        set({notice:decision.reason});return false;
+      }
+    }
+    if (!state.document.kicad?.components.some(c => c.id===componentId)) return false;
+    if (state.tool==='move'&&state.selectedComponentId&&state.selectedComponentId!==componentId){
+      set({notice:'Press Space to finish moving the current component first.'});
+      return false;
+    }
+    const original = state.document.placements?.find(p=>p.componentId===componentId);
+    if (original?.locked) {
+      set({notice:'Unlock this component before changing its placement.'});
+      return false;
+    }
+    const candidate = original ? { ...original, anchorHole:{...original.anchorHole} } : null;
+    set({
+      ...selectTarget({kind:'components',ids:[componentId]}),
+      activeWireId: null, shortcutOpen: false,
+      placementGesture: {
+        componentId, source, candidate,
+        validation: candidate ? validatePlacement(validationDocument(state.document,candidate),candidate) : null,
+        overBoard: Boolean(candidate && source !== 'browser'),
+      },
+      notice:null,
+    });
+    return true;
+  },
+  updatePlacementGesture: (candidate) => set((state) => {
+    const gesture = state.placementGesture;
+    if (!gesture) return {};
+    if (candidate && gesture.componentId!==candidate.componentId) return {};
+    const old = gesture.candidate;
+    if (old?.boardId===candidate?.boardId
+      && old?.anchorHole.column===candidate?.anchorHole.column
+      && old?.anchorHole.row===candidate?.anchorHole.row
+      && old?.rotationQuarterTurns===candidate?.rotationQuarterTurns
+      && old?.rotationDeg===candidate?.rotationDeg
+      && old?.side===candidate?.side
+      && old?.freePositionMm?.[0]===candidate?.freePositionMm?.[0]
+      && old?.freePositionMm?.[1]===candidate?.freePositionMm?.[1]
+      && gesture.overBoard===Boolean(candidate)) return {};
+    return {
+      placementGesture: { ...gesture, candidate, overBoard:Boolean(candidate),
+        validation:candidate?validatePlacement(validationDocument(state.document,candidate),candidate):null },
+    };
+  }),
+  commitPlacementGesture: () => {
+    const state = get();
+    const gesture = state.placementGesture;
+    if (!gesture) return false;
+    const placement = gesture.candidate;
+    if(gesture.groupCandidates?.length){
+      const candidates=gesture.groupCandidates;
+      const current=new Set(candidates.map(p=>p.componentId));
+      const valid=candidates.every(p=>!p.locked&&
+        validatePlacement(validationDocument({
+          ...state.document,placements:[
+            ...(state.document.placements??[]).filter(old=>!current.has(old.componentId)),
+            ...candidates,
+          ],
+        },p),p).canPlace);
+      if(!valid){
+        set({placementGesture:null,
+          notice:'Group placement is invalid. The group has not moved.'});
+        return false;
+      }
+      const placements=[...(state.document.placements??[]).filter(p=>
+        !current.has(p.componentId)),...candidates];
+      const assignments={...state.document.componentBoardAssignments};
+      for(const item of candidates)
+        assignments[item.componentId]=item.boardId??assemblyBoards(state.document)[0].id;
+      const unchanged=JSON.stringify(state.document.placements)===JSON.stringify(placements);
+      set({...(unchanged?{}:pushDocument(state,{
+          ...state.document,placements,componentBoardAssignments:assignments,
+        })),
+        placementGesture:null,tool:state.editSession?.kind==='move'?'move':'select',
+        notice:null});
+      return true;
+    }
+    if (state.document.placements?.some(p =>
+      p.componentId===gesture.componentId && p.locked)) {
+      set({placementGesture:null,
+        tool:state.editSession?.kind==='move'?'move':'select',
+        notice:'Placement is locked.'});
+      return false;
+    }
+    const issues = placement && validatePlacement(validationDocument(state.document,placement),placement);
+    if (!placement || !gesture.overBoard || !issues?.canPlace) {
+      set({ placementGesture:null,
+        tool:state.editSession?.kind==='move'?'move':'select',
+        notice:issues?.errors.join('; ')||null });
+      return false;
+    }
+    const existing = state.document.placements??[];
+    const previous = existing.find(p=>p.componentId===gesture.componentId);
+    if (previous && previous.boardId===placement.boardId
+      && previous.anchorHole.column===placement.anchorHole.column
+      && previous.anchorHole.row===placement.anchorHole.row
+      && previous.rotationQuarterTurns===placement.rotationQuarterTurns
+      && previous.rotationDeg===placement.rotationDeg
+      && previous.side===placement.side
+      && previous.freePositionMm?.[0]===placement.freePositionMm?.[0]
+      && previous.freePositionMm?.[1]===placement.freePositionMm?.[1]) {
+      set({placementGesture:null,
+        tool:state.editSession?.kind==='move'?'move':'select',
+        notice:null});
+      return true;
+    }
+    const transferred=Boolean(previous &&
+      (previous.boardId??assemblyBoards(state.document)[0].id)!==
+      (placement.boardId??assemblyBoards(state.document)[0].id));
+    set({
+      ...pushDocument(state,{
+        ...state.document,
+        placements:[...existing.filter(p=>p.componentId!==gesture.componentId),placement],
+        componentBoardAssignments:{
+          ...state.document.componentBoardAssignments,
+          [placement.componentId]:placement.boardId??assemblyBoards(state.document)[0].id,
+        },
+      }),
+      selectedBoardId:placement.boardId??assemblyBoards(state.document)[0].id,
+      placementGesture:null,
+      tool:state.editSession?.kind==='move'?'move':'select',
+      activeWireId:null,selectedWireId:null,
+      notice:transferred
+        ?'Component moved to another board. Existing wires remain in place and may need reconnecting.'
+        :placementWarningText(issues.warnings),
+    });
+    return true;
+  },
+  beginGroupGesture:(source)=>{
+    const state=get();
+    if(state.placementGesture||state.editSession?.kind!=='move')return false;
+    const selected=new Set(state.selectedComponentIds);
+    const originals=(state.document.placements??[]).filter(p=>selected.has(p.componentId));
+    if(originals.length<2||!canMoveSelection(state.selectedComponentIds,
+      state.document.placements??[])){
+      set({notice:'Select at least two unlocked, placed components to transform together.'});
+      return false;
+    }
+    set({placementGesture:{componentId:originals[0].componentId,source,
+      candidate:originals[0],validation:null,overBoard:true,
+      groupOriginals:originals,groupCandidates:originals},notice:null});
+    return true;
+  },
+  updateGroupGesture:(operation)=>set(state=>{
+    const gesture=state.placementGesture;
+    if(!gesture?.groupOriginals)return {};
+    const groupCandidates=transformComponentGroup(
+      state.document,gesture.groupOriginals,operation);
+    return {placementGesture:{...gesture,
+      candidate:groupCandidates[0]??null,groupCandidates,overBoard:true}};
+  }),
+  flipSelectedGroup:()=>{
+    const state=get(),selected=new Set(state.selectedComponentIds);
+    const originals=(state.document.placements??[]).filter(p=>selected.has(p.componentId));
+    if(originals.length<2||!canMoveSelection(state.selectedComponentIds,
+      state.document.placements??[])||state.placementGesture)
+      return false;
+    const candidates=transformComponentGroup(state.document,originals,{kind:'flip'});
+    const ids=new Set(candidates.map(p=>p.componentId));
+    const assignments={...state.document.componentBoardAssignments};
+    for(const item of candidates)
+      assignments[item.componentId]=item.boardId??assemblyBoards(state.document)[0].id;
+    set({...pushDocument(state,{...state.document,
+      placements:[...(state.document.placements??[]).filter(p=>!ids.has(p.componentId)),
+        ...candidates],componentBoardAssignments:assignments}),
+      tool:state.editSession?.kind==='move'?'move':'select',notice:null});
+    return true;
+  },
+  cancelPlacementGesture: () => set(state=>state.placementGesture ? {
+    placementGesture:null,tool:state.editSession?.kind==='move'?'move':'select',
+    notice:null,
+  } : {}),
+  placeSelectedComponent: (hole) => set((state) => {
+    const decision=editorDecision(state,'place-selected');
+    if(decision.kind==='reject')return {notice:decision.reason};
+    const componentId = state.selectedComponentId;
+    if (!componentId || !state.document.kicad?.components.some(c => c.id === componentId)) {
+      return { notice: 'Choose an imported KiCad component first.', tool: 'select' };
+    }
+    const boardId=state.document.placements?.find(p=>p.componentId===componentId)?.boardId??
+      state.document.componentBoardAssignments?.[componentId]??state.selectedBoardId;
+    const board=assemblyBoards(state.document).find(item=>item.id===boardId)?.definition??
+      state.document.board;
+    if (!Number.isInteger(hole.column) || !Number.isInteger(hole.row)
+      || hole.column < 0 || hole.row < 0 || hole.column >= board.columns || hole.row >= board.rows) {
+      return { notice: 'Component anchor must be on a drilled board hole.' };
+    }
+    const existing = state.document.placements ?? [];
+    const previous = existing.find(p => p.componentId === componentId);
+    if (previous?.locked) return {notice:'Unlock this component before moving it.'};
+    if (previous?.boardId === boardId && previous.anchorHole.column === hole.column
+      && previous.anchorHole.row === hole.row && !previous.freePositionMm) {
+      return { tool: 'select', notice: 'Component already at this hole.' };
+    }
+    const placement = previous
+      ? { ...previous, boardId,anchorHole: { ...hole }, freePositionMm: undefined }
+      : { componentId, boardId,anchorHole: { ...hole }, rotationQuarterTurns: 0 as const, side: 'top' as const };
+    const check = validatePlacement(validationDocument(state.document,placement),placement);
+    if (!check.canPlace) return { notice:check.errors.join('; ') };
+    return {
+      ...pushDocument(state, {
+        ...state.document,
+        placements: [...existing.filter(p => p.componentId !== componentId), placement],
+        componentBoardAssignments:{...state.document.componentBoardAssignments,[componentId]:boardId},
+      }),
+      selectedBoardId:boardId,
+      tool: 'select', placementGesture: null, activeWireId: null, selectedHole: null, selectedWireId: null,
+      notice: placementWarningText(check.warnings)
+        ?? (previous ? 'Component moved. Undo with Ctrl+Z.' : 'Component placed. Undo with Ctrl+Z.'),
+    };
+  }),
+  rotateSelectedComponent: () => set((state) => {
+    const decision=editorDecision(state,'transform-selected');
+    if(decision.kind==='reject')return {notice:decision.reason};
+    const id=state.selectedComponentId;
+    const previous=state.document.placements?.find(p=>p.componentId===id);
+    if (!previous) return { notice:'Place this component before rotating it.' };
+    if (previous.locked) return {notice:'Unlock this component before rotating it.'};
+    const updated: ComponentPlacement={
+      ...previous,
+      rotationQuarterTurns:((previous.rotationQuarterTurns+1)%4) as 0|1|2|3,
+      rotationDeg:undefined,
+    };
+    const validation=validatePlacement(validationDocument(state.document,updated),updated);
+    if (!validation.canPlace) return {notice:validation.errors.join('; ')};
+    return {
+      ...pushDocument(state,{
+        ...state.document,
+        placements:state.document.placements!.map(p=>p.componentId===id?updated:p),
+      }),
+      placementGesture:null,
+      notice:placementWarningText(validation.warnings),
+    };
+  }),
+  flipSelectedComponent: () => set((state) => {
+    const decision=editorDecision(state,'transform-selected');
+    if(decision.kind==='reject')return {notice:decision.reason};
+    const id=state.selectedComponentId;
+    const previous=state.document.placements?.find(p=>p.componentId===id);
+    if (!previous) return {};
+    if (previous.locked) return {notice:'Unlock this component before flipping it.'};
+    const updated: ComponentPlacement={
+      ...previous,side:previous.side==='top'?'bottom':'top',
+    };
+    const validation=validatePlacement(validationDocument(state.document,updated),updated);
+    if (!validation.canPlace) return {notice:validation.errors.join('; ')};
+    return {
+      ...pushDocument(state,{
+        ...state.document,
+        placements:state.document.placements!.map(p=>p.componentId===id?updated:p),
+      }),
+      placementGesture:null,
+      notice:placementWarningText(validation.warnings),
+    };
+  }),
+  setSelectedPlacementLocked: (locked) => set(state => {
+    const decision=editorDecision(state,'change-lock');
+    if(decision.kind==='reject')return {notice:decision.reason};
+    const id=state.selectedComponentId;
+    const placement=state.document.placements?.find(p=>p.componentId===id);
+    if (!id || !placement || Boolean(placement.locked)===locked) return {};
+    return {
+      ...pushDocument(state,{
+        ...state.document,
+        placements:state.document.placements!.map(p =>
+          p.componentId===id ? {...p,locked} : p),
+      }),
+      placementGesture:null,
+      tool:'select',
+      notice:locked?'Placement locked.':'Placement unlocked.',
+    };
+  }),
+  placeComponents:(componentIds)=>{
+    const state=get();
+    if(state.editSession&&state.editSession.kind!=='move'){
+      set({notice:'Accept or discard the current mode before placing components.'});return 0;
+    }
+    if(state.placementGesture)return 0;
+    const requested=new Set(componentIds);
+    const missing=(state.document.kicad?.components??[])
+      .filter(c=>requested.has(c.id)&&
+        !(state.document.placements??[]).some(p=>p.componentId===c.id));
+    if(!missing.length)return 0;
+    // Keep ALL KiCad component records for existing placement/mesh collision
+    // checks. Only the pending set is narrowed to selected IDs.
+    const result=planPlaceAll(state.document,{},useModelAssets.getState().records,
+      missing.map(c=>c.id));
+    if(!result.placed){
+      set({notice:'No selected components could be placed. Check their imported footprints.'});
+      return 0;
+    }
+    set({...pushDocument(state,{...state.document,placements:result.placements}),
+      selectedComponentId:null,
+      selectedComponentIds:[...requested],
+      autoPlacementIssues:result.unplaced,placementGesture:null,
+      tool:state.editSession?.kind==='move'?'move':'select',
+      notice:`Placed ${result.fitted} selected components on boards.`+
+        (result.staged?` ${result.staged} staged beside the assembly; consider a larger board.`:'')});
+    return result.placed;
+  },
+  unplaceComponents:(componentIds)=>{
+    const decision=editorDecision(get(),'unplace');
+    if(decision.kind==='reject'){
+      set({notice:decision.reason});return 0;
+    }
+    const before=get();
+    const requested=new Set(componentIds);
+    const removable=(before.document.placements??[]).filter(p=>
+      requested.has(p.componentId)&&!p.locked);
+    if(!removable.length)return 0;
+    // The confirmation dialog may have been opened in Move mode. Accept the
+    // prior checkpoint *only* for a real mutation, never for a no-op request.
+    if(decision.kind==='accept-first')get().acceptEditSession();
+    const state=get();
+    const removeIds=new Set(removable.map(p=>p.componentId));
+    set({...pushDocument(state,{...state.document,
+      placements:(state.document.placements??[]).filter(p=>!removeIds.has(p.componentId)),
+    }),...exitEditMode(),autoPlacementIssues:[],
+      notice:`Unplaced ${removable.length} components.`+
+        (componentIds.length>removable.length?
+          ' Locked or unplaced components were left unchanged.':'')+
+        ' Undo is available.'});
+    return removable.length;
+  },
+  unplaceSelectedComponent:()=>{
+    const id=get().selectedComponentId;
+    if(id)get().unplaceComponents([id]);
+  },
+  importKiCad: (data) => set((state) => ({
+    ...pushDocument(state, { ...state.document, kicad: data }),
+    selectedComponentId: null, selectedComponentIds:[], selectedWireId: null, selectedNetId:null, selectedHole: null,
+    activeWireId: null, placementGesture: null, tool: 'select', pendingMoveTarget:false,
+    editSession:null, notice: null,
+    autoPlacementIssues:[],
+  })),
+  resolveKiCadFootprints: (result) => set(state => {
+    const source = state.document.kicad;
+    if (!source) return {};
+    return {
+      ...pushDocument(state, {
+        ...state.document,
+        kicad: {
+          ...source,
+          footprints: { ...source.footprints, ...result.footprints },
+          missingFootprints: result.missing,
+          diagnosticsPath: result.diagnosticsPath,
+        },
+      }),
+      notice: null,
+    };
+  }),
+  placeAll:(options,replaceExisting=false)=>{
+    if(!get().prepareEditorCommand('place-all'))return;
+    const state=get();
+    const source=replaceExisting?{...state.document,placements:[]}:state.document;
+    const result=planPlaceAll(source,options,useModelAssets.getState().records);
+    set(placeAllUpdate(state,result,options,replaceExisting));
+  },
+  placeAllAsync:async(options,replaceExisting=false)=>{
+    if(!get().prepareEditorCommand('place-all'))return;
+    const original=get();
+    const source=replaceExisting?{...original.document,placements:[]}:original.document;
+    const existing=new Set((source.placements??[]).map(p=>p.componentId));
+    const pending=source.kicad?.components.filter(c=>!existing.has(c.id)).length??0;
+    const task=beginLoading('Arranging component placements',
+      {priority:30,total:pending||undefined,blocking:true});
+    try {
+      const result=await planPlaceAllAsync(source,options,useModelAssets.getState().records,
+        progress=>task.progress(progress.completed,progress.total),
+        ()=>get().document!==original.document);
+      // User may have opened another project while planning. Never commit stale
+      // geometry or overwrite another document's undo/redo checkpoint.
+      if(!result||get().document!==original.document)return;
+      set(placeAllUpdate(get(),result,options,replaceExisting));
+      // Keep the viewport blurred while React commits the placed 3D models.
+      await new Promise<void>(resolve=>requestAnimationFrame(
+        ()=>requestAnimationFrame(()=>resolve())));
+    } catch(error){
+      set({notice:`Could not arrange components: ${String(error)}`});
+    } finally {
+      task.finish();
+    }
+  },
+  changeBoard: (board) => {
+    const state=get();
+    const decision=editorDecision(state,'modify-board');
+    if(decision.kind==='reject'){set({notice:decision.reason});return false;}
+    const current=state.document;
+    if(assemblyBoards(current).some(item=>item.joinedTo?.boardId===assemblyBoards(current)[0].id))
+      return false;
+    // Wires rely on drilled-hole references: do not silently move or destroy
+    // a connection when the replacement substrate has fewer holes.
+    const primaryId=assemblyBoards(current)[0].id;
+    const primaryWires=current.wires.filter(w=>
+      w.start.boardId===primaryId||
+      (w.end.kind==='connected'&&w.end.anchor.boardId===primaryId));
+    if(primaryWires.length &&
+      (board.columns!==current.board.columns||board.rows!==current.board.rows||
+        board.pitchMm!==current.board.pitchMm||board.thicknessMm!==current.board.thicknessMm||
+        board.holeRadiusMm!==current.board.holeRadiusMm))return false;
+    if(primaryWires.some(w=>
+      (w.start.boardId===primaryId &&
+        !boardHasHole(board,w.start.hole.column,w.start.hole.row)) ||
+      (w.end.kind==='connected'&&w.end.anchor.boardId===primaryId&&
+        !boardHasHole(board,w.end.anchor.hole.column,w.end.anchor.hole.row))))return false;
+    const placements=(current.placements??[]).map(p=>{
+      if(p.boardId&&p.boardId!==PRIMARY_BOARD_ID)return p;
+      if(boardHasHole(board,p.anchorHole.column,p.anchorHole.row)) return p;
+      // Retain the real-world X/Z staging position when a board shrinks.
+      const [x,,z]=holePosition(current.board,p.anchorHole);
+      return {...p,freePositionMm:p.freePositionMm??[x,z] as [number,number],
+        anchorHole:{column:Math.max(0,Math.min(board.columns-1,p.anchorHole.column)),
+          row:Math.max(0,Math.min(board.rows-1,p.anchorHole.row))}};
+    });
+    const updatedBoards=reflowFloatingBoards(assemblyBoards(current).map((item,index)=>
+      index===0?{...item,definition:board}:item));
+    if(!preservesWiredBoards(current,updatedBoards))return false;
+    set({...pushDocument(state,{...current,board,boardInstances:updatedBoards,placements}),
+      autoPlacementIssues:[],placementGesture:null,wireHandleDragging:false,activeWireId:null,
+      selectedHole:null,hoveredHole:null,tool:'select',
+      notice:'Board changed. Review placed components and existing wiring for physical fit.'});
+    return true;
+  },
+  addBoard:(definition)=>{
+    const state=get();
+    const decision=editorDecision(state,'modify-board');
+    if(decision.kind==='reject'){set({notice:decision.reason});return;}
+    if(assemblyBoards(state.document).length>=32){
+      set({notice:'An assembly supports a maximum of 32 boards.'});
+      return;
+    }
+    const next=createAdditionalBoard(state.document,definition);
+    const boardInstances=[...assemblyBoards(state.document),next];
+    set({...pushDocument(state,{...state.document,boardInstances}),
+      selectedBoardId:next.id,boardSelectionActive:true,pendingEdgeJoin:null,selectedComponentId:null,
+      selectedComponentIds:[],
+      selectedWireId:null,selectedHole:null,placementGesture:null,tool:'select',notice:null});
+  },
+  setBoardType:(id,definition)=>{
+    const state=get();
+    const decision=editorDecision(state,'modify-board');
+    if(decision.kind==='reject'){set({notice:decision.reason});return false;}
+    const current=assemblyBoards(state.document);
+    const target=current.find(item=>item.id===id);
+    if(!target)return false;
+    if(target.joinedTo||current.some(item=>item.joinedTo?.boardId===id))return false;
+    if(id===PRIMARY_BOARD_ID||id===current[0].id)return state.changeBoard(definition);
+    // Secondary board substitutions must not invalidate a placed component's
+    // local anchor without review; reject shrinking such occupied boards.
+    if((state.document.placements??[]).some(p=>p.boardId===id&&
+      !boardHasHole(definition,p.anchorHole.column,p.anchorHole.row)))return false;
+    const updated=reflowFloatingBoards(current.map(item=>
+      item.id===id?{...item,definition,joinedTo:undefined}:item));
+    if(!preservesWiredBoards(state.document,updated)){
+      set({notice:'Cannot change a board while soldered wiring would move or become invalid.'});
+      return false;
+    }
+    set({...pushDocument(state,{...state.document,boardInstances:updated}),
+      pendingEdgeJoin:null,notice:null});
+    return true;
+  },
+  rotateBoard:(id)=>{
+    const state=get();
+    const decision=editorDecision(state,'modify-board');
+    if(decision.kind==='reject'){set({notice:decision.reason});return false;}
+    const items=assemblyBoards(state.document);
+    const target=items.find(item=>item.id===id);
+    if(!target)return false;
+    // Placed components and soldered wires must not be transformed independently.
+    if((state.document.placements??[]).some(p=>(p.boardId??items[0].id)===id)||
+      target.joinedTo||items.some(item=>item.joinedTo?.boardId===id))return false;
+    const updated=reflowFloatingBoards(items.map(item=>item.id===id?{...item,
+      rotationQuarterTurns:((item.rotationQuarterTurns+1)%4) as 0|1|2|3}:item));
+    if(!preservesWiredBoards(state.document,updated))return false;
+    set({...pushDocument(state,{...state.document,boardInstances:updated}),pendingEdgeJoin:null});
+    return true;
+  },
+  clickBoardEdge:(id,edge)=>{
+    const state=get();
+    if(state.editSession && state.editSession.kind!=='board-join'){
+      set({notice:'Accept or discard the active mode before joining boards.'});return;
+    }
+    if(!state.pendingEdgeJoin){
+      set({pendingEdgeJoin:{boardId:id,edge},selectedBoardId:id,
+        editSession:state.editSession??newEditSession(state,'board-join'),
+        boardSelectionActive:true});
+      return;
+    }
+    const first=state.pendingEdgeJoin;
+    if(first.boardId===id){
+      set({pendingEdgeJoin:null,notice:'A board cannot join to itself.'});
+      return;
+    }
+    const boards=assemblyBoards(state.document);
+    // The original board is the stable origin for legacy wire and component
+    // coordinates. Never move it merely because its edge was clicked second.
+    const primary=boards[0].id;
+    const updated=id===primary
+      ? alignJoinedBoard(boards,id,edge,first.boardId,first.edge)
+      : alignJoinedBoard(boards,first.boardId,first.edge,id,edge);
+    if(!updated){
+      set({pendingEdgeJoin:null,notice:'Cannot join these edges: board overlap, an existing join, or unsupported alignment.'});
+      return;
+    }
+    const layout=reflowFloatingBoards(updated);
+    if(!preservesWiredBoards(state.document,layout)){
+      set({pendingEdgeJoin:null,
+        notice:'Cannot join boards while soldered wiring would need to move.'});
+      return;
+    }
+    set({...pushDocument(state,{...state.document,boardInstances:layout}),
+      selectedBoardId:id,pendingEdgeJoin:null,notice:null});
+  },
+  detachBoard:(targetId)=>{
+    const state=get();
+    if(state.editSession&&state.editSession.kind!=='board-join'){
+      set({notice:'Accept or discard the active mode before separating boards.'});return;
+    }
+    const boards=assemblyBoards(state.document);
+    const attached=boards.find(board=>board.id===targetId);
+    if(!attached?.joinedTo)return;
+    const updated=reflowFloatingBoards(boards.map(board=>
+      board.id===targetId?{...board,joinedTo:undefined}:board));
+    if(!preservesWiredBoards(state.document,updated)){
+      set({pendingEdgeJoin:null,
+        notice:'Cannot separate boards while soldered wiring would need to move.'});
+      return;
+    }
+    set({...pushDocument(state,{...state.document,
+      boardInstances:updated}),
+      pendingEdgeJoin:null,selectedBoardId:targetId,
+      editSession:state.editSession??newEditSession(state,'board-join'),
+      boardSelectionActive:true,notice:null});
+  },
+  cancelBoardJoin:()=>set({pendingEdgeJoin:null}),
+  setNotice: (notice) => set({ notice }),
+  setShortcutOpen: (shortcutOpen) => set(state=>({
+    shortcutOpen,...(shortcutOpen?{}:{hoveredWireInsertion:null}),
+  })),
+  startWire: (hole) => {
+    if(get().wireCutMode){get().selectHole(hole);return;}
+    if(get().activeWireId){
+      get().connectActiveWire(hole);
+      return;
+    }
+    if(get().tool==='wire'){
+      const occupied=get().document.wires.some(w=>
+        (w.start.boardId===(hole.boardId??PRIMARY_BOARD_ID)&&
+          w.start.hole.column===hole.column&&w.start.hole.row===hole.row)||
+        (w.end.kind==='connected'&&
+          w.end.anchor.boardId===(hole.boardId??PRIMARY_BOARD_ID)&&
+          w.end.anchor.hole.column===hole.column&&
+          w.end.anchor.hole.row===hole.row));
+      if(occupied){get().requestWireAtHole(hole);return;}
+    }
+    set((state) => {
+    const decision=editorDecision(state,'select-hole');
+    if(decision.kind==='reject')return {notice:decision.reason};
+    if (state.tool !== 'wire') {
+      return {...selectTarget({kind:'hole',hole}),
+        activeWireId:null, tool:state.tool==='move'?'select':state.tool };
+    }
+    // Only one conductor may be actively extruded. A second board click must
+    // never silently abandon the current route or create a new wire.
+    if (state.activeWireId) return {};
+    const boards=assemblyBoards(state.document);
+    const owner=boards.find(item=>item.id===(hole.boardId??boards[0].id));
+    if(!owner||!boardHasHole(owner.definition,hole.column,hole.row))
+      return {notice:'The selected hole is not on an available board.'};
+    const anchor=anchorForHole(state.document,hole);
+    if(!anchor)return {notice:'Invalid starting hole.'};
+    const origin=anchorPoint(state.document,anchor);
+    if(!origin)return {notice:'Starting board missing.'};
+    const outward=anchor.face==='bottom'?-1:1;
+    const wire:WirePath={
+      id:crypto.randomUUID(),diameterMm:DEFAULT_WIRE_DIAMETER,
+      points:[origin,[origin[0],origin[1]+outward*DEFAULT_WIRE_DIAMETER*1.9,origin[2]]],
+      start:anchor,end:{kind:'open'},
+    };
+    return {
+      ...pushDocument(state, {
+        ...state.document, wires: [...state.document.wires, wire],
+      }),
+      activeWireId: wire.id,
+      selectedWireId: wire.id,
+      pendingWireVertex:null,hoveredWireInsertion:null,
+      selectedWireSegmentIndex:null,selectedWireSegmentIndices:[],
+      // A freshly created conductor is already in extrusion mode; don't
+      // require another click on its endpoint to restore the default gizmo.
+      selectedWireVertexIndices:[wire.points.length-1],
+      selectedWireVertexIndex:wire.points.length-1,
+      selectedWholeWire:false,
+      selectedHole: null,
+      pendingDisconnectHole:null,
+      notice: null,
+    };
+    });
+  },
+  requestWireAtHole:(hole)=>{
+    const state=get();
+    const matches=state.document.wires.filter(wire=>{
+      const h=wire.start.hole;
+      const primary=wire.start.boardId=== (hole.boardId??PRIMARY_BOARD_ID)&&
+        h.column===hole.column&&h.row===hole.row;
+      const tail=wire.end.kind==='connected'&&
+        wire.end.anchor.boardId===(hole.boardId??PRIMARY_BOARD_ID)&&
+        wire.end.anchor.hole.column===hole.column&&
+        wire.end.anchor.hole.row===hole.row;
+      return primary||tail;
+    });
+    if(matches.length){
+      set({pendingDisconnectHole:hole,
+        activeWireId:null,selectedHole:hole,notice:null});
+      return;
+    }
+    set({pendingDisconnectHole:null});
+    get().startWire(hole);
+  },
+  disconnectWireAtHole:(id)=>{
+    const state=get(),hole=state.pendingDisconnectHole;
+    const wire=state.document.wires.find(w=>w.id===id);
+    if(!hole||!wire||state.tool!=='wire'||state.editSession?.kind!=='wire')return false;
+    const board=hole.boardId??PRIMARY_BOARD_ID;
+    const inHole=(anchor:{boardId:string;hole:{column:number;row:number}})=>
+      anchor.boardId===board&&anchor.hole.column===hole.column&&
+      anchor.hole.row===hole.row;
+    const byEnd=wire.end.kind==='connected'&&inHole(wire.end.anchor);
+    const byStart=inHole(wire.start);
+    if(!byStart&&!byEnd)return false;
+    // If this is the only anchor, the conductor is already open at its
+    // other end. Continue that tip instead of producing a floating wire.
+    const changed:WirePath=byEnd?{...wire,end:{kind:'open'}}:
+      wire.end.kind==='connected'
+        ?{...wire,start:wire.end.anchor,end:{kind:'open'},
+          points:[...wire.points].reverse()}:wire;
+    const without=state.document.wires.map(w=>w.id===id?changed:w);
+    const joints=(state.document.junctions??[]).filter(j=>
+      !(j.kind==='solderedHole'&&j.wireIds.includes(id)&&
+        j.boardId===board&&j.hole.column===hole.column&&
+        j.hole.row===hole.row));
+    set({...pushDocument(state,{...state.document,wires:without,junctions:joints}),
+      activeWireId:id,selectedWireId:id,
+      selectedWireVertexIndices:[changed.points.length-1],
+      selectedWireVertexIndex:changed.points.length-1,
+      selectedWireSegmentIndices:[],selectedWireSegmentIndex:null,
+      selectedWholeWire:false,pendingDisconnectHole:null,selectedHole:null,
+      notice:null});
+    return true;
+  },
+  /** One validated destination resolution, shared by top and underside
+   * clicked-hole completion. No inferred KiCad net is persisted here. */
+  connectActiveWire:(hole)=>{
+    const state=get();
+    if(state.tool!=='wire'||!state.activeWireId||state.wireHandleDragging)return false;
+    const wire=state.document.wires.find(w=>w.id===state.activeWireId);
+    const anchor=anchorForHole(state.document,hole);
+    if(!wire||!anchor||wire.end.kind!=='open')return false;
+    const last=wire.points.at(-1)!,before=wire.points.at(-2)!;
+    const heading=Math.abs(last[2]-before[2])>Math.abs(last[0]-before[0])
+      ?'z' as const:'x' as const;
+    const others=state.document.wires.filter(w=>w.id!==wire.id);
+    const proposal=connectToHole(state.document,wire,anchor,others,heading,
+      componentObstacles(state.document));
+    if(!proposal.route){
+      set({notice:proposal.reason??'No clear route to the destination.'});return false;
+    }
+    if(validatePhysicalProposal(state.document,proposal.route,others,
+      componentObstacles(state.document))||
+      !validJunctionsAfterEdit(state.document,proposal.route)){
+      set({notice:'Destination cannot be connected physically.'});return false;
+    }
+    set({...pushDocument(state,{...state.document,
+      wires:state.document.wires.map(w=>w.id===wire.id?proposal.route!:w)}),
+      activeWireId:null,selectedWireId:wire.id,
+      pendingWireVertex:null,hoveredWireInsertion:null,
+      selectedWireSegmentIndex:null,
+      selectedWireSegmentIndices:[],selectedWireVertexIndices:[],
+      selectedWireVertexIndex:null,selectedWholeWire:false,
+      notice:null});
+    return true;
+  },
+  joinOpenWireEnds:(firstId,secondId)=>{
+    const state=get();
+    if(state.tool!=='wire'||state.editSession?.kind!=='wire'||
+      state.wireHandleDragging||firstId===secondId||
+      state.activeWireId!==firstId)return false;
+    const first=state.document.wires.find(w=>w.id===firstId);
+    const second=state.document.wires.find(w=>w.id===secondId);
+    if(!first||!second||first.end.kind!=='open'||second.end.kind!=='open'){
+      set({notice:'Select an open endpoint of a second wire to join.'});return false;
+    }
+    const others=state.document.wires.filter(w=>
+      w.id!==firstId&&w.id!==secondId);
+    const merged=joinOpenWireEnds(state.document,first,second,others,
+      componentObstacles(state.document));
+    if(!merged.route||validatePhysicalProposal(state.document,merged.route,
+      others,componentObstacles(state.document))){
+      set({notice:merged.reason??'These open wire ends cannot be joined physically.'});
+      return false;
+    }
+    const updated:ProjectDocument={...state.document,wires:[...others,merged.route]};
     const junctions:ElectricalJunction[]=[];
     for(const joint of state.document.junctions??[]){
       if(!joint.wireIds.includes(secondId)){
@@ -451,8 +1406,6 @@ export const useEditor = create<EditorState>((set, get) => ({
       }else{
         const wireIds=[...new Set(joint.wireIds.map(id=>
           id===secondId?firstId:id))];
-        // A direct tap between these same two wires becomes redundant when
-        // the conductors are actually merged.
         if(wireIds.length<2)continue;
         const mapped:ElectricalJunction={...joint,wireIds};
         if(!validJunction(updated,mapped)){
@@ -462,8 +1415,7 @@ export const useEditor = create<EditorState>((set, get) => ({
         junctions.push(mapped);
       }
     }
-    const result:ProjectDocument={...updated,junctions};
-    set({...pushDocument(state,result),
+    set({...pushDocument(state,{...updated,junctions}),
       activeWireId:null,selectedWireId:firstId,
       selectedWireSegmentIndices:[],selectedWireSegmentIndex:null,
       selectedWireVertexIndices:[],selectedWireVertexIndex:null,
@@ -625,17 +1577,15 @@ export const useEditor = create<EditorState>((set, get) => ({
   setHoveredWireInsertion:(wireId,segmentIndex,hit)=>set(state=>{
     if(state.shortcutOpen)return {};
     if(state.tool!=='wire'||state.wireCutMode||state.wireHandleDragging||
-      !wireId||segmentIndex===undefined||!hit){
+      !wireId||segmentIndex===undefined||!hit)
       return state.hoveredWireInsertion?{hoveredWireInsertion:null}:{};
-    }
     const wire=state.document.wires.find(w=>w.id===wireId);
     const point=wire?vertexAtSegment(wire,segmentIndex,hit):null;
     const prev=state.hoveredWireInsertion;
     if(prev?.wireId===wireId&&prev.segmentIndex===segmentIndex&&
-      ((!prev.point&&!point)||
-        (prev.point&&point&&Math.hypot(
-          prev.point[0]-point[0],prev.point[1]-point[1],
-          prev.point[2]-point[2])<.10)))return {};
+      ((!prev.point&&!point)||(prev.point&&point&&Math.hypot(
+        prev.point[0]-point[0],prev.point[1]-point[1],
+        prev.point[2]-point[2])<.10)))return {};
     return {hoveredWireInsertion:{wireId,segmentIndex,point}};
   }),
   canStageHoveredWireVertex:()=>{
@@ -654,17 +1604,13 @@ export const useEditor = create<EditorState>((set, get) => ({
     const inserted=previewInsertedVertex(wire,hover.segmentIndex,hover.point);
     if(!inserted)return false;
     const vertex=hover.segmentIndex+1;
-    set({
-      ...selectTarget({kind:'wire',id:wire.id}),
-      activeWireId:null,
-      selectedWireVertexIndices:[vertex],
-      selectedWireVertexIndex:vertex,
-      selectedWireSegmentIndex:null,selectedWireSegmentIndices:[],
-      selectedWholeWire:false,
+    set({...selectTarget({kind:'wire',id:wire.id}),
+      activeWireId:null,selectedWireVertexIndices:[vertex],
+      selectedWireVertexIndex:vertex,selectedWireSegmentIndex:null,
+      selectedWireSegmentIndices:[],selectedWholeWire:false,
       pendingWireVertex:{wireId:wire.id,segmentIndex:hover.segmentIndex,
         point:inserted.points[vertex]},
-      hoveredWireInsertion:null,shortcutOpen:false,notice:null,
-    });
+      hoveredWireInsertion:null,shortcutOpen:false,notice:null});
     return true;
   },
   editWireSegment:(direction,steps)=>{
@@ -867,6 +1813,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       autoPlacementIssues:[],notice:null,
       placementGesture: null,
       wireHandleDragging:false,
+      pendingWireVertex:null,hoveredWireInsertion:null,
       selectedComponentIds:state.selectedComponentIds.filter(id=>
         previous.kicad?.components.some(c=>c.id===id)),
       selectedComponentId: previous.kicad?.components.some(component =>
@@ -890,6 +1837,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       autoPlacementIssues:[],notice:null,
       placementGesture: null,
       wireHandleDragging:false,
+      pendingWireVertex:null,hoveredWireInsertion:null,
       selectedComponentIds:state.selectedComponentIds.filter(id=>
         next.kicad?.components.some(c=>c.id===id)),
       selectedComponentId: next.kicad?.components.some(component =>
