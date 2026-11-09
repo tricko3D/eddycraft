@@ -93,6 +93,8 @@ interface EditorState {
   selectedWireSegmentIndex: number | null;
   /** Additive segment selections are local to the current physical wire. */
   selectedWireSegmentIndices:number[];
+  selectedWireVertexIndices:number[];
+  selectedWireVertexIndex:number|null;
   selectedWholeWire:boolean;
   wireCutMode:boolean;
   wireCutFirst:SnappedCut|null;
@@ -149,6 +151,7 @@ interface EditorState {
   })=>boolean;
   finishCurrentWire: () => void;
   selectWire: (id: string, segmentIndex?: number, additive?:boolean,whole?:boolean) => void;
+  selectWireVertex:(id:string,vertexIndex:number,additive?:boolean)=>void;
   editWireSegment: (direction:'x'|'y'|'z',steps:number)=>boolean;
   insertSelectedWireBend:()=>boolean;
   removeSelectedWireBend:()=>boolean;
@@ -261,7 +264,8 @@ function exitEditMode() {
     pendingEdgeJoin:null, boardSelectionActive:false, assemblySelected:false,
     selectedComponentId:null, selectedComponentIds:[],
     activeWireId:null, selectedWireId:null, selectedNetId:null, pinLocator:null, selectedWireSegmentIndex:null,
-    selectedWireSegmentIndices:[],selectedWholeWire:false,
+    selectedWireSegmentIndices:[],selectedWireVertexIndices:[],
+    selectedWireVertexIndex:null,selectedWholeWire:false,
     wireCutMode:false,wireCutFirst:null,wireCutDecision:null,
     selectedHole:null, hoveredHole:null,
     shortcutOpen:false, notice:null,
@@ -442,7 +446,8 @@ export const useEditor = create<EditorState>((set, get) => ({
     });
     set({...pushDocument(state,{...doc,junctions:retained}),
       selectedWireId:updated[0].id,selectedWireSegmentIndex:null,
-      selectedWireSegmentIndices:[],selectedWholeWire:false,
+      selectedWireSegmentIndices:[],selectedWireVertexIndices:[],
+  selectedWireVertexIndex:null,selectedWholeWire:false,
       activeWireId:null,wireCutMode:false,wireCutFirst:null,wireCutDecision:null,
       notice:null});
     return true;
@@ -1368,7 +1373,40 @@ export const useEditor = create<EditorState>((set, get) => ({
       activeWireId:state.activeWireId===id?id:null,
       selectedWireSegmentIndex:primary,
       selectedWireSegmentIndices:indices,
+      selectedWireVertexIndices:additive&&state.selectedWireId===id
+        ?state.selectedWireVertexIndices:[],
+      selectedWireVertexIndex:additive&&state.selectedWireId===id
+        ?state.selectedWireVertexIndex:null,
       selectedWholeWire:all,
+      notice:null,
+    };
+  }),
+  selectWireVertex:(id,vertexIndex,additive=false)=>set(state=>{
+    const decision=editorDecision(state,'select-wire');
+    if(decision.kind==='reject')return {notice:decision.reason};
+    const wire=state.document.wires.find(item=>item.id===id);
+    if(!wire||!Number.isInteger(vertexIndex)||vertexIndex<0||
+      vertexIndex>=wire.points.length)return {};
+    if(state.activeWireId&&state.activeWireId!==id)
+      return {notice:'Finish the active wire before selecting another.'};
+    const isOpenEnd=vertexIndex===wire.points.length-1&&wire.end.kind==='open';
+    const previous=state.selectedWireId===id?state.selectedWireVertexIndices:[];
+    const vertices=additive&&state.selectedWireId===id?
+      previous.includes(vertexIndex)
+        ?previous.filter(i=>i!==vertexIndex)
+        :[...previous,vertexIndex].sort((a,b)=>a-b)
+      :[vertexIndex];
+    return {
+      ...selectTarget({kind:'wire',id}),
+      selectedWireVertexIndices:vertices,
+      selectedWireVertexIndex:vertices.includes(vertexIndex)
+        ?vertexIndex:vertices.at(-1)??null,
+      selectedWireSegmentIndices:additive&&state.selectedWireId===id
+        ?state.selectedWireSegmentIndices:[],
+      selectedWireSegmentIndex:additive&&state.selectedWireId===id
+        ?state.selectedWireSegmentIndex:null,
+      selectedWholeWire:false,
+      activeWireId:isOpenEnd&&!additive?id:null,
       notice:null,
     };
   }),
