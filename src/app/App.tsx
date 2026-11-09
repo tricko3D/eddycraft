@@ -13,7 +13,6 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { isDocumentDirty, useEditor } from './store';
-import {redundantWireVertices,mergeRedundantWireVertices} from '../wiring/engine/redundant-vertices';
 import { RECOVERY_DEBOUNCE_MS, writeRecoverySnapshot } from './recovery';
 import { createDocument, holePosition, isProjectDocument, DEFAULT_WIRE_DIAMETER, assemblyBoards } from '../domain/document';
 import type { KiCadImport, WirePath } from '../domain/document';
@@ -110,7 +109,7 @@ const ribbon: Record<RibbonTab, RibbonGroup[]> = {
       { id: 'wire', label: 'Wiring', icon: Cable, help: 'Start a conductor from a board hole' },
       { id: 'move-component', label: 'Move', icon: Move3D,
         help: 'Click a component or footprint to move, or move the selected group' },
-      { id: 'finish-wire', label: 'Finish Wire', icon: Check, help: 'Finish this wire and stay in Wire mode · Space' },
+      { id: 'finish-wire', label: 'Accept Wire Edit', icon: Check, help: 'Accept Wire editing and review straight vertices · Space' },
       { id: 'delete-wire', label: 'Delete Wire', icon: Trash2, help: 'Remove the selected wire · Delete' },
       { id: 'cut-wire', label: 'Pliers', icon: Scissors,
         help: 'Click once to cut, or Shift-click then click again to remove a span. Floating pieces are discarded.' },
@@ -190,33 +189,16 @@ function rememberSkipDiscardEditConfirmation():void {
   catch{/* Private storage disabled, confirmation remains enabled. */}
 }
 
-// The Save warning is part of the app UI, not a native confirmation box,
-// so the user can see and navigate the actual highlighted 3D vertices.
-let saveMergeReviewResolver:((confirmed:boolean)=>void)|null=null;
+// The review belongs to accepting Wire edit mode, never to saving the project.
 function closeSaveMergeReview(confirmed:boolean):void {
-  const resolve=saveMergeReviewResolver;
-  if(!resolve)return;
-  saveMergeReviewResolver=null;
   const state=useEditor.getState();
-  if(confirmed&&state.saveMergeReview){
-    // Do not expose unchanged cubes again while the native file write runs.
-    state.setSaveMergeReview({...state.saveMergeReview,saving:true});
-  }else state.setSaveMergeReview(null);
-  resolve(confirmed);
-}
-async function confirmSaveMergeReview():Promise<boolean> {
-  const vertices=redundantWireVertices(useEditor.getState().document);
-  if(!vertices.length)return true;
-  if(saveMergeReviewResolver)return false;
-  return new Promise<boolean>(resolve=>{
-    saveMergeReviewResolver=resolve;
-    useEditor.getState().setSaveMergeReview({vertices,activeIndex:0});
-  });
+  if(!state.saveMergeReview)return;
+  if(confirmed)state.confirmWireEditMerge();
+  else state.setSaveMergeReview(null);
 }
 
-/** Manual Save writes ONLY to the user-selected project path.
- * Redundant vertex cleanup requires an explicit, reviewable confirmation.
- * If the write fails or is cancelled the live editable points remain intact.
+/** Manual project Save writes the working document without simplifying wires.
+ * The Wire edit checkmark independently reviews redundant vertices.
  */
 async function saveAssembly(): Promise<boolean> {
   if (!isTauri()) throw new Error('Saving requires the ProtoCad desktop application.');
@@ -235,39 +217,17 @@ async function saveAssembly(): Promise<boolean> {
   }
   if (!path) return false;
   const document = useEditor.getState().document;
-  if(!await confirmSaveMergeReview())return false;
-  try {
-    if(useEditor.getState().document!==document){
-      useEditor.getState().setNotice('Project changed during save review. Save again to review the updated vertices.');
-      return false;
-    }
-    const originalRedundant=redundantWireVertices(document);
-    const cleaned=mergeRedundantWireVertices(document);
-    const remaining=redundantWireVertices(cleaned);
-    if(remaining.length){
-      useEditor.getState().setNotice(
-        'Save canceled: some straight wire vertices could not be merged. No changes written.');
-      return false;
-    }
-    await invoke('save_project',{path,contents:JSON.stringify(cleaned,null,2)});
-    if(!useEditor.getState().markSavedMerged(document,cleaned,path)){
-      useEditor.getState().setNotice('Project changed while saving. Review and save again.');
-      return false;
-    }
-    const mergedCount=originalRedundant.length;
-    useEditor.getState().setNotice(mergedCount
-      ?`Saved. Merged ${mergedCount} straight ${mergedCount===1?'vertex':'vertices'}.`
-      :'Project saved.');
-    await writeRecoverySnapshot(cleaned).catch((error: unknown)=>{
-      console.error('ProtoCad recovery snapshot failed:',error);
-    });
-    return true;
-  } finally {
-    // If the native write failed, dismiss the saving state and leave the
-    // original editable vertices untouched for another attempt.
-    if(useEditor.getState().saveMergeReview?.saving)
-      useEditor.getState().setSaveMergeReview(null);
+  await invoke('save_project',{path,contents:JSON.stringify(document,null,2)});
+  if(useEditor.getState().document!==document){
+    useEditor.getState().setNotice('Project changed while saving. Save again to capture the latest edits.');
+    return false;
   }
+  useEditor.getState().markSaved(document,path);
+  useEditor.getState().setNotice('Project saved.');
+  await writeRecoverySnapshot(document).catch((error: unknown)=>{
+    console.error('ProtoCad recovery snapshot failed:',error);
+  });
+  return true;
 }
 
 async function openAssembly(): Promise<boolean> {
@@ -372,7 +332,7 @@ const menus: Record<MenuName, MenuItem[]> = {
   ],
   Tools: [
     { title: 'Wiring', id: 'wire', shortcut: 'W' },
-    { title: 'Finish wire', id: 'finish-wire', shortcut: 'Space' },
+    { title: 'Accept Wire edit', id: 'finish-wire', shortcut: 'Space' },
     { title: 'Delete wire', id: 'delete-wire', shortcut: 'Delete' },
     { separator: true },
     { title: 'Measure', id: 'measure', planned: true },
@@ -1634,7 +1594,10 @@ export function App() {
           placement=>placement.componentId===state.selectedComponentId && !placement.locked))
           requestUnplace(state.selectedComponentId);
         break;
-      case 'finish-wire': state.finishCurrentWire(); break;
+      case 'finish-wire':
+        if(state.editSession?.kind==='wire')state.acceptEditSession();
+        else state.finishCurrentWire();
+        break;
       case 'edit-wire':
         if(state.selectedWireId){
           setInspectorOpen(true);setActiveTab('assembly');
@@ -1761,10 +1724,6 @@ export function App() {
     function onKeyboard(event: KeyboardEvent) {
       if(startupOpen) return; // The startup gate cannot be dismissed by keyboard.
       if(saveMergeReview){
-        if(saveMergeReview.saving){
-          event.preventDefault();
-          return;
-        }
         if(event.key==='Escape')closeSaveMergeReview(false);
         else if(event.key==='ArrowRight'||event.key==='ArrowLeft'){
           const direction=event.key==='ArrowRight'?1:-1;
