@@ -3,7 +3,7 @@ import {ChevronDown,ChevronRight,Check,GitBranch,RefreshCw,Route,RotateCcw,Slide
 import {CadSelect} from '../app/CadSelect';
 import {displayKiCadNetName} from '../domain/kicad-nets';
 import {DEFAULT_ROUTE_SETTINGS,ROUTE_PRESETS,type RouteSettings,type RouteMetric,
-  type RoutePreset,type RouteCandidate,type RouteProgress} from './autorouter';
+  type RoutePreset,type RouteCandidate,type RouteProgress} from './routing-model';
 
 const METRICS:{key:RouteMetric;label:string}[]=[
   {key:'sides',label:'Fewer board sides'},
