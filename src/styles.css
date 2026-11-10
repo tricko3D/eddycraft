@@ -1518,3 +1518,6 @@ button.component-lock-icon:focus-visible {outline:2px solid #3478e8;outline-offs
 .route-result-status {font-size:10px;font-weight:700;line-height:1.35;}
 .route-result-status.complete {color:#286848;}
 .route-result-status.partial {color:#9b671c;}
+
+.route-results-warning {display:block;color:#91631f;font-size:10px;
+  line-height:1.5;padding:5px 0 7px;}
