@@ -1,0 +1,138 @@
+import {describe,expect,it} from 'vitest';
+import {createDocument, type KiCadComponent, type KiCadImport, type PhysicalFootprint} from './document';
+import {applyKiCadSource,compareKiCadSources} from './kicad-sync';
+
+const part=(id:string,reference:string,footprint='Lib:Part'):KiCadComponent=>({
+  id,reference,value:'10k',footprint,libraryId:'Device:R',
+  sheetPath:'/main',pins:{'1':'GND','2':'VCC'},
+});
+const footprint=(padNumber='1'):PhysicalFootprint=>({
+  id:'Lib:Part',anchorPad:padNumber,boundsMm:[0,0,5,5],
+  pads:[{number:padNumber,kind:'thru_hole',shape:'circle',atMm:[0,0],
+    rotationDeg:0,sizeMm:[1,1],drillMm:[.7,.7],layers:['*.Cu']}],
+  graphics:[],models:[],
+});
+const source=(components:KiCadComponent[]=[part('uuid-1','R1')]):KiCadImport=>({
+  sourcePath:'/my/project.kicad_pro',schematicPath:'/my/project.kicad_sch',
+  cliVersion:'10.0',components,
+  footprints:{'Lib:Part':footprint()},
+  sheets:[{id:'main',name:'main',svg:'<svg/>',locations:[]}],netCount:2,
+});
+const assembly=()=>{
+  const project=createDocument();
+  project.kicad=source();
+  return project;
+};
+
+describe('KiCad source comparison and safe physical merge',()=>{
+  it('matches UUIDs, not references, after a reference rename',()=>{
+    const project=assembly();
+    const refreshed=source([part('uuid-1','R42')]);
+    const diff=compareKiCadSources(project.kicad!,refreshed,project);
+    expect(diff.conflicts).toEqual([]);
+    expect(diff.changes.filter(c=>c.entity==='component')).toEqual([
+      expect.objectContaining({kind:'modified',label:'R1 → R42'}),
+    ]);
+  });
+
+  it('reports new and removed identities even if a new part reuses R1',()=>{
+    const project=assembly();
+    const refreshed=source([part('uuid-2','R1')]);
+    const diff=compareKiCadSources(project.kicad!,refreshed,project);
+    expect(diff.changes.filter(c=>c.entity==='component').map(c=>c.kind).sort())
+      .toEqual(['added','removed']);
+  });
+
+  it('preserves untouched physical entities and produces one source change',()=>{
+    const project=assembly();
+    const refreshed=source([part('uuid-1','R1'),part('uuid-2','R2')]);
+    const beforeWires=project.wires,beforeBoards=project.boardInstances;
+    project.netColors={GND:'#111111'};
+    project.componentBoardAssignments={'uuid-1':'board-primary'};
+    const next=applyKiCadSource(project,refreshed);
+    expect(next).not.toBe(project);
+    expect(next.kicad).toBe(refreshed);
+    expect(next.boardInstances).toBe(beforeBoards);
+    expect(next.wires).toBe(beforeWires);
+    expect(next.netColors).toBe(project.netColors);
+    expect(next.componentBoardAssignments).toBe(project.componentBoardAssignments);
+    expect(project.kicad?.components).toHaveLength(1);
+  });
+
+  it('flags a removed component when placed, without deleting the placement',()=>{
+    const project=assembly();
+    project.placements=[{componentId:'uuid-1',anchorHole:{column:1,row:1},
+      boardId:'board-primary',rotationQuarterTurns:0,side:'top'}];
+    const refreshed=source([]);
+    const diff=compareKiCadSources(project.kicad!,refreshed,project);
+    expect(diff.conflicts).toEqual([expect.objectContaining({
+      id:'component:uuid-1',kind:'removed',
+    })]);
+    expect(()=>applyKiCadSource(project,refreshed)).toThrow(/conflict/);
+    expect(project.placements).toHaveLength(1);
+  });
+
+  it('also protects unplaced components with an explicit board assignment',()=>{
+    const project=assembly();
+    project.componentBoardAssignments={'uuid-1':'board-primary'};
+    const diff=compareKiCadSources(project.kicad!,source([]),project);
+    expect(diff.conflicts.map(c=>c.id)).toContain('component:uuid-1');
+  });
+
+  it('blocks footprint identity changes on placed components',()=>{
+    const project=assembly();
+    project.placements=[{componentId:'uuid-1',anchorHole:{column:2,row:2},
+      boardId:'board-primary',rotationQuarterTurns:0,side:'top'}];
+    const refreshed=source([part('uuid-1','R1','New:Footprint')]);
+    expect(compareKiCadSources(project.kicad!,refreshed,project).conflicts
+      .map(c=>c.id)).toContain('component:uuid-1');
+  });
+
+  it('blocks footprint pad geometry changes for placed components',()=>{
+    const project=assembly();
+    project.placements=[{componentId:'uuid-1',anchorHole:{column:2,row:2},
+      boardId:'board-primary',rotationQuarterTurns:0,side:'top'}];
+    const refreshed=source();
+    refreshed.footprints!['Lib:Part']=footprint('2');
+    expect(compareKiCadSources(project.kicad!,refreshed,project).conflicts
+      .map(c=>c.id)).toContain('footprint:Lib:Part');
+  });
+
+  it('allows net reassignment, reports pad/net changes and preserves wiring',()=>{
+    const project=assembly();
+    project.placements=[{componentId:'uuid-1',anchorHole:{column:2,row:2},
+      boardId:'board-primary',rotationQuarterTurns:0,side:'top'}];
+    const updated=part('uuid-1','R1');
+    updated.pins={'1':'SIGNAL','2':'VCC'};
+    const refreshed=source([updated]);
+    const diff=compareKiCadSources(project.kicad!,refreshed,project);
+    expect(diff.conflicts).toEqual([]);
+    expect(diff.changes).toEqual(expect.arrayContaining([
+      expect.objectContaining({entity:'pad',label:'R1 pad 1'}),
+      expect.objectContaining({entity:'net',label:'SIGNAL'}),
+    ]));
+    const next=applyKiCadSource(project,refreshed);
+    expect(next.placements).toBe(project.placements);
+    expect(next.wires).toBe(project.wires);
+    expect(next.kicad!.components[0].pins['1']).toBe('SIGNAL');
+  });
+
+  it('compares schematic artwork and does not reapply identical snapshots',()=>{
+    const project=assembly();
+    expect(compareKiCadSources(project.kicad!,source(),project).changes).toEqual([]);
+    expect(applyKiCadSource(project,source())).toBe(project);
+    const modified=source();modified.sheets[0].svg='<svg id="new"/>';
+    expect(compareKiCadSources(project.kicad!,modified,project).changes)
+      .toContainEqual(expect.objectContaining({entity:'sheet',kind:'modified'}));
+  });
+
+  it('rejects another source and duplicate component identities',()=>{
+    const project=assembly();
+    const other=source();other.sourcePath='/other/project.kicad_pro';
+    expect(compareKiCadSources(project.kicad!,other,project).conflicts)
+      .toContainEqual(expect.objectContaining({id:'identity:source'}));
+    const duplicate=source([part('same','R1'),part('same','R2')]);
+    expect(compareKiCadSources(project.kicad!,duplicate,project).conflicts)
+      .toContainEqual(expect.objectContaining({id:'identity:duplicate'}));
+  });
+});
