@@ -7,6 +7,8 @@ import {convertCameraProjection,resizeOrthographicCamera,
   type CameraProjection} from './camera-projection';
 import { BoardsScene } from './BoardsScene';
 import { Wires } from './Wires';
+import {AutoRoutePreview} from './AutoRoutePreview';
+import type {PhysicalWire} from '../wiring/model/wire';
 import { ElectricalOverlay } from './ElectricalOverlay';
 import {visibleCadIntersections,cadCandidates,selectionKey,
   type CadSelection} from '../cad-interaction/selection-resolver';
@@ -47,6 +49,7 @@ export interface CameraCommand {
 export type BoardProjector = (clientX:number,clientY:number)=>BoardProjection|null;
 
 interface Workspace3DProps {
+  routePreview?: readonly PhysicalWire[];
   visibility: AssemblyVisibility;
   displayStyle: AssemblyDisplayStyle;
   projection:CameraProjection;
@@ -315,7 +318,7 @@ function ViewportReady({onReady}:{onReady:()=>void}) {
 }
 
 function Scene({ visibility, displayStyle, projection, cameraCommand, navigationInput, viewSide,
-  onViewportReady, viewportEpoch, onComponentMenu, onProjector,zoomLocked }:
+  onViewportReady, viewportEpoch, onComponentMenu, onProjector,zoomLocked,routePreview }:
   Omit<Workspace3DProps,'onToggleProjection'> & {viewSide:CameraViewSide;
     onViewportReady:()=>void;viewportEpoch:string;zoomLocked:boolean}) {
   const manipulating = useEditor(state => Boolean(state.placementGesture));
@@ -334,6 +337,7 @@ function Scene({ visibility, displayStyle, projection, cameraCommand, navigation
       {(visibility.wires||reviewingWireVertices) &&
         <Wires displayStyle={displayStyle} showSolder={visibility.solder}/>}
       <ElectricalOverlay showAirwires={visibility.airwires}/>
+      {routePreview?.length ? <AutoRoutePreview wires={routePreview}/> : null}
       {(visibility.components || visibility.footprintComponentSide ||
         visibility.footprintSolderSide) && <PlacedComponents
           displayStyle={displayStyle} showComponents={visibility.components}
@@ -361,7 +365,7 @@ function Scene({ visibility, displayStyle, projection, cameraCommand, navigation
 }
 
 export function Workspace3D({ visibility, displayStyle, projection, onToggleProjection,
-  cameraCommand, navigationInput, onComponentMenu, onProjector }: Workspace3DProps) {
+  cameraCommand, navigationInput, onComponentMenu, onProjector,routePreview }: Workspace3DProps) {
   const [viewSide,setViewSide]=useState<CameraViewSide>('component');
   const preferWires=useEditor(state=>state.tool==='wire');
   const preferredWireId=useEditor(state=>state.tool==='wire'
@@ -546,7 +550,7 @@ export function Workspace3D({ visibility, displayStyle, projection, onToggleProj
           onViewportReady={()=>onViewportReady(viewportEpoch)}
           viewportEpoch={viewportEpoch} zoomLocked={Boolean(overlap)}
           onComponentMenu={onComponentMenu}
-          onProjector={handleProjector} />
+          onProjector={handleProjector} routePreview={routePreview} />
       </Canvas>
       </ViewportErrorBoundary>
       {overlap&&<OverlapPicker state={overlap} project={project}
