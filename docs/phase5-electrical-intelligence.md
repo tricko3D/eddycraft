@@ -1,5 +1,7 @@
 # Phase 5: electrical intelligence implementation
 
+> **Historical Phase 5 proposal, superseded by the consolidated [Phase 5.33 V2](phase5.33-wire-system-v2.md) on the `phase5` branch.** The current public UI uses hole-based solder connections and branching, not the advanced Inspector solder-tap and bend-control flows described below. This document is retained as design history, not as the current acceptance contract.
+
 Status: **implemented for review on PR #19**, based on the accepted dev baseline.
 Not merged or marked product-owner accepted. Electrical correctness must be
 checked in representative native single-board and joined-board assemblies
