@@ -1096,7 +1096,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       autoPlacementIssues:result.unplaced,placementGesture:null,
       tool:state.editSession?.kind==='move'?'move':'select',
       notice:`Placed ${result.fitted} selected components on boards.`+
-        (result.staged?` ${result.staged} staged beside the assembly; consider a larger board.`:'')});
+        (result.staged?` ${result.staged} staged beside the circuit; consider a larger board.`:'')});
     return result.placed;
   },
   unplaceComponents:(componentIds)=>{
@@ -1275,7 +1275,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     const decision=editorDecision(state,'modify-board');
     if(decision.kind==='reject'){set({notice:decision.reason});return;}
     if(assemblyBoards(state.document).length>=32){
-      set({notice:'An assembly supports a maximum of 32 boards.'});
+      set({notice:'A circuit supports a maximum of 32 boards.'});
       return;
     }
     const next=createAdditionalBoard(state.document,definition);
@@ -2066,7 +2066,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     // An interrupted session has no trusted manual save path. Force Save As
     // and a dirty-state close prompt, without overwriting any saved project.
     get().setDocument(document,null);
-    set({savedSnapshot:'',notice:'Recovery restored. Save the assembly to choose its file location.'});
+    set({savedSnapshot:'',notice:'Recovery restored. Save the circuit to choose its file location.'});
   },
   undo: () => set((state) => {
     const decision=editorDecision(state,'undo');
