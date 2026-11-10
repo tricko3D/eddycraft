@@ -675,10 +675,12 @@ fn rise_cross_settle(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
         let distance=(a[0]-b[0]).abs()+(a[2]-b[2]).abs();
         // Leave at least two pitches of low wire either side of a lift.
         // This is intentional hysteresis, not a repeated one-hole wave.
-        let steps=(distance/pitch).floor() as usize;
+        // Cap the cheap pass. The deeper grid search remains responsible
+        // for arbitrary long-span routing and precision obstacle weaving.
+        let steps=((distance/pitch).floor() as usize).min(16);
         if steps<6{continue}
         let low=max_y(boards,face,0,settings);
-        for level in 1..available_levels(settings).min(4){
+        for level in 1..available_levels(settings).min(3){
             let high=max_y(boards,face,level,settings);
             let coord=|index:usize,y:f64|->P{
                 let t=index as f64/steps as f64;
@@ -876,6 +878,7 @@ fn assess(input:&Request,wires:&[Routed])->Plan{
     let mut transitions=HashMap::<String,HashSet<Face>>::new();
     let mut length=0.;let mut bends=0;
     let mut elevated_level_cost=0.;
+    let mut elevated_run_cost=0.;
     let mut method_cost=0.;
     for route in wires{
         let w=&route.wire;sides.insert(w.start.face);
@@ -903,6 +906,18 @@ fn assess(input:&Request,wires:&[Routed])->Plan{
         // straight run to the next height. Charge for elevation even when
         // only one physical level is used.
         elevated_level_cost+=max_extra as f64*(12.+input.settings.weights.levels*2.0);
+        // Long unsupported overpasses are physically harder to assemble.
+        // A return to board clearance should win when it gives a sustained
+        // level-zero run, not after a single pad pitch.
+        for span in w.points.windows(2){
+            let horizontal=(span[0][0]-span[1][0]).abs()+
+                (span[0][2]-span[1][2]).abs();
+            if horizontal<EPS{continue}
+            let middle=(span[0][1]+span[1][1])/2.;
+            let extra=((middle-first_level).abs()/step).round() as usize;
+            elevated_run_cost+=horizontal*extra as f64*
+                (2.+input.settings.weights.levels*.03);
+        }
         for p in w.points.iter().skip(1).take(w.points.len().saturating_sub(2))
           .filter(|p|(p[1]-surface).abs()>EPS){
             levels.entry(w.start.face).or_default().insert((p[1]*100.).round() as i64);
@@ -941,7 +956,7 @@ fn assess(input:&Request,wires:&[Routed])->Plan{
     let score=remaining as f64*1_000_000.+
         stats.sides.saturating_sub(1) as f64*w.sides*3.+
         stats.levels.saturating_sub(1) as f64*w.levels*1.7+
-        elevated_level_cost+method_cost+
+        elevated_level_cost+elevated_run_cost+method_cost+
         bends as f64*w.bends*0.48+
         stats.transitions as f64*w.transitions*2.2+
         length*w.length*0.045;
@@ -1139,6 +1154,15 @@ fn route_cost(input:&Request,w:&Wire)->f64{
         .map(|p|((p[1]-base).abs()/step).round() as usize)
         .max().unwrap_or(0);
     cost+=height as f64*(12.+input.settings.weights.levels*1.6);
+    for span in w.points.windows(2){
+        let horizontal=(span[0][0]-span[1][0]).abs()+
+            (span[0][2]-span[1][2]).abs();
+        if horizontal<EPS{continue}
+        let average_y=(span[0][1]+span[1][1])/2.;
+        let extra=((average_y-base).abs()/step).round() as usize;
+        cost+=horizontal*extra as f64*
+            (2.+input.settings.weights.levels*.03);
+    }
     let method=if w.solder_bridge_start.is_some(){"solderBridge"}
         else if w.construction.as_deref()==Some("bareWire"){"bareWire"}
         else{"sharedJoint"};
