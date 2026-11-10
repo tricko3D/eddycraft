@@ -616,12 +616,18 @@ fn grid(boards:&[Board],a:P,b:P)->(Vec<f64>,Vec<f64>){
     let margin=boards.iter().map(|b|b.pitch_mm).fold(2.54,f64::min)*4.;
     xs.extend([a[0].min(b[0])-margin,a[0].max(b[0])+margin]);
     zs.extend([a[2].min(b[2])-margin,a[2].max(b[2])+margin]);
+    // With quarter-turn boards, each axis depends on only one lattice
+    // coordinate. Scanning the columns and rows separately gives exactly
+    // the same search lanes as the Cartesian product, in O(C+R) rather
+    // than O(C*R). This matters when probing many contour alternatives.
     for board in boards{
         for i in 0..board.columns{
-            for j in 0..board.rows{
-                let [x,z]=board.xz(&Hole{column:i,row:j});
-                xs.push(x);zs.push(z);
-            }
+            let [x,z]=board.xz(&Hole{column:i,row:0});
+            xs.push(x);zs.push(z);
+        }
+        for j in 0..board.rows{
+            let [x,z]=board.xz(&Hole{column:0,row:j});
+            xs.push(x);zs.push(z);
         }
     }
     xs.sort_by(f64::total_cmp);xs.dedup_by(|x,y|(*x-*y).abs()<EPS);
