@@ -38,6 +38,7 @@ function SolderHoleAction({position,kind,label,onActivate}:{
   useEffect(()=>()=>{document.body.style.cursor='';},[]);
   const branch=kind==='branch';
   return <group position={position}
+    userData={{cadOccluder:true}}
     onPointerOver={event=>{event.stopPropagation();setHovered(true);
       document.body.style.cursor='pointer';}}
     onPointerOut={event=>{event.stopPropagation();setHovered(false);
