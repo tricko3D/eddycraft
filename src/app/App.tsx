@@ -33,7 +33,7 @@ import {beginLoading} from './loading-tasks';
 import {allowLoadingPaint,handOffProjectLoad,cancelProjectLoad} from './project-load-lifecycle';
 import {LoadingStatus} from './LoadingStatus';
 import { MissingFootprintDialog, type FootprintRepairResult } from './MissingFootprintDialog';
-import { prepareProjectModels, prioritizeFootprint, clearModelResources, retryProjectModel } from '../viewport/model-assets';
+import { prepareProjectModels, prioritizeFootprint, clearModelResources, retryProjectModel, useModelAssets } from '../viewport/model-assets';
 import { Workspace3D } from '../viewport/Workspace3D';
 import { AssemblyViewControls } from './AssemblyViewControls';
 import { BoardLibraryDialog } from './BoardLibraryDialog';
@@ -1441,6 +1441,11 @@ export function App() {
 
   const project = useEditor((state) => state.document);
   const kicad = project.kicad;
+  const modelRecords=useModelAssets(state=>state.records);
+  const missingRouteModels=(project.placements??[]).filter(placement=>{
+    const part=kicad?.components.find(component=>component.id===placement.componentId);
+    return Boolean(part&&modelRecords[part.footprint]?.status!=='ready');
+  }).length;
   const [routeSettings,setRouteSettings]=useState<RouteSettings>(() => {
     try {
       const saved=window.localStorage.getItem('protocad.route.preferences.v1');
@@ -1473,7 +1478,7 @@ export function App() {
     ?rankedRouteCandidates.find(c=>c.id===routeSelectedId)??null:null;
   const routePreviewValid=useMemo(()=>Boolean(activeRoute&&
     candidateValid(project,activeRoute,componentObstacles(project))),
-    [activeRoute,project]);
+    [activeRoute,project,modelRecords]);
   const routePreview=routePreviewValid?activeRoute:null;
   const startRouteGeneration=useCallback(()=>{
     if(useEditor.getState().editSession){
@@ -2304,6 +2309,7 @@ export function App() {
                   onGenerate={startRouteGeneration} busy={routeBusy}
                   onCancel={cancelRouteGeneration}
                   nets={netsForBrowser(project).filter(n=>n.kind==='net').map(n=>n.id)}
+                  missingModelCount={missingRouteModels}
                   cacheMessage={routeRun?.key===routeKey?'Previous alternatives retained in memory.':null}/>}
             </div>
             <ResizeGrip direction="left" onResize={setBrowserWidth} />
