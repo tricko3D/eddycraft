@@ -689,7 +689,6 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
               options={[{value:'all',label:'All pins'},
                 {value:'connected',label:'Connected'},
                 {value:'unconnected',label:'Unconnected'}]}/>
-   </select>
           </div>
           {expanded.nets&&flatNets&&filteredPinEntries.map(({netId,pin,unconnected})=>
             <div key={netId+':'+pin.componentId+':'+pin.number}
