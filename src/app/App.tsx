@@ -13,7 +13,8 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { isDocumentDirty, useEditor } from './store';
-import { RECOVERY_DEBOUNCE_MS, writeRecoverySnapshot } from './recovery';
+import { RECOVERY_DEBOUNCE_MS, writeRecoverySnapshot, discardRecoverySnapshot,
+  listRecoverySnapshots, readRecoverySnapshot, type RecoveryEntry } from './recovery';
 import { createDocument, holePosition, isProjectDocument, DEFAULT_WIRE_DIAMETER, assemblyBoards } from '../domain/document';
 import type { KiCadImport, ProjectDocument, WirePath } from '../domain/document';
 import {compareKiCadSources,type KiCadSourceDiff} from '../domain/kicad-sync';
@@ -228,8 +229,10 @@ async function saveAssembly(): Promise<boolean> {
   }
   useEditor.getState().markSaved(document,path);
   useEditor.getState().setNotice('Project saved.');
-  await writeRecoverySnapshot(document).catch((error: unknown)=>{
-    console.error('ProtoCad recovery snapshot failed:',error);
+  // A successful manual save supersedes the recovery copy; the queued
+  // deletion waits for any older snapshot write to finish.
+  await discardRecoverySnapshot(document.id).catch((error: unknown)=>{
+    console.error('ProtoCad recovery cleanup failed:',error);
   });
   return true;
 }
@@ -1221,6 +1224,15 @@ export function App() {
   const [startupOpen,setStartupOpen]=useState(true);
   const [startupBusy,setStartupBusy]=useState(false);
   const [startupError,setStartupError]=useState<string|null>(null);
+  const [recoveries,setRecoveries]=useState<RecoveryEntry[]>([]);
+  useEffect(()=>{
+    if(!isTauri()||!startupOpen)return;
+    let active=true;
+    void listRecoverySnapshots()
+      .then(entries=>{if(active)setRecoveries(entries);})
+      .catch(error=>reportAppEvent('WARN','recovery-list',error));
+    return ()=>{active=false;};
+  },[startupOpen]);
   const [browserOpen, setBrowserOpen] = useState(() => window.innerWidth >= 780);
   const [inspectorOpen, setInspectorOpen] = useState(() => window.innerWidth >= 1150);
   const [browserWidth, setBrowserWidth] = useState(265);
@@ -1464,6 +1476,8 @@ export function App() {
     observedDocument.current = project;
     if (!isTauri()) return;
     const timer = window.setTimeout(() => {
+      // Do not recreate a recovery copy when Save completed during debounce.
+      if(!isDocumentDirty(useEditor.getState()))return;
       void writeRecoverySnapshot(project).catch((error: unknown) => {
         const reason = error instanceof Error ? error.message : String(error);
         console.error('Recovery snapshot failed:', reason);
@@ -1651,6 +1665,49 @@ export function App() {
       reportAppEvent('ERROR','open-project-startup',error);
       setStartupError(error instanceof Error?error.message:String(error));
     }finally{setStartupBusy(false);}
+  },[startupBusy]);
+
+  const restoreRecovery=useCallback(async(projectId:string)=>{
+    if(startupBusy||importInProgress.current)return;
+    setStartupBusy(true);setStartupError(null);
+    const task=beginLoading('Restoring interrupted assembly',{priority:25,blocking:true});
+    let transferred=false;
+    try{
+      const contents=await readRecoverySnapshot(projectId);
+      const value:unknown=JSON.parse(contents);
+      if(!isProjectDocument(value)||!value.kicad?.sourcePath)
+        throw new Error('Recovery snapshot is not a valid linked assembly.');
+      task.setLabel('Preparing recovered assembly');
+      await allowLoadingPaint();
+      useEditor.getState().restoreRecoveryDocument(value);
+      handOffProjectLoad(useEditor.getState().document,task);
+      transferred=true;
+      setActiveTab('assembly');
+      setStartupOpen(false);
+    }catch(error){
+      reportAppEvent('ERROR','recovery-restore',error);
+      setStartupError(error instanceof Error?error.message:String(error));
+    }finally{
+      if(!transferred)cancelProjectLoad(task);
+      setStartupBusy(false);
+    }
+  },[startupBusy]);
+
+  const discardRecovery=useCallback(async(projectId:string)=>{
+    if(startupBusy)return;
+    try{
+      const answer=await message(
+        'Discard this private recovery copy? Manually saved project files are unaffected.',{
+          title:'Discard recovery',kind:'warning',
+          buttons:{yes:'Discard',no:'Keep'},
+        });
+      if(answer!=='Yes'&&answer!=='Discard')return;
+      await discardRecoverySnapshot(projectId);
+      setRecoveries(current=>current.filter(entry=>entry.projectId!==projectId));
+    }catch(error){
+      setStartupError('Could not discard recovery: '+
+        (error instanceof Error?error.message:String(error)));
+    }
   },[startupBusy]);
 
   const refreshKiCad=useCallback(async()=>{
@@ -2034,9 +2091,11 @@ export function App() {
   return (
     <div className={startupOpen?"cad-app startup-active":"cad-app"}>
       {startupOpen && <StartupDialog
-        busy={startupBusy} error={startupError}
+        busy={startupBusy} error={startupError} recoveries={recoveries}
         onNew={()=>{void startNewProject();}}
-        onOpen={()=>{void startExistingProject();}}/>}
+        onOpen={()=>{void startExistingProject();}}
+        onRestore={id=>{void restoreRecovery(id);}}
+        onDiscard={id=>{void discardRecovery(id);}}/>}
       <Header onCommand={runCommand} showGrid={showGrid} browserOpen={browserOpen}
         inspectorOpen={inspectorOpen} navigationPreference={navigationPreference}
         navigationInput={navigationInput} startup={startupOpen} />
