@@ -18,7 +18,6 @@ import {SCISSORS_CURSOR} from '../wiring/ui/scissors-cursor';
 import {PENCIL_CURSOR} from '../wiring/ui/pencil-cursor';
 import { PlacedComponents } from './PlacedComponents';
 import {ViewportErrorBoundary} from './ViewportErrorBoundary';
-import {CameraNormalGizmo} from './CameraNormalGizmo';
 import {CAD_AXIS_LABELS,CAD_AXIS_COLORS} from './cad-axis-labels';
 import {beginLoading,type LoadingSession} from '../app/loading-tasks';
 import {finishProjectLoad,placedModelReadiness,
@@ -316,8 +315,8 @@ function ViewportReady({onReady}:{onReady:()=>void}) {
 }
 
 function Scene({ visibility, displayStyle, projection, cameraCommand, navigationInput, viewSide,
-  onToggleSide, onViewportReady, viewportEpoch, onComponentMenu, onProjector,zoomLocked }:
-  Omit<Workspace3DProps,'onToggleProjection'> & {viewSide:CameraViewSide;onToggleSide:()=>void;
+  onViewportReady, viewportEpoch, onComponentMenu, onProjector,zoomLocked }:
+  Omit<Workspace3DProps,'onToggleProjection'> & {viewSide:CameraViewSide;
     onViewportReady:()=>void;viewportEpoch:string;zoomLocked:boolean}) {
   const manipulating = useEditor(state => Boolean(state.placementGesture));
   const wireHandleDragging=useEditor(state=>state.wireHandleDragging);
@@ -356,8 +355,6 @@ function Scene({ visibility, displayStyle, projection, cameraCommand, navigation
             labels={CAD_AXIS_LABELS} labelColor="#ffffff" />
         </group>
       </GizmoHelper>
-      {/* Independent camera-anchored 3D mesh: no rotating GizmoHelper parent. */}
-      <CameraNormalGizmo side={viewSide} onToggle={onToggleSide}/>
       <ViewportReady key={viewportEpoch} onReady={onViewportReady}/>
     </>
   );
@@ -546,7 +543,7 @@ export function Workspace3D({ visibility, displayStyle, projection, onToggleProj
         <Scene visibility={visibility} displayStyle={displayStyle}
           projection={projection}
           cameraCommand={cameraCommand} navigationInput={navigationInput} viewSide={viewSide}
-          onToggleSide={onToggleSide} onViewportReady={()=>onViewportReady(viewportEpoch)}
+          onViewportReady={()=>onViewportReady(viewportEpoch)}
           viewportEpoch={viewportEpoch} zoomLocked={Boolean(overlap)}
           onComponentMenu={onComponentMenu}
           onProjector={handleProjector} />
@@ -562,6 +559,20 @@ export function Workspace3D({ visibility, displayStyle, projection, onToggleProj
           'Switch to perspective projection'}
         onClick={onToggleProjection}>
         {projection==='perspective'?<Box size={20}/>:<Scan size={20}/>} 
+      </button>
+      <button type="button" className="cad-side-toggle"
+        aria-label={viewSide==='component'?'View solder side':'View component side'}
+        aria-pressed={viewSide==='solder'}
+        title={viewSide==='component'?'Flip to solder side':'Flip to component side'}
+        onClick={onToggleSide}>
+        <svg width="20" height="20" viewBox="0 0 24 24"
+          fill="none" stroke="currentColor" strokeWidth="1.8"
+          strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect x="4" y="10.5" width="16" height="3" rx=".65"/>
+          {viewSide==='component'
+            ?<path d="M12 9V3m-3 3 3-3 3 3"/>
+            :<path d="M12 15v6m-3-3 3 3 3-3"/>}
+        </svg>
       </button>
       </CadPickContext.Provider>
     </div>
