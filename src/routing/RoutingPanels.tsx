@@ -1,8 +1,8 @@
 import {useMemo,useState} from 'react';
-import {ChevronDown,ChevronRight,Check,GitBranch,RefreshCw,Route,RotateCcw,SlidersHorizontal,X} from 'lucide-react';
+import {ChevronDown,ChevronRight,Check,GitBranch,RefreshCw,Route,RotateCcw,SlidersHorizontal,X,GripVertical} from 'lucide-react';
 import {CadSelect} from '../app/CadSelect';
 import {displayKiCadNetName} from '../domain/kicad-nets';
-import {DEFAULT_ROUTE_SETTINGS,ROUTE_PRESETS,type RouteSettings,type RouteMetric,
+import {DEFAULT_ROUTE_SETTINGS,ROUTE_PRESETS,normalizeTechniqueOrder,type RouteTechnique,type RouteSettings,type RouteMetric,
   type RoutePreset,type RouteCandidate,type RouteProgress} from './routing-model';
 
 const METRICS:{key:RouteMetric;label:string}[]=[
@@ -19,6 +19,11 @@ const STYLES:{id:Exclude<RoutePreset,'custom'>;label:string}[]=[
   {id:'single',label:'Single Side'},
   {id:'compact',label:'Compact'},
 ];
+const TECHNIQUES:Record<RouteTechnique,{label:string;difficulty:number;description:string}>={
+  bareWire:{label:'Bare wire',difficulty:1,description:'Straight exposed conductor, no diagonal runs'},
+  solderBridge:{label:'Adjacent-pad solder bridge',difficulty:2,description:'Up to four cardinal neighbours around one pad, five connected pads in a cross'},
+  sharedJoint:{label:'Shared solder joint',difficulty:3,description:'Up to four wires per pad, one incoming wire from each cardinal direction'},
+};
 const FIELD_RANGE=(n:number)=>Number.isFinite(n)?n:0;
 function RoutingSearchProgress({progress,compact=false}:{
   progress:RouteProgress|null;compact?:boolean;
@@ -59,6 +64,20 @@ export function RoutingManagerPanel({settings,onChange,onGenerate,busy,onCancel,
     progress:RouteProgress|null}){
   const [advanced,setAdvanced]=useState(false);
   const [constraints,setConstraints]=useState(false);
+  const [dragTechnique,setDragTechnique]=useState<RouteTechnique|null>(null);
+  const order=normalizeTechniqueOrder(settings.techniqueOrder);
+  const moveTechnique=(from:RouteTechnique,to:RouteTechnique)=>{
+    if(from===to)return;
+    const next=order.filter(value=>value!==from);
+    next.splice(next.indexOf(to),0,from);
+    onChange({...settings,techniqueOrder:next});
+  };
+  const stepTechnique=(technique:RouteTechnique,delta:number)=>{
+    const index=order.indexOf(technique),destination=index+delta;
+    if(destination<0||destination>=order.length)return;
+    const next=[...order];[next[index],next[destination]]=[next[destination],next[index]];
+    onChange({...settings,techniqueOrder:next});
+  };
   const update=<K extends keyof RouteSettings>(key:K,value:RouteSettings[K])=>
     onChange({...settings,[key]:value});
   const choose=(preset:Exclude<RoutePreset,'custom'>)=>
@@ -86,6 +105,47 @@ export function RoutingManagerPanel({settings,onChange,onGenerate,busy,onCancel,
             onClick={()=>choose(option.id)}>{option.label}</button>)}
         </div>
         {settings.preset==='custom'&&<small>Custom weighting</small>}
+      </section>
+      <section className="route-section route-techniques">
+        <strong>Connection technique priority</strong>
+        <small>Drag to reorder. The first compatible physical method is preferred.
+          Arrow keys on the handles also reorder the list.</small>
+        <div className="route-technique-list" role="list" aria-label="Routing method priority">
+          {order.map((technique,index)=>{
+            const item=TECHNIQUES[technique];
+            return <div key={technique} role="listitem"
+              className={'route-technique'+(dragTechnique===technique?' dragging':'')}
+              onDragOver={event=>event.preventDefault()}
+              onDrop={event=>{
+                event.preventDefault();
+                if(dragTechnique)moveTechnique(dragTechnique,technique);
+                setDragTechnique(null);
+              }}>
+              <button type="button" className="route-technique-handle"
+                draggable aria-label={item.label+', position '+(index+1)+
+                  '. Drag or press up/down arrows to change priority'}
+                onDragStart={event=>{
+                  event.dataTransfer.effectAllowed='move';
+                  event.dataTransfer.setData('text/plain',technique);
+                  setDragTechnique(technique);
+                }}
+                onDragEnd={()=>setDragTechnique(null)}
+                onKeyDown={event=>{
+                  if(event.key==='ArrowUp'||event.key==='ArrowDown'){
+                    event.preventDefault();
+                    stepTechnique(technique,event.key==='ArrowUp'?-1:1);
+                  }
+                }}><GripVertical size={17}/></button>
+              <span className="route-technique-index">{index+1}</span>
+              <span className="route-technique-copy"><b>{item.label}</b>
+                <small>{item.description}</small></span>
+              <span className="route-technique-difficulty"
+                title="Estimated relative difficulty when assembling by hand">
+                {item.difficulty}/5
+              </span>
+            </div>;
+          })}
+        </div>
       </section>
       <section className="route-section">
         <button type="button" className="route-disclosure"
