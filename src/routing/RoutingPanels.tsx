@@ -214,8 +214,12 @@ export function RoutingResultsPanel({candidates,selectedId,onSelect,onApply,onGe
     {selected&&<div className="route-results-footer">
       <span>{selected.stats.unrouted>0?'Previewing partial':'Previewing complete'} alternative
         {' '}{candidates.findIndex(c=>c.id===selectedId)+1}</span>
+      {selected.stats.unrouted>0&&<span className="route-results-warning">
+        This is not a complete circuit route. Remaining airwires will stay visible
+        and can be routed in another pass.
+      </span>}
       <button type="button" className="route-primary" disabled={busy||stale}
-        onClick={onApply}>Apply selected solution</button>
+        onClick={onApply}>{selected.stats.unrouted>0?'Apply partial routing':'Apply complete routing'}</button>
     </div>}
   </aside>;
 }
