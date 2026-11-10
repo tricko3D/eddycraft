@@ -3,6 +3,7 @@ mod assets;
 mod recovery;
 mod logging;
 mod input_devices;
+mod routing;
 
 use std::fs;
 use std::path::PathBuf;
@@ -56,6 +57,7 @@ fn open_proto_devtools(app: tauri::AppHandle) -> Result<(), String> {
 pub fn run() {
     tauri::Builder::default()
         .manage(kicad::watch::SourceWatchState::default())
+        .manage(routing::RoutingRuntime::default())
 .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             if let Err(error) = logging::initialize(app.handle()) {
@@ -65,6 +67,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_health,
+            routing::run_autorouter,
+            routing::cancel_autorouter,
             open_proto_devtools,
             input_devices::detect_pointing_devices,
             save_project,
