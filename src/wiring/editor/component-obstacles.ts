@@ -21,11 +21,18 @@ export function componentObstacles(project:ProjectDocument):readonly ComponentOb
   for(const placement of project.placements??[]){
     const component=componentWorldMeshes(project,placement,records);
     if(!component||component.bounds.isEmpty())continue;
-    obstacles.push({
-      componentId:component.id,
-      min:[component.bounds.min.x,component.bounds.min.y,component.bounds.min.z],
-      max:[component.bounds.max.x,component.bounds.max.y,component.bounds.max.z],
-    });
+    // Never replace an entire multi-part component with one giant AABB.
+    // Such a box marks the real air gaps between header pins, heatsinks and
+    // modules as solid, even when a wire fits through those gaps. Each mesh
+    // remains conservatively enclosed by its own world-space bounding box.
+    for(const mesh of component.meshes){
+      if(mesh.bounds.isEmpty())continue;
+      obstacles.push({
+        componentId:component.id,
+        min:[mesh.bounds.min.x,mesh.bounds.min.y,mesh.bounds.min.z],
+        max:[mesh.bounds.max.x,mesh.bounds.max.y,mesh.bounds.max.z],
+      });
+    }
   }
   previous={project,records,obstacles};
   return obstacles;
