@@ -183,6 +183,10 @@ export interface ProjectDocument {
   /** Explicit board destinations retained before components are placed. */
   componentBoardAssignments?:Record<string,string>;
   wires: WirePath[];
+  /** Physical wires needing review after accepted KiCad pin/net changes. */
+  sourceMismatchWireIds?: string[];
+  /** Original component/pad/net contacts to detect a restored KiCad connection. */
+  sourceMismatchContacts?: Record<string,string[]>;
   /** User-authored solder contacts. Missing on pre-Phase-5 project files. */
   junctions?: ElectricalJunction[];
   /** Per-assembly net display colours, independent of the read-only KiCad source. */
@@ -432,6 +436,18 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
   }
   if(new Set(candidate.wires.map(wire=>wire?.id)).size!==candidate.wires.length)
     return false;
+  if(candidate.sourceMismatchWireIds!==undefined &&
+    (!Array.isArray(candidate.sourceMismatchWireIds)||
+      new Set(candidate.sourceMismatchWireIds).size!==candidate.sourceMismatchWireIds.length||
+      !candidate.sourceMismatchWireIds.every(id=>typeof id==='string'&&
+        candidate.wires!.some(wire=>wire?.id===id))))return false;
+  if(candidate.sourceMismatchContacts!==undefined&&
+    (!candidate.sourceMismatchContacts||typeof candidate.sourceMismatchContacts!=='object'||
+      Array.isArray(candidate.sourceMismatchContacts)||
+      !Object.entries(candidate.sourceMismatchContacts).every(([id,contacts])=>
+        candidate.wires!.some(wire=>wire?.id===id)&&
+        Array.isArray(contacts)&&contacts.length>0&&
+        contacts.every(contact=>typeof contact==='string'&&contact.length>0))))return false;
   return candidate.wires.every((wire)=>{
     // Capture the endpoint before entering the board callback. TypeScript
     // can then narrow this discriminated union across the nested closure.

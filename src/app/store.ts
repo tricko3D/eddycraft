@@ -20,6 +20,7 @@ import {preservesWiredBoards} from '../domain/wire-board-invariants';
 import {electricalForProject} from '../domain/electrical';
 import {connectToHole,joinOpenWireEnds,detachConnectedEnd,anchorForHole,anchorPoint} from '../wiring/engine/connections';
 import {isRoutableKiCadNet} from '../domain/kicad-nets';
+import {applyKiCadSource} from '../domain/kicad-sync';
 import {componentObstacles} from '../wiring/editor/component-obstacles';
 import {extrudeWire,headingOf,validatePhysicalProposal} from '../wiring/engine/routing';
 import {displaceSegment,displaceSegmentGroup,insertBend,removeBend,snappedWireVertex,previewInsertedVertex} from '../wiring/engine/segments';
@@ -136,6 +137,8 @@ interface EditorState {
   updateGroupGesture:(operation:GroupOperation)=>void;
   flipSelectedGroup:()=>boolean;
   importKiCad: (data: KiCadImport) => void;
+  applyKiCadRefresh: (data: KiCadImport, unplaceForConflicts?:readonly string[]) => boolean;
+  acknowledgeWireSourceMismatch: (wireId:string) => void;
   resolveKiCadFootprints: (result: {
     footprints: Record<string, PhysicalFootprint>;
     missing: MissingFootprint[];
@@ -197,6 +200,7 @@ interface EditorState {
   placeAll:(options?:PlaceAllOptions,replaceExisting?:boolean)=>void;
   placeAllAsync:(options?:PlaceAllOptions,replaceExisting?:boolean)=>Promise<void>;
   setDocument: (document: ProjectDocument, path?: string | null) => void;
+  restoreRecoveryDocument: (document: ProjectDocument) => void;
   undo: () => void;
   redo: () => void;
 }
@@ -257,6 +261,19 @@ function newEditSession(state:EditorState,kind:EditMode):EditSession {
 }
 function pushDocument(state: EditorState, document: ProjectDocument) {
   if(document===state.document)return {document};
+  // Source mismatch warnings persist until acknowledged, even if a vertex
+  // moves. Deleting the corresponding wire removes only its stale annotation.
+  if(document.wires!==state.document.wires &&
+    (document.sourceMismatchWireIds?.length||document.sourceMismatchContacts)){
+    const ids=new Set(document.wires.map(wire=>wire.id));
+    document={...document,
+      sourceMismatchWireIds:document.sourceMismatchWireIds?.filter(id=>ids.has(id)),
+      sourceMismatchContacts:document.sourceMismatchContacts
+        ?Object.fromEntries(Object.entries(document.sourceMismatchContacts)
+          .filter(([id])=>ids.has(id)))
+        :undefined,
+    };
+  }
   // Every edit mode owns its own per-operation history. The global project
   // history is frozen until Accept commits the session as one atomic entry.
   if(state.editSession)
@@ -1112,6 +1129,50 @@ export const useEditor = create<EditorState>((set, get) => ({
   unplaceSelectedComponent:()=>{
     const id=get().selectedComponentId;
     if(id)get().unplaceComponents([id]);
+  },
+  applyKiCadRefresh:(data,unplaceForConflicts=[])=>{
+    const state=get();
+    if(state.editSession||state.placementGesture||state.wireHandleDragging){
+      set({notice:'Finish or discard the current edit before synchronizing KiCad.'});
+      return false;
+    }
+    try{
+      const updated=applyKiCadSource(state.document,data,unplaceForConflicts);
+      if(updated===state.document)return false;
+      const validIds=new Set(data.components.map(c=>c.id));
+      const validNets=new Set(data.components.flatMap(c=>Object.values(c.pins)));
+      set({...pushDocument(state,updated),
+        selectedComponentIds:state.selectedComponentIds.filter(id=>validIds.has(id)),
+        selectedComponentId:state.selectedComponentId&&validIds.has(state.selectedComponentId)
+          ?state.selectedComponentId:null,
+        selectedNetId:state.selectedNetId&&validNets.has(state.selectedNetId)
+          ?state.selectedNetId:null,
+        pinLocator:state.pinLocator&&validIds.has(state.pinLocator.componentId)
+          ?state.pinLocator:null,
+        autoPlacementIssues:[],
+        notice:unplaceForConflicts.length
+          ?'KiCad synchronized. Affected components were explicitly unplaced; wires remain for review. Undo is available.'
+          :'KiCad changes accepted. Physical wires preserved; electrical checks refreshed.',
+      });
+      return true;
+    }catch(error){
+      set({notice:error instanceof Error?error.message:String(error)});
+      return false;
+    }
+  },
+  acknowledgeWireSourceMismatch:(wireId)=>{
+    const state=get();
+    if(state.editSession||state.placementGesture||state.wireHandleDragging){
+      set({notice:'Finish the current edit before acknowledging this warning.'});
+      return;
+    }
+    if(!state.document.sourceMismatchWireIds?.includes(wireId))return;
+    const original=Object.fromEntries(Object.entries(
+      state.document.sourceMismatchContacts??{}).filter(([id])=>id!==wireId));
+    set({...pushDocument(state,{...state.document,
+      sourceMismatchWireIds:state.document.sourceMismatchWireIds.filter(id=>id!==wireId),
+      sourceMismatchContacts:Object.keys(original).length?original:undefined}),
+      notice:'Wire source mismatch acknowledged. Undo is available.'});
   },
   importKiCad: (data) => set((state) => ({
     ...pushDocument(state, { ...state.document, kicad: data }),
@@ -2000,6 +2061,12 @@ export const useEditor = create<EditorState>((set, get) => ({
     editSession:null,shortcutOpen:false,tool:'select',pendingMoveTarget:false,
     wireCutMode:false,wireVertexMode:false,wireCutFirst:null,notice:null,
     });
+  },
+  restoreRecoveryDocument:(document)=>{
+    // An interrupted session has no trusted manual save path. Force Save As
+    // and a dirty-state close prompt, without overwriting any saved project.
+    get().setDocument(document,null);
+    set({savedSnapshot:'',notice:'Recovery restored. Save the assembly to choose its file location.'});
   },
   undo: () => set((state) => {
     const decision=editorDecision(state,'undo');
