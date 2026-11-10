@@ -1913,6 +1913,52 @@ mod tests{
         assert!(flat_score<raised_score,
             "a modest level-zero bend should rank ahead of an elevated crossing");
     }
+    #[test] fn full_board_contour_escapes_obstacle_beyond_five_pitches(){
+        let mut r=request();
+        r.boards[0].columns=35;
+        r.boards[0].rows=55;
+        r.boards[0].width_mm=100.;
+        r.boards[0].depth_mm=150.;
+        let from=anchor(10,19);
+        let to=anchor(20,5);
+        let b=&r.boards[0];
+        let left=b.xz(&Hole{column:3,row:8})[0];
+        let right=b.xz(&Hole{column:31,row:8})[0];
+        let near=b.xz(&Hole{column:3,row:16})[1];
+        let far=b.xz(&Hole{column:3,row:8})[1];
+        let blocker=Box3{
+            min:[left,-2.35,far],
+            max:[right,-1.5,near],
+        };
+        assert!(direct_at_level(&r.boards,&[blocker.clone()],&[],
+            &r.settings,&from,&to,0,"direct",0).is_none());
+        let w=dogleg_at_level(&r.boards,&[blocker.clone()],&[],
+            &r.settings,&from,&to,0,"contour",0)
+            .expect("full width corridor must beat giving up on the low level");
+        assert!(full_valid(&r.boards,&[blocker],&[],&w,
+            r.settings.clearance_mm));
+        let baseline=max_y(&r.boards,Face::Bottom,0,&r.settings);
+        assert!(w.points.iter().skip(1).take(w.points.len()-2)
+            .all(|p|(p[1]-baseline).abs()<EPS));
+        assert!(w.points.iter().any(|p|
+            p[0]<left-1.||p[0]>right+1.),
+            "the safe route must go beyond the wide obstacle");
+    }
+    #[test] fn three_turn_contour_can_remain_low_over_multiple_pitches(){
+        let mut r=request();
+        r.boards[0].columns=35;r.boards[0].rows=55;
+        r.boards[0].width_mm=100.;r.boards[0].depth_mm=150.;
+        let from=anchor(32,7);
+        let to=anchor(22,22);
+        let w=contour_three_turn(&r.boards,&[],&[],
+            &r.settings,&from,&to,0,"three")
+            .expect("a three-turn low-level contour should be searchable");
+        assert!(full_valid(&r.boards,&[],&[],&w,r.settings.clearance_mm));
+        assert!(w.points.len()>=5);
+        let baseline=max_y(&r.boards,Face::Bottom,0,&r.settings);
+        assert!(w.points.iter().skip(1).take(w.points.len()-2)
+            .all(|p|(p[1]-baseline).abs()<EPS));
+    }
     #[test] fn level_zero_sits_near_board_without_intersecting_solid(){
         let r=request();
         let clearance=r.settings.diameter_mm/2.+r.settings.clearance_mm;
