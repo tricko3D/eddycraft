@@ -230,8 +230,10 @@ async function saveAssembly(): Promise<boolean> {
   }
   useEditor.getState().markSaved(document,path);
   useEditor.getState().setNotice('Project saved.');
-  // A manual save never deletes private recovery history. Older restore points
-  // remain available for seven days and are independent from this file.
+  // Manual saves also create a private restore point. Failure cannot undo
+  // a successful Save: it only means this optional recovery copy is missing.
+  await writeRecoverySnapshot(document).catch(error=>
+    reportAppEvent('WARN','recovery-after-save',error));
   return true;
 }
 
