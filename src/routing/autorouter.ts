@@ -23,6 +23,8 @@ export interface RouteSettings {
   diameterMm:number;
   clearanceMm:number;
   alternatives:number;
+  /** Search time in seconds, focused on completing and repairing candidates. */
+  budgetSeconds:number;
   scope:'all'|'selected';
   selectedNet:string|null;
 }
@@ -69,6 +71,7 @@ export const ROUTE_PRESETS:Record<Exclude<RoutePreset,'custom'>,RouteWeights>={
 export const DEFAULT_ROUTE_SETTINGS:RouteSettings={
   preset:'easy',weights:{...ROUTE_PRESETS.easy},side:'both',maxLevels:4,
   maximumHeightMm:8,diameterMm:.54,clearanceMm:.12,alternatives:5,
+  budgetSeconds:90,
   scope:'all',selectedNet:null,
 };
 
@@ -77,7 +80,7 @@ export const DEFAULT_ROUTE_SETTINGS:RouteSettings={
 export function physicalRoutingKey(document:ProjectDocument):string {
   return JSON.stringify({
     // Keep alternatives from an older solver out of this iteration's cache.
-    solverVersion:'p7-connectivity-v2',
+    solverVersion:'p7-search-v3',
     id:document.id,boards:assemblyBoards(document),placements:document.placements,
     components:document.kicad?.components.map(c=>[c.id,c.pins,c.footprint]),
     footprints:document.kicad?.footprints,
@@ -253,15 +256,23 @@ function searchFace(document:ProjectDocument,from:WireAnchor,to:WireAnchor,
   // Fast path tests ALL allowed height levels, so a failed direct route
   // is meaningful before committing to the expensive 3D maze search.
   if(option.fastOnly)return null;
-  const first:Cell={x:sx,z:sz,level:seed%Math.min(levels,2),direction:2};
+  const first:Cell={x:sx,z:sz,level:seed%levels,direction:2};
   const scores=new Map<string,number>([[cellId(first),0]]);
   const previous=new Map<string,string>();
   const cells=new Map<string,Cell>([[cellId(first),first]]);
   const queue=new MinQueue<{id:string;cost:number}>();
   queue.push({id:cellId(first),cost:0},0);
-  const minCost=.008+settings.weights.length*.0003;
+  // Previously A* charged ~4.05 for a bend and ~5.6 for a level
+  // transition, but only ~0.0125 per mm of travel. That made rising one
+  // level equivalent to hundreds of millimetres of detour, so A* exhausted
+  // its node budget instead of using a legitimate second/third layer.
+  // Work in equivalent millimetres. Preferences nudge the geometry but
+  // cannot make physical clearance transitions effectively impossible.
+  const lengthWeight=1+settings.weights.length/200;
+  const bendWeight=.6+settings.weights.bends/100*2.4;
+  const elevationWeight=.3+settings.weights.levels/100*1.5;
   const heuristic=(v:Cell)=>(Math.abs(xs[v.x]-end[0])+
-    Math.abs(zs[v.z]-end[2]))*minCost;
+    Math.abs(zs[v.z]-end[2]))*lengthWeight;
   // Broad-phase AABBs avoid thousands of exact segment-distance checks
   // against wiring on the opposite side of a large perfboard.
   const occupiedBounds=occupied.map(wire=>{
@@ -328,12 +339,11 @@ function searchFace(document:ProjectDocument,from:WireAnchor,to:WireAnchor,
       const a=point(here),b=point(next);
       if(!edgeClear(a,b))continue;
       const distance=Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
-      const bend=here.direction!==axis?settings.weights.bends*.045:0;
-      const height=axis===2?settings.weights.levels*.07:0;
-      const lengthCost=distance*(.008+settings.weights.length*.0003);
-      const sideBias=(from.face==='top'?seed%2:1-seed%2)*.1;
-      const seedBias=((next.x*17+next.z*7+seed*11)%13)*.0002;
-      const nextCost=cost+lengthCost+bend+height+sideBias*.0005+seedBias;
+      const bend=here.direction!==axis?bendWeight:0;
+      const height=axis===2?elevationWeight:0;
+      const lengthCost=distance*lengthWeight;
+      const seedBias=((next.x*17+next.z*7+seed*11)%13)*.00002;
+      const nextCost=cost+lengthCost+bend+height+seedBias;
       const nid=cellId(next);
       if(nextCost>=(scores.get(nid)??Infinity)-1e-8)continue;
       scores.set(nid,nextCost);previous.set(nid,current.id);cells.set(nid,next);
@@ -556,7 +566,8 @@ export function generateRoutingAlternatives(document:ProjectDocument,
   settings:RouteSettings,obstacles:readonly ComponentObstacle[]=[],
   callbacks:RouteCallbacks={}):RouteGeneration{
   const started=Date.now();
-  const budgetMs=Math.max(500,Math.min(120000,callbacks.budgetMs??20000));
+  const budgetMs=Math.max(500,Math.min(600000,
+    callbacks.budgetMs??(settings.budgetSeconds??90)*1000));
   const deadline=started+budgetMs;
   const limit=Math.max(1,Math.min(10,settings.alternatives));
   const attempts=Math.max(7,limit*3);
