@@ -1375,6 +1375,13 @@ button.component-lock-icon:focus-visible {outline:2px solid #3478e8;outline-offs
   border-radius:5px;color:#875623;font-size:11px;}
 .kicad-sync-conflict p {margin:4px 0 0;line-height:1.45;}
 .kicad-sync-change .kicad-sync-blocker {margin-top:6px;color:#a34830;font-weight:600;}
+
+.kicad-sync-resolve {margin-top:9px;border:1px solid #bac7d6;border-radius:5px;
+  background:#f7fbff;color:#345572;padding:7px 10px;cursor:pointer;
+  font:600 11px inherit;}
+.kicad-sync-resolve:hover {background:#eef5fd;border-color:#82a6cf;}
+.kicad-sync-resolve.chosen {border-color:#83af9a;background:#eef9f0;color:#276048;}
+.kicad-sync-resolve:focus-visible {outline:2px solid #3679c9;outline-offset:2px;}
 .kicad-sync-dialog .phase4-modal-footer {gap:9px;}
 .kicad-sync-dialog .phase4-modal-footer span {margin-right:auto;}
 
