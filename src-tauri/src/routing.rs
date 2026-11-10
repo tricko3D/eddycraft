@@ -307,6 +307,13 @@ fn segment_valid(board:&[Board],obstacles:&[Box3],wires:&[Wire],
                 [w[0][0].min(w[1][0]),w[0][1].min(w[1][1]),w[0][2].min(w[1][2])],
                 [w[0][0].max(w[1][0]),w[0][1].max(w[1][1]),w[0][2].max(w[1][2])],
                 pad){continue}
+            // Cardinal bridge arms may meet at the same solder pad.
+            // Capacity and directional uniqueness are verified by full_valid.
+            if shared&&bridge_site.is_some()&&other.solder_bridge_start.is_some()&&
+               j+2==other.points.len()&&
+               (0..3).all(|k|(b[k]-w[1][k]).abs()<EPS){
+                continue
+            }
             if shared&&bridge_site.is_some()&&axis(a,b)!=Some(1)&&
                axis(w[0],w[1])==Some(1)&&terminal&&
                [a,b].iter().any(|p| (p[0]-w[0][0]).abs()<EPS&&
