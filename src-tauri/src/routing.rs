@@ -1836,6 +1836,43 @@ mod tests{
         assert!(flat_score<raised_score,
             "a modest level-zero bend should rank ahead of an elevated crossing");
     }
+    #[test] fn level_zero_sits_near_board_without_intersecting_solid(){
+        let r=request();
+        let clearance=r.settings.diameter_mm/2.+r.settings.clearance_mm;
+        let board=&r.boards[0];
+        let y=max_y(&r.boards,Face::Bottom,0,&r.settings);
+        assert!((y-(-board.thickness_mm-0.06-clearance)).abs()<EPS);
+        let above=max_y(&r.boards,Face::Bottom,1,&r.settings);
+        assert!(above<y,"higher levels move away from the substrate");
+    }
+    #[test] fn clears_local_obstacle_then_returns_to_board_without_waves(){
+        let r=request();
+        let a=anchor(1,4);
+        let b=anchor(10,4);
+        let start=anchor_point(&r.boards,&a).unwrap();
+        let end=anchor_point(&r.boards,&b).unwrap();
+        let mid=(start[0]+end[0])/2.;
+        let blocker=Box3{
+            min:[mid-0.2,-2.35,start[2]-0.2],
+            max:[mid+0.2,-1.5,start[2]+0.2],
+        };
+        assert!(direct_at_level(&r.boards,&[blocker.clone()],&[],
+            &r.settings,&a,&b,0,"low",0).is_none());
+        let w=rise_cross_settle(&r.boards,&[blocker.clone()],&[],
+            &r.settings,&a,&b,0,"relief")
+            .expect("a temporary high section must clear the obstacle");
+        assert!(full_valid(&r.boards,&[blocker],&[],
+            &w,r.settings.clearance_mm));
+        let low=max_y(&r.boards,Face::Bottom,0,&r.settings);
+        let high=max_y(&r.boards,Face::Bottom,1,&r.settings);
+        assert!(w.points.windows(2).any(|p|
+            (p[0][1]-low).abs()<EPS&&(p[1][1]-low).abs()<EPS&&
+            (p[0][0]-p[1][0]).abs()>r.boards[0].pitch_mm));
+        assert!(w.points.iter().any(|p|(p[1]-high).abs()<EPS));
+        let vertical=w.points.windows(2).filter(|p|
+            (p[0][1]-p[1][1]).abs()>EPS).count();
+        assert_eq!(vertical,4,"pad leads plus one rise and one descent");
+    }
     #[test] fn direct_route_is_collision_free(){
         let r=request();let w=straightforward(
             &r.boards,&r.obstacles,&[],&r.settings,
