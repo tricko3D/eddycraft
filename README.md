@@ -41,9 +41,9 @@ The desktop backend automatically inventories OS input devices (Apple HID on mac
 
 Settings provides Automatic, Mouse and Trackpad navigation modes, persisted across restarts. Auto prefers Mouse when both device types are detected. Because a synthesized WebView pointer event cannot always be attributed to its source device, the override remains useful for mixed setups.
 
-## Assembly visibility and display modes
+## Circuit visibility and display modes
 
-The **eye** control in the 3D Assembly tab independently toggles the Footprint component side, Footprint solder side, Components, Wires, Board and Grid. Virtual footprints are visible on the solder side by default. The **cube** control selects Shaded, Unshaded, Wireframe or See Through. See Through combines translucent surfaces with CAD-style geometric feature outlines. These are per-device view preferences, not changes to project geometry.
+The **eye** control in the 3D Circuit tab independently toggles the Footprint component side, Footprint solder side, Components, Wires, Board and Grid. Virtual footprints are visible on the solder side by default. The **cube** control selects Shaded, Unshaded, Wireframe or See Through. See Through combines translucent surfaces with CAD-style geometric feature outlines. These are per-device view preferences, not changes to project geometry.
 
 ## macOS setup and packaging
 
