@@ -1765,13 +1765,13 @@ export function App() {
       if(useEditor.getState().document.kicad?.sourcePath!==sourcePath)return;
       void refreshKiCadRef.current();
     });
-    void invoke<void>('start_kicad_watch',{sourcePath})
-      .catch(error=>reportAppEvent('WARN','kicad-watch-start',error));
+    const started=invoke<number>('start_kicad_watch',{sourcePath});
+    void started.catch(error=>reportAppEvent('WARN','kicad-watch-start',error));
     return ()=>{
       disposed=true;
       void listener.then(unlisten=>unlisten())
         .catch(error=>reportAppEvent('WARN','kicad-watch-listener',error));
-      void invoke<void>('stop_kicad_watch')
+      void started.then(lease=>invoke<void>('stop_kicad_watch',{lease}))
         .catch(error=>reportAppEvent('WARN','kicad-watch-stop',error));
     };
   },[project.id,kicad?.sourcePath,startupOpen]);
