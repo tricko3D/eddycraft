@@ -1919,6 +1919,26 @@ mod tests{
         assert!(flat_score<raised_score,
             "a modest level-zero bend should rank ahead of an elevated crossing");
     }
+    #[test] fn sparse_grid_preserves_every_pad_on_quarter_turn_boards(){
+        let mut r=request();
+        r.boards[0].columns=35;
+        r.boards[0].rows=55;
+        let a=anchor(1,1);
+        let b=anchor(28,40);
+        for turns in 0..4{
+            r.boards[0].rotation_quarter_turns=turns;
+            let pa=anchor_point(&r.boards,&a).unwrap();
+            let pb=anchor_point(&r.boards,&b).unwrap();
+            let (xs,zs)=grid(&r.boards,pa,pb);
+            for col in 0..r.boards[0].columns{
+                for row in 0..r.boards[0].rows{
+                    let [x,z]=r.boards[0].xz(&Hole{column:col,row});
+                    assert!(xs.iter().any(|v|(x-v).abs()<EPS));
+                    assert!(zs.iter().any(|v|(z-v).abs()<EPS));
+                }
+            }
+        }
+    }
     #[test] fn full_board_contour_escapes_obstacle_beyond_five_pitches(){
         let mut r=request();
         r.boards[0].columns=35;
