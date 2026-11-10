@@ -1132,7 +1132,8 @@ fn realize_topology(input:&Request,topology:&Topology,seed:u64,
     // search maze. A difficult edge cannot starve an otherwise easy circuit.
     let retry_count=if input.settings.deep_search{5}else{2};
     let mut unresolved=Vec::new();
-    for index in failed.into_iter().take(retry_count){
+    let mut failed_iter=failed.into_iter();
+    for index in failed_iter.by_ref().take(retry_count){
         if !shared.active(){unresolved.push(index);continue}
         let edge=&topology.edges[index];
         let id=format!("rust-fork-deep-{}-{}-{}",seed,edge.net,index);
@@ -1146,8 +1147,8 @@ fn realize_topology(input:&Request,topology:&Topology,seed:u64,
     }
     // Keep unsolved edges past the A* probe cap in topology feedback.
     let mut all_unresolved=unresolved;
-    // Failed edges not attempted above are also important for refinement.
-    // (They are retained by the iterator rather than silently discarded.)
+    // Unattempted edges still feed back into the next topology mutation.
+    all_unresolved.extend(failed_iter);
     costed.sort_by(|a,b|b.0.total_cmp(&a.0));
     let placed=prune_unproductive(input,&placed);
     Realized{
@@ -1500,6 +1501,56 @@ mod tests{
             weights:Weights{sides:80.,levels:80.,bends:90.,transitions:70.,
                 congestion:70.,length:15.},technique_order:default_techniques(),
         }}
+    }
+    #[test] fn topology_plans_explicit_forks_before_any_wire_search(){
+        let mut r=request();
+        r.nets[0].groups=vec![vec![anchor(1,1)],vec![anchor(2,2)],
+            vec![anchor(8,2)],vec![anchor(2,8)],vec![anchor(8,8)]];
+        let topology=plan_topology(&r,2);
+        let forks=topology.nodes.iter().enumerate().filter_map(|(index,node)|
+            (!node.terminal).then_some(index)).collect::<Vec<_>>();
+        assert!(!forks.is_empty(),"a multi-terminal net must plan real forks");
+        assert_eq!(topology.edges.len(),topology.nodes.len()-1);
+        for index in forks{
+            let degree=topology.edges.iter().filter(|e|e.a==index||e.b==index)
+                .count();
+            assert!((3..=4).contains(&degree),
+                "forks must join multiple branches, within solder capacity");
+            let site=&topology.nodes[index].anchors[0];
+            assert!(!r.pin_pads.iter().any(|p|p.board_id==site.board_id&&
+                p.hole==site.hole));
+        }
+    }
+    #[test] fn topology_revision_changes_failed_forks_and_preserves_all_nets(){
+        let mut r=request();
+        r.nets[0].groups=vec![vec![anchor(1,1)],vec![anchor(2,2)],
+            vec![anchor(8,2)],vec![anchor(2,8)],vec![anchor(8,8)]];
+        r.nets.push(Net{id:"OTHER".into(),groups:vec![
+            vec![anchor(5,6)],vec![anchor(10,10)]]});
+        r.pin_pads.push(NetPad{board_id:"b".into(),
+            hole:Hole{column:5,row:5},net_id:"OTHER".into()});
+        let topology=plan_topology(&r,2);
+        let fork=topology.nodes.iter().position(|n|!n.terminal)
+            .expect("fork exists");
+        let index=topology.edges.iter().position(|e|e.a==fork||e.b==fork)
+            .expect("a fork has a planned wire");
+        let feedback=Realized{plan:assess(&r,&[]),
+            failed:vec![index],costly:vec![]};
+        let revised=refine_topology(&r,&topology,&feedback,0);
+        assert_ne!(topology.nodes[fork].anchors[0].hole,
+            revised.nodes[fork].anchors[0].hole);
+        assert_eq!(topology.edges.len(),revised.edges.len());
+        assert_eq!(topology.nodes.len(),revised.nodes.len());
+        assert!(revised.nodes[fork].anchors[0].hole!=Hole{column:5,row:5},
+            "fork must not move onto a foreign net pad");
+    }
+    #[test] fn topology_baseline_has_no_artificial_forks(){
+        let mut r=request();
+        r.nets[0].groups=vec![vec![anchor(1,1)],vec![anchor(2,2)],
+            vec![anchor(8,2)],vec![anchor(2,8)]];
+        let baseline=plan_topology(&r,0);
+        assert!(baseline.nodes.iter().all(|node|node.terminal));
+        assert_eq!(baseline.edges.len(),3);
     }
     #[test] fn multi_terminal_connectivity_is_counted_from_native_wire_endpoints(){
         let mut req=request();
