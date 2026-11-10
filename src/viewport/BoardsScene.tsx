@@ -35,6 +35,7 @@ function BoardEdgeHandle({position,joining,selected,dimmed,onClick}:{
   useEffect(()=>()=>{document.body.style.cursor='';},[]);
   const opacity=dimmed?0.26:1;
   return <group position={position} scale={[1.5,1.5,1.5]}
+    userData={{cadOccluder:true}}
     onPointerOver={event=>{event.stopPropagation();document.body.style.cursor='pointer';}}
     onPointerOut={event=>{event.stopPropagation();document.body.style.cursor='';}}
     onClick={event=>{event.stopPropagation();onClick();}}>
