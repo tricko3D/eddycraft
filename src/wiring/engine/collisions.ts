@@ -258,6 +258,21 @@ export function validateWireProposal(
   const allow=(other:PhysicalWire,i:number,j:number):boolean=>{
     const a=wire.points[i],b=wire.points[i+1];
     const c=other.points[j],d=other.points[j+1];
+    // Different cardinal solder bridges may meet at their shared centre pad.
+    // The approach-capacity check below forbids duplicate directions.
+    if(wire.solderBridgeStart&&other.solderBridgeStart&&
+      i===wire.points.length-2&&j===other.points.length-2&&
+      sameAnchor(wire,other)){
+      const shared=[a,b].find(p=>[c,d].some(q=>
+        Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2])<EPS));
+      if(shared){
+        const directions=[wire.start,...(wire.end.kind==='connected'?[wire.end.anchor]:[])]
+          .filter(anchor=>[other.start,...(other.end.kind==='connected'?
+            [other.end.anchor]:[])].some(site=>sameHole(anchor,site)));
+        if(directions.some(anchor=>approach(wire,anchor)!==approach(other,anchor)))
+          return true;
+      }
+    }
     if(wire.solderBridgeStart&&i===wire.points.length-2&&
       axisOf(a,b)!==1&&axisOf(c,d)===1&&sharedEndSegment(other,j)){
       const sites=[wire.solderBridgeStart,wire.end.kind==='connected'?
