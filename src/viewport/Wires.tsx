@@ -77,6 +77,19 @@ void main() {
 `;
 
 
+/** Red/white source mismatch stripe, independent of the normal net colour. */
+const SOURCE_WARNING_FRAGMENT = `
+varying vec2 vHatchUv;
+uniform float uLengthMm;
+void main() {
+  float stripe = floor(vHatchUv.y * max(uLengthMm / 1.2, 1.0) +
+    vHatchUv.x * 7.0);
+  vec3 red = vec3(0.95, 0.10, 0.14);
+  vec3 white = vec3(1.0, 1.0, 1.0);
+  gl_FragColor = vec4(mod(stripe, 2.0) < 1.0 ? red : white, 1.0);
+}
+`;
+
 interface WireSegmentProps {
   start: Vec3;
   end: Vec3;
@@ -85,6 +98,7 @@ interface WireSegmentProps {
   /** Stable interaction radius, unaffected by hover or selection. */
   hitRadius?:number;
   construction?: boolean;
+  mismatch?: boolean;
   displayStyle?:AssemblyDisplayStyle;
   onClick?: (event:ThreeEvent<MouseEvent>) => void;
   onDoubleClick?: (event:ThreeEvent<MouseEvent>)=>void;
@@ -96,6 +110,7 @@ interface WireSegmentProps {
 /** SolidWorks-style dark silhouettes from a slightly enlarged backface shell. */
 export function WireSegment({
   start, end, color = '#F66B2F', radius = 0.27,hitRadius=0.52, construction = false,
+  mismatch = false,
   displayStyle='shaded', onClick,onDoubleClick,pickTarget,onHover,onMove,
 }: WireSegmentProps) {
   const transform = useMemo(() => {
@@ -141,12 +156,12 @@ export function WireSegment({
         <cylinderGeometry args={[1, 1, 1, 16]} />
         <WireSurfaceMaterial displayStyle={displayStyle} color={color}/>
       </mesh>
-      {construction && (
+      {(construction || mismatch) && (
         <mesh raycast={()=>null}
           scale={[radius * 1.025, transform.length, radius * 1.025]} renderOrder={3}>
           <cylinderGeometry args={[1, 1, 1, 24]} />
           <shaderMaterial
-            vertexShader={HATCH_VERTEX} fragmentShader={HATCH_FRAGMENT}
+            vertexShader={HATCH_VERTEX} fragmentShader={mismatch?SOURCE_WARNING_FRAGMENT:HATCH_FRAGMENT}
             uniforms={{ uLengthMm: { value: transform.length } }}
             transparent depthWrite={false} depthTest side={THREE.FrontSide}
           />
@@ -252,7 +267,7 @@ function WireVertex({wire,index,selected,color}:{
   </group>;
 }
 
-function WireMesh({ wire, originalWire, selected, editing, project, displayStyle, netId, traced,showSolder,previewVertexIndices }: {
+function WireMesh({ wire, originalWire, selected, editing, project, displayStyle, netId, traced,showSolder,previewVertexIndices,mismatch }: {
   wire: WirePath;
   originalWire?: WirePath;
   previewVertexIndices?: readonly number[];
@@ -263,6 +278,7 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
   netId:string|null;
   traced:boolean;
   showSolder:boolean;
+  mismatch:boolean;
 }) {
   const selectWire = useEditor((s) => s.selectWire);
   const pick=useCadPick();
@@ -307,6 +323,7 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
           color={selected&&(selectedWhole||selectedSegments.includes(index)||
             selectedSegment===index)?'#3cbcff':color}
           construction={piece.construction ||hoveredSegment===index}
+          mismatch={mismatch}
           displayStyle={displayStyle}
           pickTarget={{kind:'wire',id:wire.id,segmentIndex:index}}
           onHover={value=>{
@@ -729,6 +746,7 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
           previewVertexIndices={preview?.id===wire.id
             ?livePreviewVertices??undefined:undefined}
           netId={electrical.wireNets[wire.id]??null}
+          mismatch={Boolean(project.sourceMismatchWireIds?.includes(wire.id))}
           traced={tracedGroups.has(electrical.groups['wire:'+wire.id])}
           displayStyle={displayStyle} showSolder={showSolder}/>;
       })}
