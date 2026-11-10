@@ -371,10 +371,14 @@ fn full_valid(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],w:&Wire,
     true
 }
 fn max_y(boards:&[Board],face:Face,level:usize,settings:&Settings)->f64{
+    // Level zero hugs the substrate without intersecting its expanded
+    // clearance envelope. Higher levels are genuine obstacle clearances,
+    // not a permanent choice for the whole length of the conductor.
+    let baseline=settings.diameter_mm/2.+settings.clearance_mm;
     let step=(settings.diameter_mm+2.*settings.clearance_mm).max(0.78);
-    if face==Face::Top{0.06+step*(level as f64+1.)}
-    else{-boards.iter().map(|b|b.thickness_mm).fold(0.,f64::max)-0.06-
-        step*(level as f64+1.)}
+    let height=baseline+step*level as f64;
+    if face==Face::Top{0.06+height}
+    else{-boards.iter().map(|b|b.thickness_mm).fold(0.,f64::max)-0.06-height}
 }
 fn wire(boards:&[Board],from:&Anchor,to:&Anchor,face:Face,
     mut points:Vec<P>,id:&str,diam:f64)->Option<Wire>{
