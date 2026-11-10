@@ -173,7 +173,7 @@ function searchFace(document:ProjectDocument,from:WireAnchor,to:WireAnchor,
   const tx=xs.findIndex(x=>near(x,end[0])),tz=zs.findIndex(z=>near(z,end[2]));
   if(sx<0||sz<0||tx<0||tz<0)return null;
   const point=(v:Cell):Vec3=>[xs[v.x],levelY(v.level),zs[v.z]];
-  const first:Cell={x:sx,z:sz,level:0,direction:2};
+  const first:Cell={x:sx,z:sz,level:seed%Math.min(levels,3),direction:2};
   const scores=new Map<string,number>([[cellId(first),0]]);
   const previous=new Map<string,string>();
   const cells=new Map<string,Cell>([[cellId(first),first]]);
@@ -267,25 +267,32 @@ function routePair(document:ProjectDocument,from:WireAnchor,to:WireAnchor,
   const allowed:('top'|'bottom')[]=opts.settings.side==='both'
     ?['top','bottom']:[opts.settings.side];
   const ordered=opts.seed%2?[...allowed].reverse():allowed;
+  const viaRoute=()=>{
+    if(allowed.length<2)return null;
+    // Two independent conductors solder into a common drilled hole.
+    // This is a buildable, explicit side transition, not substrate tunnelling.
+    for(const via of transferAnchors(document,from,to,opts.seed).slice(0,5)){
+      const otherFace:WireAnchor={...via,face:via.face==='top'?'bottom':'top'};
+      const first=searchFace(document,{...from,face:via.face},via,opts,baseId+'-a');
+      if(!first)continue;
+      const second=searchFace(document,otherFace,
+        {...to,face:otherFace.face},{...opts,occupied:[...opts.occupied,first]},baseId+'-b');
+      if(second)return {wires:[first,second],transfers:1};
+    }
+    return null;
+  };
+  // Explicitly explore a two-sided construction strategy, even when a
+  // same-face solution exists. Preferences rank the alternatives afterward.
+  if(opts.seed%4===0){
+    const candidate=viaRoute();
+    if(candidate)return candidate;
+  }
   for(const face of ordered){
     const a={...from,face},b={...to,face};
     const direct=searchFace(document,a,b,opts,baseId+'-'+face);
     if(direct)return {wires:[direct],transfers:0};
   }
-  if(allowed.length<2)return null;
-  // A physical side transition is represented by two independently insulated
-  // wires soldered into the SAME drilled hole, not a forbidden path through
-  // substrate material. The electrical graph recognizes that hole contact.
-  for(const via of transferAnchors(document,from,to,opts.seed).slice(0,5)){
-    const onOther={...via,face:via.face==='top'?'bottom' as const:'top' as const};
-    const first=searchFace(document,{...from,face:via.face},via,opts,baseId+'-a');
-    if(!first)continue;
-    const nextOpts={...opts,occupied:[...opts.occupied,first]};
-    const second=searchFace(document,onOther,{...to,face:onOther.face},
-      nextOpts,baseId+'-b');
-    if(second)return {wires:[first,second],transfers:1};
-  }
-  return null;
+  return viaRoute();
 }
 function routeSignature(wires:readonly PhysicalWire[]):string {
   return wires.map(w=>w.start.face+':'+w.start.boardId+':'+
