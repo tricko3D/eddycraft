@@ -1349,9 +1349,24 @@ export const useEditor = create<EditorState>((set, get) => ({
     const origin=anchorPoint(state.document,anchor);
     if(!origin)return {notice:'Starting board missing.'};
     const outward=anchor.face==='bottom'?-1:1;
+    // Branches share solder at the hole, but their first horizontal turn
+    // should clear the existing terminal leads instead of overlapping them.
+    const matches=(other:{boardId:string;hole:{column:number;row:number};face:'top'|'bottom'})=>
+      other.boardId===anchor.boardId&&other.face===anchor.face&&
+      other.hole.column===anchor.hole.column&&other.hole.row===anchor.hole.row;
+    const occupiedHeight=branch?state.document.wires.reduce((height,other)=>{
+      const adjacent=matches(other.start)?other.points[1]:
+        other.end.kind==='connected'&&matches(other.end.anchor)
+          ?other.points[other.points.length-2]:null;
+      if(!adjacent||Math.hypot(adjacent[0]-origin[0],adjacent[2]-origin[2])>.05)
+        return height;
+      return Math.max(height,outward*(adjacent[1]-origin[1]));
+    },0):0;
+    const leadLength=Math.max(DEFAULT_WIRE_DIAMETER*1.9,
+      occupiedHeight+(branch?DEFAULT_WIRE_DIAMETER+.2:0));
     const wire:WirePath={
       id:crypto.randomUUID(),diameterMm:DEFAULT_WIRE_DIAMETER,
-      points:[origin,[origin[0],origin[1]+outward*DEFAULT_WIRE_DIAMETER*1.9,origin[2]]],
+      points:[origin,[origin[0],origin[1]+outward*leadLength,origin[2]]],
       start:anchor,end:{kind:'open'},
     };
     return {
