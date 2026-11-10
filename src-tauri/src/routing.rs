@@ -526,10 +526,21 @@ fn assess(input:&Request,wires:&[Routed])->Plan{
     let mut sides=HashSet::new();let mut levels:HashMap<Face,HashSet<i64>>=HashMap::new();
     let mut transitions=HashMap::<String,HashSet<Face>>::new();
     let mut length=0.;let mut bends=0;
+    let mut elevated_level_cost=0.;
     for route in wires{
         let w=&route.wire;sides.insert(w.start.face);
         length+=w.points.windows(2).map(|p|d(p[0],p[1])).sum::<f64>();
         bends+=w.points.len().saturating_sub(2);
+        // Using a higher elevation is still an assembly cost when a wire
+        // uses only that one level. Distinct-level counts alone miss it.
+        let first_level=max_y(&input.boards,w.start.face,0,&input.settings);
+        let step=(input.settings.diameter_mm+2.*input.settings.clearance_mm)
+            .max(0.78);
+        let max_extra=w.points.iter().skip(1)
+            .take(w.points.len().saturating_sub(2))
+            .map(|p|((p[1]-first_level).abs()/step).round() as usize)
+            .max().unwrap_or(0);
+        elevated_level_cost+=max_extra as f64*(5.+input.settings.weights.levels*0.8);
         for p in w.points.iter().skip(1).take(w.points.len().saturating_sub(2)){
             levels.entry(w.start.face).or_default().insert((p[1]*100.).round() as i64);
         }
@@ -573,6 +584,7 @@ fn assess(input:&Request,wires:&[Routed])->Plan{
     let score=remaining as f64*1_000_000.+
         stats.sides.saturating_sub(1) as f64*w.sides*3.+
         stats.levels.saturating_sub(1) as f64*w.levels*1.7+
+        elevated_level_cost+
         bends as f64*w.bends*0.48+
         stats.transitions as f64*w.transitions*2.2+
         length*w.length*0.045;
@@ -847,6 +859,28 @@ mod tests{
         let rotated=b.xz(&Hole{column:1,row:2});
         assert!((rotated[0]-p[1]).abs()<EPS);
         assert!((rotated[1]+p[0]).abs()<EPS);
+    }
+    #[test] fn same_height_bend_is_preferred_over_unnecessary_second_level(){
+        let r=request();
+        // A solder-side conductor across the direct corridor blocks the
+        // lower L, but leaves a legal detour one board-hole row away.
+        let blocking=straightforward(&r.boards,&[],&[],&r.settings,
+            &anchor(5,3),&anchor(5,5),0,"blocker").expect("blocking wire");
+        let existing=vec![blocking];
+        let (a,b)=(anchor(1,4),anchor(9,4));
+        assert!(direct_at_level(&r.boards,&[],&existing,
+            &r.settings,&a,&b,0,"low",0).is_none());
+        assert!(direct_at_level(&r.boards,&[],&existing,
+            &r.settings,&a,&b,0,"high",1).is_some());
+        let preferred=dogleg_at_level(&r.boards,&[],&existing,
+            &r.settings,&a,&b,0,"planar",0)
+            .expect("a modest planar detour must be found");
+        let y=max_y(&r.boards,Face::Bottom,0,&r.settings);
+        assert!(preferred.points.iter().skip(1)
+            .take(preferred.points.len()-2)
+            .all(|p|(p[1]-y).abs()<EPS));
+        assert!(full_valid(&r.boards,&[],&existing,&preferred,
+            r.settings.clearance_mm));
     }
     #[test] fn direct_route_is_collision_free(){
         let r=request();let w=straightforward(
