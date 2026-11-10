@@ -1,7 +1,8 @@
 import type {ProjectDocument} from '../domain/document';
 import {assemblyBoards} from '../domain/document';
 import {boardHoleWorld} from '../domain/geometry/board-frames';
-import {electricalForProject,analyzeElectrical} from '../domain/electrical';
+import {electricalForProject,analyzeElectrical,
+  type ElectricalGraph,type ElectricalAirwire} from '../domain/electrical';
 import {anchorPoint} from '../wiring/engine/connections';
 import {simplify,closestSegmentDistance} from '../wiring/engine/geometry';
 import {validateBoardGeometry,validateComponentGeometry,validateConductorGeometry,
@@ -368,6 +369,142 @@ function stableRouteHash(value:string):string {
 function routeSignature(wires:readonly PhysicalWire[]):string {
   return wires.map(w=>w.start.face+':'+w.start.boardId+':'+
     w.points.map(p=>p.map(v=>key(v)).join(',')).join(';')).sort().join('|');
+}
+
+interface PhysicalPair {from:WireAnchor;to:WireAnchor;length:number;load:number}
+const holeId=(a:WireAnchor)=>a.boardId+':'+a.hole.column+':'+a.hole.row;
+function anchorPairsForLink(document:ProjectDocument,graph:ElectricalGraph,
+  air:ElectricalAirwire,seed:number):PhysicalPair[]{
+  const firstRoot=graph.groups[air.fromPinId];
+  const secondRoot=graph.groups[air.toPinId];
+  if(!firstRoot||!secondRoot||firstRoot===secondRoot)return [];
+  const connectedLoad=new Map<string,number>();
+  for(const wire of document.wires)for(const contact of anchors(wire)){
+    const id=holeId(contact);
+    connectedLoad.set(id,(connectedLoad.get(id)??0)+1);
+  }
+  const contacts=(root:string):WireAnchor[]=>{
+    const unique=new Map<string,WireAnchor>();
+    const add=(anchor:WireAnchor)=>{
+      const id=holeId(anchor);
+      if(!unique.has(id))unique.set(id,{...anchor,face:'bottom'});
+    };
+    for(const pin of graph.pins)if(pin.hole&&graph.groups[pin.id]===root)
+      add({boardId:pin.boardId,hole:pin.hole,face:'bottom'});
+    // Existing wires create new legitimate connection points on this net.
+    // A multi-terminal net may join ANY connected endpoint, rather than
+    // repeatedly fanning everything out from its first component pad.
+    for(const wire of document.wires)
+      if(graph.groups['wire:'+wire.id]===root)
+        for(const contact of anchors(wire))add(contact);
+    return [...unique.values()];
+  };
+  const source=contacts(firstRoot),target=contacts(secondRoot);
+  const pairs:PhysicalPair[]=[];
+  for(const from of source)for(const to of target){
+    if(equalHole(from,to))continue;
+    const a=anchorPoint(document,from),b=anchorPoint(document,to);
+    if(!a||!b)continue;
+    pairs.push({from,to,length:Math.abs(a[0]-b[0])+Math.abs(a[2]-b[2]),
+      load:(connectedLoad.get(holeId(from))??0)+(connectedLoad.get(holeId(to))??0)});
+  }
+  // The shortest pair isn't necessarily buildable: a pin at the centre of a
+  // crowded header might be far harder than another point on the SAME net.
+  pairs.sort((a,b)=>(a.length+a.load*3)-(b.length+b.load*3)||
+    holeId(a.from).localeCompare(holeId(b.from))||
+    holeId(a.to).localeCompare(holeId(b.to)));
+  if(seed%3===1&&pairs.length>3){
+    // Rotate a few equivalent endpoints during later rip-up passes.
+    const prefix=pairs.slice(0,Math.min(6,pairs.length));
+    const offset=seed%prefix.length;
+    return [...prefix.slice(offset),...prefix.slice(0,offset),
+      ...pairs.slice(prefix.length)];
+  }
+  return pairs;
+}
+function linkPriority(air:ElectricalAirwire,graph:ElectricalGraph,
+  selected:string|null,seed:number):number{
+  const crowded=(point:Vec3)=>graph.pins.reduce((count,pin)=>{
+    const distance=Math.hypot(point[0]-pin.point[0],point[2]-pin.point[2]);
+    return count+(distance<7?1:0);
+  },0);
+  const length=Math.hypot(air.from[0]-air.to[0],air.from[2]-air.to[2]);
+  const density=crowded(air.from)+crowded(air.to);
+  const priority=seed%3===0?density*4+length*.05:
+    seed%3===1?length*.4+density:100-length*.3+density;
+  return priority+(air.netId===selected?100000:0);
+}
+interface RoutingPlan {wires:PhysicalWire[];transfers:number;remaining:number}
+function runRoutingPass(document:ProjectDocument,settings:RouteSettings,
+  obstacles:readonly ComponentObstacle[],seed:number,
+  initialWires:readonly PhysicalWire[],focusedNet:string|null,
+  deadline:number,onProgress:(link:number,count:number,net:string|null,nodes:number)=>void,
+):RoutingPlan{
+  const added:PhysicalWire[]=[...initialWires];
+  let transfers=0,expandedNodes=0;
+  const selected=(a:ElectricalAirwire)=>settings.scope==='all'||
+    a.netId===settings.selectedNet;
+  const current=()=>({...document,wires:[...document.wires,...added]});
+  const routeSweep=(fastOnly:boolean)=>{
+    const failed=new Set<string>();
+    const maxSuccess=180;
+    let successCount=0;
+    while(Date.now()<deadline&&successCount<maxSuccess){
+      const work=current();
+      const graph=analyzeElectrical(work);
+      const remaining=graph.airwires.filter(selected);
+      if(!remaining.length)return;
+      remaining.sort((a,b)=>linkPriority(b,graph,focusedNet,seed)-
+        linkPriority(a,graph,focusedNet,seed)||
+        a.netId.localeCompare(b.netId)||a.id.localeCompare(b.id));
+      let progressed=false;
+      for(const [index,air] of remaining.entries()){
+        if(Date.now()>=deadline)return;
+        if(failed.has(air.id))continue;
+        onProgress(index+1,remaining.length,air.netId,expandedNodes);
+        const pairs=anchorPairsForLink(work,graph,air,seed+successCount);
+        const maxPairs=fastOnly?Math.min(pairs.length,12):Math.min(pairs.length,3);
+        for(let pi=0;pi<maxPairs;pi++){
+          if(Date.now()>=deadline)return;
+          const pair=pairs[pi];
+          const candidate=routePair(document,pair.from,pair.to,{
+            seed:seed+successCount+pi,
+            settings,obstacles,fastOnly,
+            maxExpansions:6000,
+            occupied:[...document.wires,...added],
+            onExpansion:count=>{
+              expandedNodes+=count;
+              return Date.now()>=deadline;
+            },
+          },'auto-'+seed+'-'+added.length+'-'+pi);
+          if(!candidate||!candidate.wires.length)continue;
+          // Route generation and final Apply share exactly the same physical
+          // collision contract. No synthetic connections are inserted.
+          const existing=[...document.wires,...added];
+          if(candidate.wires.some(wire=>{
+            const faults=validateWireProposal(document,wire,existing,obstacles);
+            if(faults.length)return true;
+            existing.push(wire);return false;
+          }))continue;
+          added.push(...candidate.wires);
+          transfers+=candidate.transfers;
+          progressed=true;
+          successCount++;
+          // Refresh the electrical graph before choosing the next connection.
+          // This prevents routing redundant MST airwires and enables reusing
+          // a net's newly connected drilled holes as endpoints.
+          break;
+        }
+        if(progressed)break;
+        failed.add(air.id);
+      }
+      if(!progressed)return;
+    }
+  };
+  routeSweep(true);
+  if(Date.now()<deadline)routeSweep(false);
+  const graph=analyzeElectrical(current());
+  return {wires:added,transfers,remaining:graph.airwires.filter(selected).length};
 }
 /** Conventional bounded 3D A* with candidate diversity. No invented paths:
  * generated conductors must pass the same physical/electrical checks as manual
