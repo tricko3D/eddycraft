@@ -98,3 +98,5 @@ mod tests {
         assert!(compare_snapshots(&snap, &snap).is_empty());
     }
 }
+
+pub mod watch;
