@@ -69,6 +69,7 @@ pub fn run() {
             app_health,
             routing::run_autorouter,
             routing::cancel_autorouter,
+            routing::diagnose_autorouter,
             open_proto_devtools,
             input_devices::detect_pointing_devices,
             save_project,
