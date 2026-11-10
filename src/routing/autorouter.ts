@@ -306,6 +306,11 @@ function routePair(document:ProjectDocument,from:WireAnchor,to:WireAnchor,
   }
   return viaRoute();
 }
+function stableRouteHash(value:string):string {
+  let hash=2166136261;
+  for(let i=0;i<value.length;i++)hash=Math.imul(hash^value.charCodeAt(i),16777619);
+  return (hash>>>0).toString(36);
+}
 function routeSignature(wires:readonly PhysicalWire[]):string {
   return wires.map(w=>w.start.face+':'+w.start.boardId+':'+
     w.points.map(p=>p.map(v=>key(v)).join(',')).join(';')).sort().join('|');
@@ -355,7 +360,8 @@ export function generateRoutingAlternatives(document:ProjectDocument,
     const stats=metrics(wires,connected,misses.length,transfers,
       [...document.wires]);
     const candidate:RouteCandidate={
-      id:'solution-'+seed,wires,stats,score:routingScore(stats,settings.weights),
+      id:'solution-'+seed+'-'+stableRouteHash(signature),wires,stats,
+      score:routingScore(stats,settings.weights),
       unroutedNets:[...new Set(misses)],signature,
     };
     if(candidateValid(document,candidate,obstacles))candidates.push(candidate);
