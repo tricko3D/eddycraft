@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {createDocument,type ProjectDocument,type PhysicalFootprint} from '../domain/document';
+import {createDocument,isProjectDocument,type ProjectDocument,type PhysicalFootprint} from '../domain/document';
 import {analyzeElectrical} from '../domain/electrical';
 import {DEFAULT_ROUTE_SETTINGS,ROUTE_PRESETS,candidateValid,
   generateRoutingAlternatives,physicalRoutingKey,routingScore} from './autorouter';
@@ -33,6 +33,7 @@ describe('Phase 7 physical autorouter',()=>{
     expect(selected.wires.every(w=>w.end.kind==='connected')).toBe(true);
     expect(analyzeElectrical({...doc,wires:selected.wires}).airwires).toHaveLength(0);
     expect(doc.wires).toHaveLength(0);
+    expect(isProjectDocument({...doc,wires:selected.wires})).toBe(true);
   });
   it('honours a solder-side-only hard constraint',()=>{
     const doc=twoPinCircuit();
@@ -41,6 +42,25 @@ describe('Phase 7 physical autorouter',()=>{
     });
     expect(result.candidates.length).toBeGreaterThan(0);
     expect(result.candidates.every(c=>c.wires.every(w=>w.start.face==='bottom'))).toBe(true);
+  });
+  it('connects placed pins across independent physical boards',()=>{
+    const doc=twoPinCircuit();
+    const first=doc.boardInstances![0];
+    doc.boardInstances!.push({...first,id:'second-board',name:'Board 2',
+      positionMm:[180,0],rotationQuarterTurns:1});
+    doc.placements![1]={...doc.placements![1],boardId:'second-board'};
+    const result=generateRoutingAlternatives(doc,{...DEFAULT_ROUTE_SETTINGS,alternatives:3});
+    expect(result.candidates.length).toBeGreaterThan(0);
+    expect(candidateValid(doc,result.candidates[0])).toBe(true);
+    expect(analyzeElectrical({...doc,wires:result.candidates[0].wires}).airwires)
+      .toHaveLength(0);
+  });
+  it('finds meaningfully different height or side alternatives when space permits',()=>{
+    const doc=twoPinCircuit();
+    const result=generateRoutingAlternatives(doc,{...DEFAULT_ROUTE_SETTINGS,alternatives:8});
+    expect(result.candidates.length).toBeGreaterThan(1);
+    expect(new Set(result.candidates.map(c=>c.signature)).size)
+      .toBe(result.candidates.length);
   });
   it('rejects cached candidates that already exist in the live circuit',()=>{
     const doc=twoPinCircuit();
