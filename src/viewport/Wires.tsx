@@ -328,7 +328,8 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
             selectedSegments.includes(index)||selectedSegment===index)
             ?0.09:traced?0.025:0)}
           color={selected&&(selectedWhole||selectedSegments.includes(index)||
-            selectedSegment===index)?'#3cbcff':color}
+            selectedSegment===index)?'#3cbcff':wire.solderBridgeStart&&index===wire.points.length-2?
+              '#CBCFD6':wire.construction==='bareWire'?'#C7894B':color}
           construction={piece.construction ||hoveredSegment===index}
           mismatch={mismatch}
           displayStyle={displayStyle}
