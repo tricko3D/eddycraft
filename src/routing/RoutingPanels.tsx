@@ -32,10 +32,14 @@ function RoutingSearchProgress({progress,compact=false}:{
       <strong>{stage}</strong>
     </div>
     {progress&&<>
-      <progress max={Math.max(1,total)} value={progress.completedAttempts}
-        aria-label="Completed routing alternatives search attempts"/>
+      {total>0?<progress max={Math.max(1,total)} value={progress.completedAttempts}
+        aria-label="Completed routing alternatives search attempts"/>:
+        <progress max={Math.max(1,progress.budgetMs)}
+          value={Math.min(progress.elapsedMs,progress.budgetMs)}
+          aria-label="Elapsed native routing search budget"/>}
       <div className="route-progress-stats">
-        <span>Search {progress.completedAttempts} / {total}</span>
+        <span>{total>0?'Search '+progress.completedAttempts+' / '+total:
+          progress.completedAttempts.toLocaleString()+' searches explored'}</span>
         <span>{progress.candidatesFound} valid alternative{progress.candidatesFound===1?'':'s'}</span>
       </div>
       {progress.totalLinks>0&&<small>
@@ -132,23 +136,35 @@ export function RoutingManagerPanel({settings,onChange,onGenerate,busy,onCancel,
         </div>}
       </section>
       <section className="route-section">
+        <strong>Search mode</strong>
+        <label className="route-deep-toggle">
+          <input type="checkbox" checked={Boolean(settings.deepSearch)}
+            onChange={event=>onChange({...settings,deepSearch:event.target.checked,
+              alternatives:event.target.checked?10:settings.alternatives})}/>
+          <span><b>Deep Search (Rust)</b>
+            <small>Parallel exploration of routing orders, elevations and alternative
+              paths. Keep only the best 10 solutions, prioritizing completed circuits.</small>
+          </span>
+        </label>
+      </section>
+      <section className="route-section">
         <strong>Search budget</strong>
         <CadSelect ariaLabel="Maximum routing search time" value={String(settings.budgetSeconds??90)}
-          options={[20,45,90,180,300,600].map(seconds=>({
+          options={[20,45,90,180,300,600,1200,1800,3600].map(seconds=>({
             value:String(seconds),
             label:seconds<60?seconds+' seconds':seconds/60+' min',
           }))}
           onChange={value=>update('budgetSeconds',Number(value))}/>
-        <small>Most of the search time is spent completing and repairing the strongest solution.
-          Other alternatives use the remaining time.</small>
+        <small>Rust explores until this budget expires or you cancel. Deep Search
+          spends more effort on each candidate and retains the ten best results.</small>
       </section>
-      <section className="route-section">
+      {!settings.deepSearch&&<section className="route-section">
         <strong>Alternatives</strong>
         <CadSelect ariaLabel="Number of routing alternatives"
           value={String(settings.alternatives)}
           options={[3,5,8,10].map(n=>({value:String(n),label:n+' solutions'}))}
           onChange={value=>update('alternatives',Number(value))}/>
-      </section>
+      </section>}
       {missingModelCount>0&&<p className="route-cache-note" role="status">
         {missingModelCount} placed component model{missingModelCount===1?' is':'s are'} not fully available.
         Routing will use known geometry, but component clearance cannot be guaranteed
