@@ -43,8 +43,8 @@ import { CadSelect } from './CadSelect';
 import { DiagnosticsStatusBar } from './DiagnosticsStatusBar';
 import {ElectricalInspector} from './ElectricalInspector';
 import {RoutingManagerPanel,RoutingResultsPanel} from '../routing/RoutingPanels';
-import {DEFAULT_ROUTE_SETTINGS,generateRoutingAlternatives,physicalRoutingKey,
-  candidateValid,type RouteCandidate,type RouteSettings} from '../routing/autorouter';
+import {DEFAULT_ROUTE_SETTINGS,physicalRoutingKey,
+  candidateValid,type RouteCandidate,type RouteSettings,type RouteGeneration} from '../routing/autorouter';
 import {componentObstacles} from '../wiring/editor/component-obstacles';
 import {SaveMergeReviewDialog} from './SaveMergeReviewDialog';
 import {DiscardChangesDialog} from './DiscardChangesDialog';
@@ -1461,6 +1461,8 @@ export function App() {
   const [routeSelectedId,setRouteSelectedId]=useState<string|null>(null);
   const [routeCommandConfirm,setRouteCommandConfirm]=useState<CommandId|null>(null);
   const routeGenerationRef=useRef(0);
+  const routeWorkerRef=useRef<Worker|null>(null);
+  useEffect(()=>()=>{routeWorkerRef.current?.terminate();routeWorkerRef.current=null;},[]);
   const bypassRouteConfirmationRef=useRef(false);
   const activeRoute=routeRun?.key===routeKey
     ?routeRun.candidates.find(c=>c.id===routeSelectedId)??null:null;
@@ -1476,28 +1478,46 @@ export function App() {
     const document=useEditor.getState().document;
     const settings=routeSettings;
     const generation=++routeGenerationRef.current;
+    routeWorkerRef.current?.terminate();
     setRouteBusy(true);
     setRouteSelectedId(null);
-    // Allow the progress indicator to paint before exploring search states.
-    window.setTimeout(()=>{
-      if(generation!==routeGenerationRef.current)return;
-      try{
-        const result=generateRoutingAlternatives(document,settings,componentObstacles(document));
-        if(generation!==routeGenerationRef.current)return;
+    const worker=new Worker(new URL('../routing/autorouter.worker.ts',import.meta.url),
+      {type:'module'});
+    routeWorkerRef.current=worker;
+    const finish=()=>{
+      if(routeWorkerRef.current===worker)routeWorkerRef.current=null;
+      worker.terminate();
+      if(generation===routeGenerationRef.current)setRouteBusy(false);
+    };
+    worker.onmessage=(event:MessageEvent<
+      {type:'complete';result:RouteGeneration}|{type:'error';message:string}>)=>{
+      if(generation!==routeGenerationRef.current){finish();return;}
+      if(event.data.type==='error'){
+        reportAppEvent('ERROR','autorouting-generation',event.data.message);
+        setRouteRun({key:physicalRoutingKey(document),candidates:[],
+          reason:event.data.message});
+      }else{
+        const result=event.data.result;
         setRouteRun({key:physicalRoutingKey(document),
           candidates:result.candidates,reason:result.reason??null});
         setRouteSelectedId(result.candidates[0]?.id??null);
-      }catch(error){
-        reportAppEvent('ERROR','autorouting-generation',error);
-        setRouteRun({key:physicalRoutingKey(document),candidates:[],
-          reason:error instanceof Error?error.message:String(error)});
-      }finally{
-        if(generation===routeGenerationRef.current)setRouteBusy(false);
       }
-    },0);
+      finish();
+    };
+    worker.onerror=(error)=>{
+      if(generation===routeGenerationRef.current){
+        reportAppEvent('ERROR','autorouting-worker',error.message);
+        setRouteRun({key:physicalRoutingKey(document),candidates:[],
+          reason:'Routing worker failed. Review the application log.'});
+      }
+      finish();
+    };
+    worker.postMessage({document,settings,obstacles:componentObstacles(document)});
   },[routeSettings,setNotice]);
   const cancelRouteGeneration=useCallback(()=>{
     ++routeGenerationRef.current;
+    routeWorkerRef.current?.terminate();
+    routeWorkerRef.current=null;
     setRouteBusy(false);
   },[]);
   const applySelectedRoute=useCallback(()=>{
