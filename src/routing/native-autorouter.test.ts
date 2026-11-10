@@ -1,0 +1,82 @@
+import {describe,expect,it} from 'vitest';
+import {createDocument,type PhysicalFootprint} from '../domain/document';
+import {analyzeElectrical} from '../domain/electrical';
+import {DEFAULT_ROUTE_SETTINGS} from './autorouter';
+import {acceptNativeCandidate,buildNativeRequest} from './native-autorouter';
+
+function fixture(){
+  const doc=createDocument();
+  const footprint:PhysicalFootprint={
+    id:'Test:Pin',anchorPad:'1',boundsMm:[-.5,-.5,.5,.5],models:[],graphics:[],
+    pads:[{number:'1',kind:'thru_hole',shape:'circle',atMm:[0,0],
+      rotationDeg:0,sizeMm:[1.4,1.4],drillMm:[.8,.8],layers:['*.Cu']}],
+  };
+  doc.kicad={sourcePath:'fixture.kicad_pro',schematicPath:'fixture.kicad_sch',
+    cliVersion:'10',netCount:2,sheets:[],footprints:{[footprint.id]:footprint},
+    components:['A','B','C'].map(id=>({
+      id,reference:id,value:id,footprint:footprint.id,libraryId:footprint.id,
+      sheetPath:'/',pins:{'1':id==='C'?'GND':'SIGNAL'},
+    }))};
+  doc.placements=[
+    {componentId:'A',anchorHole:{column:3,row:3},
+      rotationQuarterTurns:0,side:'top'},
+    {componentId:'B',anchorHole:{column:9,row:6},
+      rotationQuarterTurns:0,side:'top'},
+    {componentId:'C',anchorHole:{column:16,row:13},
+      rotationQuarterTurns:0,side:'top'},
+  ];
+  return doc;
+}
+describe('Rust routing input bridge',()=>{
+  it('serializes disconnected electrical groups and board geometry',()=>{
+    const doc=fixture();
+    const {request,missingContacts}=buildNativeRequest(doc,
+      {...DEFAULT_ROUTE_SETTINGS,deepSearch:true,budgetSeconds:300},[],1);
+    expect(missingContacts).toEqual([]);
+    expect(request.requestId).toBe(1);
+    expect(request.nets).toHaveLength(1);
+    expect(request.nets[0].id).toBe('SIGNAL');
+    expect(request.nets[0].groups).toHaveLength(2);
+    expect(request.boards[0].rotationQuarterTurns).toBe(0);
+    expect(request.settings.deepSearch).toBe(true);
+    expect(request.settings.budgetSeconds).toBe(300);
+    expect(request.settings.alternatives).toBe(10);
+  });
+  it('respects single-net scope without routing unrelated nets',()=>{
+    const doc=fixture();
+    const {request}=buildNativeRequest(doc,{...DEFAULT_ROUTE_SETTINGS,
+      scope:'selected',selectedNet:'SIGNAL'},[],5);
+    expect(request.nets.map(n=>n.id)).toEqual(['SIGNAL']);
+    expect(request.settings.side).toBe('both');
+  });
+  it('reports real connectivity instead of trusting native candidate counts',()=>{
+    const doc=fixture();
+    const graph=analyzeElectrical(doc);
+    expect(graph.airwires).toHaveLength(1);
+    const {request}=buildNativeRequest(doc,DEFAULT_ROUTE_SETTINGS,[],7);
+    const from=request.nets[0].groups[0][0];
+    const to=request.nets[0].groups[1][0];
+    const board=request.boards[0];
+    const x=({hole}:{hole:{column:number}})=>
+      (hole.column-(board.columns-1)/2)*board.pitchMm;
+    const z=({hole}:{hole:{row:number}})=>
+      (hole.row-(board.rows-1)/2)*board.pitchMm;
+    const y=-board.thicknessMm-.06;
+    const level=y-.78;
+    const wire={id:'native-test',diameterMm:.54,
+      start:{...from,face:'bottom' as const},
+      end:{kind:'connected' as const,anchor:{...to,face:'bottom' as const}},
+      points:[
+        [x(from),y,z(from)],[x(from),level,z(from)],
+        [x(to),level,z(from)],[x(to),level,z(to)],[x(to),y,z(to)],
+      ] as [number,number,number][],
+    };
+    const safe=acceptNativeCandidate(doc,DEFAULT_ROUTE_SETTINGS,{
+      id:'candidate',wires:[wire],signature:'fixture',score:999,
+      stats:{sides:1,levels:1,bends:3,transitions:0,congestion:0,
+        length:20,connected:0,unrouted:99},unroutedNets:['SIGNAL'],
+    },[]);
+    expect(safe?.stats.unrouted).toBe(0);
+    expect(safe?.stats.connected).toBe(1);
+  });
+});
