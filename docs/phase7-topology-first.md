@@ -36,3 +36,52 @@ A planned physical wire is not required to remain elevated between its terminals
 The full three-dimensional A* search also assigns a per-millimetre penalty to travel at higher levels, while ascent, descent, and direction changes carry fixed construction costs. Both the topology optimizer's local wire cost and the global candidate score penalize the length of elevated runs, not merely the number of distinct levels or maximum height. Full clearance, self-contact, board-penetration and component validation remains mandatory. Where a short permanent elevated route is simpler or no descent fits, it is still permitted.
 
 Rust regression coverage includes a low-level board clearance invariant and a blocked straight corridor where the wire must rise, clear the obstacle, descend, and stay low for multiple pitches.
+
+## Paired real-project contour benchmark (10 Nov 2026)
+
+Two user-provided project saves were compared locally. The earlier autorouted
+version has **38 saved wires**; the subsequently edited version has **44**
+(35 shared wire IDs, three removed, nine added, and one modified shared wire).
+The user rotated and repositioned connector J2 between the saves, so this is
+a **behavioral regression reference**, not a one-to-one routing-quality score.
+The edited file still includes two open-ended wires.
+
+Particularly informative added connected wires:
+
+- Board hole **(22,19) → (32,5)**: 73.17 mm physical conductor,
+  **71.12 mm in-plane travel** compared with 60.96 mm direct Manhattan
+  distance, about **17% extra lateral travel**. It contours along the
+  board's right-hand corridor instead of crossing the clustered wires.
+- Board hole **(32,7) → (22,22)**: 71.95 mm conductor,
+  **68.58 mm in-plane travel** versus 63.50 mm direct, only **8% extra**.
+  It has a three-turn perimeter shape plus a short localized elevation change
+  instead of remaining high for the entire run.
+- A third connected wire at **(12,24) → (12,7)** illustrates a straight
+  projected route with multiple deliberate clearance elevations.
+
+Neither of the two perimeter examples overlaps the *retained* autorouted
+wires under the same nominal 0.54 mm conductor / 0.12 mm clearance test
+in the inspected project coordinates. This alone does **not** certify the
+complete file against component geometry and electrical net constraints.
+
+### Rust search changes motivated by the benchmark
+
+- The previous fast dogleg considered offsets of **only one to five hole
+  pitches**; this omitted usable distant contour lanes. It now examines
+  the actual board-wide X/Z lanes, sorted by estimated route cost.
+- Added a **bounded three-turn low-level contour** probe before attempting
+  elevation. It can route around multiple nearby short segments while
+  keeping its entire horizontal path at board-clearance height. Complex
+  cases still fall back to 3D A*.
+- The lane-coordinate grid now scans **columns plus rows**, not every
+  column/row pair, avoiding unnecessary quadratic grid construction on
+  large and rotated boards.
+- Regression tests use **synthetic board geometry** inspired by the
+  observed route shapes, not the full user project. They cover a 35×55
+  grid with a blocker requiring a detour more than five pitches from
+  an endpoint, a three-turn contour, and full coordinate coverage for
+  all four board rotations.
+
+The original saves are **not committed**. Re-running on the exact project
+still requires a local compiled app and a new routing diagnostic report to
+verify whether remaining connections decrease.
