@@ -91,16 +91,17 @@ describe('W on a hole with existing wire',()=>{
     expect(changed.points.at(-1)).toEqual(wire.points[1]);
     expect(changed.points.length).toBe(wire.points.length-1);
   });
-  it('continues the existing open wire rather than creating another at its anchor',()=>{
+  it('does not offer disconnect when a hole contains only an unfinished wire',()=>{
     useEditor.getState().setTool('wire');
     useEditor.getState().startWire(hole(5,5));
     const wire=useEditor.getState().document.wires[0];
-    useEditor.getState().requestWireAtHole(hole(5,5));
-    expect(useEditor.getState().document.wires).toHaveLength(1);
-    expect(useEditor.getState().disconnectWireAtHole(wire.id)).toBe(true);
-    expect(useEditor.getState().activeWireId).toBe(wire.id);
-    expect(useEditor.getState().document.wires).toHaveLength(1);
+    useEditor.getState().requestWireAtHole({...hole(5,5),side:'top'});
+    const state=useEditor.getState();
+    expect(state.document.wires).toHaveLength(1);
+    expect(state.pendingDisconnectHole).toBeNull();
+    expect(state.disconnectWireAtHole(wire.id)).toBe(false);
   });
+
 });
 
 describe('finished wire entry and hole-based branching',()=>{
@@ -115,20 +116,30 @@ describe('finished wire entry and hole-based branching',()=>{
     expect(state.selectedWireSegmentIndex).toBeGreaterThanOrEqual(1);
     expect(state.selectedWireSegmentIndices).toContain(state.selectedWireSegmentIndex);
   });
-  it('branches from an occupied solder hole while preserving one electrical group',()=>{
+  it('allows one wire on each face of a shared drilled hole, not two on either face',()=>{
     const original=twoEndedWire();
-    useEditor.getState().requestWireAtHole(hole(5,5));
+    useEditor.getState().requestWireAtHole({...hole(5,5),side:'top'});
     expect(useEditor.getState().pendingDisconnectHole).not.toBeNull();
-    useEditor.getState().startWire(hole(5,5),true);
+    useEditor.getState().startWire({...hole(5,5),side:'top'});
+    expect(useEditor.getState().document.wires).toHaveLength(1);
+    useEditor.getState().startWire({...hole(5,5),side:'bottom'});
     const state=useEditor.getState();
     expect(state.document.wires).toHaveLength(2);
-    const branch=state.document.wires[1];
-    expect(branch.start).toEqual(original.start);
-    expect(branch.points[1][1]).toBeGreaterThan(original.points[1][1]);
-    const electrical=electricalForProject(state.document);
-    expect(electrical.groups['wire:'+branch.id])
-      .toBe(electrical.groups['wire:'+original.id]);
-    expect(state.pendingDisconnectHole).toBeNull();
+    const underside=state.document.wires[1];
+    expect(underside.start.face).toBe('bottom');
+    expect(underside.start.hole).toEqual(original.start.hole);
+    expect(electricalForProject(state.document).groups['wire:'+underside.id])
+      .toBe(electricalForProject(state.document).groups['wire:'+original.id]);
+    useEditor.getState().finishCurrentWire();
+    useEditor.getState().startWire({...hole(5,5),side:'bottom'});
+    expect(useEditor.getState().document.wires).toHaveLength(2);
+    expect(useEditor.getState().pendingDisconnectHole).toBeNull();
+  });
+  it('will not finish another top wire at an already occupied top hole',()=>{
+    twoEndedWire();
+    useEditor.getState().startWire({...hole(5,7),side:'top'});
+    expect(useEditor.getState().connectActiveWire({...hole(5,5),side:'top'})).toBe(false);
+    expect(useEditor.getState().document.wires.at(-1)?.end.kind).toBe('open');
   });
   it('offers an endpoint disconnect target inside an active wire edit',()=>{
     const wire=twoEndedWire();
