@@ -179,6 +179,7 @@ interface EditorState {
   addBoard:(definition:BoardDefinition)=>void;
   setBoardType:(id:string,definition:BoardDefinition)=>boolean;
   rotateBoard:(id:string)=>boolean;
+  removeBoard:(id:string)=>boolean;
   clickBoardEdge:(id:string,edge:BoardEdge)=>void;
   detachBoard:(targetId:string)=>void;
   cancelBoardJoin:()=>void;
@@ -1249,6 +1250,45 @@ export const useEditor = create<EditorState>((set, get) => ({
       rotationQuarterTurns:((item.rotationQuarterTurns+1)%4) as 0|1|2|3}:item));
     if(!preservesWiredBoards(state.document,updated))return false;
     set({...pushDocument(state,{...state.document,boardInstances:updated}),pendingEdgeJoin:null});
+    return true;
+  },
+  removeBoard:(id)=>{
+    const state=get();
+    if(state.editSession&&state.editSession.kind!=='board-join'){
+      set({notice:'Accept or discard the active edit before deleting a board.'});
+      return false;
+    }
+    const boards=assemblyBoards(state.document);
+    const target=boards.find(board=>board.id===id);
+    if(!target)return false;
+    if(id===boards[0].id){
+      set({notice:'The primary board cannot be deleted.'});
+      return false;
+    }
+    if(target.joinedTo||boards.some(board=>board.joinedTo?.boardId===id)){
+      set({notice:'Separate joined boards before deleting this board.'});
+      return false;
+    }
+    if((state.document.placements??[]).some(p=>
+      (p.boardId??boards[0].id)===id)||
+      Object.values(state.document.componentBoardAssignments??{}).includes(id)){
+      set({notice:'Move or unplace components assigned to this board first.'});
+      return false;
+    }
+    if(state.document.wires.some(wire=>wire.start.boardId===id||
+      (wire.end.kind==='connected'&&wire.end.anchor.boardId===id))){
+      set({notice:'Disconnect wires from this board before deleting it.'});
+      return false;
+    }
+    const remaining=reflowFloatingBoards(boards.filter(board=>board.id!==id));
+    if(!preservesWiredBoards(state.document,remaining)){
+      set({notice:'Deleting this board would displace connected wiring.'});
+      return false;
+    }
+    set({...pushDocument(state,{...state.document,boardInstances:remaining}),
+      selectedBoardId:remaining[0].id,
+      boardSelectionActive:state.editSession?.kind==='board-join',
+      pendingEdgeJoin:null,notice:null});
     return true;
   },
   clickBoardEdge:(id,edge)=>{
