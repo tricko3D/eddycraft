@@ -325,6 +325,7 @@ fn direct_at_level(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
     }
     None
 }
+#[cfg(test)]
 fn straightforward(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
   settings:&Settings,from:&Anchor,to:&Anchor,seed:u64,id:&str)->Option<Wire>{
     // Try LOWER elevations first. Higher levels must not win only because
@@ -494,14 +495,19 @@ fn maze(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
     }
     None
 }
+fn preferred_flat_route(boards:&[Board],obstacles:&[Box3],
+    occupied:&[Wire],settings:&Settings,from:&Anchor,to:&Anchor,
+    seed:u64,id:&str)->Option<Wire>{
+    direct_at_level(boards,obstacles,occupied,settings,from,to,seed,id,0)
+        .or_else(||dogleg_at_level(boards,obstacles,occupied,
+            settings,from,to,seed,id,0))
+}
 fn route_one(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
     settings:&Settings,from:&Anchor,to:&Anchor,seed:u64,id:&str,
     shared:&Shared)->Option<Wire>{
     // Do not climb over an obstacle before trying to bend around it:
     // level-0 direct, level-0 Z/dogleg, planar A*, then elevated routing.
-    direct_at_level(boards,obstacles,occupied,settings,from,to,seed,id,0)
-        .or_else(||dogleg_at_level(boards,obstacles,occupied,
-            settings,from,to,seed,id,0))
+    preferred_flat_route(boards,obstacles,occupied,settings,from,to,seed,id)
         .or_else(||maze(boards,obstacles,occupied,
             settings,from,to,seed,id,shared,1)
             .filter(|w|{
@@ -872,9 +878,9 @@ mod tests{
             &r.settings,&a,&b,0,"low",0).is_none());
         assert!(direct_at_level(&r.boards,&[],&existing,
             &r.settings,&a,&b,0,"high",1).is_some());
-        let preferred=dogleg_at_level(&r.boards,&[],&existing,
-            &r.settings,&a,&b,0,"planar",0)
-            .expect("a modest planar detour must be found");
+        let preferred=preferred_flat_route(&r.boards,&[],&existing,
+            &r.settings,&a,&b,0,"planar")
+            .expect("the production path must prefer a same-level detour");
         let y=max_y(&r.boards,Face::Bottom,0,&r.settings);
         assert!(preferred.points.iter().skip(1)
             .take(preferred.points.len()-2)
