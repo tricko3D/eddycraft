@@ -2,7 +2,8 @@ import type {ProjectDocument} from '../domain/document';
 import {assemblyBoards} from '../domain/document';
 import {analyzeElectrical} from '../domain/electrical';
 import {validateWireProposal,type ComponentObstacle} from '../wiring/engine/collisions';
-import type {PhysicalWire} from '../wiring/model/wire';
+import type {PhysicalWire,WireAnchor} from '../wiring/model/wire';
+import {anchorForHole,anchorPoint} from '../wiring/engine/connections';
 
 /** TypeScript contains routing UI contracts only. All path search, diagnostics
  * and candidate scoring belong exclusively to the Rust Tauri backend. */
@@ -82,8 +83,23 @@ export function physicalRoutingKey(document:ProjectDocument):string{
 export function candidateValid(document:ProjectDocument,candidate:RouteCandidate,
   obstacles:readonly ComponentObstacle[]=[]):boolean{
   if(candidate.wires.some(w=>document.wires.some(existing=>existing.id===w.id)))return false;
+  // The collision engine validates segments, but a single-point wire has
+  // no segments to examine. Reject malformed native candidates explicitly.
+  const placedAt=(anchor:WireAnchor,point:PhysicalWire['points'][number]):boolean=>{
+    if(!anchorForHole(document,{...anchor.hole,boardId:anchor.boardId,side:anchor.face}))
+      return false;
+    const expected=anchorPoint(document,anchor);
+    return !!expected&&expected.every((value,i)=>Math.abs(point[i]-value)<.04);
+  };
   const occupied=[...document.wires];
   for(const wire of candidate.wires){
+    if(!Number.isFinite(wire.diameterMm)||wire.diameterMm<=0||
+      wire.points.length<2||
+      wire.points.some(point=>point.length!==3||
+        point.some(value=>!Number.isFinite(value)))||
+      !placedAt(wire.start,wire.points[0])||
+      (wire.end.kind==='connected'&&
+        !placedAt(wire.end.anchor,wire.points[wire.points.length-1])))return false;
     if(validateWireProposal(document,wire,occupied,obstacles).length)return false;
     occupied.push(wire);
   }
