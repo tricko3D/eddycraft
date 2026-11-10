@@ -1,18 +1,31 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Canvas, events as fiberEvents, useThree, useFrame } from '@react-three/fiber';
 import { GizmoHelper, GizmoViewport, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
+import { Box, Scan } from 'lucide-react';
+import {convertCameraProjection,resizeOrthographicCamera,
+  type CameraProjection} from './camera-projection';
 import { BoardsScene } from './BoardsScene';
 import { Wires } from './Wires';
-import { prioritizeEditorIntersections } from './gizmos/viewport-picking';
+import { ElectricalOverlay } from './ElectricalOverlay';
+import {visibleCadIntersections,cadCandidates,selectionKey,
+  type CadSelection} from '../cad-interaction/selection-resolver';
+import {CadPickContext,type CadPick} from '../cad-interaction/pick-context';
+import {cycleOverlap,selectOverlapIndex,type OverlapCycle} from '../cad-interaction/overlap-cycler';
+import {keepOverlapOpen} from '../cad-interaction/overlap-proximity';
+import {OverlapPicker} from '../cad-interaction/OverlapPicker';
+import {SCISSORS_CURSOR} from '../wiring/ui/scissors-cursor';
+import {PENCIL_CURSOR} from '../wiring/ui/pencil-cursor';
 import { PlacedComponents } from './PlacedComponents';
 import {ViewportErrorBoundary} from './ViewportErrorBoundary';
-import {CameraNormalGizmo} from './CameraNormalGizmo';
 import {CAD_AXIS_LABELS,CAD_AXIS_COLORS} from './cad-axis-labels';
 import {beginLoading,type LoadingSession} from '../app/loading-tasks';
 import {finishProjectLoad,placedModelReadiness,
   projectLoadAssets,projectLoadEpoch} from '../app/project-load-lifecycle';
 import {useModelAssets} from './model-assets';
+import {assemblyBoards} from '../domain/document';
+import {boardPhysicalSize,boardWorldSize} from '../domain/board-assembly';
+import {componentObstacles} from '../wiring/editor/component-obstacles';
 import {cameraMouseButtons,CAMERA_ORBIT} from './camera-navigation';
 import {cameraGridY,cameraUpY,reflectCameraHeight,toggleCameraViewSide,
   type CameraViewSide} from './camera-view-side';
@@ -36,6 +49,8 @@ export type BoardProjector = (clientX:number,clientY:number)=>BoardProjection|nu
 interface Workspace3DProps {
   visibility: AssemblyVisibility;
   displayStyle: AssemblyDisplayStyle;
+  projection:CameraProjection;
+  onToggleProjection:()=>void;
   cameraCommand: CameraCommand;
   navigationInput: NavigationInput;
   onComponentMenu?: (id: string, x: number, y: number) => void;
@@ -63,11 +78,13 @@ const CAMERA_POSITIONS: Record<ViewPreset, readonly [number, number, number]> = 
  * The orbit target is tracked on each controls change, preserving an arbitrary
  * pan target and zoom distance when swapping the physical face considered up.
  */
-function SideAwareOrbitControls({side,navigationInput,enabled}:{
-  side:CameraViewSide;navigationInput:NavigationInput;enabled:boolean;
+function SideAwareOrbitControls({side,topDown,projection,navigationInput,enabled,zoomEnabled}:{
+  side:CameraViewSide;topDown:boolean;projection:CameraProjection;
+  navigationInput:NavigationInput;enabled:boolean;zoomEnabled:boolean;
 }) {
   const {camera,invalidate}=useThree();
-  const [preparedSide,setPreparedSide]=useState<CameraViewSide|null>(null);
+  const [preparedKey,setPreparedKey]=useState<string|null>(null);
+  const controllerKey=side+(topDown?':top':':orbit')+':'+projection;
   const previousSide=useRef(side);
   const target=useRef(new THREE.Vector3());
   const orbitRef=useRef<ComponentRef<typeof OrbitControls>>(null);
@@ -76,18 +93,20 @@ function SideAwareOrbitControls({side,navigationInput,enabled}:{
     if(previousSide.current!==side){
       camera.position.y=reflectCameraHeight(camera.position.y,target.current.y);
     }
-    camera.up.set(0,cameraUpY(side),0);
+    // A top-down direction is parallel to the normal Y-up vector.
+    // Give plan view a stable -Z screen-up direction instead of a pole roll.
+    camera.up.set(0,topDown?0:cameraUpY(side),topDown?-1:0);
     camera.lookAt(target.current);
     camera.updateMatrixWorld();
     previousSide.current=side;
     // A new OrbitControls must be constructed after the up-axis changes.
-    setPreparedSide(side);
+    setPreparedKey(controllerKey);
     invalidate();
-  },[side,camera,invalidate]);
+  },[side,topDown,controllerKey,camera,invalidate]);
 
-  if(preparedSide!==side)return null;
-  return <OrbitControls key={side} ref={orbitRef}
-    enabled={enabled}
+  if(preparedKey!==controllerKey)return null;
+  return <OrbitControls key={controllerKey} ref={orbitRef}
+    enabled={enabled} enableZoom={zoomEnabled}
     makeDefault
     target={[target.current.x,target.current.y,target.current.z]}
     onChange={()=>{if(orbitRef.current)target.current.copy(orbitRef.current.target);}}
@@ -97,6 +116,32 @@ function SideAwareOrbitControls({side,navigationInput,enabled}:{
     maxDistance={260}
     {...CAMERA_ORBIT}
   />;
+}
+
+/** React Three Fiber uses the active camera for rendering and raycasts.
+ * Switch the actual projection while matching the apparent scene size at
+ * the OrbitControls target, preserving camera direction and pan focus. */
+function ProjectionController({projection}:{projection:CameraProjection}){
+  const {camera,controls,set,size,invalidate}=useThree();
+  useLayoutEffect(()=>{
+    if((projection==='perspective' && camera instanceof THREE.PerspectiveCamera) ||
+       (projection==='orthographic' && camera instanceof THREE.OrthographicCamera))
+      return;
+    if(!(camera instanceof THREE.PerspectiveCamera ||
+         camera instanceof THREE.OrthographicCamera))return;
+    const target=(controls as unknown as {target?:THREE.Vector3}|null)?.target?.clone()
+      ??new THREE.Vector3();
+    const next=convertCameraProjection(camera,target,
+      size.width/Math.max(1,size.height),projection);
+    set({camera:next});
+    invalidate();
+  },[projection,camera,controls,size.width,size.height,set,invalidate]);
+  useLayoutEffect(()=>{
+    if(!(camera instanceof THREE.OrthographicCamera))return;
+    resizeOrthographicCamera(camera,size.width/Math.max(1,size.height));
+    invalidate();
+  },[camera,size.width,size.height,invalidate]);
+  return null;
 }
 
 function CameraController({ command }: { command: CameraCommand }) {
@@ -133,6 +178,63 @@ function CameraController({ command }: { command: CameraCommand }) {
   return null;
 }
 
+/** Camera framing belongs to deliberate board layout commands, not to
+ * document Undo/Redo. A restored board must not pan or zoom the viewport. */
+function FitAssemblyBoards(){
+  const project=useEditor(s=>s.document);
+  const frameRevision=useEditor(s=>s.assemblyFrameRevision);
+  const {camera,controls,size,invalidate}=useThree();
+  const boards=assemblyBoards(project);
+  const layout=boards.map(board=>{
+    const [width,depth]=boardWorldSize(board);
+    return {id:board.id,x:board.positionMm[0],z:board.positionMm[1],
+      width,depth,rotation:board.rotationQuarterTurns};
+  });
+  // The project identifier frames newly opened projects; the revision
+  // advances only for explicit Add/Rotate/Resize/Join actions in the store.
+  // Undo and Redo restore geometry without changing camera or controls.
+  const signature=project.id+':'+frameRevision;
+  const lastSignature=useRef<string|null>(null);
+  useEffect(()=>{
+    if(lastSignature.current===signature)return;
+    lastSignature.current=signature;
+    if(!layout.length||!size.width||!size.height)return;
+    const bounds=new THREE.Box3();
+    for(const board of layout){
+      bounds.expandByPoint(new THREE.Vector3(
+        board.x-board.width/2,-8,board.z-board.depth/2));
+      bounds.expandByPoint(new THREE.Vector3(
+        board.x+board.width/2,38,board.z+board.depth/2));
+    }
+    const center=bounds.getCenter(new THREE.Vector3());
+    const diagonal=bounds.getSize(new THREE.Vector3());
+    const radius=Math.max(15,diagonal.length()/2);
+    const orbit=controls as unknown as {
+      target?:THREE.Vector3;update?:()=>void;
+    }|null;
+    const direction=camera.position.clone().sub(orbit?.target??new THREE.Vector3());
+    if(direction.lengthSq()<1)direction.set(62,75,74);
+    if(camera instanceof THREE.PerspectiveCamera){
+      const vfov=THREE.MathUtils.degToRad(camera.fov);
+      const hfov=2*Math.atan(Math.tan(vfov/2)*size.width/size.height);
+      const distance=radius/Math.sin(Math.min(hfov,vfov)/2)*1.22;
+      camera.position.copy(center).add(direction.setLength(distance));
+    }else if(camera instanceof THREE.OrthographicCamera){
+      const viewWidth=camera.right-camera.left;
+      const viewHeight=camera.top-camera.bottom;
+      camera.zoom=Math.min(viewWidth/(diagonal.x*1.30),
+        viewHeight/(Math.max(diagonal.z,diagonal.y)*1.30));
+      camera.position.copy(center).add(direction.setLength(Math.max(100,radius*2)));
+      camera.updateProjectionMatrix();
+    }
+    if(orbit?.target){orbit.target.copy(center);orbit.update?.();}
+    else camera.lookAt(center);
+    camera.updateMatrixWorld();
+    invalidate();
+  },[signature,controls,camera,size.width,size.height,invalidate]);
+  return null;
+}
+
 /** Bridges R3F's live camera ray to the pure per-board projection solver.
  * All board faces are tested before falling back to off-board staging. */
 function BoardProjectionBridge({ onProjector }: {
@@ -164,6 +266,43 @@ function BoardProjectionBridge({ onProjector }: {
   return null;
 }
 
+/** Bound picking to the actual 3D assembly rather than the camera's
+ * entire 1000 mm viewing frustum. The radius follows the camera orbit and
+ * grows with connected boards, wires, and loaded component envelopes, so
+ * legitimate off-axis or elevated geometry stays selectable.
+ */
+function VisibleSceneRayBounds(){
+  const project=useEditor(s=>s.document);
+  const records=useModelAssets(s=>s.records);
+  const sphere=useMemo(()=>{
+    const bounds=new THREE.Box3();
+    for(const board of assemblyBoards(project)){
+      const [width,depth]=boardPhysicalSize(board.definition);
+      const radial=Math.hypot(width,depth)/2+4;
+      const x=board.positionMm[0],z=board.positionMm[1];
+      bounds.expandByPoint(new THREE.Vector3(
+        x-radial,-board.definition.thicknessMm-12,z-radial));
+      bounds.expandByPoint(new THREE.Vector3(x+radial,70,z+radial));
+    }
+    for(const wire of project.wires)for(const point of wire.points)
+      bounds.expandByPoint(new THREE.Vector3(...point));
+    for(const obstacle of componentObstacles(project)){
+      bounds.expandByPoint(new THREE.Vector3(...obstacle.min));
+      bounds.expandByPoint(new THREE.Vector3(...obstacle.max));
+    }
+    if(bounds.isEmpty())bounds.setFromCenterAndSize(
+      new THREE.Vector3(),new THREE.Vector3(20,20,20));
+    return bounds.getBoundingSphere(new THREE.Sphere());
+  },[project,records]);
+  useFrame(({camera,raycaster})=>{
+    const cameraFar=camera instanceof THREE.PerspectiveCamera||
+      camera instanceof THREE.OrthographicCamera?camera.far:1000;
+    raycaster.far=Math.min(cameraFar,
+      Math.max(50,camera.position.distanceTo(sphere.center)+sphere.radius+12));
+  });
+  return null;
+}
+
 /** Report that the renderer has produced two frames after a fresh Canvas mount.
  * Unlike a timeout, this cannot claim the viewport is ready before drawing.
  */
@@ -175,12 +314,13 @@ function ViewportReady({onReady}:{onReady:()=>void}) {
   return null;
 }
 
-function Scene({ visibility, displayStyle, cameraCommand, navigationInput, viewSide,
-  onToggleSide, onViewportReady, viewportEpoch, onComponentMenu, onProjector }:
-  Workspace3DProps & {viewSide:CameraViewSide;onToggleSide:()=>void;
-    onViewportReady:()=>void;viewportEpoch:string}) {
+function Scene({ visibility, displayStyle, projection, cameraCommand, navigationInput, viewSide,
+  onViewportReady, viewportEpoch, onComponentMenu, onProjector,zoomLocked }:
+  Omit<Workspace3DProps,'onToggleProjection'> & {viewSide:CameraViewSide;
+    onViewportReady:()=>void;viewportEpoch:string;zoomLocked:boolean}) {
   const manipulating = useEditor(state => Boolean(state.placementGesture));
   const wireHandleDragging=useEditor(state=>state.wireHandleDragging);
+  const reviewingWireVertices=useEditor(state=>Boolean(state.saveMergeReview));
   return (
     <>
       <color attach="background" args={['#f1f3f6']} />
@@ -190,30 +330,141 @@ function Scene({ visibility, displayStyle, cameraCommand, navigationInput, viewS
       <directionalLight position={[-25, 18, -15]} intensity={0.8} />
       {visibility.grid && <gridHelper args={[250, 100, '#d5d9e1', '#e0e4ea']}
         position={[0,cameraGridY(viewSide),0]} />}
-      {visibility.board && <BoardsScene displayStyle={displayStyle}/>}
-      {visibility.wires && <Wires displayStyle={displayStyle}/>}
+      {visibility.board && <BoardsScene displayStyle={displayStyle} showCopper={visibility.copper}/>}
+      {(visibility.wires||reviewingWireVertices) &&
+        <Wires displayStyle={displayStyle} showSolder={visibility.solder}/>}
+      <ElectricalOverlay showAirwires={visibility.airwires}/>
       {(visibility.components || visibility.footprintComponentSide ||
         visibility.footprintSolderSide) && <PlacedComponents
           displayStyle={displayStyle} showComponents={visibility.components}
+          showSolder={visibility.solder}
           showFootprintComponentSide={visibility.footprintComponentSide}
           showFootprintSolderSide={visibility.footprintSolderSide}
           onComponentMenu={onComponentMenu}/>}
-      <SideAwareOrbitControls side={viewSide} navigationInput={navigationInput}
-        enabled={!manipulating && !wireHandleDragging}/>
+      <ProjectionController projection={projection}/>
+      <SideAwareOrbitControls side={viewSide} topDown={cameraCommand.preset==='top'}
+        projection={projection} navigationInput={navigationInput}
+        enabled={!manipulating && !wireHandleDragging} zoomEnabled={!zoomLocked}/>
       <CameraController command={cameraCommand} />
+      <FitAssemblyBoards/>
       <BoardProjectionBridge onProjector={onProjector}/>
+      <VisibleSceneRayBounds/>
       <GizmoHelper alignment="bottom-right" margin={[68, 68]}>
-        <GizmoViewport axisColors={CAD_AXIS_COLORS} labels={CAD_AXIS_LABELS} labelColor="#ffffff" />
+        <group userData={{editorPickPriority:150}}>
+          <GizmoViewport axisColors={CAD_AXIS_COLORS}
+            labels={CAD_AXIS_LABELS} labelColor="#ffffff" />
+        </group>
       </GizmoHelper>
-      {/* Independent camera-anchored 3D mesh: no rotating GizmoHelper parent. */}
-      <CameraNormalGizmo side={viewSide} onToggle={onToggleSide}/>
       <ViewportReady key={viewportEpoch} onReady={onViewportReady}/>
     </>
   );
 }
 
-export function Workspace3D({ visibility, displayStyle, cameraCommand, navigationInput, onComponentMenu, onProjector }: Workspace3DProps) {
+export function Workspace3D({ visibility, displayStyle, projection, onToggleProjection,
+  cameraCommand, navigationInput, onComponentMenu, onProjector }: Workspace3DProps) {
   const [viewSide,setViewSide]=useState<CameraViewSide>('component');
+  const preferWires=useEditor(state=>state.tool==='wire');
+  const preferredWireId=useEditor(state=>state.tool==='wire'
+    ?state.activeWireId??state.selectedWireId:null);
+  const lastCandidates=useRef<CadSelection[]>([]);
+  const overlapRef=useRef<OverlapCycle|null>(null);
+  const overlapPopupRef=useRef<HTMLDivElement|null>(null);
+  const [overlap,setOverlap]=useState<OverlapCycle|null>(null);
+  const dismissOverlap=useCallback(()=>{
+    overlapRef.current=null;
+    setOverlap(null);
+  },[]);
+  const applySemanticSelection=useCallback((target:CadSelection,beginWire:boolean)=>{
+    const editor=useEditor.getState();
+    if(target.kind==='component')editor.selectComponent(target.id);
+    else if(target.kind==='wire'){
+      if(target.vertexIndex!==undefined)editor.selectWireVertex(target.id,target.vertexIndex);
+      else editor.selectWire(target.id,target.segmentIndex);
+    }
+    else if(beginWire && editor.tool==='wire')editor.startWire(target.hole);
+    else editor.selectHole(target.hole);
+  },[]);
+  const onSemanticPick=useCallback<CadPick>((target,event,additive=false)=>{
+    if(additive&&target.kind==='component'){
+      dismissOverlap();
+      useEditor.getState().toggleComponentSelection(target.id);
+      return;
+    }
+    if(additive&&target.kind==='wire'&&useEditor.getState().tool==='wire'){
+      dismissOverlap();
+      if(target.vertexIndex!==undefined)
+        useEditor.getState().selectWireVertex(target.id,target.vertexIndex,true);
+      else useEditor.getState().selectWire(target.id,target.segmentIndex,true);
+      return;
+    }
+    const current=lastCandidates.current;
+    const matches=current.some(item=>selectionKey(item)===selectionKey(target));
+    // In Wire mode, a single physical wire wins over an overlapping pad
+    // or component immediately. Keep the picker only for two or more wires.
+    if(preferWires&&target.kind==='wire'&&
+      new Set(current.filter(item=>item.kind==='wire').map(item=>item.id)).size<=1){
+      dismissOverlap();
+      applySemanticSelection(target,true);
+      return;
+    }
+    // Only a true overlap at this click location opens the ephemeral selector.
+    // Selection is applied immediately, never staged until another click.
+    if(matches&&current.length>1){
+      const next:OverlapCycle={candidates:current,index:0,x:event.clientX,y:event.clientY};
+      overlapRef.current=next;
+      setOverlap(next);
+      applySemanticSelection(current[0],false);
+      return;
+    }
+    dismissOverlap();
+    applySemanticSelection(target,true);
+  },[applySemanticSelection,dismissOverlap,preferWires]);
+  const hoverOverlap=useCallback((index:number)=>{
+    const current=overlapRef.current;
+    if(!current)return;
+    const next=selectOverlapIndex(current,index);
+    if(next===current)return;
+    overlapRef.current=next;
+    setOverlap(next);
+    applySemanticSelection(next.candidates[next.index],false);
+  },[applySemanticSelection]);
+  const activateOverlap=useCallback((index:number)=>{
+    const candidate=overlapRef.current?.candidates[index];
+    if(candidate){
+      hoverOverlap(index);
+      // Clicking a destination in the interactive popup has exactly the
+      // same routing semantics as clicking the underlying physical pad.
+      applySemanticSelection(candidate,true);
+    }
+    dismissOverlap();
+  },[hoverOverlap,dismissOverlap,applySemanticSelection]);
+  useEffect(()=>{
+    const dismissForShortcut=(event:KeyboardEvent)=>{
+      if(event.key.toLowerCase()==='w'&&!event.ctrlKey&&!event.metaKey&&!event.altKey)
+        dismissOverlap();
+    };
+    const dismissForBlur=()=>dismissOverlap();
+    const dismissForMovement=(event:PointerEvent)=>{
+      const current=overlapRef.current;
+      if(!current)return;
+      const popup=overlapPopupRef.current?.getBoundingClientRect();
+      // The menu may mount one frame after the click. Do not close it while
+      // its first DOM measurement is pending.
+      if(!popup)return;
+      if(!keepOverlapOpen({x:event.clientX,y:event.clientY},
+        {x:current.x,y:current.y},popup))dismissOverlap();
+    };
+    window.addEventListener('keydown',dismissForShortcut,true);
+    window.addEventListener('pointermove',dismissForMovement,true);
+    window.addEventListener('blur',dismissForBlur);
+    return ()=>{
+      window.removeEventListener('keydown',dismissForShortcut,true);
+      window.removeEventListener('pointermove',dismissForMovement,true);
+      window.removeEventListener('blur',dismissForBlur);
+    };
+  },[dismissOverlap]);
+  const scissorsActive=useEditor(state=>state.wireCutMode);
+  const pencilActive=useEditor(state=>state.wireVertexMode);
   const project=useEditor(state=>state.document);
   const models=useModelAssets(state=>state.records);
   const activeProjectEpoch=projectLoadEpoch(project);
@@ -259,27 +510,71 @@ export function Workspace3D({ visibility, displayStyle, cameraCommand, navigatio
     onProjector?.(fn);
   },[onProjector]);
   return (
-    <div className="cad-canvas">
+    <div className="cad-canvas"
+      onWheelCapture={event=>{
+        const current=overlapRef.current;
+        if(!current)return;
+        event.preventDefault();
+        event.stopPropagation();
+        const next=cycleOverlap(current,event.deltaY);
+        if(next===current)return;
+        overlapRef.current=next;
+        setOverlap(next);
+        applySemanticSelection(next.candidates[next.index],false);
+      }}>
+      <CadPickContext.Provider value={onSemanticPick}>
       <ViewportErrorBoundary>
       <Canvas
+        style={{cursor:scissorsActive?SCISSORS_CURSOR:
+          pencilActive?PENCIL_CURSOR:undefined}}
         events={state=>({...fiberEvents(state),
-          filter:hits=>prioritizeEditorIntersections(hits),
+          filter:hits=>{
+            const visible=visibleCadIntersections(hits,preferWires,preferredWireId);
+            lastCandidates.current=cadCandidates(visible,preferWires,preferredWireId);
+            return visible;
+          },
         })}
         camera={{ position: [62, 75, 74], fov: 45, near: 0.1, far: 1000 }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
         dpr={[1, 2]}
-        onPointerMissed={() => useEditor.getState().clearSelection()}
+        onPointerMissed={() => {dismissOverlap();useEditor.getState().clearSelection();}}
         onCreated={({ gl }) => { gl.outputColorSpace = THREE.SRGBColorSpace; }}
       >
         <Scene visibility={visibility} displayStyle={displayStyle}
+          projection={projection}
           cameraCommand={cameraCommand} navigationInput={navigationInput} viewSide={viewSide}
-          onToggleSide={onToggleSide} onViewportReady={()=>onViewportReady(viewportEpoch)}
-          viewportEpoch={viewportEpoch}
+          onViewportReady={()=>onViewportReady(viewportEpoch)}
+          viewportEpoch={viewportEpoch} zoomLocked={Boolean(overlap)}
           onComponentMenu={onComponentMenu}
           onProjector={handleProjector} />
       </Canvas>
       </ViewportErrorBoundary>
-
+      {overlap&&<OverlapPicker state={overlap} project={project}
+        popupRef={overlapPopupRef} onHover={hoverOverlap}
+        onActivate={activateOverlap}/>}
+      <button type="button" className="cad-projection-toggle"
+        aria-label="Toggle perspective and orthographic projection"
+        aria-pressed={projection==='orthographic'}
+        title={projection==='perspective'?'Switch to orthographic projection':
+          'Switch to perspective projection'}
+        onClick={onToggleProjection}>
+        {projection==='perspective'?<Box size={20}/>:<Scan size={20}/>} 
+      </button>
+      <button type="button" className="cad-side-toggle"
+        aria-label={viewSide==='component'?'View solder side':'View component side'}
+        aria-pressed={viewSide==='solder'}
+        title={viewSide==='component'?'Flip to solder side':'Flip to component side'}
+        onClick={onToggleSide}>
+        <svg width="20" height="20" viewBox="0 0 24 24"
+          fill="none" stroke="currentColor" strokeWidth="1.8"
+          strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect x="4" y="10.5" width="16" height="3" rx=".65"/>
+          {viewSide==='component'
+            ?<path d="M12 9V3m-3 3 3-3 3 3"/>
+            :<path d="M12 15v6m-3-3 3 3 3-3"/>}
+        </svg>
+      </button>
+      </CadPickContext.Provider>
     </div>
   );
 }

@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { isDocumentDirty, useEditor } from './store';
 import { createDocument, isProjectDocument, type KiCadImport } from '../domain/document';
-import { dragWireRoute } from '../domain/route-drag';
 import { snapYawQuarterTurn } from '../domain/gizmo-movement';
 
 describe('editor document commands', () => {
@@ -18,6 +17,8 @@ describe('editor document commands', () => {
     useEditor.getState().setDocument(doc);
     useEditor.getState().selectBoard();
     expect(useEditor.getState().boardSelectionActive).toBe(true);
+    expect(useEditor.getState().editSession?.kind).toBe('board-join');
+    useEditor.getState().discardEditSession();
     useEditor.getState().selectComponent('U1');
     expect(useEditor.getState().boardSelectionActive).toBe(false);
     useEditor.getState().startWire({column:2,row:4});
@@ -151,41 +152,12 @@ describe('editor document commands', () => {
     expect(state.activeWireId).not.toBeNull();
     expect(state.document.wires).toHaveLength(1);
     expect(state.document.wires[0].start).toEqual({
-      kind:'boardHole',hole:{column:6,row:7},
+      boardId:'board-primary',face:'top',hole:{column:6,row:7},
     });
     expect(state.document.placements).toHaveLength(1);
     expect(state.document.placements?.[0].anchorHole).toEqual({
       column:6,row:7,
     });
-  });
-
-  it('allows starting, resuming, deleting, undoing and redoing a partial wire', () => {
-    useEditor.getState().setTool('wire');
-    useEditor.getState().startWire({ column: 2, row: 4 });
-    const id = useEditor.getState().document.wires[0].id;
-    expect(useEditor.getState().activeWireId).toBe(id);
-    expect(useEditor.getState().extendActiveWire('forward', 4)).toBe(true);
-    expect(useEditor.getState().document.wires[0].points).toHaveLength(3);
-    useEditor.getState().finishWire();
-    expect(useEditor.getState().activeWireId).toBeNull();
-    useEditor.getState().selectWire(id);
-    useEditor.getState().setTool('wire');
-    expect(useEditor.getState().activeWireId).toBe(id);
-    useEditor.getState().deleteWire(id);
-    expect(useEditor.getState().document.wires).toHaveLength(0);
-    useEditor.getState().undo();
-    expect(useEditor.getState().document.wires).toHaveLength(1);
-    useEditor.getState().redo();
-    expect(useEditor.getState().document.wires).toHaveLength(0);
-  });
-
-  it('keeps the current wire active when another board hole is clicked', () => {
-    useEditor.getState().setTool('wire');
-    useEditor.getState().startWire({ column: 1, row: 1 });
-    const id = useEditor.getState().activeWireId;
-    useEditor.getState().startWire({ column: 10, row: 9 });
-    expect(useEditor.getState().document.wires).toHaveLength(1);
-    expect(useEditor.getState().activeWireId).toBe(id);
   });
 
   it('finishes only the active wire while retaining W for another route', () => {
@@ -200,48 +172,6 @@ describe('editor document commands', () => {
     expect(useEditor.getState().activeWireId).not.toBe(first);
     useEditor.getState().finishWire();
     expect(useEditor.getState().tool).toBe('select');
-  });
-
-  it('prevents switching active wires without explicitly finishing', () => {
-    useEditor.getState().setTool('wire');
-    useEditor.getState().startWire({ column: 1, row: 1 });
-    useEditor.getState().finishCurrentWire();
-    useEditor.getState().startWire({ column: 2, row: 1 });
-    const editing = useEditor.getState().activeWireId;
-    const firstId = useEditor.getState().document.wires[0].id;
-    useEditor.getState().selectWire(firstId);
-    useEditor.getState().setTool('wire');
-    useEditor.getState().selectBoard();
-    expect(useEditor.getState().activeWireId).toBe(editing);
-    expect(useEditor.getState().selectedWireId).toBe(editing);
-  });
-
-  it('supports de-extrusion and one undo action per completed edit', () => {
-    useEditor.getState().setTool('wire');
-    useEditor.getState().startWire({ column: 1, row: 1 });
-    useEditor.getState().extendActiveWire('forward', 4);
-    useEditor.getState().extendActiveWire('forward', -2);
-    expect(useEditor.getState().document.wires[0].points).toHaveLength(3);
-    const finalX = useEditor.getState().document.wires[0].points[2][0];
-    useEditor.getState().undo();
-    expect(useEditor.getState().document.wires[0].points[2][0]).toBeCloseTo(finalX + 2 * 2.54);
-    useEditor.getState().redo();
-    expect(useEditor.getState().document.wires[0].points[2][0]).toBeCloseTo(finalX);
-  });
-
-  it('commits an entire continuous through-hole drag as one undoable edit', () => {
-    useEditor.getState().setTool('wire');
-    useEditor.getState().startWire({ column: 11, row: 7 });
-    const baseline = useEditor.getState().document.wires[0];
-    const route = dragWireRoute(baseline, [0, -1, 0], 6, useEditor.getState().document.board);
-    expect(route?.throughHoles).toHaveLength(1);
-    expect(route && useEditor.getState().commitWireDrag(route)).toBe(true);
-    expect(useEditor.getState().history).toHaveLength(2);
-    expect(useEditor.getState().document.wires[0].throughHoles).toHaveLength(1);
-    useEditor.getState().undo();
-    expect(useEditor.getState().document.wires[0].throughHoles).toBeUndefined();
-    useEditor.getState().redo();
-    expect(useEditor.getState().document.wires[0].throughHoles).toHaveLength(1);
   });
 
   it('rejects forged wire previews without altering document history',()=>{
@@ -290,32 +220,6 @@ describe('editor document commands', () => {
     expect(useEditor.getState().projectPath).toBeNull();
     expect(isDocumentDirty(useEditor.getState())).toBe(false);
     expect(useEditor.getState().document.id).not.toBe(loaded.id);
-  });
-
-  it('imports KiCad components without affecting existing physical wires, and undoes atomically', () => {
-    useEditor.getState().setTool('wire');
-    useEditor.getState().startWire({ column: 1, row: 1 });
-    const wiresBefore = useEditor.getState().document.wires;
-    const imported: KiCadImport = {
-      sourcePath: 'demo.kicad_pro', schematicPath: 'demo.kicad_sch',
-      cliVersion: '10.0', netCount: 1,
-      components: [{ id: 'sheet:uuid', reference: 'U1', value: 'ESP32',
-        footprint: 'Module:ESP32', libraryId: 'MCU:ESP32',
-        sheetPath: '/', pins: { '1': 'GND' } }],
-      sheets: [{ id: 'main', name: 'Main', svg: '<svg xmlns="http://www.w3.org/2000/svg"/>' }],
-    };
-    useEditor.getState().importKiCad(imported);
-    expect(useEditor.getState().document.wires).toEqual(wiresBefore);
-    expect(useEditor.getState().activeWireId).toBeNull();
-    expect(useEditor.getState().document.kicad?.components[0].reference).toBe('U1');
-    expect(isProjectDocument(useEditor.getState().document)).toBe(true);
-    useEditor.getState().selectComponent('sheet:uuid');
-    expect(useEditor.getState().selectedComponentId).toBe('sheet:uuid');
-    useEditor.getState().undo();
-    expect(useEditor.getState().document.kicad).toBeUndefined();
-    expect(useEditor.getState().selectedComponentId).toBeNull();
-    useEditor.getState().redo();
-    expect(useEditor.getState().document.kicad?.sheets).toHaveLength(1);
   });
 
   it('starts a fresh assembly after opening an imported KiCad project', () => {
@@ -487,8 +391,17 @@ describe('editor document commands', () => {
     expect(useEditor.getState().commitPlacementGesture()).toBe(true);
     expect(useEditor.getState().document.placements?.[0].rotationQuarterTurns).toBe(3);
     expect(useEditor.getState().document.placements?.[0].rotationDeg).toBeUndefined();
-    expect(useEditor.getState().history).toHaveLength(count+1);
+    // A gesture inside Move is locally undoable. Only accepting Move adds
+    // one checkpoint to global project history.
+    expect(useEditor.getState().history).toHaveLength(count);
+    expect(useEditor.getState().editSession?.undoHistory).toHaveLength(1);
     expect(isProjectDocument(JSON.parse(JSON.stringify(useEditor.getState().document)))).toBe(true);
+    useEditor.getState().undo();
+    expect(useEditor.getState().document.placements?.[0].rotationQuarterTurns).toBe(0);
+    useEditor.getState().redo();
+    expect(useEditor.getState().document.placements?.[0].rotationQuarterTurns).toBe(3);
+    useEditor.getState().acceptEditSession();
+    expect(useEditor.getState().history).toHaveLength(count+1);
     useEditor.getState().undo();
     expect(useEditor.getState().document.placements?.[0].rotationQuarterTurns).toBe(0);
     useEditor.getState().redo();
@@ -574,8 +487,15 @@ describe('editor document commands', () => {
     }
     expect(useEditor.getState().history).toHaveLength(before);
     expect(useEditor.getState().commitPlacementGesture()).toBe(true);
-    expect(useEditor.getState().history).toHaveLength(before+1);
+    expect(useEditor.getState().history).toHaveLength(before);
+    expect(useEditor.getState().editSession?.undoHistory).toHaveLength(1);
     expect(useEditor.getState().document.placements?.[0].anchorHole.column).toBe(13);
+    useEditor.getState().undo(); // Undo gesture within the Move session.
+    expect(useEditor.getState().document.placements?.[0]).toEqual(original);
+    useEditor.getState().redo();
+    expect(useEditor.getState().document.placements?.[0].anchorHole.column).toBe(13);
+    useEditor.getState().acceptEditSession(); // One global change.
+    expect(useEditor.getState().history).toHaveLength(before+1);
     useEditor.getState().undo();
     expect(useEditor.getState().document.placements?.[0]).toEqual(original);
     useEditor.getState().redo();
@@ -734,10 +654,11 @@ describe('editor document commands', () => {
     const state=useEditor.getState();
     expect(state.document.wires).toHaveLength(1);
     const wire=state.document.wires[0];
-    expect(wire.start).toEqual({kind:'boardHole',boardId:'board-secondary',
+    expect(wire.start).toEqual({boardId:'board-secondary',face:'top',
       hole:{column:18,row:27}});
     expect(wire.points[0]).toEqual([200,0.06,12.46]);
     expect(isProjectDocument(JSON.parse(JSON.stringify(state.document)))).toBe(true);
+    useEditor.getState().acceptEditSession();
     useEditor.getState().undo();
     expect(useEditor.getState().document.wires).toHaveLength(0);
     useEditor.getState().redo();

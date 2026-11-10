@@ -27,7 +27,10 @@ function meshTree(geometry:THREE.BufferGeometry):MeshBVH {
   let tree=meshTrees.get(geometry);
   if(!tree) {
     // Indirect indexing avoids rewriting shared GLB triangle index buffers.
-    tree=new MeshBVH(geometry,{indirect:true});
+    // Keep the options as a typed-compatible variable: the runtime supports
+    // indirect indexing, but some installed MeshBVHOptions declarations omit it.
+    const options={indirect:true,setBoundingBox:true};
+    tree=new MeshBVH(geometry,options);
     meshTrees.set(geometry,tree);
   }
   return tree;

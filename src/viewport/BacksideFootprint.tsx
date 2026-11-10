@@ -1,21 +1,24 @@
 import { useEffect, useMemo } from 'react';
+import { Line } from '@react-three/drei';
+import type {ThreeEvent} from '@react-three/fiber';
 import * as THREE from 'three';
 import {
   type BoardDefinition, type ComponentPlacement,
   type KiCadComponent, type PhysicalFootprint,
 } from '../domain/document';
 import { componentFrame } from '../domain/physical-placement';
-import { isStagedOffBoard } from '../domain/placement-validation';
+import {footprintBodyRaycast} from './footprint-picking';
+
 import { buildBacksideFootprintLegend, footprintLegendLocalY,
   type BacksideFootprintLegend } from '../domain/backside-footprint';
 
 const COLOR={
-  outline:'#dae9cf',
-  pad:'#b9ebc5',
-  number:'#f8faf2',
-  net:'#c4eee9',
-  reference:'#fff0a9',
-  value:'#e2f3d8',
+  outline:'#f4fbff',
+  pad:'#e1faff',
+  number:'#ffffff',
+  net:'#d2f7ff',
+  reference:'#fff59e',
+  value:'#f3fbff',
 };
 
 /** Render the same KiCad-derived footprint art used by components placed
@@ -43,9 +46,14 @@ export function renderFootprintLegendCanvas(legend:BacksideFootprintLegend):HTML
     for(const point of outline.points.slice(1)) {
       const [x,y]=xy(...point);ctx.lineTo(x,y);
     }
+    // A dark halo separates light silk from copper/green substrate.
+    const weight=Math.max(2.2,Math.max(0.30,outline.widthMm*1.7)*density);
+    ctx.strokeStyle='rgba(8,42,50,0.97)';
+    ctx.globalAlpha=1;
+    ctx.lineWidth=weight+Math.max(1.8,0.13*density);
+    ctx.stroke();
     ctx.strokeStyle=COLOR.outline;
-    ctx.globalAlpha=0.88;
-    ctx.lineWidth=Math.max(1.3,outline.widthMm*density);
+    ctx.lineWidth=weight;
     ctx.stroke();
   }
 
@@ -58,21 +66,25 @@ export function renderFootprintLegendCanvas(legend:BacksideFootprintLegend):HTML
     ctx.beginPath();
     ctx.ellipse(0,0,Math.max(0.1,pad.rx*density),
       Math.max(0.1,pad.rz*density),0,0,Math.PI*2);
-    ctx.strokeStyle=COLOR.pad;ctx.globalAlpha=0.66;
-    ctx.lineWidth=Math.max(1,0.11*density);
+    const ringWidth=Math.max(2,0.24*density);
+    ctx.strokeStyle='rgba(8,42,50,0.92)';ctx.globalAlpha=.96;
+    ctx.lineWidth=ringWidth+Math.max(1.5,.1*density);
+    ctx.stroke();
+    ctx.strokeStyle=COLOR.pad;ctx.globalAlpha=.98;
+    ctx.lineWidth=ringWidth;
     ctx.stroke();ctx.restore();
   }
 
   for(const label of legend.labels) {
     if(!label.text) continue;
     const [x,y]=xy(label.x,label.z);
-    const fontPx=Math.max(6,label.fontMm*density);
-    ctx.font=`${label.role==='reference'||label.role==='number'?'bold ':''}${fontPx}px Arial, Helvetica, sans-serif`;
+    const fontPx=Math.max(9,label.fontMm*density);
+    ctx.font=`bold ${fontPx}px Arial, Helvetica, sans-serif`;
     ctx.textAlign=label.align;
     ctx.textBaseline='middle';
-    ctx.globalAlpha=label.role==='net'?0.88:0.95;
-    ctx.lineWidth=Math.max(1,0.09*density);
-    ctx.strokeStyle='rgba(9,62,47,0.78)';
+    ctx.globalAlpha=1;
+    ctx.lineWidth=Math.max(2.6,0.22*density);
+    ctx.strokeStyle='rgba(8,42,50,0.98)';
     ctx.strokeText(label.text,x,y);
     ctx.fillStyle=COLOR[label.role];
     ctx.fillText(label.text,x,y);
@@ -86,7 +98,7 @@ function legendTexture(legend:BacksideFootprintLegend):THREE.CanvasTexture {
   texture.colorSpace=THREE.SRGBColorSpace;
   texture.minFilter=THREE.LinearMipmapLinearFilter;
   texture.magFilter=THREE.LinearFilter;
-  texture.anisotropy=4;
+  texture.anisotropy=16;
   return texture;
 }
 
@@ -95,7 +107,7 @@ function legendTexture(legend:BacksideFootprintLegend):THREE.CanvasTexture {
  * Neither overlay changes KiCad's actual footprint or intercepts Wiring. */
 export function BacksideFootprint({
   board,placement,component,footprint,preview=false,
-  showComponentSide=false,showSolderSide=true,
+  showComponentSide=false,showSolderSide=true,selected=false,onSelect,onContextMenu,
 }:{
   board:BoardDefinition;
   placement:ComponentPlacement;
@@ -104,6 +116,10 @@ export function BacksideFootprint({
   preview?:boolean;
   showComponentSide?:boolean;
   showSolderSide?:boolean;
+  selected?:boolean;
+  /** Picking this footprint selects its parent component, never a second object. */
+  onSelect?:(additive:boolean,event:MouseEvent)=>void;
+  onContextMenu?:(x:number,y:number)=>void;
 }) {
   const legend=useMemo(()=>buildBacksideFootprintLegend(footprint,component),
     [footprint,component]);
@@ -111,10 +127,30 @@ export function BacksideFootprint({
   useEffect(()=>()=>texture.dispose(),[texture]);
 
   const frame=componentFrame(board,placement,footprint);
-  if(isStagedOffBoard(board,placement,footprint)) return null;
+  // Off-board staging still has a real footprint. Draw its virtual silk at
+  // the staged model pose instead of suppressing it until board placement.
   const [left,top,right,bottom]=legend.bounds;
   const centerX=(left+right)/2,centerZ=(top+bottom)/2;
   const width=right-left,height=bottom-top;
+  const [pickLeft,pickTop,pickRight,pickBottom]=footprint.boundsMm;
+  const pickWidth=Math.max(.35,Math.abs(pickRight-pickLeft));
+  const pickHeight=Math.max(.35,Math.abs(pickBottom-pickTop));
+  const pickCenterX=(pickLeft+pickRight)/2;
+  const pickCenterZ=(pickTop+pickBottom)/2;
+  // A plain invisible rectangle still receives raycasts through pads.
+  // Filter only the pad regions. This also works for edge-touching pads.
+  const pickRaycast=useMemo(()=>footprintBodyRaycast(
+    footprint,pickCenterX,pickCenterZ),
+    [footprint,pickCenterX,pickCenterZ]);
+  const pick=(event:ThreeEvent<MouseEvent>)=>{
+    event.stopPropagation();
+    onSelect?.(event.nativeEvent.ctrlKey||event.nativeEvent.metaKey,event.nativeEvent);
+  };
+  const context=(event:ThreeEvent<MouseEvent>)=>{
+    event.stopPropagation();
+    event.nativeEvent.preventDefault();
+    onContextMenu?.(event.nativeEvent.clientX,event.nativeEvent.clientY);
+  };
 
   // Frame's local +Y is the physical component side. Local -Y is the
   // opposite (solder) face. The negative frame scale mirrors both surfaces
@@ -127,6 +163,49 @@ export function BacksideFootprint({
   return <group position={frame.position} rotation={[0,frame.rotationY,0]}
     scale={[1,frame.normal,1]}>
     <group position={[-frame.anchor[0],0,-frame.anchor[1]]}>
+      {/* Screen-width contour stays readable when zoomed out over large boards.
+          The source path remains the exact imported KiCad outline. */}
+      {(showSolderSide || showComponentSide) && legend.outlines.map((outline,index)=>{
+        const onFace=(y:number)=>{
+          const points=outline.points.map(([x,z])=>[x,y,z] as [number,number,number]);
+          return <group key={index+':'+y}>
+            <Line points={points} color="#123442" lineWidth={7}
+              depthTest depthWrite={false} renderOrder={4} raycast={()=>{}}/>
+            <Line points={points} color={selected?'#00e58f':'#f6fcff'}
+              lineWidth={selected?4.8:3.8}
+              depthTest depthWrite={false} renderOrder={5} raycast={()=>{}}/>
+          </group>;
+        };
+        return <group key={index}>
+          {showSolderSide&&onFace(solderY+0.006)}
+          {showComponentSide&&onFace(componentY+0.006)}
+        </group>;
+      })}
+      {/* Invisible footprint-body pick surfaces share the component selection.
+          Custom raycasts ignore pad areas so the board hole picker remains
+          reachable even when the footprint overlay itself is visible. */}
+      {onSelect && ([
+        ...(showComponentSide?[componentY+0.16]:[]),
+        ...(showSolderSide?[solderY-0.16]:[]),
+      ]).map(y=><mesh key={'pick-'+y}
+        position={[pickCenterX,y,pickCenterZ]}
+        rotation={[-Math.PI/2,0,0]}
+        raycast={pickRaycast}
+        userData={{cadPick:{kind:'component',id:component.id}}}
+        onClick={pick}
+        onContextMenu={onContextMenu?context:undefined}
+        onPointerOver={event=>{
+          event.stopPropagation();
+          document.body.style.cursor='pointer';
+        }}
+        onPointerOut={event=>{
+          event.stopPropagation();
+          if(document.body.style.cursor==='pointer')document.body.style.cursor='';
+        }}>
+        <planeGeometry args={[pickWidth,pickHeight]}/>
+        <meshBasicMaterial transparent opacity={0} depthWrite={false}
+          side={THREE.DoubleSide}/>
+      </mesh>)}
       {showSolderSide && <mesh
         position={[centerX,solderY,centerZ]}
         rotation={[Math.PI/2,0,0]} renderOrder={2} raycast={()=>null}>

@@ -165,9 +165,9 @@ describe('footprint-based placement and snapping',()=>{
     const p=setup();
     const candidate=at();
     p.wires.push({
-      id:'wire',netId:null,
-      points:[[0,1,0],[1,1,0]],heading:[1,0],
-      start:{kind:'boardHole',hole:candidate.anchorHole},
+      id:'wire',diameterMm:.54,
+      points:[[0,1,0],[1,1,0]],
+      start:{boardId:'board-primary',face:'top',hole:candidate.anchorHole},
       end:{kind:'open'},
     });
     expect(validatePlacement(p,candidate).warnings.join(' ')).toMatch(/Existing wire/);

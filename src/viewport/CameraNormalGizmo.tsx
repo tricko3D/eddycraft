@@ -71,7 +71,8 @@ export function CameraNormalGizmo({side,onToggle}:{
     setHovered(false);
     document.body.style.cursor='';
   };
-  return <group ref={root} userData={{control:'camera-normal-toggle'}}
+  return <group ref={root}
+    userData={{control:'camera-normal-toggle',editorPickPriority:150}}
     onPointerOver={onHover} onPointerOut={onLeave}
     onPointerDown={event=>event.stopPropagation()}
     onClick={event=>{event.stopPropagation();onToggle();}}>
