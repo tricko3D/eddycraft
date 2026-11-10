@@ -1,6 +1,7 @@
 import {describe,expect,it} from 'vitest';
 import {createDocument,isProjectDocument,type ProjectDocument,type PhysicalFootprint} from '../domain/document';
 import {analyzeElectrical} from '../domain/electrical';
+import {diagnoseRoutingCandidate} from './route-diagnostics';
 import {DEFAULT_ROUTE_SETTINGS,ROUTE_PRESETS,candidateValid,
   generateRoutingAlternatives,physicalRoutingKey,routingScore} from './autorouter';
 
@@ -59,6 +60,35 @@ describe('Phase 7 physical autorouter',()=>{
     expect(streamed.length).toBeGreaterThan(0);
     expect(result.candidates[0].stats.unrouted)
       .toBe(analyzeElectrical({...doc,wires:result.candidates[0].wires}).airwires.length);
+  });
+  it('diagnoses an easy missing link as feasible without changing circuit',()=>{
+    const doc=twoPinCircuit();
+    const result=diagnoseRoutingCandidate(doc,DEFAULT_ROUTE_SETTINGS,{
+      id:'empty',wires:[],signature:'',score:0,
+      stats:{sides:0,levels:0,bends:0,transitions:0,congestion:0,
+        length:0,connected:0,unrouted:1},
+      unroutedNets:['SIGNAL'],
+    });
+    expect(result.initialAirwireCount).toBe(1);
+    expect(result.remainingAirwireCount).toBe(1);
+    expect(result.summary.missedSimple).toBe(1);
+    expect(result.links[0]).toMatchObject({
+      netId:'SIGNAL',
+      finding:'simple-route-missed',
+      withoutGeneratedWires:{viable:true},
+      withGeneratedWires:{viable:true},
+    });
+    expect(doc.wires).toHaveLength(0);
+  });
+  it('diagnoses completed candidates with no remaining airwires',()=>{
+    const doc=twoPinCircuit();
+    const candidate=generateRoutingAlternatives(doc,DEFAULT_ROUTE_SETTINGS)
+      .candidates[0];
+    expect(candidate).toBeDefined();
+    const report=diagnoseRoutingCandidate(doc,DEFAULT_ROUTE_SETTINGS,candidate);
+    expect(report.remainingAirwireCount).toBe(0);
+    expect(report.links).toEqual([]);
+    expect(report.summary.missedSimple).toBe(0);
   });
   it('honours a solder-side-only hard constraint',()=>{
     const doc=twoPinCircuit();
