@@ -927,7 +927,7 @@ fn assess(input:&Request,wires:&[Routed])->Plan{
             let middle=(span[0][1]+span[1][1])/2.;
             let extra=((middle-first_level).abs()/step).round() as usize;
             elevated_run_cost+=horizontal*extra as f64*
-                (2.+input.settings.weights.levels*.03);
+                (2.+input.settings.weights.levels*0.03);
         }
         for p in w.points.iter().skip(1).take(w.points.len().saturating_sub(2))
           .filter(|p|(p[1]-surface).abs()>EPS){
@@ -1172,7 +1172,7 @@ fn route_cost(input:&Request,w:&Wire)->f64{
         let average_y=(span[0][1]+span[1][1])/2.;
         let extra=((average_y-base).abs()/step).round() as usize;
         cost+=horizontal*extra as f64*
-            (2.+input.settings.weights.levels*.03);
+            (2.+input.settings.weights.levels*0.03);
     }
     let method=if w.solder_bridge_start.is_some(){"solderBridge"}
         else if w.construction.as_deref()==Some("bareWire"){"bareWire"}
