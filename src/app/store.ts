@@ -1939,7 +1939,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     return pushDocument(state,{...state.document,name:trimmed});
   }),
   renameBoard:(id,name)=>set(state=>{
-    const decision=editorDecision(state,'rename');
+    const decision=editorDecision(state,'rename-board');
     if(decision.kind==='reject')return {notice:decision.reason};
     const trimmed=name.trim();
     if(!trimmed||trimmed.length>96)return {};
