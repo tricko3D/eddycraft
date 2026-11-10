@@ -1217,7 +1217,7 @@ button svg { flex: 0 0 auto; }
 .unplace-confirm-dialog .unplace-session-choice {margin-right:auto;flex:none;}
 
 /* Explicit CAD editing mode checkpoint, above the viewport scene. */
-.cad-mode-accept-controls {position:absolute;top:13px;right:16px;z-index:20;
+.cad-mode-accept-controls {position:absolute;top:13px;right:100px;z-index:20;
   display:flex;align-items:center;gap:7px;padding:6px 8px;border:1px solid #cbd6e2;
   border-radius:9px;background:rgba(249,252,255,.94);
   box-shadow:0 4px 14px rgba(35,54,76,.16);pointer-events:auto;}
