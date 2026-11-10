@@ -39,6 +39,8 @@ describe('Rust routing input bridge',()=>{
     expect(request.nets[0].groups).toHaveLength(2);
     expect(request.boards[0].rotationQuarterTurns).toBe(0);
     expect(request.settings.deepSearch).toBe(true);
+    expect(request.settings.techniqueOrder).toEqual(['bareWire','solderBridge','sharedJoint']);
+    expect(request.pinPads.length).toBeGreaterThan(0);
     expect(request.settings.budgetSeconds).toBe(300);
     expect(request.settings.alternatives).toBe(10);
   });
