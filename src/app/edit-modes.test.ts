@@ -361,3 +361,35 @@ describe('Board editing is a local transaction',()=>{
     expect(useEditor.getState().document).toEqual(before);
   });
 });
+
+describe('Secondary board deletion',()=>{
+  it('deletes the selected secondary board and restores it through Undo',()=>{
+    useEditor.getState().addBoard(PERFBOARD_PRESETS[0]);
+    const boards=assemblyBoards(useEditor.getState().document);
+    const second=boards[1];
+    expect(useEditor.getState().selectedBoardId).toBe(second.id);
+    expect(useEditor.getState().removeBoard(second.id)).toBe(true);
+    expect(assemblyBoards(useEditor.getState().document)).toHaveLength(1);
+    useEditor.getState().undo();
+    expect(assemblyBoards(useEditor.getState().document)).toHaveLength(2);
+    expect(useEditor.getState().removeBoard(boards[0].id)).toBe(false);
+  });
+  it('keeps board removal within an edit session until Accept',()=>{
+    useEditor.getState().addBoard(PERFBOARD_PRESETS[0]);
+    const second=assemblyBoards(useEditor.getState().document)[1];
+    const before=useEditor.getState().document;
+    useEditor.getState().selectBoard(second.id);
+    const count=useEditor.getState().history.length;
+    expect(useEditor.getState().removeBoard(second.id)).toBe(true);
+    expect(useEditor.getState().editSession?.kind).toBe('board-join');
+    expect(useEditor.getState().history).toHaveLength(count);
+    useEditor.getState().undo();
+    expect(useEditor.getState().document).toEqual(before);
+    useEditor.getState().redo();
+    expect(assemblyBoards(useEditor.getState().document)).toHaveLength(1);
+    useEditor.getState().acceptEditSession();
+    expect(useEditor.getState().history).toHaveLength(count+1);
+    useEditor.getState().undo();
+    expect(useEditor.getState().document).toEqual(before);
+  });
+});
