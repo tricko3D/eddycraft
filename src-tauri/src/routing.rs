@@ -1969,6 +1969,15 @@ mod tests{
         assert!(w.points.iter().any(|p|
             p[0]<left-1.||p[0]>right+1.),
             "the safe route must go beyond the wide obstacle");
+        let elevated=direct_at_level(&r.boards,&[Box3{
+            min:[left,-2.35,far],max:[right,-1.5,near],
+        }],&[],&r.settings,&from,&to,0,"elevated",1)
+            .expect("raising the whole wire is also physically possible");
+        r.nets[0].groups=vec![vec![from],vec![to]];
+        let low_score=assess(&r,&[Routed{net:0,wire:w}]).score;
+        let high_score=assess(&r,&[Routed{net:0,wire:elevated}]).score;
+        assert!(low_score<high_score,
+            "a longer but board-hugging contour should beat a full-height overpass");
     }
     #[test] fn three_turn_contour_can_remain_low_over_multiple_pitches(){
         let mut r=request();
