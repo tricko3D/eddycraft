@@ -733,12 +733,16 @@ fn assess(input:&Request,wires:&[Routed])->Plan{
         let first_level=max_y(&input.boards,w.start.face,0,&input.settings);
         let step=(input.settings.diameter_mm+2.*input.settings.clearance_mm)
             .max(0.78);
+        let surface=anchor_point(&input.boards,&w.start)
+            .map(|p|p[1]).unwrap_or(0.);
         let max_extra=w.points.iter().skip(1)
             .take(w.points.len().saturating_sub(2))
+            .filter(|p|(p[1]-surface).abs()>EPS)
             .map(|p|((p[1]-first_level).abs()/step).round() as usize)
             .max().unwrap_or(0);
         elevated_level_cost+=max_extra as f64*(5.+input.settings.weights.levels*0.8);
-        for p in w.points.iter().skip(1).take(w.points.len().saturating_sub(2)){
+        for p in w.points.iter().skip(1).take(w.points.len().saturating_sub(2))
+          .filter(|p|(p[1]-surface).abs()>EPS){
             levels.entry(w.start.face).or_default().insert((p[1]*100.).round() as i64);
         }
         for a in w.anchors(){
