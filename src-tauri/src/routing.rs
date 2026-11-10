@@ -395,6 +395,58 @@ fn available_levels(settings:&Settings)->usize{
     ((settings.maximum_height_mm/step).floor() as usize)
         .min(settings.max_levels).min(12)
 }
+// For a constant-elevation shortcut, descend near the ends when its clear
+// final corridors are long enough to justify a real bend. A topology planner
+// must not equate "crossed one obstruction" with "fly above the entire board".
+fn settle_elevated_ends(boards:&[Board],obstacles:&[Box3],
+    occupied:&[Wire],settings:&Settings,w:&Wire)->Option<Wire>{
+    if w.points.len()<4||w.solder_bridge_start.is_some(){return None}
+    let pitch=boards.iter().map(|b|b.pitch_mm).fold(f64::INFINITY,f64::min);
+    if !pitch.is_finite(){return None}
+    let first=max_y(boards,w.start.face,0,settings);
+    let core=&w.points[1..w.points.len()-1];
+    if core.len()<2{return None}
+    let a=core[0];let b=core[1];
+    let c=core[core.len()-2];let d=core[core.len()-1];
+    let t=2.*pitch;
+    let length_start=(a[0]-b[0]).abs()+(a[2]-b[2]).abs();
+    let length_end=(c[0]-d[0]).abs()+(c[2]-d[2]).abs();
+    let first_leg=length_start>=3.*pitch;
+    let last_leg=length_end>=3.*pitch;
+    if !first_leg&&!last_leg{return None}
+    let along=|a:P,b:P,t:f64,y:f64|->P{
+        let l=(a[0]-b[0]).abs()+(a[2]-b[2]).abs();
+        let f=if l<=EPS{0.}else{t/l};
+        [a[0]+(b[0]-a[0])*f,y,a[2]+(b[2]-a[2])*f]
+    };
+    for (low_first,low_last) in [(true,true),(false,true),(true,false)]{
+        if low_first&&!first_leg||low_last&&!last_leg{continue}
+        if low_first&&low_last&&core.len()==2&&length_start<5.*pitch{continue}
+        let mut path=Vec::<P>::new();
+        path.push(w.points[0]);
+        if low_first{
+            path.push([a[0],first,a[2]]);
+            let low=along(a,b,t,first);
+            path.push(low);
+            path.push([low[0],a[1],low[2]]);
+        }else{path.push(a)}
+        if core.len()>2{
+            path.extend(core.iter().skip(1).take(core.len()-2).copied());
+        }
+        if low_last{
+            let high=along(d,c,t,d[1]);
+            path.push(high);
+            path.push([high[0],first,high[2]]);
+            path.push([d[0],first,d[2]]);
+        }else{path.push(d)}
+        path.push(*w.points.last().unwrap());
+        let mut candidate=w.clone();
+        candidate.points=simplify(path);
+        if full_valid(boards,obstacles,occupied,
+            &candidate,settings.clearance_mm){return Some(candidate)}
+    }
+    None
+}
 fn direct_at_level(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
     settings:&Settings,from:&Anchor,to:&Anchor,seed:u64,id:&str,
     level:usize)->Option<Wire>{
@@ -411,7 +463,10 @@ fn direct_at_level(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
             let Some(candidate)=wire(boards,from,to,face,
                 vec![s,corner,t],id,settings.diameter_mm)else{continue};
             if full_valid(boards,obstacles,occupied,&candidate,settings.clearance_mm){
-                return Some(candidate)
+                return Some(if level>0{
+                    settle_elevated_ends(boards,obstacles,occupied,settings,&candidate)
+                        .unwrap_or(candidate)
+                }else{candidate})
             }
         }
     }
