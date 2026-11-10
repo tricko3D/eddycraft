@@ -90,6 +90,55 @@ describe('Phase 7 physical autorouter',()=>{
     expect(report.links).toEqual([]);
     expect(report.summary.missedSimple).toBe(0);
   });
+  it('dynamically connects a multi-terminal net using at most two elevations',()=>{
+    const doc=twoPinCircuit();
+    doc.kicad!.components.push({
+      ...doc.kicad!.components[0],id:'C',reference:'C',
+    },{
+      ...doc.kicad!.components[0],id:'D',reference:'D',
+    });
+    doc.placements!.push(
+      {componentId:'C',anchorHole:{column:11,row:9},
+        rotationQuarterTurns:0,side:'top'},
+      {componentId:'D',anchorHole:{column:15,row:12},
+        rotationQuarterTurns:0,side:'top'},
+    );
+    expect(analyzeElectrical(doc).airwires).toHaveLength(3);
+    const result=generateRoutingAlternatives(doc,{
+      ...DEFAULT_ROUTE_SETTINGS,side:'bottom',maxLevels:2,
+      maximumHeightMm:2,alternatives:3,
+    });
+    expect(result.candidates.length).toBeGreaterThan(0);
+    const winner=result.candidates[0];
+    expect(winner.stats.unrouted).toBe(0);
+    expect(winner.stats.levels).toBeLessThanOrEqual(2);
+    expect(analyzeElectrical({...doc,wires:[...winner.wires]}).airwires)
+      .toHaveLength(0);
+    expect(candidateValid(doc,winner)).toBe(true);
+  });
+  it('routes independent nets without leaving connections open on a spacious board',()=>{
+    const doc=twoPinCircuit();
+    for(const [id,col,row] of [
+      ['C',3,15],['D',9,18],
+    ] as const){
+      doc.kicad!.components.push({
+        ...doc.kicad!.components[0],id,reference:id,pins:{'1':'OTHER'},
+      });
+      doc.placements!.push({
+        componentId:id,anchorHole:{column:col,row},
+        rotationQuarterTurns:0,side:'top',
+      });
+    }
+    const result=generateRoutingAlternatives(doc,{
+      ...DEFAULT_ROUTE_SETTINGS,side:'bottom',maxLevels:2,
+      maximumHeightMm:2,alternatives:3,
+    });
+    expect(result.candidates.length).toBeGreaterThan(0);
+    expect(result.candidates[0].stats.unrouted).toBe(0);
+    expect(candidateValid(doc,result.candidates[0])).toBe(true);
+    expect(analyzeElectrical({...doc,wires:result.candidates[0].wires}).airwires)
+      .toHaveLength(0);
+  });
   it('honours a solder-side-only hard constraint',()=>{
     const doc=twoPinCircuit();
     const result=generateRoutingAlternatives(doc,{
