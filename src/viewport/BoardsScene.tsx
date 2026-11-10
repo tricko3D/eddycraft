@@ -7,9 +7,9 @@ import {assemblyBoards,type BoardEdge,type BoardInstance} from '../domain/docume
 import {BOARD_EDGE_SIDES,boardPhysicalSize,boardWorldEdge} from '../domain/board-assembly';
 import type {AssemblyDisplayStyle} from '../app/assembly-view-settings';
 
-/** A real extruded puzzle-piece silhouette. Never use Drei Html or DOM
- * overlays in the scene: the marker belongs to its 3D board edge and must
- * remain behind modal dialogs. */
+/** Real puzzle-piece outline shared by board joining and the detach
+ * marker. The detach marker is a foreground billboard anchored to the joint;
+ * ordinary joining controls remain physical edge meshes. */
 function puzzleOutline():THREE.Shape {
   const s=new THREE.Shape();
   s.moveTo(-1.2,-1.12);
