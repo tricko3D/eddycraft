@@ -3,7 +3,7 @@ import {boardPhysicalSize} from '../domain/board-assembly';
 import {analyzeElectrical,electricalForProject} from '../domain/electrical';
 import type {PhysicalWire,WireAnchor} from '../wiring/model/wire';
 import type {ComponentObstacle} from '../wiring/engine/collisions';
-import {candidateValid,routingScore,type RouteCandidate,type RouteGeneration,
+import {candidateValid,routingScore,type RouteCandidate,
   type RouteSettings} from './autorouter';
 
 type AnchorGroup={id:string;groups:WireAnchor[][]};
