@@ -15,8 +15,10 @@ export interface NetBrowserWire {
 }
 export interface NetBrowserItem {
   id:string;
-  kind:'net'|'unassigned'|'unconnected';
+  kind:'net'|'unassigned';
   pins:NetBrowserPin[];
+  /** Physically unresolved pins retained under their actual KiCad net. */
+  unconnectedPins:NetBrowserPin[];
   wires:NetBrowserWire[];
   missingPins:number;
   missingLinks:number;
@@ -33,7 +35,6 @@ export function netsForBrowser(project:ProjectDocument,
   const byId=new Map<string,NetBrowserItem>();
   const physical=new Map(graph.pins.map(pin=>
     [pin.componentId+'\0'+pin.padNumber,pin]));
-  const unconnected:NetBrowserPin[]=[];
   const connectedRoots=new Set<string>();
   const pinRoots=new Map<string,number>();
   for(const wire of project.wires){
@@ -53,7 +54,7 @@ export function netsForBrowser(project:ProjectDocument,
       if(!isRoutableKiCadNet(id))continue;
       let item=byId.get(id);
       if(!item){
-        item={id,kind:'net',pins:[],wires:[],missingPins:0,missingLinks:0};
+        item={id,kind:'net',pins:[],unconnectedPins:[],wires:[],missingPins:0,missingLinks:0};
         byId.set(id,item);
       }
       const physicalPin=physical.get(source.id+'\0'+number);
@@ -63,7 +64,7 @@ export function netsForBrowser(project:ProjectDocument,
       if(!pin.physical)item.missingPins++;
       const root=physicalPin?graph.groups[physicalPin.id]:undefined;
       if(!root||(!connectedRoots.has(root)&&
-        (pinRoots.get(id+'\0'+root)??0)<2))unconnected.push(pin);
+        (pinRoots.get(id+'\0'+root)??0)<2))item.unconnectedPins.push(pin);
     }
   }
   for(const air of graph.airwires){
@@ -85,14 +86,10 @@ export function netsForBrowser(project:ProjectDocument,
     else unassigned.push(entry);
   }
   const items=[...byId.values()].sort((a,b)=>a.id.localeCompare(b.id,undefined,{numeric:true}));
-  for(const item of items)item.pins.sort(sorted);
+  for(const item of items){item.pins.sort(sorted);item.unconnectedPins.sort(sorted);}
   if(unassigned.length)items.push({
-    id:'__unassigned__',kind:'unassigned',pins:[],wires:unassigned,
-    missingPins:0,missingLinks:0,
-  });
-  if(unconnected.length)items.push({
-    id:'__unconnected__',kind:'unconnected',pins:unconnected.sort(sorted),wires:[],
-    missingPins:unconnected.filter(pin=>!pin.physical).length,missingLinks:0,
+    id:'__unassigned__',kind:'unassigned',pins:[],unconnectedPins:[],
+    wires:unassigned,missingPins:0,missingLinks:0,
   });
   return items;
 }
