@@ -1775,14 +1775,14 @@ export function App() {
     };
   },[project.id,kicad?.sourcePath,startupOpen]);
 
-  const acceptKiCadChanges=useCallback(()=>{
+  const acceptKiCadChanges=useCallback((resolvedConflictIds:string[])=>{
     if(!sourceReview)return;
     if(useEditor.getState().document!==sourceReview.baseline){
       setNotice('Assembly changed since the KiCad review started. Check again.');
       setSourceReview(null);
       return;
     }
-    if(useEditor.getState().applyKiCadRefresh(sourceReview.refreshed))
+    if(useEditor.getState().applyKiCadRefresh(sourceReview.refreshed,resolvedConflictIds))
       setSourceReview(null);
   },[sourceReview,setNotice]);
 
