@@ -1,0 +1,700 @@
+//! Physical perfboard autorouter. No UI/Three.js dependency.
+//! A bounded parallel multistart search retains the best ten plans, even if
+//! millions of candidates are explored over a long user-selected budget.
+use serde::{Deserialize, Serialize};
+use std::cmp::Ordering as Cmp;
+use std::collections::{BinaryHeap, HashMap, HashSet};
+use std::sync::{atomic::{AtomicU64, Ordering}, Arc, Mutex};
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter};
+
+type P = [f64; 3];
+const EPS: f64 = 1e-5;
+fn d(a:P,b:P)->f64 { ((a[0]-b[0]).powi(2)+(a[1]-b[1]).powi(2)+(a[2]-b[2]).powi(2)).sqrt() }
+fn axis(a:P,b:P)->Option<usize> {
+    let n=(0..3).filter(|&k|(a[k]-b[k]).abs()>EPS).collect::<Vec<_>>();
+    if n.len()==1 {Some(n[0])} else {None}
+}
+fn simplify(p:Vec<P>)->Vec<P>{
+    let mut out:Vec<P>=Vec::new();
+    for a in p {
+        if out.last().is_some_and(|b|d(a,*b)<EPS){continue;}
+        out.push(a);
+        while out.len()>=3 {
+            let n=out.len();let (x,y,z)=(out[n-3],out[n-2],out[n-1]);
+            let (Some(i),Some(j))=(axis(x,y),axis(y,z)) else {break};
+            if i!=j || (y[i]-x[i])*(z[i]-y[i])<0. {break}
+            out.remove(n-2);
+        }
+    }
+    out
+}
+fn segment_distance(a:P,b:P,c:P,d_:P)->f64 {
+    let sub=|a:P,b:P|[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+    let dot=|a:P,b:P|a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+    let u=sub(b,a);let v=sub(d_,c);let w=sub(a,c);
+    let aa=dot(u,u);let bb=dot(u,v);let cc=dot(v,v);
+    if aa<EPS*EPS||cc<EPS*EPS{return f64::INFINITY}
+    let dd=dot(u,w);let ee=dot(v,w);let den=aa*cc-bb*bb;
+    let mut s=if den>EPS{((bb*ee-cc*dd)/den).clamp(0.,1.)}else{0.};
+    let mut t=((bb*s+ee)/cc).clamp(0.,1.);
+    s=((bb*t-dd)/aa).clamp(0.,1.);t=((bb*s+ee)/cc).clamp(0.,1.);
+    d([a[0]+s*u[0],a[1]+s*u[1],a[2]+s*u[2]],
+      [c[0]+t*v[0],c[1]+t*v[1],c[2]+t*v[2]])
+}
+#[derive(Debug,Clone,Copy,Serialize,Deserialize,PartialEq,Eq,Hash)]
+#[serde(rename_all="lowercase")]
+pub enum Face{Top,Bottom}
+#[derive(Debug,Clone,Serialize,Deserialize,PartialEq,Eq,Hash)]
+#[serde(rename_all="camelCase")]
+pub struct Hole{pub column:usize,pub row:usize}
+#[derive(Debug,Clone,Serialize,Deserialize,PartialEq,Eq,Hash)]
+#[serde(rename_all="camelCase")]
+pub struct Anchor{pub board_id:String,pub hole:Hole,pub face:Face}
+#[derive(Debug,Clone,Serialize,Deserialize)]
+#[serde(tag="kind",rename_all="camelCase")]
+pub enum Endpoint{Open,Connected{anchor:Anchor}}
+#[derive(Debug,Clone,Serialize,Deserialize)]
+#[serde(rename_all="camelCase")]
+pub struct Wire{pub id:String,pub diameter_mm:f64,pub start:Anchor,pub end:Endpoint,pub points:Vec<P>}
+impl Wire{
+    fn anchors(&self)->Vec<Anchor>{
+        let mut a=vec![self.start.clone()];
+        if let Endpoint::Connected{anchor}= &self.end{a.push(anchor.clone())}
+        a
+    }
+}
+#[derive(Debug,Clone,Serialize,Deserialize)]
+#[serde(rename_all="camelCase")]
+pub struct Board{
+    pub id:String,pub columns:usize,pub rows:usize,pub pitch_mm:f64,
+    pub thickness_mm:f64,pub hole_radius_mm:f64,pub width_mm:f64,pub depth_mm:f64,
+    pub position_mm:[f64;2],pub rotation_quarter_turns:u8,
+}
+impl Board {
+    fn xz(&self,h:&Hole)->[f64;2]{
+        let x=(h.column as f64-(self.columns as f64-1.)/2.)*self.pitch_mm;
+        let z=(h.row as f64-(self.rows as f64-1.)/2.)*self.pitch_mm;
+        let (x,z)=match self.rotation_quarter_turns%4 {
+            1=>(-z,x),2=>(-x,-z),3=>(z,-x),_=>(x,z),
+        };
+        [x+self.position_mm[0],z+self.position_mm[1]]
+    }
+    fn bounds(&self)->[f64;4]{
+        let (w,h)=if self.rotation_quarter_turns%2==0
+            {(self.width_mm,self.depth_mm)}else{(self.depth_mm,self.width_mm)};
+        [self.position_mm[0]-w/2.,self.position_mm[0]+w/2.,
+         self.position_mm[1]-h/2.,self.position_mm[1]+h/2.]
+    }
+}
+#[derive(Debug,Clone,Serialize,Deserialize)]
+#[serde(rename_all="camelCase")]
+pub struct Box3{pub min:P,pub max:P}
+#[derive(Debug,Clone,Serialize,Deserialize)]
+#[serde(rename_all="camelCase")]
+pub struct Net{pub id:String,pub groups:Vec<Vec<Anchor>>}
+#[derive(Debug,Clone,Serialize,Deserialize)]
+pub struct Weights{
+    pub sides:f64,pub levels:f64,pub bends:f64,pub transitions:f64,
+    pub congestion:f64,pub length:f64,
+}
+#[derive(Debug,Clone,Serialize,Deserialize)]
+#[serde(rename_all="camelCase")]
+pub struct Settings{
+    pub side:String,pub max_levels:usize,pub maximum_height_mm:f64,
+    pub diameter_mm:f64,pub clearance_mm:f64,pub alternatives:usize,
+    pub budget_seconds:u64,pub deep_search:bool,pub weights:Weights,
+}
+#[derive(Debug,Clone,Serialize,Deserialize)]
+#[serde(rename_all="camelCase")]
+pub struct Request{
+    pub request_id:u64,pub boards:Vec<Board>,pub nets:Vec<Net>,
+    pub existing_wires:Vec<Wire>,pub obstacles:Vec<Box3>,pub settings:Settings,
+}
+#[derive(Debug,Clone,Serialize,Deserialize)]
+#[serde(rename_all="camelCase")]
+pub struct Stats{
+    pub sides:usize,pub levels:usize,pub bends:usize,pub transitions:usize,
+    pub congestion:f64,pub length:f64,pub connected:usize,pub unrouted:usize,
+}
+#[derive(Debug,Clone,Serialize,Deserialize)]
+#[serde(rename_all="camelCase")]
+pub struct Candidate{
+    pub id:String,pub wires:Vec<Wire>,pub stats:Stats,pub score:f64,
+    pub unrouted_nets:Vec<String>,pub signature:String,
+}
+#[derive(Debug,Clone,Serialize)]
+#[serde(rename_all="camelCase")]
+pub struct ResultSet{
+    pub candidates:Vec<Candidate>,pub missing_contacts:Vec<String>,
+    pub limited:bool,pub reason:Option<String>,pub attempts:u64,
+}
+#[derive(Debug,Clone,Serialize)]
+#[serde(rename_all="camelCase")]
+pub struct Progress{
+    pub phase:&'static str,pub completed_attempts:u64,pub total_attempts:u64,
+    pub current_link:usize,pub total_links:usize,pub net_id:Option<String>,
+    pub candidates_found:usize,pub expanded_nodes:u64,
+    pub elapsed_ms:u64,pub budget_ms:u64,
+}
+#[derive(Clone,Serialize)]
+#[serde(rename_all="camelCase")]
+struct ProgressEvent{request_id:u64,progress:Progress}
+#[derive(Clone,Serialize)]
+#[serde(rename_all="camelCase")]
+struct CandidateEvent{request_id:u64,candidate:Candidate}
+#[derive(Clone)]
+struct Routed{net:usize,wire:Wire}
+struct Plan{wires:Vec<Routed>,remaining:usize,score:f64,stats:Stats,signature:String,unrouted_nets:Vec<String>}
+#[derive(Clone)]
+struct Shared{
+    top:Arc<Mutex<Vec<Plan>>>,attempts:Arc<AtomicU64>,nodes:Arc<AtomicU64>,
+    last_emit:Arc<AtomicU64>,deadline:Instant,start:Instant,
+    token:Arc<AtomicU64>,run_id:u64,app:AppHandle,request_id:u64,
+    budget_ms:u64,requested:usize,limit:usize,
+}
+impl Shared{
+    fn active(&self)->bool{
+        self.token.load(Ordering::Relaxed)==self.run_id&&Instant::now()<self.deadline
+    }
+    fn progress(&self,phase:&'static str,link:usize,net:Option<&str>){
+        let ms=self.start.elapsed().as_millis() as u64;
+        let last=self.last_emit.load(Ordering::Relaxed);
+        if phase=="searching"&&ms.saturating_sub(last)<250{return}
+        self.last_emit.store(ms,Ordering::Relaxed);
+        let best=self.top.lock().map(|g|g.len()).unwrap_or_default();
+        let _=self.app.emit("routing:native-progress",ProgressEvent{
+            request_id:self.request_id,progress:Progress{
+                phase,completed_attempts:self.attempts.load(Ordering::Relaxed),
+                total_attempts:0,current_link:link,total_links:self.requested,
+                net_id:net.map(str::to_owned),candidates_found:best,
+                expanded_nodes:self.nodes.load(Ordering::Relaxed),
+                elapsed_ms:ms,budget_ms:self.budget_ms,
+            },
+        });
+    }
+}
+fn anchor_eq(a:&Anchor,b:&Anchor)->bool{
+    a.board_id==b.board_id&&a.hole==b.hole
+}
+fn anchor_point(boards:&[Board],a:&Anchor)->Option<P>{
+    let b=boards.iter().find(|b|b.id==a.board_id)?;
+    if a.hole.column>=b.columns||a.hole.row>=b.rows{return None}
+    let [x,z]=b.xz(&a.hole);
+    Some([x,if a.face==Face::Top{.06}else{-b.thickness_mm-.06},z])
+}
+fn edge_box(a:P,b:P,min:P,max:P,pad:f64)->bool{
+    (0..3).all(|i|a[i].min(b[i])<=max[i]+pad&&a[i].max(b[i])>=min[i]-pad)
+}
+fn segment_box(a:P,b:P,min:P,max:P,pad:f64)->bool{
+    let mut lo:f64=0.;let mut hi:f64=1.;
+    for i in 0..3{
+        let lower=min[i]-pad;let upper=max[i]+pad;
+        let delta=b[i]-a[i];
+        if delta.abs()<EPS{
+            if a[i]<lower||a[i]>upper{return false}
+        }else{
+            let l=(lower-a[i])/delta;let u=(upper-a[i])/delta;
+            lo=lo.max(l.min(u));hi=hi.min(l.max(u));
+            if lo>hi{return false}
+        }
+    }
+    true
+}
+fn segment_valid(board:&[Board],obstacles:&[Box3],wires:&[Wire],
+    start:&Anchor,end:&Anchor,face:Face,diam:f64,clearance:f64,
+    a:P,b:P,terminal:bool)->bool{
+    if d(a,b)<EPS||axis(a,b).is_none(){return false}
+    let radius=diam/2.+clearance;
+    for substrate in board{
+        let bounds=substrate.bounds();
+        if segment_box(a,b,[bounds[0],-substrate.thickness_mm,bounds[2]],
+            [bounds[1],0.,bounds[3]],radius){
+            // Only the vertical lead at a declared drilled terminal is allowed
+            // to overlap the substrate expansion envelope.
+            if !terminal||axis(a,b)!=Some(1)||
+                !(anchor_point(board,start).is_some_and(|p|
+                    (p[0]-a[0]).abs()<EPS&&(p[2]-a[2]).abs()<EPS)||
+                  anchor_point(board,end).is_some_and(|p|
+                    (p[0]-a[0]).abs()<EPS&&(p[2]-a[2]).abs()<EPS)) {
+                return false;
+            }
+        }
+    }
+    for obstacle in obstacles{
+        let collar=diam+2.*clearance;
+        let (mut aa,mut bb)=(a,b);
+        if terminal&&axis(a,b)==Some(1)&&d(a,b)>collar{
+            // The solder/lead collar at a terminal may sit inside its own
+            // component model; all remaining length must clear geometry.
+            let anchor=anchor_point(board,start).is_some_and(|p|d(p,a)<EPS);
+            let ratio=collar/d(a,b);
+            if anchor{
+                aa=[a[0]+(b[0]-a[0])*ratio,a[1]+(b[1]-a[1])*ratio,
+                    a[2]+(b[2]-a[2])*ratio];
+            }else{
+                bb=[b[0]-(b[0]-a[0])*ratio,b[1]-(b[1]-a[1])*ratio,
+                    b[2]-(b[2]-a[2])*ratio];
+            }
+        }else if terminal&&d(a,b)<=collar{continue}
+        if segment_box(aa,bb,obstacle.min,obstacle.max,radius){return false}
+    }
+    for other in wires{
+        let pad=(diam+other.diameter_mm)/2.+clearance;
+        if other.points.len()<2{continue}
+        let shared=other.anchors().iter().any(|v|
+            anchor_eq(v,start)||anchor_eq(v,end));
+        for (j,w) in other.points.windows(2).enumerate(){
+            if !edge_box(a,b,
+                [w[0][0].min(w[1][0]),w[0][1].min(w[1][1]),w[0][2].min(w[1][2])],
+                [w[0][0].max(w[1][0]),w[0][1].max(w[1][1]),w[0][2].max(w[1][2])],
+                pad){continue}
+            if shared&&terminal&&axis(a,b)==Some(1)&&axis(w[0],w[1])==Some(1)
+               &&(j==0||matches!(other.end,Endpoint::Connected{..})&&j+2==other.points.len()){
+                continue
+            }
+            if segment_distance(a,b,w[0],w[1])<pad-EPS{return false}
+        }
+    }
+    let _=face;
+    true
+}
+fn full_valid(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],w:&Wire,
+  clearance:f64)->bool{
+    if w.points.len()<2{return false}
+    let Some(a)=anchor_point(boards,&w.start)else{return false};
+    let Endpoint::Connected{anchor:ref end}=w.end else{return false};
+    let Some(b)=anchor_point(boards,end)else{return false};
+    if d(w.points[0],a)>EPS||d(*w.points.last().unwrap(),b)>EPS{return false}
+    if end.face!=w.start.face{return false}
+    for (i,p) in w.points.windows(2).enumerate(){
+        if !segment_valid(boards,obstacles,occupied,&w.start,end,
+          w.start.face,w.diameter_mm,clearance,p[0],p[1],
+          i==0||i+2==w.points.len()){return false}
+        for j in 0..i.saturating_sub(1){
+            let q=&w.points[j..j+2];
+            if segment_distance(p[0],p[1],q[0],q[1])<
+              w.diameter_mm+clearance-EPS{return false}
+        }
+    }
+    true
+}
+fn max_y(boards:&[Board],face:Face,level:usize,settings:&Settings)->f64{
+    let step=(settings.diameter_mm+2.*settings.clearance_mm).max(.78);
+    if face==Face::Top{.06+step*(level as f64+1.)}
+    else{-boards.iter().map(|b|b.thickness_mm).fold(0.,f64::max)-.06-
+        step*(level as f64+1.)}
+}
+fn wire(boards:&[Board],from:&Anchor,to:&Anchor,face:Face,
+    mut points:Vec<P>,id:&str,diam:f64)->Option<Wire>{
+    let mut a=from.clone();a.face=face;
+    let mut b=to.clone();b.face=face;
+    let start=anchor_point(boards,&a)?;let end=anchor_point(boards,&b)?;
+    points.insert(0,start);points.push(end);
+    Some(Wire{id:id.to_owned(),diameter_mm:diam,start:a,
+        end:Endpoint::Connected{anchor:b},points:simplify(points)})
+}
+fn straightforward(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
+  settings:&Settings,from:&Anchor,to:&Anchor,seed:u64,id:&str)->Option<Wire>{
+    let faces=faces(settings,seed);
+    let step=(settings.diameter_mm+2.*settings.clearance_mm).max(.78);
+    for face in faces{
+        let sa=anchor_point(boards,&Anchor{face,..from.clone()})?;
+        let sb=anchor_point(boards,&Anchor{face,..to.clone()})?;
+        let cap=((settings.maximum_height_mm/step).floor() as usize)
+            .min(settings.max_levels).min(12);
+        let mut levels:Vec<usize>=(0..cap).collect();
+        if seed%3==2{levels.reverse()}
+        for level in levels{
+            let y=max_y(boards,face,level,settings);
+            let s=[sa[0],y,sa[2]];let t=[sb[0],y,sb[2]];
+            let corners=if seed%2==0 {
+                vec![[sb[0],y,sa[2]],[sa[0],y,sb[2]]]
+            }else{vec![[sa[0],y,sb[2]],[sb[0],y,sa[2]]]};
+            for corner in corners{
+                let Some(candidate)=wire(boards,from,to,face,
+                  vec![s,corner,t],id,settings.diameter_mm)else{continue};
+                if full_valid(boards,obstacles,occupied,&candidate,settings.clearance_mm){
+                    return Some(candidate)
+                }
+            }
+        }
+    }
+    None
+}
+fn faces(settings:&Settings,seed:u64)->Vec<Face>{
+    match settings.side.as_str(){
+        "top"=>vec![Face::Top],"bottom"=>vec![Face::Bottom],
+        _=>if seed%2==0{vec![Face::Bottom,Face::Top]}else{vec![Face::Top,Face::Bottom]},
+    }
+}
+#[derive(Clone,Copy,Eq,PartialEq,Hash)]
+struct State{ix:usize,iz:usize,level:usize,dir:usize}
+#[derive(Clone,Copy)]
+struct Heap{cost:f64,g:f64,s:State}
+impl Eq for Heap{}
+impl PartialEq for Heap{fn eq(&self,o:&Self)->bool{self.cost==o.cost}}
+impl Ord for Heap {
+    fn cmp(&self,o:&Self)->Cmp{o.cost.total_cmp(&self.cost)}
+}
+impl PartialOrd for Heap{fn partial_cmp(&self,o:&Self)->Option<Cmp>{Some(self.cmp(o))}}
+fn grid(boards:&[Board],a:P,b:P)->(Vec<f64>,Vec<f64>){
+    let mut xs=vec![a[0],b[0]];let mut zs=vec![a[2],b[2]];
+    let margin=boards.iter().map(|b|b.pitch_mm).fold(2.54,f64::min)*4.;
+    xs.extend([a[0].min(b[0])-margin,a[0].max(b[0])+margin]);
+    zs.extend([a[2].min(b[2])-margin,a[2].max(b[2])+margin]);
+    for board in boards{
+        for i in 0..board.columns{
+            for j in 0..board.rows{
+                let [x,z]=board.xz(&Hole{column:i,row:j});
+                xs.push(x);zs.push(z);
+            }
+        }
+    }
+    xs.sort_by(f64::total_cmp);xs.dedup_by(|x,y|(*x-*y).abs()<EPS);
+    zs.sort_by(f64::total_cmp);zs.dedup_by(|x,y|(*x-*y).abs()<EPS);
+    (xs,zs)
+}
+fn maze(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
+    settings:&Settings,from:&Anchor,to:&Anchor,seed:u64,id:&str,
+    shared:&Shared)->Option<Wire>{
+    let levels=((settings.maximum_height_mm/
+        (settings.diameter_mm+2.*settings.clearance_mm).max(.78)).floor() as usize)
+        .min(settings.max_levels).min(12);
+    if levels==0{return None}
+    for face in faces(settings,seed){
+        if !shared.active(){return None}
+        let source=anchor_point(boards,&Anchor{face,..from.clone()})?;
+        let target=anchor_point(boards,&Anchor{face,..to.clone()})?;
+        let (xs,zs)=grid(boards,source,target);
+        let sx=xs.iter().position(|x|(*x-source[0]).abs()<EPS)?;
+        let sz=zs.iter().position(|z|(*z-source[2]).abs()<EPS)?;
+        let tx=xs.iter().position(|x|(*x-target[0]).abs()<EPS)?;
+        let tz=zs.iter().position(|z|(*z-target[2]).abs()<EPS)?;
+        let start=State{ix:sx,iz:sz,level:(seed as usize)%levels,dir:2};
+        let coord=|s:State|[xs[s.ix],max_y(boards,face,s.level,settings),zs[s.iz]];
+        let mut heap=BinaryHeap::new();let mut distance=HashMap::new();
+        let mut previous:HashMap<State,State>=HashMap::new();
+        let h=|s:State|(xs[s.ix]-target[0]).abs()+(zs[s.iz]-target[2]).abs();
+        heap.push(Heap{cost:h(start),g:0.,s:start});distance.insert(start,0.);
+        let bend=0.6+settings.weights.bends/100.*2.4;
+        let elevation=0.3+settings.weights.levels/100.*1.5;
+        let length_weight=1.+settings.weights.length/200.;
+        let cap=if settings.deep_search{350_000}else{26_000};
+        for iteration in 0..cap{
+            if iteration%256==0{
+                shared.nodes.fetch_add(256,Ordering::Relaxed);
+                if !shared.active(){break}
+            }
+            let Some(Heap{g,s,..})=heap.pop()else{break};
+            if g>distance.get(&s).copied().unwrap_or(f64::INFINITY)+EPS{continue}
+            if s.ix==tx&&s.iz==tz{
+                let mut poly=vec![coord(s)];let mut cur=s;
+                while let Some(p)=previous.get(&cur){
+                    cur=*p;poly.push(coord(cur));
+                }
+                poly.reverse();
+                if let Some(w)=wire(boards,from,to,face,poly,id,settings.diameter_mm){
+                    if full_valid(boards,obstacles,occupied,&w,settings.clearance_mm){
+                        return Some(w)
+                    }
+                }
+                continue
+            }
+            let moves=[(1_i32,0_i32,0_i32,0usize),(-1,0,0,0),
+                (0,1,0,1),(0,-1,0,1),(0,0,1,2),(0,0,-1,2)];
+            for &(dx,dz,dl,dir) in &moves{
+                let nx=s.ix as i32+dx;let nz=s.iz as i32+dz;
+                let nl=s.level as i32+dl;
+                if nx<0||nz<0||nl<0||nx as usize>=xs.len()||
+                    nz as usize>=zs.len()||nl as usize>=levels{continue}
+                let next=State{ix:nx as usize,iz:nz as usize,
+                    level:nl as usize,dir};
+                let a=coord(s);let b=coord(next);
+                if !segment_valid(boards,obstacles,occupied,from,to,face,
+                  settings.diameter_mm,settings.clearance_mm,a,b,false){continue}
+                let delta=d(a,b);
+                let extra=if s.dir!=dir{bend}else{0.}+
+                    if dir==2{elevation}else{0.};
+                let new_g=g+delta*length_weight+extra;
+                if new_g+EPS>=distance.get(&next).copied().unwrap_or(f64::INFINITY){continue}
+                distance.insert(next,new_g);
+                previous.insert(next,s);
+                heap.push(Heap{cost:new_g+h(next)*length_weight,g:new_g,s:next});
+            }
+        }
+    }
+    None
+}
+fn route_one(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
+    settings:&Settings,from:&Anchor,to:&Anchor,seed:u64,id:&str,
+    shared:&Shared)->Option<Wire>{
+    straightforward(boards,obstacles,occupied,settings,from,to,seed,id)
+        .or_else(||maze(boards,obstacles,occupied,settings,from,to,seed,id,shared))
+}
+fn signature(wires:&[Routed])->String{
+    let mut parts=wires.iter().map(|r|{
+        let w=&r.wire;format!("{}:{}:{}:{}:{:?}",r.net,w.start.board_id,
+           w.start.hole.column,w.start.hole.row,w.points)
+    }).collect::<Vec<_>>();
+    parts.sort();parts.join("|")
+}
+fn assess(input:&Request,wires:&[Routed])->Plan{
+    let mut sides=HashSet::new();let mut levels=HashSet::new();
+    let mut transitions=HashMap::<String,HashSet<Face>>::new();
+    let mut length=0.;let mut bends=0;
+    for route in wires{
+        let w=&route.wire;sides.insert(w.start.face);
+        length+=w.points.windows(2).map(|p|d(p[0],p[1])).sum::<f64>();
+        bends+=w.points.len().saturating_sub(2);
+        for p in w.points.iter().skip(1).take(w.points.len().saturating_sub(2)){
+            levels.insert((w.start.face,(p[1]*100.).round() as i64));
+        }
+        for a in w.anchors(){
+            transitions.entry(format!("{}:{}:{}",a.board_id,a.hole.column,a.hole.row))
+               .or_default().insert(w.start.face);
+        }
+    }
+    let mut completed=0;let mut unrouted=Vec::new();
+    for (n,net) in input.nets.iter().enumerate(){
+        let mut parent=(0..net.groups.len()).collect::<Vec<_>>();
+        let root=|mut i:usize,p:&Vec<usize>|{
+            while p[i]!=i{i=p[i]};i
+        };
+        for route in wires.iter().filter(|r|r.net==n){
+            let candidates=net.groups.iter().enumerate().filter_map(|(idx,g)|{
+                let hit=g.iter().any(|a|route.wire.anchors().iter().any(|b|anchor_eq(a,b)));
+                hit.then_some(idx)
+            }).collect::<Vec<_>>();
+            if candidates.len()>1{
+                let leader=root(candidates[0],&parent);
+                for &x in &candidates[1..]{
+                    let r=root(x,&parent);parent[r]=leader;
+                }
+            }
+        }
+        let nsets=(0..parent.len()).map(|i|root(i,&parent))
+            .collect::<HashSet<_>>().len();
+        let needed=net.groups.len().saturating_sub(1);
+        let remaining=nsets.saturating_sub(1);
+        completed+=needed.saturating_sub(remaining);
+        if remaining>0{unrouted.extend(std::iter::repeat(net.id.clone()).take(remaining))}
+    }
+    let remaining=unrouted.len();
+    let stats=Stats{
+        sides:sides.len(),levels:levels.len(),bends,
+        transitions:transitions.values().filter(|s|s.len()>1).count(),
+        congestion:0.,length,connected:completed,unrouted:remaining,
+    };
+    let w=&input.settings.weights;
+    let score=remaining as f64*1_000_000.+
+        stats.sides.saturating_sub(1) as f64*w.sides*3.+
+        stats.levels.saturating_sub(1) as f64*w.levels*1.7+
+        bends as f64*w.bends*.48+
+        stats.transitions as f64*w.transitions*2.2+
+        length*w.length*.045;
+    Plan{wires:wires.to_vec(),remaining,score,stats,signature:signature(wires),unrouted_nets:unrouted}
+}
+fn candidate(p:&Plan,seed:u64)->Candidate{
+    Candidate{id:format!("rust-{}-{}",seed,p.signature.len()),
+        wires:p.wires.iter().map(|r|r.wire.clone()).collect(),
+        stats:p.stats.clone(),score:p.score,unrouted_nets:p.unrouted_nets.clone(),
+        signature:p.signature.clone()}
+}
+fn pairs(net:&Net,parents:&[usize])->Vec<(usize,usize,Anchor,Anchor,f64)>{
+    let root=|mut i:usize|{while parents[i]!=i{i=parents[i]};i};
+    let mut result=Vec::new();
+    for i in 0..net.groups.len(){
+        for j in i+1..net.groups.len(){
+            if root(i)==root(j){continue}
+            for a in &net.groups[i]{
+                for b in &net.groups[j]{
+                    if anchor_eq(a,b){continue}
+                    // Distances only used for ordering: precise geometry is
+                    // tested by the pathfinder with the actual board layout.
+                    result.push((i,j,a.clone(),b.clone(),0.));
+                }
+            }
+        }
+    }
+    result
+}
+fn connect(input:&Request,seed:u64,shared:&Shared,initial:&[Routed])->Plan{
+    let mut added=initial.to_vec();
+    let mut occupied=input.existing_wires.clone();
+    occupied.extend(added.iter().map(|r|r.wire.clone()));
+    let mut parent=input.nets.iter().map(|n|(0..n.groups.len()).collect::<Vec<_>>())
+        .collect::<Vec<_>>();
+    let root=|p:&Vec<usize>,mut i:usize|{
+        while p[i]!=i{i=p[i]};i
+    };
+    // Reconstruct the electrical unions from any retained generated routes.
+    for route in initial{
+        let net=&input.nets[route.net];let p=&mut parent[route.net];
+        let anchored=route.wire.anchors();
+        let roots=net.groups.iter().enumerate().filter_map(|(i,g)|
+            g.iter().any(|a|anchored.iter().any(|b|anchor_eq(a,b)))
+                .then_some(root(p,i))).collect::<Vec<_>>();
+        if let Some(&lead)=roots.first(){for &i in &roots[1..]{p[i]=lead}}
+    }
+    let max_links=input.nets.iter().map(|n|n.groups.len().saturating_sub(1)).sum::<usize>();
+    let mut stagnation=0usize;
+    while shared.active()&&added.len()<max_links*2+8&&stagnation<max_links+3{
+        let mut options=Vec::new();
+        for (n,net) in input.nets.iter().enumerate(){
+            let mut choices=pairs(net,&parent[n]);
+            if choices.is_empty(){continue}
+            // Populate distances and test nearby anchor pairs first.
+            for entry in &mut choices{
+                if let (Some(a),Some(b))=(anchor_point(&input.boards,&entry.2),
+                    anchor_point(&input.boards,&entry.3)){
+                    entry.4=(a[0]-b[0]).abs()+(a[2]-b[2]).abs();
+                }else{entry.4=f64::INFINITY}
+            }
+            choices.sort_by(|a,b|a.4.total_cmp(&b.4));
+            let density=net.groups.iter().map(Vec::len).sum::<usize>();
+            // Different seed strategies explore difficult-first, nearest-first,
+            // and long-connection-first priority without a fixed MST order.
+            let distance=choices.first().map(|x|x.4).unwrap_or(f64::INFINITY);
+            let rank=match seed%4 {
+                0=> -(density as f64)*20.-distance,
+                1=>distance,2=>-distance,_=>distance+density as f64*3.,
+            };
+            options.push((rank,n,choices));
+        }
+        if options.is_empty(){break}
+        options.sort_by(|a,b|a.0.total_cmp(&b.0));
+        let mut success=false;
+        for (_,n,choices) in options{
+            if !shared.active(){break}
+            let lim=if input.settings.deep_search{24}else{6};
+            let skip=if seed%7==0{(seed as usize)%choices.len().min(4)}else{0};
+            for (i,j,from,to,_) in choices.iter().skip(skip).take(lim){
+                if !shared.active(){break}
+                shared.progress("searching",added.len()+1,Some(&input.nets[n].id));
+                let id=format!("rust-route-{}-{}-{}",seed,n,added.len());
+                let Some(wire)=route_one(&input.boards,&input.obstacles,&occupied,
+                    &input.settings,from,to,seed+added.len() as u64,&id,shared)
+                  else{continue};
+                let a=root(&parent[n],*i);let b=root(&parent[n],*j);
+                if a==b{continue}
+                parent[n][b]=a;
+                occupied.push(wire.clone());added.push(Routed{net:n,wire});
+                success=true;stagnation=0;break
+            }
+            if success{break}
+        }
+        if !success{stagnation+=1;break}
+    }
+    assess(input,&added)
+}
+fn offer(shared:&Shared,input:&Request,p:Plan,seed:u64){
+    if p.wires.is_empty(){return}
+    let mut top=match shared.top.lock(){Ok(g)=>g,Err(_)=>return};
+    if top.iter().any(|o|o.signature==p.signature){return}
+    let qualifies=top.len()<shared.limit||
+        top.iter().any(|o|p.remaining<o.remaining||
+            (p.remaining==o.remaining&&p.score<o.score));
+    if !qualifies{return}
+    let c=candidate(&p,seed);
+    top.push(p);
+    top.sort_by(|a,b|a.remaining.cmp(&b.remaining)
+        .then_with(||a.score.total_cmp(&b.score)));
+    top.truncate(shared.limit);
+    drop(top);
+    let _=shared.app.emit("routing:native-candidate",
+        CandidateEvent{request_id:shared.request_id,candidate:c});
+}
+pub fn solve(input:Request,app:AppHandle,token:Arc<AtomicU64>,run_id:u64)->ResultSet{
+    let start=Instant::now();
+    let budget_ms=input.settings.budget_seconds.clamp(5,3600)*1000;
+    let requested=input.nets.iter().map(|n|n.groups.len().saturating_sub(1)).sum();
+    let shared=Shared{
+        top:Arc::new(Mutex::new(Vec::new())),attempts:Arc::new(AtomicU64::new(0)),
+        nodes:Arc::new(AtomicU64::new(0)),last_emit:Arc::new(AtomicU64::new(0)),
+        deadline:start+Duration::from_millis(budget_ms),start,
+        token,run_id,app,request_id:input.request_id,budget_ms,
+        requested,limit:input.settings.alternatives.clamp(1,10),
+    };
+    if requested==0{return ResultSet{
+        candidates:vec![],missing_contacts:vec![],limited:false,
+        reason:Some("No disconnected physical nets in this routing scope.".to_owned()),attempts:0
+    }}
+    shared.progress("preparing",0,None);
+    let threads=std::thread::available_parallelism()
+        .map(|n|n.get()).unwrap_or(2).clamp(1,8);
+    std::thread::scope(|scope|{
+        for _ in 0..threads{
+            let shared=shared.clone();let request=&input;
+            scope.spawn(move||{
+                while shared.active(){
+                    let seed=shared.attempts.fetch_add(1,Ordering::Relaxed);
+                    let inherited=if seed%4==3{
+                        let best=shared.top.lock().ok()
+                            .and_then(|g|g.first().map(|p|p.wires.clone()))
+                            .unwrap_or_default();
+                        let remove=(1+(seed as usize%3)).min(best.len());
+                        let keep=best.len().saturating_sub(remove);
+                        best.into_iter().take(keep).collect::<Vec<_>>()
+                    }else{Vec::new()};
+                    let p=connect(request,seed,&shared,&inherited);
+                    offer(&shared,request,p,seed);
+                    if seed%8==0{shared.progress("validating",0,None);}
+                }
+            });
+        }
+    });
+    shared.progress("validating",requested,None);
+    let top=shared.top.lock().map(|v|v.clone()).unwrap_or_default();
+    let candidates=top.iter().enumerate().map(|(i,p)|candidate(p,i as u64))
+        .collect::<Vec<_>>();
+    let complete=top.first().is_some_and(|p|p.remaining==0);
+    ResultSet{
+        candidates,missing_contacts:vec![],
+        limited:!complete,attempts:shared.attempts.load(Ordering::Relaxed),
+        reason:if complete{None}else{
+            Some("The search budget ended without a fully connected solution; inspect remaining nets.".to_owned())
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests{
+    use super::*;
+    fn anchor(col:usize,row:usize)->Anchor{
+        Anchor{board_id:"b".into(),hole:Hole{column:col,row},face:Face::Bottom}
+    }
+    fn request()->Request{
+        Request{request_id:1,boards:vec![Board{
+            id:"b".into(),columns:12,rows:12,pitch_mm:2.54,
+            thickness_mm:1.6,hole_radius_mm:.5,width_mm:35.,depth_mm:35.,
+            position_mm:[0.,0.],rotation_quarter_turns:0,
+        }],nets:vec![Net{id:"SIG".into(),groups:vec![
+            vec![anchor(1,1)],vec![anchor(8,9)],vec![anchor(5,2)]]}],
+        existing_wires:vec![],obstacles:vec![],
+        settings:Settings{
+            side:"bottom".into(),max_levels:2,maximum_height_mm:3.,
+            diameter_mm:.54,clearance_mm:.12,alternatives:10,
+            budget_seconds:5,deep_search:true,
+            weights:Weights{sides:80.,levels:80.,bends:90.,transitions:70.,
+                congestion:70.,length:15.},
+        }}
+    }
+    #[test] fn direct_route_is_collision_free(){
+        let r=request();let w=straightforward(
+            &r.boards,&r.obstacles,&[],&r.settings,
+            &r.nets[0].groups[0][0],&r.nets[0].groups[1][0],0,"test");
+        assert!(w.is_some());
+    }
+    #[test] fn crossing_insulated_wires_at_same_height_is_rejected(){
+        let r=request();let a=straightforward(
+            &r.boards,&[],&[],&r.settings,
+            &anchor(2,2),&anchor(9,2),0,"a").unwrap();
+        assert!(segment_valid(&r.boards,&[],&[a],&anchor(5,1),
+            &anchor(5,4),Face::Bottom,.54,.12,
+            [r.boards[0].xz(&Hole{column:5,row:1})[0],-2.44,
+              r.boards[0].xz(&Hole{column:5,row:1})[1]],
+            [r.boards[0].xz(&Hole{column:5,row:4})[0],-2.44,
+              r.boards[0].xz(&Hole{column:5,row:4})[1]],false)==false);
+    }
+}
