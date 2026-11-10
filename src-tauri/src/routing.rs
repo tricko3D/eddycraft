@@ -1,6 +1,7 @@
 //! Physical perfboard autorouter. No UI/Three.js dependency.
-//! A bounded parallel multistart search retains the best ten plans, even if
-//! millions of candidates are explored over a long user-selected budget.
+//! A bounded parallel, topology-first multistart optimizer plans shared
+//! electrical forks before laying wires. Physical feedback then revises
+//! failed or expensive tree edges; the ten best plans are retained.
 use serde::{Deserialize, Serialize};
 use std::cmp::Ordering as Cmp;
 use std::collections::{BinaryHeap, HashMap, HashSet};
@@ -1079,7 +1080,8 @@ fn prune_unproductive(input:&Request,routes:&[(usize,Routed)])->Vec<(usize,Route
         }
         for (_,route) in routes.iter().filter(|(_,r)|r.net==net_index){
             let anchor=&route.wire.start;
-            let root=graph.root(graph.node(anchor));
+            let node=graph.node(anchor);
+            let root=graph.root(node);
             if counts.get(&root).copied().unwrap_or(0)>=2{
                 useful.insert((net_index,anchor.board_id.clone(),
                     anchor.hole.column,anchor.hole.row));
@@ -1277,10 +1279,9 @@ pub fn solve(input:Request,app:AppHandle,token:Arc<AtomicU64>,run_id:u64)->Resul
             scope.spawn(move||{
                 while shared.active(){
                     let seed=shared.attempts.fetch_add(1,Ordering::Relaxed);
-                    let inherited=if seed%4==3{
-                        recombine(request,seed,&shared)
-                    }else{Vec::new()};
-                    let p=connect(request,seed,&shared,&inherited);
+                    // Parallel workers explore complete electrical trees
+                    // and then physically reroute/refine their fork locations.
+                    let p=search_topologies(request,seed,&shared);
                     offer(&shared,p,seed);
                     if seed%8==0{shared.progress("validating",0,None);}
                 }
