@@ -22,6 +22,7 @@ import {connectToHole,joinOpenWireEnds,detachConnectedEnd,anchorForHole,anchorPo
 import {isRoutableKiCadNet} from '../domain/kicad-nets';
 import {applyKiCadSource} from '../domain/kicad-sync';
 import {componentObstacles} from '../wiring/editor/component-obstacles';
+import {candidateValid,type RouteCandidate} from '../routing/autorouter';
 import {extrudeWire,headingOf,validatePhysicalProposal} from '../wiring/engine/routing';
 import {displaceSegment,displaceSegmentGroup,insertBend,removeBend,snappedWireVertex,previewInsertedVertex} from '../wiring/engine/segments';
 import {type RedundantWireVertex,isRedundantWireVertex,redundantWireVertices,mergeRedundantWireVertices} from '../wiring/engine/redundant-vertices';
@@ -190,6 +191,7 @@ interface EditorState {
   detachBoard:(targetId:string)=>void;
   cancelBoardJoin:()=>void;
   deleteWire: (id: string) => void;
+  applyRoutingCandidate:(candidate:RouteCandidate)=>boolean;
   renameProject: (name: string) => void;
   renameBoard:(boardId:string,name:string)=>void;
   finishWire: () => void;
@@ -1992,6 +1994,30 @@ export const useEditor = create<EditorState>((set, get) => ({
       notice: 'Wire deleted. Undo with Ctrl+Z.',
     };
   }),
+  applyRoutingCandidate:(candidate)=>{
+    const state=get();
+    if(state.editSession||state.placementGesture||state.wireHandleDragging){
+      set({notice:'Accept or discard the active editing mode before applying autorouting.'});
+      return false;
+    }
+    if(!candidate.wires.length){
+      set({notice:'This solution contains no new wires.'});return false;
+    }
+    if(!candidateValid(state.document,candidate,componentObstacles(state.document))){
+      set({notice:'This routing alternative conflicts with the current circuit. Generate new solutions.'});
+      return false;
+    }
+    const wires=candidate.wires.map(w=>({...w,id:crypto.randomUUID()}));
+    // One atomic undo checkpoint. No implicit changes to existing manual wires.
+    set({...pushDocument(state,{...state.document,
+      wires:[...state.document.wires,...wires],
+    }),tool:'select',activeWireId:null,selectedWireId:null,
+      selectedWireSegmentIndex:null,selectedWireSegmentIndices:[],
+      selectedWireVertexIndices:[],selectedWireVertexIndex:null,
+      selectedWholeWire:false,pendingMoveTarget:false,
+      notice:'Routing applied. Undo restores the previous circuit.'});
+    return true;
+  },
   renameProject: (name) => set((state) => {
     const decision=editorDecision(state,'rename');
     if(decision.kind==='reject')return {notice:decision.reason};
