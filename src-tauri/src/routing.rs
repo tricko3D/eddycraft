@@ -1258,4 +1258,40 @@ mod tests{
             [r.boards[0].xz(&Hole{column:5,row:4})[0],-2.44,
               r.boards[0].xz(&Hole{column:5,row:4})[1]],false,None)==false);
     }
+    #[test] fn bare_wire_is_available_for_cardinal_runs_only(){
+        let r=request();
+        let w=bare_route(&r.boards,&[],&[],&r.settings,
+            &anchor(1,1),&anchor(5,1),0,"bare")
+            .expect("aligned straight run");
+        assert_eq!(w.construction.as_deref(),Some("bareWire"));
+        assert!(bare_route(&r.boards,&[],&[],&r.settings,
+            &anchor(1,1),&anchor(5,2),0,"diagonal").is_none());
+    }
+    #[test] fn four_cardinal_bridges_form_a_five_pad_cross(){
+        let r=request();
+        let centre=anchor(5,5);
+        let neighbours=[anchor(4,5),anchor(6,5),anchor(5,4),anchor(5,6)];
+        let mut occupied=Vec::<Wire>::new();
+        for (i,neighbour) in neighbours.iter().enumerate(){
+            let mut candidate=wire(&r.boards,neighbour,&centre,Face::Bottom,
+                vec![],&format!("bridge-{i}"),r.settings.diameter_mm).unwrap();
+            candidate.solder_bridge_start=Some(neighbour.clone());
+            assert!(valid_bridge(&r.boards,&candidate));
+            assert!(full_valid(&r.boards,&[],&occupied,&candidate,r.settings.clearance_mm),
+                "bridge {} of four should fit",i+1);
+            occupied.push(candidate);
+        }
+        assert_eq!(occupied.len(),4);
+        let extra=wire(&r.boards,&anchor(3,5),&centre,Face::Bottom,
+            vec![], "fifth",r.settings.diameter_mm).unwrap();
+        assert!(!joint_capacity_ok(&occupied,&extra),
+            "a fifth shared-pad cable exceeds the four-direction limit");
+        let diagonal=wire(&r.boards,&anchor(4,4),&centre,Face::Bottom,
+            vec![], "diagonal",r.settings.diameter_mm).unwrap();
+        let mut invalid=diagonal;
+        invalid.solder_bridge_start=Some(anchor(4,4));
+        assert!(!valid_bridge(&r.boards,&invalid),
+            "diagonal adjacent-pad bridges must never be allowed");
+    }
+
 }
