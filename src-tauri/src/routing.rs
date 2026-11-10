@@ -76,7 +76,7 @@ impl Board {
         let x=(h.column as f64-(self.columns as f64-1.)/2.)*self.pitch_mm;
         let z=(h.row as f64-(self.rows as f64-1.)/2.)*self.pitch_mm;
         let (x,z)=match self.rotation_quarter_turns%4 {
-            1=>(-z,x),2=>(-x,-z),3=>(z,-x),_=>(x,z),
+            1=>(z,-x),2=>(-x,-z),3=>(-z,x),_=>(x,z),
         };
         [x+self.position_mm[0],z+self.position_mm[1]]
     }
