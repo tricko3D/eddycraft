@@ -600,13 +600,18 @@ fn maze(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
         let cap=if levels==1 {
             if settings.deep_search{75_000}else{12_000}
         }else if settings.deep_search{350_000}else{26_000};
+        let mut best:Option<(f64,Wire)>=None;
         for iteration in 0..cap{
             if iteration%256==0{
                 shared.nodes.fetch_add(256,Ordering::Relaxed);
                 if !shared.active(){break}
                 if iteration%2048==0{shared.progress("searching",0,None);}
             }
-            let Some(Heap{g,s,..})=heap.pop()else{break};
+            let Some(Heap{cost,g,s})=heap.pop()else{break};
+            // A target reached at an elevated level is not automatically
+            // the best route. Keep exploring while the A* lower bound can
+            // still improve the total cost, including final descent.
+            if best.as_ref().is_some_and(|(v,_)|cost+EPS>=*v){break}
             if g>distance.get(&s).copied().unwrap_or(f64::INFINITY)+EPS{continue}
             if s.ix==tx&&s.iz==tz{
                 let mut poly=vec![coord(s)];let mut cur=s;
@@ -616,7 +621,12 @@ fn maze(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
                 poly.reverse();
                 if let Some(w)=wire(boards,from,to,face,poly,id,settings.diameter_mm){
                     if full_valid(boards,obstacles,occupied,&w,settings.clearance_mm){
-                        return Some(w)
+                        let terminal_cost=(coord(s)[1]-target[1]).abs()*length_weight+
+                            s.level as f64*(descend+2.*bend);
+                        let total=g+terminal_cost;
+                        if best.as_ref().is_none_or(|(prior,_)|total<*prior){
+                            best=Some((total,w));
+                        }
                     }
                 }
                 continue
@@ -647,6 +657,7 @@ fn maze(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
                 heap.push(Heap{cost:new_g+h(next)*length_weight,g:new_g,s:next});
             }
         }
+        if let Some((_,w))=best{return Some(w)}
     }
     None
 }
