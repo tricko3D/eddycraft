@@ -29,9 +29,14 @@ fn current_interval() -> u128 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis()
         / SNAPSHOT_INTERVAL_MS
 }
-fn snapshot_id(project_id: &str) -> Result<String, String> {
+fn snapshot_id(project_id: &str, checkpoint: bool) -> Result<String, String> {
     if !valid_id(project_id) { return Err("Invalid project ID".into()); }
-    Ok(format!("{project_id}--{}", current_interval()))
+    // Each manual Save gets its own checkpoint. Routine autosave continues
+    // coalescing rapid edits into one two-minute recovery slot.
+    let id = if checkpoint {
+        SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos()
+    } else { current_interval() };
+    Ok(format!("{project_id}--{id}"))
 }
 fn parse_snapshot(contents: &str, expected_id: &str) -> Result<serde_json::Value, String> {
     let value: serde_json::Value = serde_json::from_str(contents)
@@ -64,11 +69,16 @@ pub(crate) fn prune_snapshots(root: &Path) -> Result<(), String> {
     Ok(())
 }
 pub(crate) fn save_snapshot(root: &Path, project_id: &str, contents: &str) -> Result<String, String> {
+    save_snapshot_with_checkpoint(root,project_id,contents,false)
+}
+pub(crate) fn save_snapshot_with_checkpoint(
+    root: &Path, project_id: &str, contents: &str, checkpoint: bool,
+) -> Result<String, String> {
     parse_snapshot(contents, project_id)?;
     if contents.len() as u64 > MAX_SNAPSHOT_BYTES {
         return Err("Recovery document exceeds the size limit".into());
     }
-    let id = snapshot_id(project_id)?;
+    let id = snapshot_id(project_id,checkpoint)?;
     let target = snapshot_path(root, &id)?;
     let parent = target.parent().ok_or("Invalid recovery directory")?;
     fs::create_dir_all(parent).map_err(|error| error.to_string())?;
@@ -85,9 +95,11 @@ pub(crate) fn save_snapshot(root: &Path, project_id: &str, contents: &str) -> Re
 #[tauri::command]
 pub(crate) fn write_recovery_snapshot(
     app: tauri::AppHandle, project_id: String, contents: String,
+    checkpoint: Option<bool>,
 ) -> Result<(), String> {
     let base = app.path().app_data_dir().map_err(|error| error.to_string())?;
-    save_snapshot(&base, &project_id, &contents).map(|_| ())
+    save_snapshot_with_checkpoint(&base, &project_id, &contents,
+        checkpoint.unwrap_or(false)).map(|_| ())
 }
 #[derive(Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -181,6 +193,16 @@ mod tests {
         assert_eq!(save_snapshot(&root,"project-1",second).unwrap(),id);
         assert_eq!(read_snapshot(&root,&id).unwrap(),second);
         assert_eq!(fs::read_to_string(manual).unwrap(),"user saved contents");
+        fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn manual_checkpoints_have_distinct_history_entries() {
+        let root=test_dir();
+        let payload=r#"{"schemaVersion":2,"id":"standalone","name":"Standalone","wires":[]}"#;
+        let autosave=save_snapshot(&root,"standalone",payload).unwrap();
+        let checkpoint=save_snapshot_with_checkpoint(&root,"standalone",payload,true).unwrap();
+        assert_ne!(autosave,checkpoint);
+        assert_eq!(list_snapshots(&root).unwrap().len(),2);
         fs::remove_dir_all(root).unwrap();
     }
     #[test]
