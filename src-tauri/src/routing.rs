@@ -785,6 +785,8 @@ fn rise_cross_settle(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
 fn quick_route(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
     settings:&Settings,from:&Anchor,to:&Anchor,seed:u64,id:&str)->Option<Wire>{
     preferred_flat_route(boards,obstacles,occupied,settings,from,to,seed,id)
+        .or_else(||contour_three_turn(boards,obstacles,occupied,
+            settings,from,to,seed,id))
         .or_else(||rise_cross_settle(boards,obstacles,occupied,
             settings,from,to,seed,id))
         .or_else(||(1..available_levels(settings)).find_map(|level|
@@ -797,6 +799,8 @@ fn route_one(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
     // Low board-hugging routes first, then obstacle-local overpasses.
     // A permanent elevated run is a fallback, not an early preferred path.
     preferred_flat_route(boards,obstacles,occupied,settings,from,to,seed,id)
+        .or_else(||contour_three_turn(boards,obstacles,occupied,
+            settings,from,to,seed,id))
         .or_else(||rise_cross_settle(boards,obstacles,occupied,
             settings,from,to,seed,id))
         .or_else(||maze(boards,obstacles,occupied,
