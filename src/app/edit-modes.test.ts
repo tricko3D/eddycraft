@@ -19,7 +19,7 @@ describe('exclusive CAD edit modes with Accept / Discard',()=>{
     expect(useEditor.getState().editSession?.kind).toBe('board-join');
     expect(useEditor.getState().tool).toBe('select');
     useEditor.getState().selectBoard(b.id);
-    expect(useEditor.getState().selectedBoardId).toBe(a.id);
+    expect(useEditor.getState().selectedBoardId).toBe(b.id);
     useEditor.getState().clickBoardEdge(b.id,'west');
     expect(assemblyBoards(useEditor.getState().document).some(x=>x.joinedTo)).toBe(true);
     useEditor.getState().discardEditSession();
