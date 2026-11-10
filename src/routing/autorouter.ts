@@ -122,8 +122,10 @@ interface SearchOptions {
   occupied:readonly PhysicalWire[];
 }
 function axisValues(document:ProjectDocument,start:Vec3,end:Vec3):{xs:number[];zs:number[]} {
-  const xs=new Set<number>([key(start[0]),key(end[0])]);
-  const zs=new Set<number>([key(start[2]),key(end[2])]);
+  // Preserve exact anchor coordinates. Rounding them to grid precision
+  // would introduce tiny diagonal leads at arbitrarily positioned boards.
+  const xs=new Set<number>([start[0],end[0]]);
+  const zs=new Set<number>([start[2],end[2]]);
   const boards=assemblyBoards(document);
   const pitch=Math.min(...boards.map(b=>b.definition.pitchMm));
   const margin=Math.max(6*pitch,Math.hypot(start[0]-end[0],start[2]-end[2])*.4);
@@ -136,8 +138,8 @@ function axisValues(document:ProjectDocument,start:Vec3,end:Vec3):{xs:number[];z
   for(const board of boards)for(let col=0;col<board.definition.columns;col++)
     for(let row=0;row<board.definition.rows;row++){
       const [x,,z]=boardHoleWorld(board,{column:col,row});
-      if(x>=minX&&x<=maxX)xs.add(key(x));
-      if(z>=minZ&&z<=maxZ)zs.add(key(z));
+      if(x>=minX&&x<=maxX)xs.add(x);
+      if(z>=minZ&&z<=maxZ)zs.add(z);
     }
   return {xs:[...xs].sort((a,b)=>a-b),zs:[...zs].sort((a,b)=>a-b)};
 }
@@ -178,8 +180,11 @@ function searchFace(document:ProjectDocument,from:WireAnchor,to:WireAnchor,
   const surface=sign===1?.06:-bottomThickness-.06;
   const step=Math.max(settings.diameterMm+settings.clearanceMm*2,.78);
   const levelY=(level:number)=>surface+sign*(step*(level+1));
-  const levels=Math.max(1,Math.min(8,settings.maxLevels,
-    Math.floor(settings.maximumHeightMm/step)));
+  const minThickness=Math.min(...board.map(b=>b.definition.thicknessMm));
+  const extraHeight=sign===-1?bottomThickness-minThickness:0;
+  const levelCap=Math.floor((settings.maximumHeightMm-extraHeight)/step);
+  if(levelCap<1)return null;
+  const levels=Math.min(8,settings.maxLevels,levelCap);
   const {xs,zs}=axisValues(document,start,end);
   const sx=xs.findIndex(x=>near(x,start[0])),sz=zs.findIndex(z=>near(z,start[2]));
   const tx=xs.findIndex(x=>near(x,end[0])),tz=zs.findIndex(z=>near(z,end[2]));
