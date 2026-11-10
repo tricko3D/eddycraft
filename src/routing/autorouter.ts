@@ -81,7 +81,7 @@ export const DEFAULT_ROUTE_SETTINGS:RouteSettings={
 export function physicalRoutingKey(document:ProjectDocument):string {
   return JSON.stringify({
     // Keep alternatives from an older solver out of this iteration's cache.
-    solverVersion:'p7-native-rust-v1',
+    solverVersion:'p7-native-rust-flat-first-v2',
     id:document.id,boards:assemblyBoards(document),placements:document.placements,
     components:document.kicad?.components.map(c=>[c.id,c.pins,c.footprint]),
     footprints:document.kicad?.footprints,
