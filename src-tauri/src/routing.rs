@@ -812,6 +812,143 @@ pub fn cancel_autorouter(runtime:tauri::State<'_,RoutingRuntime>){
     runtime.generation.fetch_add(1,Ordering::SeqCst);
 }
 
+/// Diagnose a native candidate using the SAME Rust geometry and collision
+/// rules as the actual router. UI code must not attempt alternative paths.
+fn native_diagnostics(input:&Request,candidate:&Candidate,
+    document_name:&str,progress:serde_json::Value)->serde_json::Value{
+    use serde_json::json;
+    let mut detail=Vec::new();
+    let mut blocked_by_generated=0usize;
+    let mut missed_simple=0usize;
+    let mut no_simple_route=0usize;
+    let mut missing_contact=0usize;
+    let mut connected=0usize;
+    let mut existing_plus_candidate=input.existing_wires.clone();
+    existing_plus_candidate.extend(candidate.wires.iter().cloned());
+    let mut original=0usize;
+    for net in &input.nets{
+        if net.groups.is_empty(){continue}
+        original+=net.groups.len().saturating_sub(1);
+        let mut parent=(0..net.groups.len()).collect::<Vec<_>>();
+        fn root(p:&[usize],mut x:usize)->usize{
+            while p[x]!=x{x=p[x]}
+            x
+        }
+        for wire in &candidate.wires{
+            let contact_groups=net.groups.iter().enumerate()
+                .filter_map(|(index,g)|g.iter().any(|a|
+                    wire.anchors().iter().any(|b|anchor_eq(a,b)))
+                    .then_some(index)).collect::<Vec<_>>();
+            if let Some(&first)=contact_groups.first(){
+                let leader=root(&parent,first);
+                for &i in contact_groups.iter().skip(1){
+                    let follower=root(&parent,i);parent[follower]=leader;
+                }
+            }
+        }
+        for i in 0..net.groups.len(){
+            for j in i+1..net.groups.len(){
+                if root(&parent,i)==root(&parent,j){continue}
+                let mut without=false;
+                let mut with=false;
+                let mut isolated_attempts=0usize;
+                let mut congested_attempts=0usize;
+                let mut valid_face:Option<String>=None;
+                let mut valid_level:Option<usize>=None;
+                let mut contact_found=false;
+                let limit=available_levels(&input.settings);
+                for from in net.groups[i].iter().take(8){
+                    for to in net.groups[j].iter().take(8){
+                        contact_found=true;
+                        for level in 0..limit{
+                            isolated_attempts+=1;congested_attempts+=1;
+                            if !without&&direct_at_level(
+                                &input.boards,&input.obstacles,
+                                &input.existing_wires,&input.settings,
+                                from,to,0,"native-probe",level).is_some(){
+                                without=true;
+                            }
+                            if !with&&direct_at_level(
+                                &input.boards,&input.obstacles,
+                                &existing_plus_candidate,&input.settings,
+                                from,to,0,"native-probe",level).is_some(){
+                                with=true;
+                                valid_face=Some(input.settings.side.clone());
+                                valid_level=Some(level+1);
+                            }
+                        }
+                    }
+                }
+                let finding=if !contact_found {
+                    missing_contact+=1;"missing-physical-contact"
+                }else if with{
+                    missed_simple+=1;"simple-route-missed"
+                }else if without{
+                    blocked_by_generated+=1;"blocked-by-generated-wiring"
+                }else{
+                    no_simple_route+=1;"no-simple-route"
+                };
+                detail.push(json!({
+                    "netId":net.id,
+                    "fromGroup":i,"toGroup":j,
+                    "fromHoles":net.groups[i],
+                    "toHoles":net.groups[j],
+                    "withoutGeneratedWires":{
+                        "viable":without,"combinationsTried":isolated_attempts,
+                    },
+                    "withGeneratedWires":{
+                        "viable":with,"combinationsTried":congested_attempts,
+                        "validFace":valid_face,"validLevel":valid_level,
+                    },
+                    "finding":finding,
+                }));
+            }
+        }
+        connected+=net.groups.len().saturating_sub(1)-
+            (0..parent.len()).map(|i|root(&parent,i))
+            .collect::<HashSet<_>>().len().saturating_sub(1);
+    }
+    let remaining=original.saturating_sub(connected);
+    json!({
+        "format":"protocad-rust-route-diagnostics-v2",
+        "document":{
+            "name":document_name,
+            "boardCount":input.boards.len(),"netCount":input.nets.len(),
+            "existingWireCount":input.existing_wires.len(),
+            "generatedWireCount":candidate.wires.len(),
+        },
+        "candidate":{
+            "id":candidate.id,"stats":candidate.stats,
+            "score":candidate.score,"unroutedNets":candidate.unrouted_nets,
+        },
+        "settings":input.settings,
+        "progress":progress,
+        "initialAirwireCount":original,
+        "remainingAirwireCount":remaining,
+        "summary":{
+            "blockedByGenerated":blocked_by_generated,
+            "missedSimple":missed_simple,
+            "noSimpleRoute":no_simple_route,
+            "missingContact":missing_contact,
+        },
+        "links":detail,
+        "notes":[
+            "All routing probes execute in Rust using the production collision rules.",
+            "A simple L is tried over configured faces and elevation levels.",
+            "A failed L does not prove a multi-bend route is impossible.",
+            "The original electrical groups are used to attribute candidate wires to nets.",
+            "This report does not modify the circuit.",
+        ],
+    })
+}
+#[tauri::command]
+pub async fn diagnose_autorouter(input:Request,candidate:Candidate,
+    document_name:String,progress:serde_json::Value)->Result<serde_json::Value,String>{
+    tauri::async_runtime::spawn_blocking(move||
+        native_diagnostics(&input,&candidate,&document_name,progress))
+        .await.map_err(|e|format!("Rust diagnostic worker failed: {e}"))
+}
+
 #[cfg(test)]
 mod tests{
     use super::*;
