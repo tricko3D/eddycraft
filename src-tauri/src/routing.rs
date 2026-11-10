@@ -589,6 +589,45 @@ fn connect(input:&Request,seed:u64,shared:&Shared,initial:&[Routed])->Plan{
     }
     assess(input,&added)
 }
+/** Splice physically compatible paths from two successful search histories.
+ * This explores the user's requested solution recombination without retaining
+ * more than the ten best plans or deleting any manually authored wiring. */
+fn recombine(input:&Request,seed:u64,shared:&Shared)->Vec<Routed>{
+    let (primary,secondary)={
+        let Ok(top)=shared.top.lock()else{return Vec::new()};
+        if top.is_empty(){return Vec::new()}
+        let first=top[0].wires.clone();
+        let second=top[(seed as usize%top.len())].wires.clone();
+        (first,second)
+    };
+    let mut kept=Vec::<Routed>::new();
+    let mut occupied=input.existing_wires.clone();
+    let select_seed=seed as usize;
+    for (index,route) in primary.iter().enumerate(){
+        // Remove a portion of the initial topology for substantial rerouting.
+        if (index+select_seed)%5==0{continue}
+        occupied.push(route.wire.clone());
+        kept.push(route.clone());
+    }
+    if input.settings.deep_search{
+        for (index,route) in secondary.into_iter().enumerate(){
+            if (index+select_seed)%3==0{continue}
+            if kept.iter().any(|r|r.net==route.net&&
+                r.wire.points==route.wire.points){continue}
+            // Never join different KiCad nets through a common through-hole.
+            if kept.iter().any(|r|r.net!=route.net&&
+                r.wire.anchors().iter().any(|a|
+                    route.wire.anchors().iter().any(|b|anchor_eq(a,b)))){
+                continue
+            }
+            if !full_valid(&input.boards,&input.obstacles,&occupied,
+                &route.wire,input.settings.clearance_mm){continue}
+            occupied.push(route.wire.clone());
+            kept.push(route);
+        }
+    }
+    kept
+}
 fn offer(shared:&Shared,input:&Request,p:Plan,seed:u64){
     if p.wires.is_empty(){return}
     let mut top=match shared.top.lock(){Ok(g)=>g,Err(_)=>return};
@@ -631,12 +670,7 @@ pub fn solve(input:Request,app:AppHandle,token:Arc<AtomicU64>,run_id:u64)->Resul
                 while shared.active(){
                     let seed=shared.attempts.fetch_add(1,Ordering::Relaxed);
                     let inherited=if seed%4==3{
-                        let best=shared.top.lock().ok()
-                            .and_then(|g|g.first().map(|p|p.wires.clone()))
-                            .unwrap_or_default();
-                        let remove=(1+(seed as usize%3)).min(best.len());
-                        let keep=best.len().saturating_sub(remove);
-                        best.into_iter().take(keep).collect::<Vec<_>>()
+                        recombine(request,seed,&shared)
                     }else{Vec::new()};
                     let p=connect(request,seed,&shared,&inherited);
                     offer(&shared,request,p,seed);
