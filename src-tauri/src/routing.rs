@@ -686,7 +686,16 @@ fn connect_method(input:&Request,occupied:&[Wire],from:&Anchor,to:&Anchor,
     let order=if input.settings.technique_order.is_empty(){
         default_techniques()
     }else{input.settings.technique_order.clone()};
-    for method in order{
+    // Diversify construction choices between Rust search attempts. The
+    // user's order is the default; other attempts deliberately try lower
+    // preferences first, letting global completeness/score decide. Otherwise
+    // the first method to succeed permanently hides every other technique.
+    let shift=if order.len()<2{0}else if input.settings.deep_search{
+        match seed%8{0..=3=>0,4..=5=>1,_=>2}
+    }else{
+        match seed%12{0..=8=>0,9..=10=>1,_=>2}
+    }%order.len();
+    for method in order.iter().cycle().skip(shift).take(order.len()){
         let result=match method.as_str(){
             "bareWire"=>bare_route(&input.boards,&input.obstacles,occupied,
                 &input.settings,from,to,seed,id),
@@ -1084,26 +1093,19 @@ fn native_diagnostics(input:&Request,candidate:&Candidate,
     for net in &input.nets{
         if net.groups.is_empty(){continue}
         original+=net.groups.len().saturating_sub(1);
-        let mut parent=(0..net.groups.len()).collect::<Vec<_>>();
-        fn root(p:&[usize],mut x:usize)->usize{
-            while p[x]!=x{x=p[x]}
-            x
-        }
+        let mut connectivity=ElectricalGroups::default();
+        for group in &net.groups{connectivity.join_anchors(group)}
         for wire in &candidate.wires{
-            let contact_groups=net.groups.iter().enumerate()
-                .filter_map(|(index,g)|g.iter().any(|a|
-                    wire.anchors().iter().any(|b|anchor_eq(a,b)))
-                    .then_some(index)).collect::<Vec<_>>();
-            if let Some(&first)=contact_groups.first(){
-                let leader=root(&parent,first);
-                for &i in contact_groups.iter().skip(1){
-                    let follower=root(&parent,i);parent[follower]=leader;
-                }
-            }
+            connectivity.join_anchors(&wire.anchors());
         }
+        let roots=net.groups.iter().map(|group|{
+            let anchor=group.first().expect("electrical group has at least one contact");
+            let node=connectivity.node(anchor);
+            connectivity.root(node)
+        }).collect::<Vec<_>>();
         for i in 0..net.groups.len(){
             for j in i+1..net.groups.len(){
-                if root(&parent,i)==root(&parent,j){continue}
+                if roots[i]==roots[j]{continue}
                 let mut without=false;
                 let mut with=false;
                 let mut isolated_attempts=0usize;
@@ -1160,8 +1162,7 @@ fn native_diagnostics(input:&Request,candidate:&Candidate,
             }
         }
         connected+=net.groups.len().saturating_sub(1)-
-            (0..parent.len()).map(|i|root(&parent,i))
-            .collect::<HashSet<_>>().len().saturating_sub(1);
+            roots.iter().copied().collect::<HashSet<_>>().len().saturating_sub(1);
     }
     let remaining=original.saturating_sub(connected);
     json!({
@@ -1175,6 +1176,15 @@ fn native_diagnostics(input:&Request,candidate:&Candidate,
         "candidate":{
             "id":candidate.id,"stats":candidate.stats,
             "score":candidate.score,"unroutedNets":candidate.unrouted_nets,
+            "techniqueUsage":{
+                "bareWire":candidate.wires.iter()
+                    .filter(|w|w.construction.as_deref()==Some("bareWire")).count(),
+                "solderBridge":candidate.wires.iter()
+                    .filter(|w|w.solder_bridge_start.is_some()).count(),
+                "sharedJoint":candidate.wires.iter()
+                    .filter(|w|w.construction.as_deref()!=Some("bareWire")&&
+                        w.solder_bridge_start.is_none()).count(),
+            },
         },
         "settings":input.settings,
         "progress":progress,
@@ -1191,7 +1201,8 @@ fn native_diagnostics(input:&Request,candidate:&Candidate,
             "All routing probes execute in Rust using the production collision rules.",
             "A simple L is tried over configured faces and elevation levels.",
             "A failed L does not prove a multi-bend route is impossible.",
-            "The original electrical groups are used to attribute candidate wires to nets.",
+            "Intermediate solder-bridge pads are electrically traversable.",
+            "All candidate wires are traversed for transitive connectivity.",
             "This report does not modify the circuit.",
         ],
     })
