@@ -1,10 +1,13 @@
-import {CircuitBoard,FolderOpen,FolderPlus} from 'lucide-react';
+import {CircuitBoard,FolderOpen,FolderPlus,RotateCcw,Trash2} from 'lucide-react';
 import {useLoadingTasks,visibleLoadingTasks} from './loading-tasks';
+import type {RecoveryEntry} from './recovery';
 
-/** A mandatory startup gate. It has no Escape, outside-click or close action.
- * A valid project is required before the editor becomes interactive. */
-export function StartupDialog({busy,error,onNew,onOpen}:{
+/** A mandatory startup gate. Valid new, saved or recovered project required. */
+export function StartupDialog({busy,error,onNew,onOpen,recoveries=[],onRestore,onDiscard}:{
   busy:boolean;error:string|null;onNew:()=>void;onOpen:()=>void;
+  recoveries?:RecoveryEntry[];
+  onRestore?:(projectId:string)=>void;
+  onDiscard?:(projectId:string)=>void;
 }){
   const current=useLoadingTasks(state=>visibleLoadingTasks(state.tasks)[0]);
   return <div className="startup-gate">
@@ -27,6 +30,23 @@ export function StartupDialog({busy,error,onNew,onOpen}:{
           </span>
         </button>
       </div>
+      {recoveries.length>0&&<div className="startup-recoveries">
+        <h2>Recover an interrupted session</h2>
+        <p>Private recovery copies are separate from manually saved assemblies.</p>
+        <div className="startup-recovery-items">
+          {recoveries.map(entry=><div className="startup-recovery" key={entry.projectId}>
+            <div><strong>{entry.name}</strong>
+              <small>{new Date(entry.modifiedAtMs).toLocaleString()}</small></div>
+            <button type="button" disabled={busy}
+              onClick={()=>onRestore?.(entry.projectId)} title="Restore private snapshot">
+              <RotateCcw size={14}/> Restore
+            </button>
+            <button type="button" disabled={busy}
+              onClick={()=>onDiscard?.(entry.projectId)} title="Discard private snapshot"
+              aria-label={'Discard recovery for '+entry.name}><Trash2 size={15}/></button>
+          </div>)}
+        </div>
+      </div>}
       {busy&&<p className="startup-status" role="status">{current?.label??'Choosing project…'}</p>}
       {error&&<p className="startup-error" role="alert">{error}</p>}
     </section>
