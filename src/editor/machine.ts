@@ -9,7 +9,7 @@ export type EditorModeKind = 'idle' | 'component-move' | 'wire-edit' | 'board-jo
 export type EditorCommand =
   | 'select-components' | 'select-board' | 'select-assembly'
   | 'select-wire' | 'select-hole' | 'clear-selection'
-  | 'place-selected' | 'change-lock' | 'assign-board' | 'rename' | 'modify-board'
+  | 'place-selected' | 'change-lock' | 'assign-board' | 'rename' | 'rename-board' | 'modify-board'
   | 'transform-selected' | 'begin-browser-drag' | 'enter-move'
   | 'enter-wire' | 'enter-board-join' | 'place-all' | 'unplace'
   | 'accept' | 'discard' | 'undo' | 'redo' | 'delete-wire' | 'finish-current-wire';
@@ -72,6 +72,10 @@ export function decideEditorCommand(context: ModeContext, command: EditorCommand
   if(command==='select-assembly')
     return mode==='idle'
       ? {kind:'allow'} : {kind:'reject',reason:lockedMode};
+
+  if(command==='rename-board')
+    return mode==='idle'||mode==='board-join'
+      ?{kind:'allow'}:{kind:'reject',reason:lockedMode};
 
   if (command === 'begin-browser-drag' || command==='place-selected' ||
       command==='change-lock' || command==='assign-board' ||
