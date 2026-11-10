@@ -740,7 +740,10 @@ fn assess(input:&Request,wires:&[Routed])->Plan{
             .filter(|p|(p[1]-surface).abs()>EPS)
             .map(|p|((p[1]-first_level).abs()/step).round() as usize)
             .max().unwrap_or(0);
-        elevated_level_cost+=max_extra as f64*(5.+input.settings.weights.levels*0.8);
+        // A modest lower-level detour is easier to build than lifting a
+        // straight run to the next height. Charge for elevation even when
+        // only one physical level is used.
+        elevated_level_cost+=max_extra as f64*(12.+input.settings.weights.levels*2.0);
         for p in w.points.iter().skip(1).take(w.points.len().saturating_sub(2))
           .filter(|p|(p[1]-surface).abs()>EPS){
             levels.entry(w.start.face).or_default().insert((p[1]*100.).round() as i64);
