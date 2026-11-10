@@ -1379,12 +1379,23 @@ button.component-lock-icon:focus-visible {outline:2px solid #3478e8;outline-offs
 .kicad-sync-dialog .phase4-modal-footer span {margin-right:auto;}
 
 
-.startup-dialog:has(.startup-recoveries) {max-height:calc(100vh - 100px);overflow:auto;}
-.startup-recoveries {margin-top:20px;padding-top:15px;
-  border-top:1px solid #e0e6ee;text-align:left;}
-.startup-recoveries h2 {font-size:13px;margin:0 0 5px;color:#293e56;}
-.startup-recoveries>p {font-size:11px;margin:0 0 10px;color:#7a8da2;}
-.startup-recovery-items {max-height:210px;overflow:auto;display:grid;gap:6px;}
+.startup-history-view {width:min(620px,calc(100vw - 36px));max-height:min(650px,calc(100vh - 110px));
+  display:flex;flex-direction:column;overflow:hidden;text-align:left;}
+.startup-history-heading {display:flex;align-items:flex-start;gap:14px;}
+.startup-history-heading h1 {font-size:20px;}
+.startup-history-heading p {margin:3px 0 12px;}
+.startup-dialog .startup-history-back {display:grid;place-items:center;flex-shrink:0;
+  padding:7px;background:#f5f7fa;border:1px solid #d6e0ea;border-radius:6px;cursor:pointer;}
+.startup-history-list {overflow-y:auto;min-height:0;display:grid;align-content:start;gap:12px;
+  padding:2px 5px 4px 1px;}
+.startup-history-group {border:1px solid #dbe3ed;border-radius:8px;overflow:hidden;}
+.startup-history-project {display:flex;flex-direction:column;gap:2px;
+  background:#f0f5fa;border-bottom:1px solid #dbe3ed;padding:11px;}
+.startup-history-project strong {font-size:12px;color:#263e58;}
+.startup-history-project small {font-size:10px;color:#6c7d91;overflow-wrap:anywhere;}
+.startup-history-empty {padding:20px;text-align:center;}
+.startup-history-group .startup-recovery {border:0;border-radius:0;border-top:1px solid #e9eef4;}
+.startup-history-group .startup-recovery:first-of-type {border-top:0;}
 .startup-recovery {display:flex;align-items:center;gap:7px;padding:8px;
   background:#f6f9fc;border:1px solid #e1e8f0;border-radius:6px;}
 .startup-recovery>div {display:flex;flex-direction:column;min-width:0;
