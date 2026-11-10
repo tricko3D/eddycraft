@@ -239,6 +239,22 @@ function sharedEndSegment(wire:PhysicalWire,index:number):boolean {
 function axisOf(from:Vec3,to:Vec3):number {
   return [0,1,2].findIndex(k=>Math.abs(from[k]-to[k])>EPS);
 }
+/** Check the physical terminal point, not just the declared hole ID.
+ * This also prevents disconnected obstacle fixtures from consuming a pad's
+ * solder-joint capacity merely because they retain a stale anchor. */
+function occupiesAnchor(project:ProjectDocument,wire:PhysicalWire,
+  anchor:PhysicalWire['start']):boolean {
+  const board=assemblyBoards(project).find(item=>item.id===anchor.boardId);
+  if(!board)return false;
+  const [x,,z]=boardHoleWorld(board,anchor.hole);
+  const y=anchor.face==='top'?.06:-board.definition.thicknessMm-.06;
+  const located=(point:Vec3|undefined)=>!!point&&
+    Math.hypot(point[0]-x,point[1]-y,point[2]-z)<.04;
+  return (sameHole(wire.start,anchor)&&wire.start.face===anchor.face&&
+      located(wire.points[0]))||
+    (wire.end.kind==='connected'&&sameHole(wire.end.anchor,anchor)&&
+      wire.end.anchor.face===anchor.face&&located(wire.points.at(-1)));
+}
 export function validateWireProposal(
   project:ProjectDocument,wire:PhysicalWire,others:readonly PhysicalWire[],
   obstacles:readonly ComponentObstacle[]=[],
@@ -246,9 +262,7 @@ export function validateWireProposal(
   const capacityFaults:RouteCollision[]=[];
   const incoming=[wire.start,...(wire.end.kind==='connected'?[wire.end.anchor]:[])];
   for(const anchor of incoming){
-    const arrivals=others.filter(other=>[
-      other.start,...(other.end.kind==='connected'?[other.end.anchor]:[]),
-    ].some(site=>sameHole(site,anchor)));
+    const arrivals=others.filter(other=>occupiesAnchor(project,other,anchor));
     if(!arrivals.length)continue;
     const direction=approach(wire,anchor);
     const directions=arrivals.map(other=>approach(other,anchor));
