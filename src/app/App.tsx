@@ -9,7 +9,7 @@ import {
   GripVertical, Layers3, Lock, Maximize, Plus,
   MousePointer2, Move3D, PanelLeftClose, PanelLeftOpen,
   PanelRightOpen, Ruler, Save as SaveIcon,
-  Search, Settings2, Trash2, Waypoints, RotateCcw, Scissors, Pencil, ListTree, List, X,
+  Search, Settings2, Trash2, Waypoints, RotateCcw, Scissors, Pencil, ListTree, List, Unplug, X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { isDocumentDirty, useEditor } from './store';
@@ -516,17 +516,25 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
   const [filter, setFilter] = useState('');
   const [flatNets,setFlatNets]=useState(false);
   const [pinFilter,setPinFilter]=useState<'all'|'connected'|'unconnected'>('all');
+  const pinLocator=useEditor(state=>state.pinLocator);
+  const lastPinRevision=useRef<number|null>(null);
   useEffect(() => {
     if (!focusComponent) return;
     setFilter('');
     setExpanded(previous => previous.components ? previous : { ...previous, components: true });
   }, [focusComponent]);
   useEffect(() => {
+    // Selecting a pin is a locate action, not a request to scroll up to its
+    // parent component. Ordinary component selection still auto-scrolls.
+    if(pinLocator && pinLocator.revision!==lastPinRevision.current){
+      lastPinRevision.current=pinLocator.revision;
+      return;
+    }
     if (!selectedComponentId || !expanded.components || !browserScroll.current) return;
     const elements = browserScroll.current.querySelectorAll<HTMLElement>('[data-component-id]');
     const selected = Array.from(elements).find(el => el.dataset.componentId === selectedComponentId);
     selected?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [selectedComponentId, expanded.components, filter, focusComponent]);
+  }, [selectedComponentId, expanded.components, filter, focusComponent, pinLocator?.revision]);
 
   const toggle = (key: keyof typeof expanded) =>
     setExpanded((current) => ({ ...current, [key]: !current[key] }));
@@ -679,15 +687,13 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
               onClick={()=>setFlatNets(current=>!current)}>
               {flatNets?<ListTree size={15}/>:<List size={15}/>}
             </button>
-            <select aria-label="Filter net pins" title="Filter pins by connection status"
-              value={pinFilter} onChange={event=>
-                setPinFilter(event.target.value as 'all'|'connected'|'unconnected')}
-              style={{maxWidth:104,fontSize:11,border:'1px solid #b5c3d2',
-                borderRadius:4,background:'transparent',padding:2}}>
-              <option value="all">All pins</option>
-              <option value="connected">Connected</option>
-              <option value="unconnected">Unconnected</option>
-            </select>
+            <CadSelect ariaLabel="Filter net pins" className="net-pin-filter"
+              value={pinFilter}
+              onChange={value=>setPinFilter(value as 'all'|'connected'|'unconnected')}
+              options={[{value:'all',label:'All pins'},
+                {value:'connected',label:'Connected'},
+                {value:'unconnected',label:'Unconnected'}]}/>
+   </select>
           </div>
           {expanded.nets&&flatNets&&filteredPinEntries.map(({netId,pin,unconnected})=>
             <div key={netId+':'+pin.componentId+':'+pin.number}
@@ -752,12 +758,14 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
                       selectWire(wire.id);
                       onWireMenu(wire.id,event.clientX,event.clientY);
                     }}>
-                    <TreeToggle open={expandedWire} onClick={()=>
-                      setExpandedWireIds(previous=>{
-                        const next=new Set(previous);
-                        if(next.has(wire.id))next.delete(wire.id);else next.add(wire.id);
-                        return next;
-                      })}/>
+                    {wire.pins.length>0?
+                      <TreeToggle open={expandedWire} onClick={()=>
+                        setExpandedWireIds(previous=>{
+                          const next=new Set(previous);
+                          if(next.has(wire.id))next.delete(wire.id);else next.add(wire.id);
+                          return next;
+                        })}/>:
+                      <span className="tree-indent"/>}
                     <Cable size={13}/>
                     <button className="tree-line-label" title={wire.id}
                       onClick={()=>selectWire(wire.id)}>
@@ -1370,6 +1378,18 @@ export function App() {
   useEffect(()=>()=>{browserDragRef.current?.cancel();},[]);
   const [helpOpen, setHelpOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'assembly' | 'schematic'>('assembly');
+  const pendingDisconnectHole=useEditor(state=>state.pendingDisconnectHole);
+  const disconnectCandidate=useEditor(state=>{
+    const hole=state.pendingDisconnectHole;
+    if(!hole)return null;
+    const match=(anchor:{boardId:string;face:'top'|'bottom';
+      hole:{column:number;row:number}})=>
+      anchor.boardId===(hole.boardId??'board-primary')&&
+      anchor.face===(hole.side??'top')&&
+      anchor.hole.column===hole.column&&anchor.hole.row===hole.row;
+    return state.document.wires.find(wire=>wire.end.kind==='connected'&&
+      (match(wire.start)||match(wire.end.anchor)))??null;
+  });
   const [discardDialogOpen,setDiscardDialogOpen]=useState(false);
   const saveMergeReview=useEditor(state=>state.saveMergeReview);
   useEffect(()=>{
@@ -2032,8 +2052,10 @@ export function App() {
               {activeTab==='assembly'&&
                 <Shortcuts onAction={runContextAction} position={shortcutPosition}/>}
             </div>
-            {activeTab==='schematic'&&kicad&&
-              <div className="schematic-viewport-layer">
+            {kicad&&
+              <div className="schematic-viewport-layer"
+                style={{visibility:activeTab==='schematic'?'visible':'hidden',
+                  pointerEvents:activeTab==='schematic'?'auto':'none'}}>
                 <SchematicViewer source={kicad} selectedComponentId={selectedComponentId}
                   interactionLocked={Boolean(editSession)}
                   selectedComponentIds={selectedComponentIds}
@@ -2053,6 +2075,20 @@ export function App() {
                     setContextMenu(null);
                     setComponentMenu({kind:'component',id,x,y,source:'schematic'});
                   }} />
+              </div>}
+            {activeTab==='assembly'&&pendingDisconnectHole&&disconnectCandidate&&
+              <div className="wire-hole-action-popup" role="group"
+                aria-label="Actions for the selected soldered hole"
+                style={{left:Math.max(8,Math.min(window.innerWidth-130,lastPointer.current.x+9)),
+                  top:Math.max(8,Math.min(window.innerHeight-55,lastPointer.current.y+9))}}>
+                <button type="button" aria-label="Disconnect wire"
+                  title="Disconnect this completed wire"
+                  onPointerDown={event=>event.stopPropagation()}
+                  onClick={()=>useEditor.getState().disconnectWireAtHole(
+                    disconnectCandidate.id)}>
+                  <Unplug size={16}/>
+                  <span>Disconnect</span>
+                </button>
               </div>}
             {activeTab==='assembly'&&!startupOpen&&<LoadingStatus/>}
             {editSession&&<div
