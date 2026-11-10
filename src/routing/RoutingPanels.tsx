@@ -167,7 +167,7 @@ export function RoutingResultsPanel({candidates,selectedId,onSelect,onApply,onGe
       </>}
     </div>
     {selected&&<div className="route-results-footer">
-      <span>Previewing {selected.id.replace('solution-','solution ')}</span>
+      <span>Previewing alternative {candidates.findIndex(c=>c.id===selectedId)+1}</span>
       <button type="button" className="route-primary" disabled={busy||stale}
         onClick={onApply}>Apply selected solution</button>
     </div>}
