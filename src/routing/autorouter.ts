@@ -277,8 +277,8 @@ function searchFace(document:ProjectDocument,from:WireAnchor,to:WireAnchor,
   // Broad-phase AABBs avoid thousands of exact segment-distance checks
   // against wiring on the opposite side of a large perfboard.
   const occupiedBounds=occupied.map(wire=>{
-    const min:Vec3=[Infinity,Infinity,Infinity];
-    const max:Vec3=[-Infinity,-Infinity,-Infinity];
+    const min:[number,number,number]=[Infinity,Infinity,Infinity];
+    const max:[number,number,number]=[-Infinity,-Infinity,-Infinity];
     for(const point of wire.points)for(const axis of [0,1,2] as const){
       min[axis]=Math.min(min[axis],point[axis]);
       max[axis]=Math.max(max[axis],point[axis]);
