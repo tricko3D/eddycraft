@@ -57,6 +57,7 @@ function BoardBody({ board, displayStyle, editable, onSelect }: {
     [geometry,displayStyle]);
   return <group>
     <mesh geometry={geometry} receiveShadow
+      userData={editable?{cadOccluder:true}:{}}
       raycast={editable?undefined:()=>null}
       onClick={editable?event=>{event.stopPropagation();onSelect();}:undefined}>
       {displayStyle==='shaded' &&
