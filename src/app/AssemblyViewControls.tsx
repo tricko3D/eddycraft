@@ -58,14 +58,14 @@ export function AssemblyViewControls({settings,onToggleLayer,onSetStyle}:{
     <div className="assembly-view-control">
       <button type="button" data-view-control="visibility"
         className={'assembly-view-trigger'+(opened==='visibility'?' open':'')}
-        title="Show or hide 3D assembly layers" aria-label="Assembly visibility"
+        title="Show or hide 3D circuit layers" aria-label="Circuit visibility"
         aria-expanded={opened==='visibility'} aria-haspopup="menu"
         onClick={()=>setOpened(state=>state==='visibility'?null:'visibility')}>
         <Eye size={17}/>
         <ChevronDown size={11}/>
       </button>
       {opened==='visibility' && <div className="assembly-view-dropdown" role="menu"
-        aria-label="Assembly layer visibility">
+        aria-label="Circuit layer visibility">
         <div className="assembly-view-menu-heading">Show / Hide</div>
         {ASSEMBLY_LAYERS.map(layer=><button type="button" role="menuitemcheckbox"
           aria-checked={settings.visibility[layer]} key={layer}
@@ -81,7 +81,7 @@ export function AssemblyViewControls({settings,onToggleLayer,onSetStyle}:{
       <button type="button" data-view-control="style"
         className={'assembly-view-trigger'+(opened==='style'?' open':'')}
         title={'3D display style: '+STYLES[settings.style]}
-        aria-label="Assembly display style" aria-expanded={opened==='style'}
+        aria-label="Circuit display style" aria-expanded={opened==='style'}
         aria-haspopup="menu"
         onClick={()=>setOpened(state=>state==='style'?null:'style')}>
         <Box size={17}/><ChevronDown size={11}/>
