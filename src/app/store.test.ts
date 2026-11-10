@@ -391,8 +391,17 @@ describe('editor document commands', () => {
     expect(useEditor.getState().commitPlacementGesture()).toBe(true);
     expect(useEditor.getState().document.placements?.[0].rotationQuarterTurns).toBe(3);
     expect(useEditor.getState().document.placements?.[0].rotationDeg).toBeUndefined();
-    expect(useEditor.getState().history).toHaveLength(count+1);
+    // A gesture inside Move is locally undoable. Only accepting Move adds
+    // one checkpoint to global project history.
+    expect(useEditor.getState().history).toHaveLength(count);
+    expect(useEditor.getState().editSession?.undoHistory).toHaveLength(1);
     expect(isProjectDocument(JSON.parse(JSON.stringify(useEditor.getState().document)))).toBe(true);
+    useEditor.getState().undo();
+    expect(useEditor.getState().document.placements?.[0].rotationQuarterTurns).toBe(0);
+    useEditor.getState().redo();
+    expect(useEditor.getState().document.placements?.[0].rotationQuarterTurns).toBe(3);
+    useEditor.getState().acceptEditSession();
+    expect(useEditor.getState().history).toHaveLength(count+1);
     useEditor.getState().undo();
     expect(useEditor.getState().document.placements?.[0].rotationQuarterTurns).toBe(0);
     useEditor.getState().redo();
@@ -478,8 +487,15 @@ describe('editor document commands', () => {
     }
     expect(useEditor.getState().history).toHaveLength(before);
     expect(useEditor.getState().commitPlacementGesture()).toBe(true);
-    expect(useEditor.getState().history).toHaveLength(before+1);
+    expect(useEditor.getState().history).toHaveLength(before);
+    expect(useEditor.getState().editSession?.undoHistory).toHaveLength(1);
     expect(useEditor.getState().document.placements?.[0].anchorHole.column).toBe(13);
+    useEditor.getState().undo(); // Undo gesture within the Move session.
+    expect(useEditor.getState().document.placements?.[0]).toEqual(original);
+    useEditor.getState().redo();
+    expect(useEditor.getState().document.placements?.[0].anchorHole.column).toBe(13);
+    useEditor.getState().acceptEditSession(); // One global change.
+    expect(useEditor.getState().history).toHaveLength(before+1);
     useEditor.getState().undo();
     expect(useEditor.getState().document.placements?.[0]).toEqual(original);
     useEditor.getState().redo();
