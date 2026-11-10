@@ -1586,7 +1586,6 @@ export function App() {
         useEditor.getState().setDocument({...createDocument(),name:basename,kicad:data});
         handOffProjectLoad(useEditor.getState().document,loading);
         transferred=true;
-        useEditor.getState().selectBoard('board-primary');
         setActiveTab('assembly');
         setSchematicFocus(null);
         setBoardLibraryOpen(false);
@@ -2045,7 +2044,7 @@ export function App() {
               className="cad-mode-accept-controls"
               role="group" aria-label="Active editing mode controls">
               <span className="cad-mode-name">{editSession.kind==='board-join'
-                ?'Join boards':editSession.kind==='wire'?'Wire':'Move components'}</span>
+                ?'Edit boards':editSession.kind==='wire'?'Wire':'Move components'}</span>
               <button type="button" className="cad-mode-accept"
                 title="Accept changes (Space)" aria-label="Accept editing changes"
                 disabled={Boolean(placementGesture)}
