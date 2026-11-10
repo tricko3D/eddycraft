@@ -19,10 +19,10 @@ function enqueue(operation:()=>Promise<void>):Promise<void>{
   return request;
 }
 
-export function writeRecoverySnapshot(document: ProjectDocument): Promise<void> {
+export function writeRecoverySnapshot(document: ProjectDocument, checkpoint=false): Promise<void> {
   const projectId = document.id;
   const contents = JSON.stringify(document, null, 2);
-  return enqueue(()=>invoke<void>('write_recovery_snapshot',{projectId,contents}));
+  return enqueue(()=>invoke<void>('write_recovery_snapshot',{projectId,contents,checkpoint}));
 }
 
 export function discardRecoverySnapshot(snapshotId:string):Promise<void>{
