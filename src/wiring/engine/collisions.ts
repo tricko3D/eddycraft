@@ -6,7 +6,7 @@ import type {Vec3} from '../../domain/geometry';
 import {closestSegmentDistance,equal,orthogonal,onSegment,EPS} from './geometry';
 
 export interface RouteCollision {
-  code:'degenerate'|'diagonal'|'self-contact'|'other-wire'|'substrate'|'component';
+  code:'degenerate'|'diagonal'|'self-contact'|'other-wire'|'substrate'|'component'|'joint-capacity';
   index:number;
   otherWireId?:string;
   componentId?:string;
@@ -78,6 +78,39 @@ function intersectsBoardSolid(a:Vec3,b:Vec3,board:BoardInstance,radius:number):b
     clip(az,bz,-depth/2-radius,depth/2+radius)&&
     clip(a[1],b[1],-board.definition.thicknessMm-radius,radius);
 }
+/** A solder bridge spans only one N/S/E/W pitch on the same board face. */
+function validBridge(project:ProjectDocument,wire:PhysicalWire):boolean {
+  const from=wire.solderBridgeStart;
+  if(!from||wire.end.kind!=='connected')return !from;
+  const to=wire.end.anchor;
+  if(from.boardId!==to.boardId||from.face!==to.face ||
+    Math.abs(from.hole.column-to.hole.column)+
+    Math.abs(from.hole.row-to.hole.row)!==1)return false;
+  const board=assemblyBoards(project).find(item=>item.id===from.boardId);
+  if(!board||wire.points.length<3)return false;
+  const a=boardHoleWorld(board,from.hole),b=boardHoleWorld(board,to.hole);
+  const level=from.face==='top'?.06:-board.definition.thicknessMm-.06;
+  const p=wire.points[wire.points.length-2],q=wire.points[wire.points.length-1];
+  return Math.hypot(p[0]-a[0],p[1]-level,p[2]-a[2])<EPS &&
+    Math.hypot(q[0]-b[0],q[1]-level,q[2]-b[2])<EPS;
+}
+function sameHole(a:PhysicalWire['start'],b:PhysicalWire['start']):boolean {
+  return a.boardId===b.boardId&&a.hole.row===b.hole.row&&
+    a.hole.column===b.hole.column;
+}
+function approach(wire:PhysicalWire,at:PhysicalWire['start']):string|null {
+  const start=sameHole(wire.start,at);
+  const end=wire.end.kind==='connected'&&sameHole(wire.end.anchor,at);
+  if(!start&&!end)return null;
+  const points=start?wire.points:[...wire.points].reverse();
+  for(let i=1;i<points.length;i++){
+    const dx=points[i][0]-points[i-1][0],dz=points[i][2]-points[i-1][2];
+    if(Math.abs(dx)>EPS&&Math.abs(dz)>EPS)return null;
+    if(Math.abs(dx)>EPS)return dx>0?'east':'west';
+    if(Math.abs(dz)>EPS)return dz>0?'south':'north';
+  }
+  return null;
+}
 export function validateBoardGeometry(
   project:ProjectDocument,
   wire:PhysicalWire,
@@ -86,6 +119,8 @@ export function validateBoardGeometry(
   const errors:RouteCollision[]=[];
   const r=wire.diameterMm/2+clearanceMm;
   const owner=assemblyBoards(project).find(b=>b.id===wire.start.boardId);
+  const bridgeValid=validBridge(project,wire);
+  if(wire.solderBridgeStart&&!bridgeValid)return [{code:'substrate',index:0}];
   // This V2 route is on one face of the board. A drilled hole can terminate
   // a lead but must never be an unrestricted tunnel to the opposite face.
   // The check is independent of whether the crossing happens to coincide
@@ -100,6 +135,9 @@ export function validateBoardGeometry(
   for(let i=0;i<wire.points.length-1;i++){
     const a=wire.points[i],b=wire.points[i+1];
     for(const board of assemblyBoards(project)){
+      if(bridgeValid&&wire.solderBridgeStart&&
+        board.id===wire.solderBridgeStart.boardId&&i===wire.points.length-2)
+        continue;
       if(!intersectsBoardSolid(a,b,board,r))continue;
       if(Math.hypot(b[0]-a[0],b[2]-a[2])>EPS){
         errors.push({code:'substrate',index:i});continue;
@@ -205,9 +243,30 @@ export function validateWireProposal(
   project:ProjectDocument,wire:PhysicalWire,others:readonly PhysicalWire[],
   obstacles:readonly ComponentObstacle[]=[],
 ):RouteCollision[] {
+  const capacityFaults:RouteCollision[]=[];
+  const incoming=[wire.start,...(wire.end.kind==='connected'?[wire.end.anchor]:[])];
+  for(const anchor of incoming){
+    const arrivals=others.filter(other=>[
+      other.start,...(other.end.kind==='connected'?[other.end.anchor]:[]),
+    ].some(site=>sameHole(site,anchor)));
+    if(!arrivals.length)continue;
+    const direction=approach(wire,anchor);
+    const directions=arrivals.map(other=>approach(other,anchor));
+    if(!direction||directions.includes(direction)||arrivals.length>=4)
+      capacityFaults.push({code:'joint-capacity',index:0});
+  }
   const allow=(other:PhysicalWire,i:number,j:number):boolean=>{
     const a=wire.points[i],b=wire.points[i+1];
     const c=other.points[j],d=other.points[j+1];
+    if(wire.solderBridgeStart&&i===wire.points.length-2&&
+      axisOf(a,b)!==1&&axisOf(c,d)===1&&sharedEndSegment(other,j)){
+      const sites=[wire.solderBridgeStart,wire.end.kind==='connected'?
+        wire.end.anchor:wire.start];
+      if([other.start,...(other.end.kind==='connected'?[other.end.anchor]:[])]
+        .some(anchor=>sites.some(site=>sameHole(anchor,site))&&
+          [a,b].some(p=>Math.hypot(p[0]-c[0],p[2]-c[2])<EPS)))
+        return true;
+    }
     if(sameAnchor(wire,other)&&sharedEndSegment(wire,i)&&
       sharedEndSegment(other,j) &&
       axisOf(a,b)===1&&axisOf(c,d)===1)return true;
@@ -219,6 +278,7 @@ export function validateWireProposal(
       onSegment(junction.pointMm,c,d,.08));
   };
   return [
+    ...capacityFaults,
     ...validateConductorGeometry(wire,others,.1,allow),
     ...validateBoardGeometry(project,wire),
     ...validateComponentGeometry(wire,obstacles),
