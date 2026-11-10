@@ -1,0 +1,347 @@
+import type {ProjectDocument} from '../domain/document';
+import {assemblyBoards} from '../domain/document';
+import {boardHoleWorld} from '../domain/geometry/board-frames';
+import {electricalForProject,analyzeElectrical} from '../domain/electrical';
+import {anchorPoint} from '../wiring/engine/connections';
+import {simplify,closestSegmentDistance} from '../wiring/engine/geometry';
+import {validateBoardGeometry,validateComponentGeometry,validateConductorGeometry,
+  validateWireProposal,type ComponentObstacle} from '../wiring/engine/collisions';
+import type {WireAnchor,PhysicalWire} from '../wiring/model/wire';
+import type {Vec3} from '../domain/geometry';
+
+export type RouteSide = 'both'|'top'|'bottom';
+export type RouteMetric = 'sides'|'levels'|'bends'|'transitions'|'congestion'|'length';
+export type RouteWeights = Record<RouteMetric,number>;
+export type RoutePreset = 'easy'|'flat'|'single'|'compact'|'custom';
+export interface RouteSettings {
+  preset:RoutePreset;
+  weights:RouteWeights;
+  side:RouteSide;
+  maxLevels:number;
+  maximumHeightMm:number;
+  diameterMm:number;
+  clearanceMm:number;
+  alternatives:number;
+  scope:'all'|'selected';
+  selectedNet:string|null;
+}
+export interface RouteStatistics {
+  sides:number;levels:number;bends:number;transitions:number;
+  congestion:number;length:number;connected:number;unrouted:number;
+}
+export interface RouteCandidate {
+  id:string;wires:PhysicalWire[];stats:RouteStatistics;score:number;
+  unroutedNets:string[];signature:string;
+}
+export interface RouteGeneration {
+  candidates:RouteCandidate[];
+  reason?:string;
+  missingContacts:string[];
+}
+export const ROUTE_PRESETS:Record<Exclude<RoutePreset,'custom'>,RouteWeights>={
+  easy:{sides:85,levels:80,bends:90,transitions:75,congestion:65,length:15},
+  flat:{sides:40,levels:100,bends:80,transitions:50,congestion:65,length:25},
+  single:{sides:100,levels:45,bends:65,transitions:100,congestion:60,length:15},
+  compact:{sides:25,levels:35,bends:45,transitions:30,congestion:35,length:100},
+};
+export const DEFAULT_ROUTE_SETTINGS:RouteSettings={
+  preset:'easy',weights:{...ROUTE_PRESETS.easy},side:'both',maxLevels:4,
+  maximumHeightMm:8,diameterMm:.54,clearanceMm:.12,alternatives:5,
+  scope:'all',selectedNet:null,
+};
+
+/** Cache identity is intentionally independent of wire editing. Revalidate each
+ * proposal against the live conductors before preview or application. */
+export function physicalRoutingKey(document:ProjectDocument):string {
+  return JSON.stringify({
+    id:document.id,boards:assemblyBoards(document),placements:document.placements,
+    components:document.kicad?.components.map(c=>[c.id,c.pins,c.footprint]),
+    footprints:document.kicad?.footprints,
+  });
+}
+const near=(a:number,b:number)=>Math.abs(a-b)<1e-4;
+const key=(n:number)=>Math.round(n*10000)/10000;
+const equalHole=(a:WireAnchor,b:WireAnchor)=>
+  a.boardId===b.boardId&&a.hole.column===b.hole.column&&a.hole.row===b.hole.row;
+const lengthOf=(w:PhysicalWire)=>w.points.slice(1).reduce((n,p,i)=>
+  n+Math.hypot(p[0]-w.points[i][0],p[1]-w.points[i][1],p[2]-w.points[i][2]),0);
+const anchors=(w:PhysicalWire)=>[w.start,...(w.end.kind==='connected'?[w.end.anchor]:[])];
+
+function metrics(wires:readonly PhysicalWire[],connected:number,unrouted:number,
+  transfers:number,existing:readonly PhysicalWire[]):RouteStatistics{
+  const sides=new Set(wires.map(w=>w.start.face));
+  const heights=new Set(wires.flatMap(w=>w.points.slice(1,-1)
+    .map(p=>Math.round(Math.abs(p[1])*10)/10)));
+  let congestion=0;
+  for(const w of wires)for(const other of existing){
+    if(equalHole(w.start,other.start))continue;
+    for(let i=1;i<w.points.length;i++)for(let j=1;j<other.points.length;j++){
+      const separation=closestSegmentDistance(w.points[i-1],w.points[i],
+        other.points[j-1],other.points[j]);
+      if(separation<2)congestion+=Math.max(0,2-separation);
+    }
+  }
+  return {sides:sides.size,levels:heights.size,bends:wires.reduce((v,w)=>
+    v+Math.max(0,w.points.length-2),0),transitions:transfers,
+    congestion, length:wires.reduce((v,w)=>v+lengthOf(w),0),connected,unrouted};
+}
+export function routingScore(stat:RouteStatistics,w:RouteWeights):number {
+  // Construction effort is deliberately weighted more heavily than material.
+  return w.sides*Math.max(0,stat.sides-1)*3+
+    w.levels*Math.max(0,stat.levels-1)*1.7+
+    w.bends*stat.bends*.48+
+    w.transitions*stat.transitions*2.2+
+    w.congestion*stat.congestion*.15+
+    w.length*stat.length*.045+
+    stat.unrouted*100000;
+}
+
+/** Every proposal is checked against the current document, not just the cached
+ * geometry signature. Missing converted models may make obstacle checking less complete. */
+export function candidateValid(document:ProjectDocument,candidate:RouteCandidate,
+  obstacles:readonly ComponentObstacle[]=[]):boolean{
+  if(candidate.wires.some(w=>document.wires.some(existing=>existing.id===w.id)))return false;
+  const occupied=[...document.wires];
+  for(const wire of candidate.wires){
+    if(validateWireProposal(document,wire,occupied,obstacles).length)return false;
+    occupied.push(wire);
+  }
+  return !analyzeElectrical({...document,wires:occupied}).faults.some(f=>f.code==='short');
+}
+
+interface SearchOptions {
+  seed:number;settings:RouteSettings;obstacles:readonly ComponentObstacle[];
+  occupied:readonly PhysicalWire[];
+}
+function axisValues(document:ProjectDocument,start:Vec3,end:Vec3):{xs:number[];zs:number[]} {
+  const xs=new Set<number>([key(start[0]),key(end[0])]);
+  const zs=new Set<number>([key(start[2]),key(end[2])]);
+  const boards=assemblyBoards(document);
+  const pitch=Math.min(...boards.map(b=>b.definition.pitchMm));
+  const margin=Math.max(6*pitch,Math.hypot(start[0]-end[0],start[2]-end[2])*.4);
+  const minX=Math.min(start[0],end[0])-margin,maxX=Math.max(start[0],end[0])+margin;
+  const minZ=Math.min(start[2],end[2])-margin,maxZ=Math.max(start[2],end[2])+margin;
+  for(const board of boards)for(let col=0;col<board.definition.columns;col++)
+    for(let row=0;row<board.definition.rows;row++){
+      const [x,,z]=boardHoleWorld(board,{column:col,row});
+      if(x>=minX&&x<=maxX)xs.add(key(x));
+      if(z>=minZ&&z<=maxZ)zs.add(key(z));
+    }
+  return {xs:[...xs].sort((a,b)=>a-b),zs:[...zs].sort((a,b)=>a-b)};
+}
+class MinQueue<T> {
+  private data:{item:T;cost:number}[]=[];
+  push(item:T,cost:number){
+    const d=this.data;let i=d.length;d.push({item,cost});
+    while(i){const p=(i-1)>>1;if(d[p].cost<=cost)break;d[i]=d[p];i=p;}
+    d[i]={item,cost};
+  }
+  pop():T|undefined {
+    const d=this.data;if(!d.length)return;
+    const out=d[0].item,last=d.pop()!;
+    if(d.length){let i=0;while(i*2+1<d.length){
+      let j=i*2+1;if(j+1<d.length&&d[j+1].cost<d[j].cost)j++;
+      if(d[j].cost>=last.cost)break;d[i]=d[j];i=j;
+    }d[i]=last;}
+    return out;
+  }
+  get length(){return this.data.length;}
+}
+interface Cell {x:number;z:number;level:number;direction:number}
+const cellId=(v:Cell)=>[v.x,v.z,v.level,v.direction].join(':');
+const directions:[[number,number,number,number],[number,number,number,number],
+[number,number,number,number],[number,number,number,number],
+[number,number,number,number],[number,number,number,number]]=[
+  [1,0,0,0],[-1,0,0,0],[0,1,0,1],[0,-1,0,1],[0,0,1,2],[0,0,-1,2],
+];
+function searchFace(document:ProjectDocument,from:WireAnchor,to:WireAnchor,
+  option:SearchOptions,id:string):PhysicalWire|null{
+  const start=anchorPoint(document,from),end=anchorPoint(document,to);
+  if(!start||!end||from.face!==to.face)return null;
+  if(equalHole(from,to))return null;
+  const {settings,occupied,obstacles,seed}=option;
+  const board=assemblyBoards(document);
+  const bottomThickness=Math.max(...board.map(b=>b.definition.thicknessMm));
+  const sign=from.face==='top'?1:-1;
+  const surface=sign===1?.06:-bottomThickness-.06;
+  const step=Math.max(settings.diameterMm+settings.clearanceMm*2,.78);
+  const levelY=(level:number)=>surface+sign*(step*(level+1));
+  const levels=Math.max(1,Math.min(8,settings.maxLevels,
+    Math.floor(settings.maximumHeightMm/step)));
+  const {xs,zs}=axisValues(document,start,end);
+  const sx=xs.findIndex(x=>near(x,start[0])),sz=zs.findIndex(z=>near(z,start[2]));
+  const tx=xs.findIndex(x=>near(x,end[0])),tz=zs.findIndex(z=>near(z,end[2]));
+  if(sx<0||sz<0||tx<0||tz<0)return null;
+  const point=(v:Cell):Vec3=>[xs[v.x],levelY(v.level),zs[v.z]];
+  const first:Cell={x:sx,z:sz,level:0,direction:2};
+  const scores=new Map<string,number>([[cellId(first),0]]);
+  const previous=new Map<string,string>();
+  const cells=new Map<string,Cell>([[cellId(first),first]]);
+  const queue=new MinQueue<{id:string;cost:number}>();
+  queue.push({id:cellId(first),cost:0},0);
+  const minCost=.008+settings.weights.length*.0003;
+  const heuristic=(v:Cell)=>(Math.abs(xs[v.x]-end[0])+
+    Math.abs(zs[v.z]-end[2]))*minCost;
+  const edgeCache=new Map<string,boolean>();
+  const edgeClear=(a:Vec3,b:Vec3)=>{
+    const k=a.join(',')+'>'+b.join(',');
+    if(edgeCache.has(k))return edgeCache.get(k)!;
+    const test:PhysicalWire={id,diameterMm:settings.diameterMm,start:from,
+      end:{kind:'open'},points:[a,b]};
+    const intentional=(other:PhysicalWire,_i:number,j:number)=>{
+      if(!near(a[0],b[0])||!near(a[2],b[2]))return false;
+      if(!((near(a[0],start[0])&&near(a[2],start[2]))||
+        (near(a[0],end[0])&&near(a[2],end[2]))))return false;
+      const otherAnchor=anchors(other).some(anchor=>equalHole(anchor,from)||equalHole(anchor,to));
+      return otherAnchor&&(j===0||(other.end.kind==='connected'&&j===other.points.length-2));
+    };
+    const valid=!validateBoardGeometry(document,test,settings.clearanceMm).length&&
+      !validateComponentGeometry(test,obstacles,settings.clearanceMm).length&&
+      !validateConductorGeometry(test,occupied,settings.clearanceMm,intentional).length;
+    edgeCache.set(k,valid);return valid;
+  };
+  const ordered=[...directions.slice(seed%4),...directions.slice(0,seed%4)];
+  let expansions=0;
+  while(queue.length&&expansions++<25000){
+    const current=queue.pop()!;
+    const cost=scores.get(current.id);
+    if(cost===undefined||current.cost>cost+heuristic(cells.get(current.id)!)+1e-6)continue;
+    const here=cells.get(current.id)!;
+    if(here.x===tx&&here.z===tz){
+      const sequence:Vec3[]=[];let cursor:string|undefined=current.id;
+      while(cursor){sequence.push(point(cells.get(cursor)!));cursor=previous.get(cursor);}
+      sequence.reverse();
+      const wire:PhysicalWire={
+        id,start:from,end:{kind:'connected',anchor:to},diameterMm:settings.diameterMm,
+        points:simplify([start,...sequence,end]),
+      };
+      if(wire.points.length>=2&&
+        !validateWireProposal(document,wire,occupied,obstacles).length)return wire;
+    }
+    for(const [dx,dz,dl,axis] of ordered){
+      const next:Cell={x:here.x+dx,z:here.z+dz,
+        level:here.level+dl,direction:axis};
+      if(next.x<0||next.x>=xs.length||next.z<0||next.z>=zs.length||
+        next.level<0||next.level>=levels)continue;
+      const a=point(here),b=point(next);
+      if(!edgeClear(a,b))continue;
+      const distance=Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+      const bend=here.direction!==axis?settings.weights.bends*.045:0;
+      const height=axis===2?settings.weights.levels*.07:0;
+      const lengthCost=distance*(.008+settings.weights.length*.0003);
+      const sideBias=(from.face==='top'?seed%2:1-seed%2)*.1;
+      const seedBias=((next.x*17+next.z*7+seed*11)%13)*.0002;
+      const nextCost=cost+lengthCost+bend+height+sideBias*.0005+seedBias;
+      const nid=cellId(next);
+      if(nextCost>=(scores.get(nid)??Infinity)-1e-8)continue;
+      scores.set(nid,nextCost);previous.set(nid,current.id);cells.set(nid,next);
+      queue.push({id:nid,cost:nextCost+heuristic(next)},nextCost+heuristic(next));
+    }
+  }
+  return null;
+}
+function transferAnchors(document:ProjectDocument,from:WireAnchor,
+  to:WireAnchor,seed:number):WireAnchor[]{
+  const boards=assemblyBoards(document);
+  const target=anchorPoint(document,to),source=anchorPoint(document,from);
+  if(!target||!source)return [];
+  const choices:{anchor:WireAnchor;dist:number}[]=[];
+  for(const board of boards)for(let row=0;row<board.definition.rows;row++)
+    for(let column=0;column<board.definition.columns;column++){
+      if(board.definition.holeRadiusMm*2<DEFAULT_ROUTE_SETTINGS.diameterMm+.04)continue;
+      const [x,,z]=boardHoleWorld(board,{row,column});
+      const distance=Math.hypot(source[0]-x,source[2]-z)+
+        Math.hypot(target[0]-x,target[2]-z);
+      choices.push({anchor:{boardId:board.id,hole:{row,column},face:from.face},dist:distance});
+    }
+  choices.sort((a,b)=>a.dist-b.dist);
+  if(!choices.length)return [];
+  const nearest=choices.slice(0,8).map(x=>x.anchor);
+  const offset=(seed*3)%nearest.length;
+  return [...nearest.slice(offset),...nearest.slice(0,offset)];
+}
+
+function routePair(document:ProjectDocument,from:WireAnchor,to:WireAnchor,
+  opts:SearchOptions,baseId:string):{wires:PhysicalWire[];transfers:number}|null{
+  if(equalHole(from,to))return {wires:[],transfers:0};
+  const allowed:('top'|'bottom')[]=opts.settings.side==='both'
+    ?['top','bottom']:[opts.settings.side];
+  const ordered=opts.seed%2?[...allowed].reverse():allowed;
+  for(const face of ordered){
+    const a={...from,face},b={...to,face};
+    const direct=searchFace(document,a,b,opts,baseId+'-'+face);
+    if(direct)return {wires:[direct],transfers:0};
+  }
+  if(allowed.length<2)return null;
+  // A physical side transition is represented by two independently insulated
+  // wires soldered into the SAME drilled hole, not a forbidden path through
+  // substrate material. The electrical graph recognizes that hole contact.
+  for(const via of transferAnchors(document,from,to,opts.seed).slice(0,5)){
+    const onOther={...via,face:via.face==='top'?'bottom' as const:'top' as const};
+    const first=searchFace(document,{...from,face:via.face},via,opts,baseId+'-a');
+    if(!first)continue;
+    const nextOpts={...opts,occupied:[...opts.occupied,first]};
+    const second=searchFace(document,onOther,{...to,face:onOther.face},
+      nextOpts,baseId+'-b');
+    if(second)return {wires:[first,second],transfers:1};
+  }
+  return null;
+}
+function routeSignature(wires:readonly PhysicalWire[]):string {
+  return wires.map(w=>w.start.face+':'+w.start.boardId+':'+
+    w.points.map(p=>p.map(v=>key(v)).join(',')).join(';')).sort().join('|');
+}
+/** Conventional bounded 3D A* with candidate diversity. No invented paths:
+ * generated conductors must pass the same physical/electrical checks as manual
+ * wires. Failure is reported as incomplete routing, not a successful result. */
+export function generateRoutingAlternatives(document:ProjectDocument,
+  settings:RouteSettings,obstacles:readonly ComponentObstacle[]=[]):RouteGeneration{
+  const graph=electricalForProject(document);
+  const requested=graph.airwires.filter(a=>settings.scope==='all'||a.netId===settings.selectedNet);
+  const pins=new Map(graph.pins.map(pin=>[pin.id,pin]));
+  const missingContacts=[...new Set(requested.filter(a=>
+    !pins.get(a.fromPinId)?.hole||!pins.get(a.toPinId)?.hole).map(a=>a.netId))];
+  const routable=requested.filter(a=>pins.get(a.fromPinId)?.hole&&pins.get(a.toPinId)?.hole);
+  if(!requested.length)return {candidates:[],missingContacts:[],
+    reason:'No disconnected physical nets in the selected scope.'};
+  if(!routable.length)return {candidates:[],missingContacts,
+    reason:'Pins require placed, compatible through-hole attachments before routing.'};
+  const limit=Math.max(1,Math.min(10,settings.alternatives));
+  const candidates:RouteCandidate[]=[];
+  const seen=new Set<string>();
+  const orders=[...routable].sort((a,b)=>a.netId.localeCompare(b.netId)||a.id.localeCompare(b.id));
+  for(let seed=0;seed<Math.max(8,limit*4);seed++){
+    const wires:PhysicalWire[]=[];
+    const misses=[...missingContacts];
+    let connected=0,transfers=0;
+    const ordered=seed%3===0?[...orders].reverse():
+      seed%3===1?[...orders]:[...orders].sort((a,b)=>
+        Math.hypot(a.from[0]-a.to[0],a.from[2]-a.to[2])-
+        Math.hypot(b.from[0]-b.to[0],b.from[2]-b.to[2]));
+    for(const [index,air] of ordered.entries()){
+      const fromPin=pins.get(air.fromPinId),toPin=pins.get(air.toPinId);
+      if(!fromPin?.hole||!toPin?.hole)continue;
+      const from:WireAnchor={boardId:fromPin.boardId,hole:fromPin.hole,face:'bottom'};
+      const to:WireAnchor={boardId:toPin.boardId,hole:toPin.hole,face:'bottom'};
+      const pair=routePair(document,from,to,{
+        seed:seed+index,settings,obstacles,occupied:[...document.wires,...wires],
+      },'auto-'+seed+'-'+index);
+      if(!pair){misses.push(air.netId);continue;}
+      wires.push(...pair.wires);connected++;transfers+=pair.transfers;
+    }
+    if(!wires.length)continue;
+    const signature=routeSignature(wires);
+    if(seen.has(signature))continue;
+    seen.add(signature);
+    const stats=metrics(wires,connected,misses.length,transfers,
+      [...document.wires]);
+    const candidate:RouteCandidate={
+      id:'solution-'+seed,wires,stats,score:routingScore(stats,settings.weights),
+      unroutedNets:[...new Set(misses)],signature,
+    };
+    if(candidateValid(document,candidate,obstacles))candidates.push(candidate);
+  }
+  candidates.sort((a,b)=>a.stats.unrouted-b.stats.unrouted||a.score-b.score);
+  return {candidates:candidates.slice(0,limit),missingContacts,
+    reason:candidates.length?undefined:'No physically valid routing solution was found.'};
+}
