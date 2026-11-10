@@ -483,11 +483,12 @@ function TreeToggle({ open, onClick }: { open: boolean; onClick: () => void }) {
 }
 
 function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
-  onStartComponentDrag, focusComponent, onClose, onAddBoard,onPlaceAll,onNetSelect,onPinLocate }: {
+  onStartComponentDrag, focusComponent, onClose, onAddBoard,onPlaceAll,onNetSelect,onPinLocate,onBoardSelect }: {
   showBoard: boolean;
   onToggleBoard: () => void;
   onAddBoard:()=>void;
   onPlaceAll:()=>void;
+  onBoardSelect:(id:string)=>void;
   onNetSelect:(id:string)=>void;
   onPinLocate:(componentId:string,padNumber:string)=>void;
   onWireMenu: (id: string, x: number, y: number) => void;
@@ -503,7 +504,6 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
   const boardSelectionActive=useEditor(state=>state.boardSelectionActive);
   const assemblySelected=useEditor(state=>state.assemblySelected);
   const selectWire = useEditor((state) => state.selectWire);
-  const selectBoard = useEditor((state) => state.selectBoard);
   const selectedComponentId = useEditor((state) => state.selectedComponentId);
   const selectedComponentIds=useEditor(state=>state.selectedComponentIds);
   const selectComponent = useEditor((state) => state.selectComponent);
@@ -589,7 +589,7 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
               ? 'tree-line depth-2 selected':'tree-line depth-2'}>
               <span className="tree-indent"/><CircuitBoard size={14}/>
               <button className="tree-line-label" title={item.definition.label}
-                onClick={()=>selectBoard(item.id)}>{item.name}</button>
+                onClick={()=>onBoardSelect(item.id)}>{item.name}</button>
               <button className="tree-eye" onClick={onToggleBoard}
                 title={showBoard?'Hide boards':'Show boards'} aria-label="Toggle board visibility">
                 {showBoard?<Eye size={14}/>:<EyeOff size={14}/>}
@@ -1952,6 +1952,8 @@ export function App() {
               <ProjectTree showBoard={showBoard} onToggleBoard={() => toggleLayer('board')}
                 onAddBoard={()=>{setBoardLibraryTargetId(null);setBoardLibraryOpen(true);}}
                 onPlaceAll={openPlaceAll}
+                onBoardSelect={id=>{useEditor.getState().selectBoard(id);
+                  if(useEditor.getState().editSession?.kind==='board-join')setActiveTab('assembly');}}
                 onNetSelect={id=>{
                   useEditor.getState().selectNet(id);
                   if(useEditor.getState().selectedNetId===id){
