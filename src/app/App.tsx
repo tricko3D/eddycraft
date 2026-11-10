@@ -15,7 +15,9 @@ import type { LucideIcon } from 'lucide-react';
 import { isDocumentDirty, useEditor } from './store';
 import { RECOVERY_DEBOUNCE_MS, writeRecoverySnapshot } from './recovery';
 import { createDocument, holePosition, isProjectDocument, DEFAULT_WIRE_DIAMETER, assemblyBoards } from '../domain/document';
-import type { KiCadImport, WirePath } from '../domain/document';
+import type { KiCadImport, ProjectDocument, WirePath } from '../domain/document';
+import {compareKiCadSources,type KiCadSourceDiff} from '../domain/kicad-sync';
+import {KiCadSourceReviewDialog} from './KiCadSourceReviewDialog';
 import { SchematicViewer, type SchematicFocusRequest } from './SchematicViewer';
 import { KiCadAssetSetup } from './KiCadAssetSetup';
 import { ModelPreviewModal } from './ModelPreviewModal';
@@ -76,7 +78,7 @@ type CommandId =
   | 'navigation-auto' | 'navigation-mouse' | 'navigation-trackpad'
   | 'help' | 'manage-models' | 'application-log' | 'resolve-footprints' | 'view-3d-model' | 'move-component'
   | 'edit-wire' | 'bend-wire' | 'junction' | 'measure' | 'highlight-net' | 'export-glb'
-  | 'board-library' | 'place-all' | 'select-all-components';
+  | 'board-library' | 'place-all' | 'select-all-components' | 'refresh-kicad';
 
 interface RibbonAction {
   id: CommandId;
@@ -152,6 +154,8 @@ const ribbon: Record<RibbonTab, RibbonGroup[]> = {
       { id: 'new', label: 'New Assembly', icon: FilePlus2 },
       { id: 'open', label: 'Open', icon: FolderOpen },
       { id: 'save', label: 'Save', icon: SaveIcon },
+      { id: 'refresh-kicad', label: 'Check KiCad Changes', icon: RotateCcw,
+        help: 'Compare the linked KiCad project and review any source changes' },
     ] },
 
     { title: 'Export · planned', actions: [
@@ -1402,6 +1406,9 @@ export function App() {
   const [modelPreviewId, setModelPreviewId] = useState<string | null>(null);
   const [modelPreviewInitialTab,setModelPreviewInitialTab]=useState<'model'|'footprint'>('model');
   const [repairDialogOpen, setRepairDialogOpen] = useState(false);
+  const [sourceReview,setSourceReview]=useState<{
+    baseline:ProjectDocument;refreshed:KiCadImport;diff:KiCadSourceDiff;
+  }|null>(null);
   const importInProgress = useRef(false);
   const notice = useEditor((state) => state.notice);
   const setNotice = useEditor((state) => state.setNotice);
@@ -1646,6 +1653,58 @@ export function App() {
     }finally{setStartupBusy(false);}
   },[startupBusy]);
 
+  const refreshKiCad=useCallback(async()=>{
+    const state=useEditor.getState();
+    const baseline=state.document;
+    if(!baseline.kicad){
+      setNotice('This assembly has no linked KiCad project.');
+      return;
+    }
+    if(state.editSession||state.placementGesture||state.wireHandleDragging){
+      setNotice('Finish the active editing mode before checking KiCad.');
+      return;
+    }
+    if(importInProgress.current||sourceReview)return;
+    if(!isTauri()){
+      setNotice('KiCad synchronization requires the desktop application.');
+      return;
+    }
+    importInProgress.current=true;
+    const task=beginLoading('Checking KiCad source',{priority:25,blocking:true});
+    try{
+      const refreshed=await invoke<KiCadImport>('import_kicad_project',{
+        path:baseline.kicad.sourcePath,
+      });
+      if(useEditor.getState().document!==baseline){
+        setNotice('Assembly changed during KiCad import. Check for changes again.');
+        return;
+      }
+      const diff=compareKiCadSources(baseline.kicad,refreshed,baseline);
+      if(!diff.changes.length){
+        setNotice('KiCad source is up to date.');
+        return;
+      }
+      setSourceReview({baseline,refreshed,diff});
+    }catch(error){
+      reportAppEvent('ERROR','kicad-synchronization-check',error);
+      setNotice('Could not refresh KiCad: '+
+        (error instanceof Error?error.message:String(error)));
+    }finally{
+      task.finish();importInProgress.current=false;
+    }
+  },[setNotice,sourceReview]);
+
+  const acceptKiCadChanges=useCallback(()=>{
+    if(!sourceReview)return;
+    if(useEditor.getState().document!==sourceReview.baseline){
+      setNotice('Assembly changed since the KiCad review started. Check again.');
+      setSourceReview(null);
+      return;
+    }
+    if(useEditor.getState().applyKiCadRefresh(sourceReview.refreshed))
+      setSourceReview(null);
+  },[sourceReview,setNotice]);
+
   const runCommand = useCallback((command: CommandId) => {
     const state = useEditor.getState();
     switch (command) {
@@ -1700,6 +1759,7 @@ export function App() {
         break;
       case 'open': void requestDocumentAction('open'); break;
       case 'save': void runNative(saveAssembly); break;
+      case 'refresh-kicad': void refreshKiCad(); break;
       case 'new': void requestDocumentAction('new'); break;
       case 'board-library': setBoardLibraryTargetId(null);setBoardLibraryOpen(true); break;
       case 'place-all': openPlaceAll(); break;
@@ -1736,7 +1796,7 @@ export function App() {
       default: break; // Planned commands remain disabled in the UI.
     }
     state.setShortcutOpen(false);
-  }, [runNative, requestDocumentAction, toggleLayer,requestUnplace,requestBulkUnplace,openPlaceAll]);
+  }, [runNative, requestDocumentAction, toggleLayer,requestUnplace,requestBulkUnplace,openPlaceAll,refreshKiCad]);
 
   /** Escape from an active tool is separate from discarding its edit session.
    * Warn only if the document changed since this session began. */
@@ -1795,6 +1855,10 @@ export function App() {
   useEffect(() => {
     function onKeyboard(event: KeyboardEvent) {
       if(startupOpen) return; // The startup gate cannot be dismissed by keyboard.
+      if(sourceReview){
+        if(event.key==='Escape'){event.preventDefault();setSourceReview(null);}
+        return;
+      }
       if(saveMergeReview){
         if(event.key==='Escape')closeSaveMergeReview(false);
         else if(event.key==='ArrowRight'||event.key==='ArrowLeft'){
@@ -2205,6 +2269,9 @@ export function App() {
         onConfirm={confirmDiscardEditSession}
         onCancel={()=>setDiscardDialogOpen(false)}/>}
       {appLogOpen && <ApplicationLogDialog onClose={() => setAppLogOpen(false)} />}
+      {sourceReview && <KiCadSourceReviewDialog diff={sourceReview.diff}
+        stale={sourceReview.baseline!==project}
+        onAccept={acceptKiCadChanges} onReject={()=>setSourceReview(null)}/>}
       {pendingBulkUnplaceIds.length>0 && <ConfirmUnplaceDialog
         reference={`${pendingBulkUnplaceIds.length} selected components`}
         count={pendingBulkUnplaceIds.length}
