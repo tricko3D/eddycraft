@@ -872,7 +872,7 @@ fn connect(input:&Request,seed:u64,shared:&Shared,initial:&[Routed])->Plan{
                 .then_some(root(p,i))).collect::<Vec<_>>();
         if let Some(&lead)=roots.first(){
             for &i in &roots[1..]{p[i]=lead}
-            if let Some(&index)=net.groups.iter().enumerate()
+            if let Some(index)=net.groups.iter().enumerate()
                 .find_map(|(i,group)|group.iter().any(|a|
                     anchored.iter().any(|b|anchor_eq(a,b))).then_some(i)){
                 for anchor in anchored{
