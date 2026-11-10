@@ -3,6 +3,7 @@ import type { ProjectDocument } from '../domain/document';
 
 export const RECOVERY_DEBOUNCE_MS = 650;
 export interface RecoveryEntry {
+  snapshotId:string;
   projectId:string;
   name:string;
   modifiedAtMs:number;
@@ -24,14 +25,14 @@ export function writeRecoverySnapshot(document: ProjectDocument): Promise<void> 
   return enqueue(()=>invoke<void>('write_recovery_snapshot',{projectId,contents}));
 }
 
-export function discardRecoverySnapshot(projectId:string):Promise<void>{
-  return enqueue(()=>invoke<void>('discard_recovery_snapshot',{projectId}));
+export function discardRecoverySnapshot(snapshotId:string):Promise<void>{
+  return enqueue(()=>invoke<void>('discard_recovery_snapshot',{snapshotId}));
 }
 
 export function listRecoverySnapshots():Promise<RecoveryEntry[]>{
   return invoke<RecoveryEntry[]>('list_recovery_snapshots');
 }
 
-export function readRecoverySnapshot(projectId:string):Promise<string>{
-  return invoke<string>('read_recovery_snapshot',{projectId});
+export function readRecoverySnapshot(snapshotId:string):Promise<string>{
+  return invoke<string>('read_recovery_snapshot',{snapshotId});
 }
