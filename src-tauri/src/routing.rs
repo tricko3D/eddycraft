@@ -250,7 +250,7 @@ fn segment_valid(board:&[Board],obstacles:&[Box3],wires:&[Wire],
                 [w[0][0].max(w[1][0]),w[0][1].max(w[1][1]),w[0][2].max(w[1][2])],
                 pad){continue}
             if shared&&terminal&&axis(a,b)==Some(1)&&axis(w[0],w[1])==Some(1)
-               &&(j==0||matches!(other.end,Endpoint::Connected{..})&&j+2==other.points.len()){
+               &&(j==0||matches!(&other.end,Endpoint::Connected{..})&&j+2==other.points.len()){
                 continue
             }
             if segment_distance(a,b,w[0],w[1])<pad-EPS{return false}
@@ -263,7 +263,10 @@ fn full_valid(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],w:&Wire,
   clearance:f64)->bool{
     if w.points.len()<2{return false}
     let Some(a)=anchor_point(boards,&w.start)else{return false};
-    let Endpoint::Connected{anchor:ref end}=w.end else{return false};
+    let end=match &w.end{
+        Endpoint::Connected{anchor}=>anchor,
+        Endpoint::Open=>return false,
+    };
     let Some(b)=anchor_point(boards,end)else{return false};
     if d(w.points[0],a)>EPS||d(*w.points.last().unwrap(),b)>EPS{return false}
     if end.face!=w.start.face{return false}
