@@ -71,7 +71,7 @@ export function ComponentContextMenu({
         </button>}
         {menu.source !== 'browser' &&
           <button role="menuitem" onClick={() => action('browser')}>
-            <MapPin size={15}/> Find in assembly browser
+            <MapPin size={15}/> Find in circuit browser
           </button>}
         <div className="context-divider"/>
         <button role="menuitem" onClick={() => action('model')}>
