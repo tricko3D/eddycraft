@@ -199,6 +199,7 @@ interface EditorState {
   placeAll:(options?:PlaceAllOptions,replaceExisting?:boolean)=>void;
   placeAllAsync:(options?:PlaceAllOptions,replaceExisting?:boolean)=>Promise<void>;
   setDocument: (document: ProjectDocument, path?: string | null) => void;
+  restoreRecoveryDocument: (document: ProjectDocument) => void;
   undo: () => void;
   redo: () => void;
 }
@@ -2030,6 +2031,12 @@ export const useEditor = create<EditorState>((set, get) => ({
     editSession:null,shortcutOpen:false,tool:'select',pendingMoveTarget:false,
     wireCutMode:false,wireVertexMode:false,wireCutFirst:null,notice:null,
     });
+  },
+  restoreRecoveryDocument:(document)=>{
+    // An interrupted session has no trusted manual save path. Force Save As
+    // and a dirty-state close prompt, without overwriting any saved project.
+    get().setDocument(document,null);
+    set({savedSnapshot:'',notice:'Recovery restored. Save the assembly to choose its file location.'});
   },
   undo: () => set((state) => {
     const decision=editorDecision(state,'undo');
