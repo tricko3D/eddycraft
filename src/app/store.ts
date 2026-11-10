@@ -151,8 +151,7 @@ interface EditorState {
   setHoveredHole: (hole: BoardHole | null) => void;
   /** Pure selection. Never creates wire geometry or enters an edit session. */
   selectHole:(hole:BoardHole)=>void;
-  /** The branch flag authorizes another conductor at an existing soldered hole. */
-  startWire: (hole: BoardHole,branch?:boolean) => void;
+  startWire: (hole: BoardHole) => void;
   connectActiveWire:(hole:BoardHole)=>boolean;
   joinOpenWireEnds:(firstId:string,secondId:string)=>boolean;
   reopenWireEnd:(id:string)=>boolean;
@@ -1314,13 +1313,13 @@ export const useEditor = create<EditorState>((set, get) => ({
   setShortcutOpen: (shortcutOpen) => set({
     shortcutOpen,...(shortcutOpen?{}:{hoveredWireInsertion:null}),
   }),
-  startWire: (hole,branch=false) => {
+  startWire: (hole) => {
     if(get().wireCutMode){get().selectHole(hole);return;}
     if(get().activeWireId){
       get().connectActiveWire(hole);
       return;
     }
-    if(get().tool==='wire'&&!branch){
+    if(get().tool==='wire'){
       const occupied=get().document.wires.some(w=>
         (w.start.boardId===(hole.boardId??PRIMARY_BOARD_ID)&&
           w.start.hole.column===hole.column&&w.start.hole.row===hole.row)||
@@ -1349,21 +1348,17 @@ export const useEditor = create<EditorState>((set, get) => ({
     const origin=anchorPoint(state.document,anchor);
     if(!origin)return {notice:'Starting board missing.'};
     const outward=anchor.face==='bottom'?-1:1;
-    // Branches share solder at the hole, but their first horizontal turn
-    // should clear the existing terminal leads instead of overlapping them.
-    const matches=(other:{boardId:string;hole:{column:number;row:number};face:'top'|'bottom'})=>
-      other.boardId===anchor.boardId&&other.face===anchor.face&&
-      other.hole.column===anchor.hole.column&&other.hole.row===anchor.hole.row;
-    const occupiedHeight=branch?state.document.wires.reduce((height,other)=>{
-      const adjacent=matches(other.start)?other.points[1]:
-        other.end.kind==='connected'&&matches(other.end.anchor)
-          ?other.points[other.points.length-2]:null;
-      if(!adjacent||Math.hypot(adjacent[0]-origin[0],adjacent[2]-origin[2])>.05)
-        return height;
-      return Math.max(height,outward*(adjacent[1]-origin[1]));
-    },0):0;
-    const leadLength=Math.max(DEFAULT_WIRE_DIAMETER*1.9,
-      occupiedHeight+(branch?DEFAULT_WIRE_DIAMETER+.2:0));
+    // A board hole hosts at most one wire. Connected endpoints and
+    // unfinished starts both reserve their physical hole.
+    const occupied=state.document.wires.some(other=>{
+      const site=(anchor:{boardId:string;hole:{column:number;row:number}})=>
+        anchor.boardId===anchor.boardId &&
+        anchor.boardId=== (hole.boardId??PRIMARY_BOARD_ID) &&
+        anchor.hole.column===hole.column&&anchor.hole.row===hole.row;
+      return site(other.start)||(other.end.kind==='connected'&&site(other.end.anchor));
+    });
+    if(occupied)return {notice:'This drilled hole already has a wire.'};
+    const leadLength=DEFAULT_WIRE_DIAMETER*1.9;
     const wire:WirePath={
       id:crypto.randomUUID(),diameterMm:DEFAULT_WIRE_DIAMETER,
       points:[origin,[origin[0],origin[1]+outward*leadLength,origin[2]]],
@@ -1401,8 +1396,12 @@ export const useEditor = create<EditorState>((set, get) => ({
       return primary||tail;
     });
     if(matches.length){
-      set({pendingDisconnectHole:hole,
-        activeWireId:null,selectedHole:hole,notice:null});
+      // Disconnection applies only to a completed conductor. An open wire
+      // already has a usable tip and must not be disconnected from its sole anchor.
+      if(matches.some(w=>w.end.kind==='connected')){
+        set({pendingDisconnectHole:hole,activeWireId:null,selectedHole:hole,notice:null});
+      }else set({pendingDisconnectHole:null,selectedHole:hole,
+        notice:'An unfinished wire already occupies this hole. Select its open tip to continue.'});
       return;
     }
     set({pendingDisconnectHole:null});
@@ -1411,7 +1410,8 @@ export const useEditor = create<EditorState>((set, get) => ({
   disconnectWireAtHole:(id)=>{
     const state=get(),hole=state.pendingDisconnectHole;
     const wire=state.document.wires.find(w=>w.id===id);
-    if(!hole||!wire||state.tool!=='wire'||state.editSession?.kind!=='wire')return false;
+    if(!hole||!wire||wire.end.kind!=='connected'||
+      state.tool!=='wire'||state.editSession?.kind!=='wire')return false;
     const board=hole.boardId??PRIMARY_BOARD_ID;
     const inHole=(anchor:{boardId:string;hole:{column:number;row:number}})=>
       anchor.boardId===board&&anchor.hole.column===hole.column&&
@@ -1419,8 +1419,6 @@ export const useEditor = create<EditorState>((set, get) => ({
     const byEnd=wire.end.kind==='connected'&&inHole(wire.end.anchor);
     const byStart=inHole(wire.start);
     if(!byStart&&!byEnd)return false;
-    // If this is the only anchor, the conductor is already open at its
-    // other end. Continue that tip instead of producing a floating wire.
     // Remove the soldered terminal lead up to its previous bend. Merely
     // flipping the endpoint flag leaves a misleading descent into the pad.
     const trimTerminal=(points:Vec3[]):Vec3[]=>{
