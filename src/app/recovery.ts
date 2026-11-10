@@ -2,17 +2,36 @@ import { invoke } from '@tauri-apps/api/core';
 import type { ProjectDocument } from '../domain/document';
 
 export const RECOVERY_DEBOUNCE_MS = 650;
+export interface RecoveryEntry {
+  projectId:string;
+  name:string;
+  modifiedAtMs:number;
+  bytes:number;
+}
 
-// Serialize all writes, even when a former native write is still in flight.
-// Consequently an older snapshot cannot overwrite a newer one.
-let recoveryWrites: Promise<void> = Promise.resolve();
+// Serialize writes and deletes, so an in-flight older snapshot cannot
+// resurrect a recovery file after a successful manual Save.
+let recoveryOperations:Promise<void>=Promise.resolve();
+function enqueue(operation:()=>Promise<void>):Promise<void>{
+  const request=recoveryOperations.catch(()=>undefined).then(operation);
+  recoveryOperations=request.then(()=>undefined,()=>undefined);
+  return request;
+}
 
 export function writeRecoverySnapshot(document: ProjectDocument): Promise<void> {
   const projectId = document.id;
   const contents = JSON.stringify(document, null, 2);
-  const request = recoveryWrites
-    .catch(() => undefined)
-    .then(() => invoke<void>('write_recovery_snapshot', { projectId, contents }));
-  recoveryWrites = request.then(() => undefined, () => undefined);
-  return request;
+  return enqueue(()=>invoke<void>('write_recovery_snapshot',{projectId,contents}));
+}
+
+export function discardRecoverySnapshot(projectId:string):Promise<void>{
+  return enqueue(()=>invoke<void>('discard_recovery_snapshot',{projectId}));
+}
+
+export function listRecoverySnapshots():Promise<RecoveryEntry[]>{
+  return invoke<RecoveryEntry[]>('list_recovery_snapshots');
+}
+
+export function readRecoverySnapshot(projectId:string):Promise<string>{
+  return invoke<string>('read_recovery_snapshot',{projectId});
 }
