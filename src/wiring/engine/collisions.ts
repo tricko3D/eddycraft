@@ -87,7 +87,7 @@ function validBridge(project:ProjectDocument,wire:PhysicalWire):boolean {
     Math.abs(from.hole.column-to.hole.column)+
     Math.abs(from.hole.row-to.hole.row)!==1)return false;
   const board=assemblyBoards(project).find(item=>item.id===from.boardId);
-  if(!board||wire.points.length<3)return false;
+  if(!board||wire.points.length<2)return false;
   const a=boardHoleWorld(board,from.hole),b=boardHoleWorld(board,to.hole);
   const level=from.face==='top'?.06:-board.definition.thicknessMm-.06;
   const p=wire.points[wire.points.length-2],q=wire.points[wire.points.length-1];
