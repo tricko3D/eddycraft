@@ -282,6 +282,23 @@ export function validateWireProposal(
           [a,b].some(p=>Math.hypot(p[0]-c[0],p[2]-c[2])<EPS)))
         return true;
     }
+    // Cardinal wires can converge within the solder-pad collar.
+    // Duplicate approaches and >4 wires are rejected by capacityFaults.
+    const sharedSites=[
+      wire.start,...(wire.end.kind==='connected'?[wire.end.anchor]:[]),
+    ].filter(site=>[
+      other.start,...(other.end.kind==='connected'?[other.end.anchor]:[]),
+    ].some(otherSite=>sameHole(site,otherSite)));
+    for(const site of sharedSites){
+      const board=assemblyBoards(project).find(item=>item.id===site.boardId);
+      if(!board)continue;
+      const [x,,z]=boardHoleWorld(board,site.hole);
+      const surface=site.face==='top'?.06:-board.definition.thicknessMm-.06;
+      const close=(p:Vec3)=>Math.abs(p[0]-x)<EPS&&Math.abs(p[2]-z)<EPS&&
+        Math.abs(p[1]-surface)<2.5;
+      if([a,b].some(close)&&[c,d].some(close)&&
+        approach(wire,site)!==approach(other,site))return true;
+    }
     if(sameAnchor(wire,other)&&sharedEndSegment(wire,i)&&
       sharedEndSegment(other,j) &&
       axisOf(a,b)===1&&axisOf(c,d)===1)return true;
