@@ -1954,6 +1954,9 @@ export function App() {
           } else if (state.selectedWireId) {
             event.preventDefault();
             runCommand('delete-wire');
+          } else if(state.boardSelectionActive) {
+            event.preventDefault();
+            state.removeBoard(state.selectedBoardId);
           }
         }
       }
