@@ -83,46 +83,50 @@ fn fingerprint(input: &Path) -> Result<[u8; 32], String> {
 /// Restarts one worker per loaded assembly. The generation lease causes the
 /// previous watcher to exit, including when the same project is reopened.
 #[tauri::command]
-pub fn start_kicad_watch(
+pub async fn start_kicad_watch(
     app: AppHandle, state: State<'_, SourceWatchState>, source_path: String,
 ) -> Result<u64, String> {
-    let path = PathBuf::from(&source_path);
-    let extension = path.extension().and_then(|s| s.to_str()).unwrap_or("");
-    if extension != "kicad_pro" && extension != "kicad_sch" {
-        return Err("Only KiCad project and schematic paths can be watched".into());
-    }
-    let path = path.canonicalize().map_err(|error| error.to_string())?;
-    let mut baseline = fingerprint(&path)?;
+    // Content hashing can touch many KiCad libraries. Never run the initial
+    // scan on Tauri's UI thread.
     let counter = Arc::clone(&state.generation);
-    let lease = counter.fetch_add(1, Ordering::SeqCst) + 1;
-    thread::spawn(move || {
-        let mut candidate: Option<([u8; 32], u8)> = None;
-        while counter.load(Ordering::SeqCst) == lease {
-            thread::sleep(Duration::from_millis(900));
-            if counter.load(Ordering::SeqCst) != lease { break; }
-            let Ok(current) = fingerprint(&path) else {
-                candidate = None;
-                continue;
-            };
-            if current == baseline {
-                candidate = None;
-                continue;
-            }
-            let repeats = if candidate.as_ref().is_some_and(|(hash, _)| hash == &current) {
-                candidate.as_ref().map(|(_, count)| *count + 1).unwrap_or(1)
-            } else { 1 };
-            if repeats < 2 {
-                candidate = Some((current, repeats));
-                continue;
-            }
-            baseline = current;
-            candidate = None;
-            let _ = app.emit("kicad-source-changed", SourceChanged {
-                source_path: source_path.clone(),
-            });
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = PathBuf::from(&source_path);
+        let extension = path.extension().and_then(|s| s.to_str()).unwrap_or("");
+        if extension != "kicad_pro" && extension != "kicad_sch" {
+            return Err("Only KiCad project and schematic paths can be watched".into());
         }
-    });
-    Ok(lease)
+        let path = path.canonicalize().map_err(|error| error.to_string())?;
+        let mut baseline = fingerprint(&path)?;
+        let lease = counter.fetch_add(1, Ordering::SeqCst) + 1;
+        thread::spawn(move || {
+            let mut candidate: Option<([u8; 32], u8)> = None;
+            while counter.load(Ordering::SeqCst) == lease {
+                thread::sleep(Duration::from_millis(900));
+                if counter.load(Ordering::SeqCst) != lease { break; }
+                let Ok(current) = fingerprint(&path) else {
+                    candidate = None;
+                    continue;
+                };
+                if current == baseline {
+                    candidate = None;
+                    continue;
+                }
+                let repeats = if candidate.as_ref().is_some_and(|(hash, _)| hash == &current) {
+                    candidate.as_ref().map(|(_, count)| *count + 1).unwrap_or(1)
+                } else { 1 };
+                if repeats < 2 {
+                    candidate = Some((current, repeats));
+                    continue;
+                }
+                baseline = current;
+                candidate = None;
+                let _ = app.emit("kicad-source-changed", SourceChanged {
+                    source_path: source_path.clone(),
+                });
+            }
+        });
+        Ok(lease)
+    }).await.map_err(|error| format!("KiCad watch worker failed: {error}"))?
 }
 
 #[tauri::command]
