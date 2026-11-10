@@ -62,6 +62,16 @@ describe('Phase 5.33 semantic viewport picking',()=>{
     expect(cadCandidates([hit(1,body),hit(3,wire)],true,'hidden'))
       .toEqual([]);
   });
+  it('passes through both dedicated HUD controls via parent priority groups',()=>{
+    const hud={userData:{editorPickPriority:150}};
+    const normal=node(undefined,hud);
+    const axis=node(undefined,hud);
+    const worldWire=node({kind:'wire',id:'below',segmentIndex:0});
+    expect(cadCandidates([hit(.1,normal),hit(1,worldWire)])).toEqual([]);
+    expect(cadCandidates([hit(.1,axis),hit(1,worldWire)])).toEqual([]);
+    expect(sortCadIntersections([hit(1,worldWire),hit(.1,axis)])[0].object)
+      .toBe(axis);
+  });
   it('keeps a stable ordering across intersecting depth tolerances',()=>{
     const hole=node({kind:'hole',boardId:'b',columns:10,face:'top'});
     const edge=node({kind:'wire',id:'w',segmentIndex:0});
