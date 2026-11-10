@@ -138,6 +138,7 @@ interface EditorState {
   flipSelectedGroup:()=>boolean;
   importKiCad: (data: KiCadImport) => void;
   applyKiCadRefresh: (data: KiCadImport, unplaceForConflicts?:readonly string[]) => boolean;
+  acknowledgeWireSourceMismatch: (wireId:string) => void;
   resolveKiCadFootprints: (result: {
     footprints: Record<string, PhysicalFootprint>;
     missing: MissingFootprint[];
@@ -260,15 +261,12 @@ function newEditSession(state:EditorState,kind:EditMode):EditSession {
 }
 function pushDocument(state: EditorState, document: ProjectDocument) {
   if(document===state.document)return {document};
-  // A physical edit to a flagged conductor is an explicit repair attempt.
-  // Keep other source-mismatch warnings until their own wire is edited.
+  // Source mismatch warnings persist until acknowledged, even if a vertex
+  // moves. Deleting the corresponding wire removes only its stale annotation.
   if(document.wires!==state.document.wires && document.sourceMismatchWireIds?.length){
-    const oldWires=new Map(state.document.wires.map(wire=>[wire.id,wire]));
-    const flags=document.sourceMismatchWireIds.filter(id=>{
-      const current=document.wires.find(w=>w.id===id);
-      return Boolean(current&&oldWires.get(id)===current);
-    });
-    document={...document,sourceMismatchWireIds:flags};
+    const ids=new Set(document.wires.map(wire=>wire.id));
+    document={...document,sourceMismatchWireIds:
+      document.sourceMismatchWireIds.filter(id=>ids.has(id))};
   }
   // Every edit mode owns its own per-operation history. The global project
   // history is frozen until Accept commits the session as one atomic entry.
@@ -1155,6 +1153,17 @@ export const useEditor = create<EditorState>((set, get) => ({
       set({notice:error instanceof Error?error.message:String(error)});
       return false;
     }
+  },
+  acknowledgeWireSourceMismatch:(wireId)=>{
+    const state=get();
+    if(state.editSession||state.placementGesture||state.wireHandleDragging){
+      set({notice:'Finish the current edit before acknowledging this warning.'});
+      return;
+    }
+    if(!state.document.sourceMismatchWireIds?.includes(wireId))return;
+    set({...pushDocument(state,{...state.document,
+      sourceMismatchWireIds:state.document.sourceMismatchWireIds.filter(id=>id!==wireId)}),
+      notice:'Wire source mismatch acknowledged. Undo is available.'});
   },
   importKiCad: (data) => set((state) => ({
     ...pushDocument(state, { ...state.document, kicad: data }),
