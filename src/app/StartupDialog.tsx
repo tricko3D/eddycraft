@@ -24,17 +24,17 @@ export function StartupDialog({busy,error,onNew,onOpen,recoveries=[],onRestore,o
       {view==='start'?<>
         <div className="startup-emblem"><CircuitBoard size={25}/></div>
         <h1 id="startup-title">Welcome to ProtoCAD</h1>
-        <p id="startup-description">Open an assembly, import KiCad, or recover previous work.</p>
+        <p id="startup-description">Open a circuit, import KiCad, or recover previous work.</p>
         <div className="startup-choices">
           <button type="button" disabled={busy} onClick={onNew}>
             <FolderPlus size={22}/>
             <span><strong>New Project</strong>
-              <small>Import KiCad and start a new perfboard assembly.</small></span>
+              <small>Import KiCad and start a new perfboard circuit.</small></span>
           </button>
           <button type="button" disabled={busy} onClick={onOpen}>
             <FolderOpen size={22}/>
             <span><strong>Open Existing Project</strong>
-              <small>Open a manually saved .protocad assembly.</small></span>
+              <small>Open a manually saved .protocad circuit.</small></span>
           </button>
           <button type="button" disabled={busy} onClick={()=>setView('recovery')}>
             <History size={22}/>
@@ -57,7 +57,7 @@ export function StartupDialog({busy,error,onNew,onOpen,recoveries=[],onRestore,o
           {[...groups].map(([projectId,entries])=><section className="startup-history-group"
             key={projectId}>
             <div className="startup-history-project">
-              <strong>{entries[0].name||'Untitled assembly'}</strong>
+              <strong>{entries[0].name||'Untitled circuit'}</strong>
               <small>ProtoCAD project ID: {projectId}</small>
             </div>
             {entries.map(entry=><div className="startup-recovery" key={entry.snapshotId}>
