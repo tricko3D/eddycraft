@@ -108,8 +108,8 @@ export function RoutingManagerPanel({settings,onChange,onGenerate,busy,onCancel,
       </section>
       <section className="route-section route-techniques">
         <strong>Connection technique priority</strong>
-        <small>Drag to reorder. The first compatible physical method is preferred.
-          Arrow keys on the handles also reorder the list.</small>
+        <small>Drag to reorder. Rust explores alternate methods across search attempts,
+          then ranks solutions using this priority. Arrow keys also reorder.</small>
         <div className="route-technique-list" role="list" aria-label="Routing method priority">
           {order.map((technique,index)=>{
             const item=TECHNIQUES[technique];
@@ -288,6 +288,11 @@ export function RoutingResultsPanel({candidates,selectedId,onSelect,onApply,onGe
           </span>
           <span className="route-result-secondary">
             {candidate.stats.length.toFixed(1)} mm wire · {candidate.stats.transitions} side changes
+          </span>
+          <span className="route-result-secondary">
+            {candidate.wires.filter(w=>w.construction==='bareWire').length} bare wires ·
+            {' '}{candidate.wires.filter(w=>w.solderBridgeStart).length} solder bridges ·
+            {' '}{candidate.wires.filter(w=>w.construction!=='bareWire'&&!w.solderBridgeStart).length} other wires
           </span>
           <span className="route-result-secondary">
             {candidate.stats.connected} links connected · {candidate.stats.unrouted} remaining
