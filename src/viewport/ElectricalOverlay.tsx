@@ -8,6 +8,7 @@ import type {LineMaterial} from 'three/examples/jsm/lines/LineMaterial.js';
 import {useEditor} from '../app/store';
 import {electricalForProject,projectNetColor} from '../domain/electrical';
 import {assemblyBoards} from '../domain/document';
+import type {PhysicalWire} from '../wiring/model/wire';
 import {boardHoleWorld} from '../domain/geometry/board-frames';
 import type {Vec3} from '../domain/geometry';
 
@@ -77,15 +78,20 @@ function PinBeacon({position,thicknessMm,throughHole}:{
     </group>)}
   </group>;
 }
-export function ElectricalOverlay({showAirwires}:{
+export function ElectricalOverlay({showAirwires,previewWires}:{
   showAirwires:boolean;
+  /** Preview the electrical consequences of an uncommitted solution. */
+  previewWires?:readonly PhysicalWire[];
 }){
   const project=useEditor(s=>s.document);
   const selectedWireId=useEditor(s=>s.selectedWireId);
   const selectedComponentId=useEditor(s=>s.selectedComponentId);
   const selectedNetId=useEditor(s=>s.selectedNetId);
   const pinLocator=useEditor(s=>s.pinLocator);
-  const graph=useMemo(()=>electricalForProject(project),[project]);
+  const previewProject=useMemo(()=>previewWires?.length
+    ?{...project,wires:[...project.wires,...previewWires]}
+    :project,[project,previewWires]);
+  const graph=useMemo(()=>electricalForProject(previewProject),[previewProject]);
   const activeGroup=selectedWireId?graph.groups['wire:'+selectedWireId]:null;
   const boards=assemblyBoards(project);
   const roots=new Set<string>();
