@@ -71,8 +71,15 @@ export const PICK_SURFACE_TOLERANCE_MM=0.36;
 export const PICK_LAYER_DEPTH_MM=0.62;
 
 export function cadHitPriority(hit:CadIntersection,preferWires=false):number {
-  const explicit=hit.object.userData.editorPickPriority;
-  if(typeof explicit==='number'&&Number.isFinite(explicit))return explicit;
+  // GizmoViewport and the camera-normal control own nested meshes.
+  // Their priority is defined on the parent group and must pass the
+  // same visibility filter as the CAD geometry selection.
+  let node:CadObject|null|undefined=hit.object;
+  while(node){
+    const explicit=node.userData.editorPickPriority;
+    if(typeof explicit==='number'&&Number.isFinite(explicit))return explicit;
+    node=node.parent;
+  }
   const tag=tagFor(hit.object);
   if(!tag)return 0;
   if(preferWires&&tag.kind==='wire')return tag.vertexIndex===undefined?40:60;
