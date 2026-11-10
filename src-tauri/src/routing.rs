@@ -311,7 +311,7 @@ fn segment_valid(board:&[Board],obstacles:&[Box3],wires:&[Wire],
             // Capacity and directional uniqueness are verified by full_valid.
             if shared&&bridge_site.is_some()&&other.solder_bridge_start.is_some()&&
                j+2==other.points.len()&&
-               (0..3).all(|k|(b[k]-w[1][k]).abs()<EPS){
+               [a,b].iter().any(|p|w.iter().any(|q|d(*p,*q)<EPS)){
                 continue
             }
             if shared&&bridge_site.is_some()&&axis(a,b)!=Some(1)&&
