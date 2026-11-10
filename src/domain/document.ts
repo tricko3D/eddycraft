@@ -205,7 +205,7 @@ export function createDocument(): ProjectDocument {
   return {
     schemaVersion: 2,
     id: crypto.randomUUID(),
-    name: 'Untitled assembly',
+    name: 'Untitled circuit',
     board: { ...DEFAULT_BOARD },
     boardInstances:[{id:PRIMARY_BOARD_ID,name:'Board 1',definition:{...DEFAULT_BOARD},positionMm:[0,0],rotationQuarterTurns:0}],
     componentBoardAssignments:{},
