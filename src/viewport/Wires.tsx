@@ -346,9 +346,10 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
           hitRadius={Math.max(0.52,diameter/2+0.24)}
           radius={diameter / 2 + (selected&&(selectedWhole||
             selectedSegments.includes(index)||selectedSegment===index)
-            ?0.065:traced?0.025:0)}
-          color={color} construction={piece.construction ||
-            hoveredSegment===index}
+            ?0.09:traced?0.025:0)}
+          color={selected&&(selectedWhole||selectedSegments.includes(index)||
+            selectedSegment===index)?'#3cbcff':color}
+          construction={piece.construction ||hoveredSegment===index}
           displayStyle={displayStyle}
           pickTarget={{kind:'wire',id:wire.id,segmentIndex:index}}
           onHover={value=>{
