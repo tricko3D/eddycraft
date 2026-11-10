@@ -326,6 +326,17 @@ fn segment_valid(board:&[Board],obstacles:&[Box3],wires:&[Wire],
                &&(j==0||matches!(&other.end,Endpoint::Connected{..})&&j+2==other.points.len()){
                 continue
             }
+            // A physical solder joint can accommodate different wires on
+            // distinct cardinal approaches. The allowance is local to the
+            // solder-pad collar and never permits arbitrary wire crossings.
+            let site=other.anchors().into_iter().find(|site|
+                anchor_eq(site,start)||anchor_eq(site,end)||
+                bridge_site.is_some_and(|b|anchor_eq(site,b)));
+            if site.as_ref().and_then(|site|anchor_point(board,site)).is_some_and(|p|{
+                let near=|v:P|(v[0]-p[0]).abs()<EPS&&
+                    (v[2]-p[2]).abs()<EPS&&(v[1]-p[1]).abs()<2.5;
+                [a,b].iter().any(|v|near(*v))&&w.iter().any(|v|near(*v))
+            }){continue}
             if segment_distance(a,b,w[0],w[1])<pad-EPS{return false}
         }
     }
