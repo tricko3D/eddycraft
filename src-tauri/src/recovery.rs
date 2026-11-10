@@ -68,6 +68,7 @@ pub(crate) fn prune_snapshots(root: &Path) -> Result<(), String> {
     }
     Ok(())
 }
+#[cfg(test)]
 pub(crate) fn save_snapshot(root: &Path, project_id: &str, contents: &str) -> Result<String, String> {
     save_snapshot_with_checkpoint(root,project_id,contents,false)
 }
