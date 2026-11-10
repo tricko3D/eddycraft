@@ -20,7 +20,7 @@ export function KiCadSourceReviewDialog({diff,stale,onAccept,onReject}:{
       aria-label="Review KiCad changes">
       <header className="phase4-modal-header">
         <div><strong>Review KiCad changes</strong>
-          <small>Nothing in your physical assembly changes until you accept.</small></div>
+          <small>Nothing in your physical circuit changes until you accept.</small></div>
         <button type="button" title="Reject KiCad changes" aria-label="Reject KiCad changes"
           onClick={onReject}><X size={17}/></button>
       </header>
@@ -31,7 +31,7 @@ export function KiCadSourceReviewDialog({diff,stale,onAccept,onReject}:{
           {diff.conflicts.length>0&&<strong>{diff.conflicts.length} blocking conflict(s)</strong>}
         </div>
         {stale&&<p className="kicad-sync-conflict" role="alert">
-          The assembly changed during review. Reject this proposal and check KiCad again.
+          The circuit changed during review. Reject this proposal and check KiCad again.
         </p>}
         {diff.conflicts.length>0&&<div className="kicad-sync-conflict" role="alert">
           <ShieldAlert size={17}/>
