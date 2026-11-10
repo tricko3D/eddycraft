@@ -3,8 +3,8 @@ import {boardPhysicalSize} from '../domain/board-assembly';
 import {analyzeElectrical,electricalForProject} from '../domain/electrical';
 import type {PhysicalWire,WireAnchor} from '../wiring/model/wire';
 import type {ComponentObstacle} from '../wiring/engine/collisions';
-import {candidateValid,routingScore,type RouteCandidate,
-  type RouteSettings} from './autorouter';
+import {candidateValid,type RouteCandidate,
+  type RouteSettings} from './routing-model';
 
 type AnchorGroup={id:string;groups:WireAnchor[][]};
 export interface NativeRoutingRequest{
@@ -118,7 +118,7 @@ export function acceptNativeCandidate(document:ProjectDocument,
   if(unrouted>original)return null;
   const stats={...candidate.stats,connected:original-unrouted,unrouted};
   return {
-    ...candidate,stats,score:routingScore(stats,settings.weights),
+    ...candidate,stats,score:candidate.score,
     unroutedNets:[...new Set(remaining.map(a=>a.netId))],
   };
 }
