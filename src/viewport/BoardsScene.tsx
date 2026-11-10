@@ -1,4 +1,5 @@
 import {useEffect,useMemo} from 'react';
+import {Billboard} from '@react-three/drei';
 import * as THREE from 'three';
 import {Board} from './Board';
 import {useEditor} from '../app/store';
@@ -72,6 +73,54 @@ function BoardEdgeHandle({position,joining,selected,dimmed,onClick}:{
       <meshBasicMaterial transparent opacity={0}/>
     </mesh>
   </group>;
+}
+
+/** Detach is one joint-centered, camera-facing marker.
+ * Unlike the edge-joining gizmos, it must overlay *both* boards even when
+ * their substrate is the nearest raycast/render surface.
+ */
+function BoardDetachHandle({position,onClick}:{
+  position:[number,number,number];onClick:()=>void;
+}) {
+  const shape=useMemo(puzzleOutline,[]);
+  useEffect(()=>()=>{document.body.style.cursor='';},[]);
+  return <Billboard position={position} follow>
+    <group scale={[1.8,1.8,1.8]}
+      userData={{cadOccluder:true,editorPickPriority:180}}
+      onPointerOver={event=>{event.stopPropagation();
+        document.body.style.cursor='pointer';}}
+      onPointerOut={event=>{event.stopPropagation();
+        document.body.style.cursor='';}}
+      onPointerDown={event=>event.stopPropagation()}
+      onClick={event=>{event.stopPropagation();onClick();}}>
+      {/* The icon straddles the actual shared joint. RenderOrder and disabled
+          depth testing make it visible above both adjacent board faces. */}
+      <mesh position={[-.65,0,.05]} scale={[.80,.88,1]}
+        renderOrder={2000}>
+        <shapeGeometry args={[shape]}/>
+        <meshBasicMaterial color="#dc962f" side={THREE.DoubleSide}
+          depthTest={false} depthWrite={false} toneMapped={false}/>
+      </mesh>
+      <mesh position={[.65,0,.05]} rotation={[0,0,Math.PI]}
+        scale={[.80,.88,1]} renderOrder={2000}>
+        <shapeGeometry args={[shape]}/>
+        <meshBasicMaterial color="#dc962f" side={THREE.DoubleSide}
+          depthTest={false} depthWrite={false} toneMapped={false}/>
+      </mesh>
+      <mesh position={[0,0,.18]} rotation={[0,0,-Math.PI/4]}
+        renderOrder={2001}>
+        <boxGeometry args={[4.6,.28,.1]}/>
+        <meshBasicMaterial color="#e13a4c" depthTest={false}
+          depthWrite={false} toneMapped={false}/>
+      </mesh>
+      {/* A transparent click target covering both puzzle halves. */}
+      <mesh position={[0,0,.28]} renderOrder={2002}>
+        <planeGeometry args={[5.3,3.15]}/>
+        <meshBasicMaterial transparent opacity={0}
+          depthTest={false} depthWrite={false}/>
+      </mesh>
+    </group>
+  </Billboard>;
 }
 
 /** Board links are undirected for presentation. Each instance still stores
@@ -156,10 +205,9 @@ export function BoardsScene({displayStyle,showCopper=true}:{displayStyle:Assembl
         selectedComponentId||selectedComponentIds.length||selectedWireId)return null;
       const a=boardWorldEdge(parent,child.joinedTo.otherEdge);
       const b=boardWorldEdge(child,child.joinedTo.ownEdge);
-      return <BoardEdgeHandle key={`detach-${child.id}`}
-        position={[(a.center[0]+b.center[0])/2,3.2,
+      return <BoardDetachHandle key={`detach-${child.id}`}
+        position={[(a.center[0]+b.center[0])/2,1.65,
           (a.center[1]+b.center[1])/2]}
-        joining={false} selected={false} dimmed={false}
         onClick={()=>detach(child.id)}/>;
     })}
   </group>;
