@@ -1239,6 +1239,9 @@ fn search_topologies(input:&Request,seed:u64,shared:&Shared)->Plan{
     let mut topology=plan_topology(input,seed);
     let mut result=realize_topology(input,&topology,seed,shared);
     let mut best=result.plan.clone();
+    // Publish a useful partial result before optional local refinement,
+    // so deep search never delays every candidate until budget expiry.
+    offer(shared,best.clone(),seed);
     let passes=if input.settings.deep_search{4}else{2};
     for pass in 0..passes{
         if !shared.active(){break}
@@ -1249,6 +1252,10 @@ fn search_topologies(input:&Request,seed:u64,shared:&Shared)->Plan{
         let improved=attempted.plan.remaining<best.remaining||
             (attempted.plan.remaining==best.remaining&&
              attempted.plan.score<best.score);
+        // Competing local topology revisions are genuine alternatives,
+        // even when they are not the final winner of this search attempt.
+        offer(shared,attempted.plan.clone(),
+            seed.wrapping_add(pass as u64*131+1));
         if improved{best=attempted.plan.clone()}
         // Continue the local refinement from accepted changes, with a
         // small exploratory escape probability to avoid a fixed topology.
