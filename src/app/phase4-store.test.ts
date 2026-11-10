@@ -14,13 +14,21 @@ describe('Phase 4 board changes and automatic placement',()=>{
     useEditor.getState().addBoard(PERFBOARD_PRESETS[0]);
     const second=assemblyBoards(useEditor.getState().document)[1];
     useEditor.getState().selectBoard(second.id);
+    expect(useEditor.getState().editSession?.kind).toBe('board-join');
+    // Browser selection enters Board edit. Explicitly accept its unchanged
+    // session before running global commands, which are locked during editing.
+    useEditor.getState().acceptEditSession();
+    expect(useEditor.getState().editSession).toBeNull();
+    expect(useEditor.getState().selectedBoardId).toBe(second.id);
     useEditor.getState().renameProject('Version 2');
-    useEditor.getState().undo();
+    useEditor.getState().undo(); // Undo rename, retain the existing board selection.
+    expect(useEditor.getState().document.name).toBe(doc.name);
     expect(useEditor.getState().selectedBoardId).toBe(second.id);
     useEditor.getState().redo();
+    expect(useEditor.getState().document.name).toBe('Version 2');
     expect(useEditor.getState().selectedBoardId).toBe(second.id);
     useEditor.getState().undo(); // Undo rename.
-    useEditor.getState().undo(); // Undo Add Board.
+    useEditor.getState().undo(); // Undo Add Board, no session remains active.
     expect(useEditor.getState().selectedBoardId).toBe(assemblyBoards(doc)[0].id);
   });
 

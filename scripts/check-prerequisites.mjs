@@ -30,15 +30,15 @@ function exec(command, args) {
   };
 }
 
-export function runDoctor({ platform = process.platform, run = exec, exists = existsSync, home = homedir(), env = process.env } = {}) {
+export function runDoctor({ platform = process.platform, run = exec, exists = existsSync, home = homedir(), env = process.env, nodeVersion = process.versions.node } = {}) {
   let failures = 0;
   console.log('\nProtoCad development prerequisites\n');
-  const nodeMajor = Number(process.versions.node.split('.')[0]);
+  const nodeMajor = Number(nodeVersion.split('.')[0]);
   if (nodeMajor < 22) {
-    console.error('[MISSING] Node.js 22+ is required (detected ' + process.versions.node + ')');
+    console.error('[MISSING] Node.js 22+ is required (detected ' + nodeVersion + ')');
     failures += 1;
   } else {
-    console.log('[OK] Node.js ' + process.versions.node);
+    console.log('[OK] Node.js ' + nodeVersion);
   }
 
   const cargo = run('cargo', ['--version']);

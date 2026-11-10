@@ -30,7 +30,9 @@ describe('one mode decision point for migrated editor commands',()=>{
       for(const command of actions){
         const allowed=mode==='idle' ||
           (mode==='component-move' && command==='select-components') ||
-          (mode==='wire-edit' && (command==='select-wire'||command==='select-hole'));
+          (mode==='wire-edit' && (command==='select-wire'||command==='select-hole'||
+            command==='clear-selection')) ||
+          (mode==='board-join' && command==='select-board');
         expect(decideEditorCommand({mode,dragging:false},command).kind).toBe(
           allowed?'allow':'reject');
         expect(decideEditorCommand({mode,dragging:true},command).kind).toBe('reject');
@@ -78,6 +80,20 @@ describe('one mode decision point for migrated editor commands',()=>{
       .kind).toBe('allow');
     expect(decideEditorCommand({mode:'wire-edit',dragging:false},'transform-selected')
       .kind).toBe('reject');
+  });
+  it('allows renaming a board during Board editing, but not during Move or Wire',()=>{
+    expect(decideEditorCommand({mode:'idle',dragging:false},'rename-board'))
+      .toEqual({kind:'allow'});
+    expect(decideEditorCommand({mode:'board-join',dragging:false},'rename-board'))
+      .toEqual({kind:'allow'});
+    for(const mode of ['component-move','wire-edit'] as const)
+      expect(decideEditorCommand({mode,dragging:false},'rename-board').kind)
+        .toBe('reject');
+    expect(decideEditorCommand({mode:'board-join',dragging:true},'rename-board').kind)
+      .toBe('reject');
+    // Project renames are deliberately distinct from board renames.
+    expect(decideEditorCommand({mode:'board-join',dragging:false},'rename').kind)
+      .toBe('reject');
   });
   it('blocks implicit mode switches, but accepts explicit matching modes',()=>{
     expect(decideEditorCommand({mode:'component-move',dragging:false},'enter-wire')

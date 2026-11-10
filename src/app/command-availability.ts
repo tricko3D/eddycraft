@@ -26,7 +26,7 @@ export interface CommandStateSnapshot {
   selectedWireId:string|null;activeWireId:string|null;
   selectedComponentId:string|null;selectedComponentIds:readonly string[];
   document:Pick<ProjectDocument,'placements'|'kicad'>;
-  editSession:{kind:'move'|'wire'|'board-join'}|null;
+  editSession:{kind:'move'|'wire'|'board-join';undoHistory?:readonly unknown[];redoHistory?:readonly unknown[]}|null;
   placementGesture:unknown|null;wireHandleDragging:boolean;
 }
 export function commandContextFromState(state:CommandStateSnapshot):CommandContext {
@@ -35,7 +35,8 @@ export function commandContextFromState(state:CommandStateSnapshot):CommandConte
   const chosen=placements.filter(p=>ids.has(p.componentId));
   const movableSelection=canMoveSelection(state.selectedComponentIds,placements);
   return {
-    history:state.history.length,future:state.future.length,
+    history:state.editSession?(state.editSession.undoHistory?.length??0):state.history.length,
+    future:state.editSession?(state.editSession.redoHistory?.length??0):state.future.length,
     selectedWireId:state.selectedWireId,activeWireId:state.activeWireId,
     selectedComponentId:state.selectedComponentId,
     placedComponent:chosen.some(p=>!p.locked),
@@ -51,11 +52,13 @@ export function commandAvailable(id:string|undefined,c:CommandContext):boolean {
   const migrated:Partial<Record<string,EditorCommand>>={
     'move-component':'enter-move',
     'wire':'enter-wire',
+    'cut-wire':'enter-wire',
+    'pencil-wire':'enter-wire',
     'unplace-component':'unplace',
     'place-all':'place-all',
     'select-all-components':'select-components',
     'undo':'undo','redo':'redo',
-    'delete-wire':'delete-wire','finish-wire':'finish-current-wire',
+    'delete-wire':'delete-wire','finish-wire':'accept',
     'board-library':'modify-board',
   };
   const command=migrated[id];
@@ -68,9 +71,13 @@ export function commandAvailable(id:string|undefined,c:CommandContext):boolean {
     case 'undo':return c.history>0;
     case 'redo':return c.future>0;
     case 'delete-wire':return Boolean(c.selectedWireId);
-    case 'finish-wire':return Boolean(c.activeWireId);
+    case 'finish-wire':return mode==='wire-edit';
+    // Pliers also switches safely from an unfinished tip to cutting.
+    case 'cut-wire':case 'pencil-wire':return mode==='wire-edit';
     case 'move-component':
-      return c.movableSelection??(c.placedComponent && !c.lockedPlacement);
+      // Move can be armed before a component has been selected. Once picked,
+      // the store checks the entire selection atomically before entering Move.
+      return true;
     case 'unplace-component':
       return c.placedComponent && !c.lockedPlacement;
     case 'view-3d-model':return Boolean(c.selectedComponentId);

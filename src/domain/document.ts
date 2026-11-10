@@ -1,4 +1,5 @@
-import { DEFAULT_WIRE_DIAMETER_MM, type Heading, type Vec3 } from './geometry';
+import type {PhysicalWire} from '../wiring/model/wire';
+import { DEFAULT_WIRE_DIAMETER_MM, type Vec3 } from './geometry';
 import {PERFBOARD_PRESETS} from './perfboard-library';
 
 export interface BoardDefinition {
@@ -49,32 +50,10 @@ export interface BoardHole {
   side?: 'top' | 'bottom';
 }
 
-/** A soldered conductor passes through an actual drilled board hole to the underside.
- * The backing pad of an unplated perfboard does NOT become a plated via.
- * This represents a physical soldered joint, not KiCad net connectivity.
+/** Wire System V2 stores only physical geometry and declared endpoints.
+ * No legacy migration, permanent KiCad net ID, heading or through-hole cache.
  */
-export interface ThroughHoleJoint {
-  id: string;
-  kind: 'solderedThroughHole';
-  hole: BoardHole;
-  side: 'bottom';
-  /** The physical substrate containing this solder joint. Legacy: primary. */
-  boardId?: string;
-}
-
-export interface WirePath {
-  id: string;
-  netId: string | null;
-  /** Insulated outside diameter in mm. Optional only for backwards compatibility. */
-  diameterMm?: number;
-  /** Optional for projects saved before underside routing was introduced. */
-  throughHoles?: ThroughHoleJoint[];
-  points: Vec3[];
-  heading: Heading;
-  /** All points are in assembly-world millimetres, including legacy primary wires. */
-  start: { kind: 'boardHole'; hole: BoardHole; boardId?: string };
-  end: { kind: 'open' };
-}
+export type WirePath = PhysicalWire;
 
 /** Read-only KiCad electrical source snapshot. It is independent of the editable
  * physical board and survives manual ProtoCad saves, including SVG pages. */
@@ -189,8 +168,13 @@ export interface ComponentPlacement {
   side: 'top' | 'bottom';
 }
 
+/** Explicit solder is a persisted physical act, never inferred from crossing meshes. */
+export type ElectricalJunction =
+  | { id:string; kind:'solderedTap'; wireIds:string[]; pointMm:Vec3 }
+  | { id:string; kind:'solderedHole'; wireIds:[string]; boardId:string; hole:BoardHole };
+
 export interface ProjectDocument {
-  schemaVersion: 1;
+  schemaVersion: 2;
   id: string;
   name: string;
   board: BoardDefinition;
@@ -199,6 +183,10 @@ export interface ProjectDocument {
   /** Explicit board destinations retained before components are placed. */
   componentBoardAssignments?:Record<string,string>;
   wires: WirePath[];
+  /** User-authored solder contacts. Missing on pre-Phase-5 project files. */
+  junctions?: ElectricalJunction[];
+  /** Per-assembly net display colours, independent of the read-only KiCad source. */
+  netColors?: Record<string,string>;
   /** Optional for existing 0.1 projects saved before physical placement. */
   placements?: ComponentPlacement[];
   kicad?: KiCadImport;
@@ -211,7 +199,7 @@ export const DEFAULT_BOARD: BoardDefinition = {...PERFBOARD_PRESETS[3]};
 
 export function createDocument(): ProjectDocument {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     id: crypto.randomUUID(),
     name: 'Untitled assembly',
     board: { ...DEFAULT_BOARD },
@@ -264,7 +252,7 @@ function physicalFootprintValid(input: unknown): input is PhysicalFootprint {
 export function isProjectDocument(input: unknown): input is ProjectDocument {
   if (!input || typeof input !== 'object') return false;
   const candidate = input as Partial<ProjectDocument>;
-  if (candidate.schemaVersion !== 1 || typeof candidate.id !== 'string'
+  if (candidate.schemaVersion !== 2 || typeof candidate.id !== 'string'
     || typeof candidate.name !== 'string' || !candidate.board
     || !Array.isArray(candidate.wires)) return false;
   const b = candidate.board;
@@ -337,6 +325,11 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
       }
     }
   }
+  if(candidate.netColors!==undefined &&
+    (!candidate.netColors||typeof candidate.netColors!=='object'||
+     Array.isArray(candidate.netColors)||
+     !Object.values(candidate.netColors).every(color=>
+       typeof color==='string' && /^#[0-9a-f]{6}$/i.test(color))))return false;
   if(candidate.componentBoardAssignments!==undefined){
     if(!candidate.componentBoardAssignments||
       typeof candidate.componentBoardAssignments!=='object'||
@@ -344,6 +337,25 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
       !Object.values(candidate.componentBoardAssignments).every(id=>
         typeof id==='string'&&
         (candidate.boardInstances?.some(board=>board.id===id)??id===PRIMARY_BOARD_ID)))return false;
+  }
+  if(candidate.junctions!==undefined){
+    if(!Array.isArray(candidate.junctions)||
+      new Set(candidate.junctions.map(j=>j?.id)).size!==candidate.junctions.length||
+      !candidate.junctions.every(j=>{
+        if(!j||typeof j.id!=='string'||!j.id||
+          !Array.isArray(j.wireIds)||new Set(j.wireIds).size!==j.wireIds.length||
+          !j.wireIds.every(id=>typeof id==='string'&&
+            candidate.wires!.some(wire=>wire?.id===id)))return false;
+        if(j.kind==='solderedTap')return j.wireIds.length>=2&&finiteTuple(j.pointMm,3);
+        if(j.kind!=='solderedHole'||j.wireIds.length!==1||
+          typeof j.boardId!=='string')return false;
+        const board=(candidate.boardInstances??[]).find(b=>b.id===j.boardId);
+        if(!board&&j.boardId!==PRIMARY_BOARD_ID)return false;
+        const def=board?.definition??b;
+        return Number.isInteger(j.hole?.column)&&Number.isInteger(j.hole?.row)&&
+          j.hole.column>=0&&j.hole.row>=0&&
+          j.hole.column<def.columns&&j.hole.row<def.rows;
+      }))return false;
   }
   if (candidate.placements !== undefined) {
     if (!Array.isArray(candidate.placements)
@@ -420,32 +432,36 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
   }
   if(new Set(candidate.wires.map(wire=>wire?.id)).size!==candidate.wires.length)
     return false;
-  return candidate.wires.every((wire) =>
-    wire && typeof wire.id === 'string'
-    && (wire.diameterMm === undefined || (typeof wire.diameterMm === 'number'
-      && Number.isFinite(wire.diameterMm) && wire.diameterMm > 0 && wire.diameterMm <= 5))
-    && (wire.throughHoles === undefined || (Array.isArray(wire.throughHoles) &&
-      wire.throughHoles.every((joint: ThroughHoleJoint) =>
-        joint && typeof joint.id === 'string' && joint.kind === 'solderedThroughHole'
-        && joint.side === 'bottom' && Number.isInteger(joint.hole?.row)
-        && Number.isInteger(joint.hole?.column)
-        && (joint.boardId === undefined || candidate.boardInstances?.some(board => board.id === joint.boardId))
-        && joint.hole.row >= 0 && joint.hole.row < (candidate.boardInstances?.find(board => board.id === joint.boardId)?.definition.rows ?? b.rows)
-        && joint.hole.column >= 0 && joint.hole.column < (candidate.boardInstances?.find(board => board.id === joint.boardId)?.definition.columns ?? b.columns))))
-    && (wire.netId === null || typeof wire.netId === 'string')
-    && Array.isArray(wire.points) && wire.points.length >= 2
-    && wire.points.every((p) => Array.isArray(p) && p.length === 3
-      && p.every((n) => typeof n === 'number' && Number.isFinite(n)))
-    && Array.isArray(wire.heading) && wire.heading.length === 2
-    && wire.heading.every((n) => typeof n === 'number' && Number.isFinite(n))
-    && wire.start?.kind === 'boardHole'
-    && (wire.start.boardId === undefined || candidate.boardInstances?.some(board => board.id === wire.start.boardId))
-    && Number.isInteger(wire.start.hole?.column)
-    && Number.isInteger(wire.start.hole?.row)
-    && wire.start.hole.column >= 0
-    && wire.start.hole.row >= 0
-    && wire.start.hole.column < (candidate.boardInstances?.find(board => board.id === wire.start.boardId)?.definition.columns ?? b.columns)
-    && wire.start.hole.row < (candidate.boardInstances?.find(board => board.id === wire.start.boardId)?.definition.rows ?? b.rows)
-    && wire.end?.kind === 'open'
-  );
+  return candidate.wires.every((wire)=>{
+    // Capture the endpoint before entering the board callback. TypeScript
+    // can then narrow this discriminated union across the nested closure.
+    const endpoint=wire?.end;
+    return Boolean(wire&&typeof wire.id==='string'&&wire.id.length>0&&
+      !('netId' in wire)&&!('heading' in wire)&&
+      !('throughHoles' in wire)&&
+      typeof wire.start?.boardId==='string'&&!('kind' in wire.start)&&
+      typeof wire.diameterMm==='number'&&Number.isFinite(wire.diameterMm)&&
+      wire.diameterMm>0&&wire.diameterMm<=5&&
+      Array.isArray(wire.points)&&wire.points.length>=2&&
+      wire.points.every(p=>finiteTuple(p,3))&&
+      (wire.start.face==='top'||wire.start.face==='bottom')&&
+      Number.isInteger(wire.start.hole?.column)&&
+      Number.isInteger(wire.start.hole?.row)&&
+      (candidate.boardInstances??[{id:PRIMARY_BOARD_ID,definition:b}]).some(board=>
+        board.id===wire.start.boardId&&
+        wire.start.hole.column>=0&&wire.start.hole.row>=0&&
+        wire.start.hole.column<board.definition.columns&&
+        wire.start.hole.row<board.definition.rows)&&
+      (endpoint?.kind==='open'||(
+        endpoint?.kind==='connected'&&
+        typeof endpoint.anchor?.boardId==='string'&&
+        (endpoint.anchor.face==='top'||endpoint.anchor.face==='bottom')&&
+        Number.isInteger(endpoint.anchor.hole?.column)&&
+        Number.isInteger(endpoint.anchor.hole?.row)&&
+        (candidate.boardInstances??[{id:PRIMARY_BOARD_ID,definition:b}]).some(board=>
+          board.id===endpoint.anchor.boardId&&
+          endpoint.anchor.hole.column>=0&&endpoint.anchor.hole.row>=0&&
+          endpoint.anchor.hole.column<board.definition.columns&&
+          endpoint.anchor.hole.row<board.definition.rows))));
+  });
 }

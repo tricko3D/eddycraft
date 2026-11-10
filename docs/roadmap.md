@@ -21,12 +21,14 @@ The accepted `dev` baseline includes:
 
 ## Phase 5: Electrical intelligence
 
+> **Consolidated working branch: [phase5](https://github.com/tricko3D/protocad/tree/phase5).** The electrical graph, hole-based wiring, inferred nets, airwires and electrical Problems are combined with Phase 5.33 V2 on one branch based on `dev`. Native acceptance and verification are pending. Earlier PRs #19 and #20 are historical sources, not separate releases. Advanced free-wire solder joints are postponed; a new wire can start on the opposite face of a drilled hole, but a second wire on the same face is disallowed.
+
 **Goal:** Represent the electrical meaning of the physical assembly in one authoritative graph, shared by visualization, diagnostics and later routing.
 
 ### Implement in order
 
 1. **Physical connectivity graph.** Associate imported KiCad pins and nets with component pads, drilled holes, solder contacts, explicit wire endpoints, wire segments, junctions and board ownership. Crossing conductors are not automatically connected. Treat unassigned and partial geometry explicitly.
-2. **Advanced manual wire editing.** Edit arbitrary existing segments, insert/remove bends, add explicit solder taps/branches, and preserve through-hole transitions and partial routes. Keep the document as source of truth rather than Three.js meshes.
+2. **Advanced manual wire editing.** Edit arbitrary existing segments, insert/remove bends, allow one wire per drilled hole per board face, and preserve valid hole anchors and incomplete routes. Free-standing wire-to-wire solder junctions are deferred. Keep the document as source of truth rather than Three.js meshes.
 3. **Net visualization.** Assign consistent colors to net-bound wires, highlight connected pins/holes/solder joints, and trace connections across joined boards.
 4. **Airwires.** Show the electrically required but physically missing connections from the KiCad source without implying a route has already been constructed.
 5. **Electrical diagnostics.** Detect shorts, disconnected pins/nets, conflicting assignments and invalid junctions; feed results into the existing Problems system. Keep physical collision diagnostics distinct from electrical faults.
@@ -34,6 +36,10 @@ The accepted `dev` baseline includes:
 **Already present:** KiCad pin/net metadata, physical wiring geometry and solder visualization, a Problems panel, physical collision checks, and multi-board ownership.
 
 **Done when:** For representative single-board and joined-board projects, ProtoCAD can explain which KiCad connections exist, which are missing and which are electrically wrong. Graph, highlighting, airwires and DRC agree, and saved/reopened assemblies retain their meaning.
+
+## Phase 5.33: Wire System V2 and Unified CAD Selection (consolidated into Phase 5)
+
+> [Current V2 architecture and acceptance plan](phase5.33-wire-system-v2.md). The `phase5` branch replaces the old wiring runtime and adds in-scene selection, anchored physical connections, 3D geometry/cutting and transaction editing. It is in pre-acceptance verification, not merged into `dev`.
 
 ## Phase 6: KiCad synchronization and recovery
 

@@ -41,7 +41,7 @@ export interface BacksideFootprintLegend {
   sourceLayer:'F.SilkS'|'B.SilkS'|'F.Fab'|'B.Fab'|'bounds';
 }
 
-const TEXT_SIZE={reference:1.3,value:0.9,number:0.79,net:0.76};
+const TEXT_SIZE={reference:1.55,value:1.1,number:1.05,net:1.0};
 const MAX_NET_LABEL=20;
 
 function lineWidth(graphic:PhysicalGraphic):number {

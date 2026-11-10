@@ -51,18 +51,15 @@ describe('board document', () => {
     expect(() => holePosition(DEFAULT_BOARD, { column: -1, row: 0 })).toThrow();
   });
 
-  it('validates new diameters but loads older projects without a diameter', () => {
-    const original = { schemaVersion: 1, id: 'x', name: 'old', board: DEFAULT_BOARD, wires: [] };
+  it('rejects old schemas and accepts physically anchored V2 wires',()=>{
+    const original={schemaVersion:2,id:'x',name:'assembly',board:DEFAULT_BOARD,wires:[]};
     expect(isProjectDocument(original)).toBe(true);
-    expect(isProjectDocument({ schemaVersion: 99 })).toBe(false);
-
-    const sample = {
-      id: 'wire', netId: null, start: { kind: 'boardHole', hole: { column: 0, row: 0 } },
-      end: { kind: 'open' }, heading: [1, 0],
-      points: [[0, 0.06, 0], [0, 1.08, 0]],
+    expect(isProjectDocument({...original,schemaVersion:1})).toBe(false);
+    const sample={
+      id:'wire',diameterMm:.54,
+      start:{boardId:'board-primary',face:'top',hole:{column:0,row:0}},
+      end:{kind:'open'},points:[[0,.06,0],[0,1.08,0]],
     };
-    expect(isProjectDocument({ ...original, wires: [sample] })).toBe(true);
-    expect(isProjectDocument({ ...original, wires: [{ ...sample, diameterMm: 0.54 }] })).toBe(true);
-    expect(isProjectDocument({ ...original, wires: [{ ...sample, diameterMm: -1 }] })).toBe(false);
-  });
-});
+    expect(isProjectDocument({...original,wires:[sample]})).toBe(true);
+    expect(isProjectDocument({...original,wires:[{...sample,diameterMm:-1}]})).toBe(false);
+  });});
