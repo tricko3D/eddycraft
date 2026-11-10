@@ -132,6 +132,17 @@ export function RoutingManagerPanel({settings,onChange,onGenerate,busy,onCancel,
         </div>}
       </section>
       <section className="route-section">
+        <strong>Search budget</strong>
+        <CadSelect ariaLabel="Maximum routing search time" value={String(settings.budgetSeconds??90)}
+          options={[20,45,90,180,300,600].map(seconds=>({
+            value:String(seconds),
+            label:seconds<60?seconds+' seconds':seconds/60+' min',
+          }))}
+          onChange={value=>update('budgetSeconds',Number(value))}/>
+        <small>Most of the search time is spent completing and repairing the strongest solution.
+          Other alternatives use the remaining time.</small>
+      </section>
+      <section className="route-section">
         <strong>Alternatives</strong>
         <CadSelect ariaLabel="Number of routing alternatives"
           value={String(settings.alternatives)}
