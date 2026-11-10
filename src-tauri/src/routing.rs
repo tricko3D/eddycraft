@@ -534,9 +534,13 @@ fn maze(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
         let h=|s:State|(xs[s.ix]-target[0]).abs()+(zs[s.iz]-target[2]).abs();
         heap.push(Heap{cost:h(start),g:0.,s:start});distance.insert(start,0.);
         let bend=0.6+settings.weights.bends/100.*2.4;
-        // Climbing costs more than a few extra horizontal bends.
-        // A* still uses higher levels when ground-level paths are blocked.
-        let elevation=4.+settings.weights.levels/100.*12.;
+        // Both upward and downward transitions cost construction effort.
+        // Remaining at a higher level also costs per horizontal millimetre,
+        // so a long clear corridor rewards returning to board height.
+        // The fixed transition cost prevents small, wavy oscillations.
+        let rise=3.+settings.weights.levels/100.*5.;
+        let descend=2.+settings.weights.levels/100.*3.;
+        let elevated_travel=0.85+settings.weights.levels/100.*1.0;
         let length_weight=1.+settings.weights.length/200.;
         let cap=if levels==1 {
             if settings.deep_search{75_000}else{12_000}
@@ -575,9 +579,13 @@ fn maze(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
                 if !segment_valid(boards,obstacles,occupied,from,to,face,
                   settings.diameter_mm,settings.clearance_mm,a,b,false,None){continue}
                 let delta=d(a,b);
-                let extra=if s.dir!=dir{bend}else{0.}+
-                    if dir==2{elevation}else{0.};
-                let new_g=g+delta*length_weight+extra;
+                let transition=if s.dir!=dir{bend}else{0.};
+                let lift=if dl>0{rise}else if dl<0{descend}else{0.};
+                let high_run=if dir!=2{
+                    delta*s.level as f64*elevated_travel
+                }else{0.};
+                let new_g=g+delta*length_weight+
+                    transition+lift+high_run;
                 if new_g+EPS>=distance.get(&next).copied().unwrap_or(f64::INFINITY){continue}
                 distance.insert(next,new_g);
                 previous.insert(next,s);
@@ -594,12 +602,61 @@ fn preferred_flat_route(boards:&[Board],obstacles:&[Box3],
         .or_else(||dogleg_at_level(boards,obstacles,occupied,
             settings,from,to,seed,id,0))
 }
+/// A wire may rise only over an obstruction and return to board height
+/// for a sustained clear run. These direct aligned candidates avoid the
+/// excessive cost of invoking 3D A* for every straightforward overpass.
+fn rise_cross_settle(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
+    settings:&Settings,from:&Anchor,to:&Anchor,seed:u64,id:&str)->Option<Wire>{
+    if available_levels(settings)<2{return None}
+    let pitch=boards.iter().map(|b|b.pitch_mm).fold(f64::INFINITY,f64::min);
+    if !pitch.is_finite()||pitch<=EPS{return None}
+    for face in faces(settings,seed){
+        if from.board_id!=to.board_id{continue}
+        let a=anchor_point(boards,&Anchor{face,..from.clone()})?;
+        let b=anchor_point(boards,&Anchor{face,..to.clone()})?;
+        let straight_x=(a[2]-b[2]).abs()<EPS;
+        let straight_z=(a[0]-b[0]).abs()<EPS;
+        if !straight_x&&!straight_z{continue}
+        let distance=(a[0]-b[0]).abs()+(a[2]-b[2]).abs();
+        // Leave at least two pitches of low wire either side of a lift.
+        // This is intentional hysteresis, not a repeated one-hole wave.
+        let steps=(distance/pitch).floor() as usize;
+        if steps<6{continue}
+        let low=max_y(boards,face,0,settings);
+        for level in 1..available_levels(settings).min(4){
+            let high=max_y(boards,face,level,settings);
+            let coord=|index:usize,y:f64|->P{
+                let t=index as f64/steps as f64;
+                [a[0]+(b[0]-a[0])*t,y,a[2]+(b[2]-a[2])*t]
+            };
+            // Try the smallest elevated section first, with no more than
+            // 2*board cells of height changes in a short corridor.
+            for elevated_steps in 2..=steps-4{
+                for takeoff in 2..=steps-2-elevated_steps{
+                    let landing=takeoff+elevated_steps;
+                    let points=vec![
+                        coord(0,low),coord(takeoff,low),
+                        coord(takeoff,high),coord(landing,high),
+                        coord(landing,low),coord(steps,low),
+                    ];
+                    let Some(w)=wire(boards,from,to,face,points,id,
+                        settings.diameter_mm)else{continue};
+                    if full_valid(boards,obstacles,occupied,
+                        &w,settings.clearance_mm){return Some(w)}
+                }
+            }
+        }
+    }
+    None
+}
 /// Cheap global-sweep probe: test uncomplicated paths without entering A*.
 /// Running it across every net first avoids exhausting the search budget on
 /// 24 unrouteable near-neighbor pairs while missing a trivial later pair.
 fn quick_route(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
     settings:&Settings,from:&Anchor,to:&Anchor,seed:u64,id:&str)->Option<Wire>{
     preferred_flat_route(boards,obstacles,occupied,settings,from,to,seed,id)
+        .or_else(||rise_cross_settle(boards,obstacles,occupied,
+            settings,from,to,seed,id))
         .or_else(||(1..available_levels(settings)).find_map(|level|
             direct_at_level(boards,obstacles,occupied,settings,
                 from,to,seed,id,level)))
@@ -607,9 +664,11 @@ fn quick_route(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
 fn route_one(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
     settings:&Settings,from:&Anchor,to:&Anchor,seed:u64,id:&str,
     shared:&Shared)->Option<Wire>{
-    // Do not climb over an obstacle before trying to bend around it:
-    // level-0 direct, level-0 Z/dogleg, planar A*, then elevated routing.
+    // Low board-hugging routes first, then obstacle-local overpasses.
+    // A permanent elevated run is a fallback, not an early preferred path.
     preferred_flat_route(boards,obstacles,occupied,settings,from,to,seed,id)
+        .or_else(||rise_cross_settle(boards,obstacles,occupied,
+            settings,from,to,seed,id))
         .or_else(||maze(boards,obstacles,occupied,
             settings,from,to,seed,id,shared,1)
             .filter(|w|{
@@ -617,11 +676,11 @@ fn route_one(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
                 let direct=(a[0]-b[0]).abs()+(a[2]-b[2]).abs();
                 wire_length(w)<=direct*1.8+16.
             }))
+        .or_else(||maze(boards,obstacles,occupied,settings,
+            from,to,seed,id,shared,available_levels(settings)))
         .or_else(||(1..available_levels(settings)).find_map(|level|
             direct_at_level(boards,obstacles,occupied,
                 settings,from,to,seed,id,level)))
-        .or_else(||maze(boards,obstacles,occupied,settings,
-            from,to,seed,id,shared,available_levels(settings)))
 }
 
 fn bare_route(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
