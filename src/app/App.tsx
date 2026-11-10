@@ -516,25 +516,21 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
   const [filter, setFilter] = useState('');
   const [flatNets,setFlatNets]=useState(false);
   const [pinFilter,setPinFilter]=useState<'all'|'connected'|'unconnected'>('all');
-  const pinLocator=useEditor(state=>state.pinLocator);
-  const lastPinRevision=useRef<number|null>(null);
+  const selectionOrigin=useEditor(state=>state.selectedComponentOrigin);
   useEffect(() => {
     if (!focusComponent) return;
     setFilter('');
     setExpanded(previous => previous.components ? previous : { ...previous, components: true });
   }, [focusComponent]);
   useEffect(() => {
-    // Selecting a pin is a locate action, not a request to scroll up to its
-    // parent component. Ordinary component selection still auto-scrolls.
-    if(pinLocator && pinLocator.revision!==lastPinRevision.current){
-      lastPinRevision.current=pinLocator.revision;
-      return;
-    }
+    // Pin locations may select their parent component for highlighting,
+    // but must never scroll the sidebar away from the chosen net pin.
+    if(selectionOrigin==='pin')return;
     if (!selectedComponentId || !expanded.components || !browserScroll.current) return;
     const elements = browserScroll.current.querySelectorAll<HTMLElement>('[data-component-id]');
     const selected = Array.from(elements).find(el => el.dataset.componentId === selectedComponentId);
     selected?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [selectedComponentId, expanded.components, filter, focusComponent, pinLocator?.revision]);
+  }, [selectedComponentId, expanded.components, filter, focusComponent, selectionOrigin]);
 
   const toggle = (key: keyof typeof expanded) =>
     setExpanded((current) => ({ ...current, [key]: !current[key] }));
