@@ -28,7 +28,7 @@ export function DiagnosticsStatusBar({onNavigate,onRetryModel}:{
   const warningCount=active.length-errorCount;
   const shown=active.filter(d=>filter==='all'||d.severity===filter);
   return <div className="cad-status-area">
-    {open && <section className="cad-problems" aria-label="Assembly problems">
+    {open && <section className="cad-problems" aria-label="Circuit problems">
       <header onClick={()=>setOpen(false)} title="Close Problems" className="cad-problems-heading">
         <strong>Problems</strong>
         <div className="cad-problems-filters" aria-label="Problem filters"
@@ -76,7 +76,7 @@ export function DiagnosticsStatusBar({onNavigate,onRetryModel}:{
         if(event.key==='Enter'||event.key===' '){event.preventDefault();
           setFilter('all');setOpen(value=>!value);}
       }}>
-      <span className="cad-save-state" title={dirty?'Document contains unsaved changes':projectPath?'Document matches the last save':'New assembly has not been saved to disk'}>
+      <span className="cad-save-state" title={dirty?'Document contains unsaved changes':projectPath?'Document matches the last save':'New circuit has not been saved to disk'}>
         {dirty?'Modified':projectPath?'Saved':'New'}</span>
       <span className="status-divider"/>
       <span>mm</span>
