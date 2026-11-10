@@ -33,7 +33,7 @@ describe('Phase 5 net browser',()=>{
   it('lists KiCad nets before placement rather than requiring resolved airwires',()=>{
     const nets=netsForBrowser(fixture());
     expect(nets.filter(net=>net.kind==='net').map(net=>net.id)).toEqual(['GND','SIGNAL']);
-    expect(nets.find(net=>net.kind==='unconnected')?.pins).toHaveLength(4);
+    expect(nets.filter(net=>net.kind==='net').flatMap(net=>net.unconnectedPins)).toHaveLength(4);
     expect(nets.find(net=>net.id==='SIGNAL')).toMatchObject({
       missingLinks:0,missingPins:3});
   });
@@ -78,7 +78,7 @@ describe('Phase 5 net browser',()=>{
       id:'w-signal',pins:[{reference:'J1',number:'2'}],
     });
     expect(nets.find(n=>n.kind==='unassigned')?.wires[0].id).toBe('w-free');
-    expect(nets.find(n=>n.kind==='unconnected')?.pins.length).toBeGreaterThan(0);
+    expect(nets.find(n=>n.id==='SIGNAL')?.unconnectedPins.length).toBeGreaterThan(0);
   });
   it('has no empty or fabricated nets on a document without KiCad',()=>{
     expect(netsForBrowser(createDocument())).toEqual([]);
