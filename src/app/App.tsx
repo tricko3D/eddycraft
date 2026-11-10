@@ -1700,7 +1700,7 @@ export function App() {
       const answer=await message(
         'Discard this private recovery copy? Manually saved project files are unaffected.',{
           title:'Discard recovery',kind:'warning',
-          buttons:{yes:'Discard',no:'Keep'},
+          buttons:{yes:'Discard',no:'Keep',cancel:'Cancel'},
         });
       if(answer!=='Yes'&&answer!=='Discard')return;
       await discardRecoverySnapshot(projectId);
