@@ -473,9 +473,10 @@ export function generateRoutingAlternatives(document:ProjectDocument,
     }
     phase='searching';
     report(true);
-    // Return promptly once the requested number of distinct buildable
-    // alternatives is found; avoid exhausting redundant permutations.
-    if(candidates.length>=limit)break;
+    // Partial candidates are useful previews, but must never stop the solver
+    // from looking for fully connected arrangements. Only finish early when
+    // enough complete, distinct solutions have been found.
+    if(candidates.filter(candidate=>candidate.stats.unrouted===0).length>=limit)break;
     if(limited)break;
   }
   candidates.sort((a,b)=>a.stats.unrouted-b.stats.unrouted||a.score-b.score);
