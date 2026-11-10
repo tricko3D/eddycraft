@@ -689,8 +689,8 @@ fn connect_method(input:&Request,occupied:&[Wire],from:&Anchor,to:&Anchor,
 }
 fn signature(wires:&[Routed])->String{
     let mut parts=wires.iter().map(|r|{
-        let w=&r.wire;format!("{}:{}:{}:{}:{:?}",r.net,w.start.board_id,
-           w.start.hole.column,w.start.hole.row,w.points)
+        let w=&r.wire;format!("{}:{}:{}:{}:{:?}:{:?}:{:?}",r.net,w.start.board_id,
+           w.start.hole.column,w.start.hole.row,w.points,w.construction,w.solder_bridge_start)
     }).collect::<Vec<_>>();
     parts.sort();parts.join("|")
 }
@@ -699,8 +699,15 @@ fn assess(input:&Request,wires:&[Routed])->Plan{
     let mut transitions=HashMap::<String,HashSet<Face>>::new();
     let mut length=0.;let mut bends=0;
     let mut elevated_level_cost=0.;
+    let mut method_cost=0.;
     for route in wires{
         let w=&route.wire;sides.insert(w.start.face);
+        let kind=if w.solder_bridge_start.is_some(){"solderBridge"}
+          else if w.construction.as_deref()==Some("bareWire"){"bareWire"}
+          else{"sharedJoint"};
+        let rank=input.settings.technique_order.iter().position(|m|m==kind)
+          .unwrap_or_else(||default_techniques().iter().position(|m|m==kind).unwrap_or(2));
+        method_cost+=rank as f64*12.;
         length+=w.points.windows(2).map(|p|d(p[0],p[1])).sum::<f64>();
         bends+=w.points.len().saturating_sub(2);
         // Using a higher elevation is still an assembly cost when a wire
@@ -756,7 +763,7 @@ fn assess(input:&Request,wires:&[Routed])->Plan{
     let score=remaining as f64*1_000_000.+
         stats.sides.saturating_sub(1) as f64*w.sides*3.+
         stats.levels.saturating_sub(1) as f64*w.levels*1.7+
-        elevated_level_cost+
+        elevated_level_cost+method_cost+
         bends as f64*w.bends*0.48+
         stats.transitions as f64*w.transitions*2.2+
         length*w.length*0.045;
@@ -850,15 +857,8 @@ fn connect(input:&Request,seed:u64,shared:&Shared,initial:&[Routed])->Plan{
                     if !shared.active(){break}
                     shared.progress("searching",added.len()+1,Some(&input.nets[*n].id));
                     let id=format!("rust-route-{}-{}-{}",seed,n,added.len());
-                    let candidate=if quick{
-                        quick_route(&input.boards,&input.obstacles,&occupied,
-                            &input.settings,from,to,
-                            seed+added.len() as u64,&id)
-                    }else{
-                        route_one(&input.boards,&input.obstacles,&occupied,
-                            &input.settings,from,to,
-                            seed+added.len() as u64,&id,shared)
-                    };
+                    let candidate=connect_method(input,&occupied,from,to,
+                         seed+added.len() as u64,&id,quick,shared,&input.nets[*n].id);
                     let Some(wire)=candidate else{continue};
                     let a=root(&parent[*n],*i);let b=root(&parent[*n],*j);
                     if a==b{continue}
