@@ -565,6 +565,14 @@ export const useEditor = create<EditorState>((set, get) => ({
     const resumable=tool==='wire'
       ?state.document.wires.find(w=>w.id===(state.selectedWireId??state.activeWireId)&&
         w.end.kind==='open'):undefined;
+    const finished=tool==='wire'&&!resumable
+      ?state.document.wires.find(w=>w.id===state.selectedWireId &&
+        w.end.kind==='connected'):undefined;
+    // Opening a finished wire through W immediately exposes a usable
+    // interior segment gizmo, just like picking it after entering Wire mode.
+    const firstMovable=finished&&finished.points.length>=4
+      ?Math.max(1,Math.min(state.selectedWireSegmentIndex??1,
+        finished.points.length-3)):null;
     if(state.editSession&&desired!==state.editSession.kind)
       return {notice:'Accept or discard the current editing mode first.'};
     return {placementGesture:null,wireHandleDragging:false,tool,pendingMoveTarget,
@@ -576,7 +584,8 @@ export const useEditor = create<EditorState>((set, get) => ({
       activeWireId:resumable?.id??null,
       selectedWireVertexIndices:resumable?[resumable.points.length-1]:[],
       selectedWireVertexIndex:resumable?resumable.points.length-1:null,
-      selectedWireSegmentIndices:[],selectedWireSegmentIndex:null,
+      selectedWireSegmentIndices:firstMovable===null?[]:[firstMovable],
+      selectedWireSegmentIndex:firstMovable,
       selectedWholeWire:false,
       pendingWireVertex:null,hoveredWireInsertion:null,
       selectedNetId:tool==='wire'?null:state.selectedNetId,
