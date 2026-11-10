@@ -293,7 +293,10 @@ function Scene({ visibility, displayStyle, projection, cameraCommand, navigation
       <BoardProjectionBridge onProjector={onProjector}/>
       <VisibleSceneRayBounds/>
       <GizmoHelper alignment="bottom-right" margin={[68, 68]}>
-        <GizmoViewport axisColors={CAD_AXIS_COLORS} labels={CAD_AXIS_LABELS} labelColor="#ffffff" />
+        <group userData={{editorPickPriority:150}}>
+          <GizmoViewport axisColors={CAD_AXIS_COLORS}
+            labels={CAD_AXIS_LABELS} labelColor="#ffffff" />
+        </group>
       </GizmoHelper>
       {/* Independent camera-anchored 3D mesh: no rotating GizmoHelper parent. */}
       <CameraNormalGizmo side={viewSide} onToggle={onToggleSide}/>
