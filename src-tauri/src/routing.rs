@@ -712,6 +712,36 @@ fn signature(wires:&[Routed])->String{
     }).collect::<Vec<_>>();
     parts.sort();parts.join("|")
 }
+// Route extensions may start on an intermediate pad created by a previous
+// solder bridge. Count connectivity transitively, not just wires whose two
+// endpoints happen to be original KiCad terminals.
+#[derive(Default)]
+struct ElectricalGroups{
+    parents:Vec<usize>,
+    sites:HashMap<(String,usize,usize),usize>,
+}
+impl ElectricalGroups{
+    fn node(&mut self,anchor:&Anchor)->usize{
+        let key=(anchor.board_id.clone(),anchor.hole.column,anchor.hole.row);
+        if let Some(&index)=self.sites.get(&key){return index}
+        let index=self.parents.len();
+        self.parents.push(index);self.sites.insert(key,index);index
+    }
+    fn root(&self,mut index:usize)->usize{
+        while self.parents[index]!=index{index=self.parents[index]}
+        index
+    }
+    fn join(&mut self,a:usize,b:usize){
+        let root_a=self.root(a);let root_b=self.root(b);
+        if root_a!=root_b{self.parents[root_b]=root_a}
+    }
+    fn join_anchors(&mut self,anchors:&[Anchor]){
+        let mut iter=anchors.iter();
+        let Some(first)=iter.next()else{return};
+        let base=self.node(first);
+        for anchor in iter{let next=self.node(anchor);self.join(base,next)}
+    }
+}
 fn assess(input:&Request,wires:&[Routed])->Plan{
     let mut sides=HashSet::new();let mut levels:HashMap<Face,HashSet<i64>>=HashMap::new();
     let mut transitions=HashMap::<String,HashSet<Face>>::new();
@@ -755,24 +785,18 @@ fn assess(input:&Request,wires:&[Routed])->Plan{
     }
     let mut completed=0;let mut unrouted=Vec::new();
     for (n,net) in input.nets.iter().enumerate(){
-        let mut parent=(0..net.groups.len()).collect::<Vec<_>>();
-        let root=|mut i:usize,p:&Vec<usize>|{
-            while p[i]!=i{i=p[i]};i
-        };
+        let mut connectivity=ElectricalGroups::default();
+        for group in &net.groups{connectivity.join_anchors(group)}
+        // Include all generated contact sites, including pads only introduced
+        // by a bridge that were not terminals in the original net graph.
         for route in wires.iter().filter(|r|r.net==n){
-            let candidates=net.groups.iter().enumerate().filter_map(|(idx,g)|{
-                let hit=g.iter().any(|a|route.wire.anchors().iter().any(|b|anchor_eq(a,b)));
-                hit.then_some(idx)
-            }).collect::<Vec<_>>();
-            if candidates.len()>1{
-                let leader=root(candidates[0],&parent);
-                for &x in &candidates[1..]{
-                    let r=root(x,&parent);parent[r]=leader;
-                }
-            }
+            connectivity.join_anchors(&route.wire.anchors());
         }
-        let nsets=(0..parent.len()).map(|i|root(i,&parent))
-            .collect::<HashSet<_>>().len();
+        let nsets=net.groups.iter().filter_map(|group|
+            group.first().map(|anchor|{
+                let node=connectivity.node(anchor);
+                connectivity.root(node)
+            })).collect::<HashSet<_>>().len();
         let needed=net.groups.len().saturating_sub(1);
         let remaining=nsets.saturating_sub(1);
         completed+=needed.saturating_sub(remaining);
@@ -820,6 +844,9 @@ fn pairs(net:&Net,parents:&[usize])->Vec<(usize,usize,Anchor,Anchor,f64)>{
 }
 fn connect(input:&Request,seed:u64,shared:&Shared,initial:&[Routed])->Plan{
     let mut added=initial.to_vec();
+    // Each physical solder-bridge pad is a real place to start the next
+    // conductor. Original KiCad terminal groups alone are insufficient.
+    let mut active_nets=input.nets.clone();
     let mut occupied=input.existing_wires.clone();
     occupied.extend(added.iter().map(|r|r.wire.clone()));
     let mut parent=input.nets.iter().map(|n|(0..n.groups.len()).collect::<Vec<_>>())
@@ -834,13 +861,24 @@ fn connect(input:&Request,seed:u64,shared:&Shared,initial:&[Routed])->Plan{
         let roots=net.groups.iter().enumerate().filter_map(|(i,g)|
             g.iter().any(|a|anchored.iter().any(|b|anchor_eq(a,b)))
                 .then_some(root(p,i))).collect::<Vec<_>>();
-        if let Some(&lead)=roots.first(){for &i in &roots[1..]{p[i]=lead}}
+        if let Some(&lead)=roots.first(){
+            for &i in &roots[1..]{p[i]=lead}
+            if let Some(&index)=net.groups.iter().enumerate()
+                .find_map(|(i,group)|group.iter().any(|a|
+                    anchored.iter().any(|b|anchor_eq(a,b))).then_some(i)){
+                for anchor in anchored{
+                    if !active_nets[route.net].groups[index].iter().any(|a|anchor_eq(a,&anchor)){
+                        active_nets[route.net].groups[index].push(anchor);
+                    }
+                }
+            }
+        }
     }
     let max_links=input.nets.iter().map(|n|n.groups.len().saturating_sub(1)).sum::<usize>();
 
     while shared.active()&&added.len()<max_links*2+8{
         let mut options=Vec::new();
-        for (n,net) in input.nets.iter().enumerate(){
+        for (n,net) in active_nets.iter().enumerate(){
             let mut choices=pairs(net,&parent[n]);
             if choices.is_empty(){continue}
             // Populate distances and test nearby anchor pairs first.
@@ -888,6 +926,13 @@ fn connect(input:&Request,seed:u64,shared:&Shared,initial:&[Routed])->Plan{
                     let a=root(&parent[*n],*i);let b=root(&parent[*n],*j);
                     if a==b{continue}
                     parent[*n][b]=a;
+                    // Future links may tap the explicit adjacent-pad site
+                    // of this route, rather than running back to a terminal.
+                    for anchor in wire.anchors(){
+                        if !active_nets[*n].groups[*i].iter().any(|a|anchor_eq(a,&anchor)){
+                            active_nets[*n].groups[*i].push(anchor);
+                        }
+                    }
                     occupied.push(wire.clone());added.push(Routed{net:*n,wire});
                     success=true;break
                 }
