@@ -47,6 +47,8 @@ export function solderedSites(project:ProjectDocument,wire:WirePath):
   const contacts=[{boardId:wire.start.boardId,hole:wire.start.hole}];
   if(wire.end.kind==='connected')
     contacts.push({boardId:wire.end.anchor.boardId,hole:wire.end.anchor.hole});
+  if(wire.solderBridgeStart)
+    contacts.push({boardId:wire.solderBridgeStart.boardId,hole:wire.solderBridgeStart.hole});
   for(const j of project.junctions??[])
     if(j.kind==='solderedHole'&&j.wireIds[0]===wire.id)
       contacts.push({boardId:j.boardId,hole:j.hole});
