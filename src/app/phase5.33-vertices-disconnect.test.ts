@@ -1,6 +1,7 @@
 import {beforeEach,describe,expect,it} from 'vitest';
 import {createDocument} from '../domain/document';
 import {useEditor} from './store';
+import {electricalForProject} from '../domain/electrical';
 
 const hole=(column:number,row:number)=>({column,row});
 beforeEach(()=>useEditor.getState().setDocument(createDocument()));
@@ -99,5 +100,42 @@ describe('W on a hole with existing wire',()=>{
     expect(useEditor.getState().disconnectWireAtHole(wire.id)).toBe(true);
     expect(useEditor.getState().activeWireId).toBe(wire.id);
     expect(useEditor.getState().document.wires).toHaveLength(1);
+  });
+});
+
+describe('finished wire entry and hole-based branching',()=>{
+  it('opens a finished selected wire through W with an interior segment gizmo target',()=>{
+    const wire=twoEndedWire();
+    useEditor.getState().acceptEditSession();
+    useEditor.getState().selectWire(wire.id);
+    useEditor.getState().setTool('wire');
+    const state=useEditor.getState();
+    expect(state.editSession?.kind).toBe('wire');
+    expect(state.selectedWireId).toBe(wire.id);
+    expect(state.selectedWireSegmentIndex).toBeGreaterThanOrEqual(1);
+    expect(state.selectedWireSegmentIndices).toContain(state.selectedWireSegmentIndex);
+  });
+  it('branches from an occupied solder hole while preserving one electrical group',()=>{
+    const original=twoEndedWire();
+    useEditor.getState().requestWireAtHole(hole(5,5));
+    expect(useEditor.getState().pendingDisconnectHole).not.toBeNull();
+    useEditor.getState().startWire(hole(5,5),true);
+    const state=useEditor.getState();
+    expect(state.document.wires).toHaveLength(2);
+    const branch=state.document.wires[1];
+    expect(branch.start).toEqual(original.start);
+    expect(branch.points[1][1]).toBeGreaterThan(original.points[1][1]);
+    const electrical=electricalForProject(state.document);
+    expect(electrical.groups['wire:'+branch.id])
+      .toBe(electrical.groups['wire:'+original.id]);
+    expect(state.pendingDisconnectHole).toBeNull();
+  });
+  it('offers an endpoint disconnect target inside an active wire edit',()=>{
+    const wire=twoEndedWire();
+    useEditor.getState().selectWireVertex(wire.id,wire.points.length-1);
+    const state=useEditor.getState();
+    expect(state.pendingDisconnectHole).toMatchObject({
+      column:8,row:5,side:'top',
+    });
   });
 });
