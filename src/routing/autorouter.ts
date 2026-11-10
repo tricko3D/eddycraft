@@ -248,6 +248,22 @@ function searchFace(document:ProjectDocument,from:WireAnchor,to:WireAnchor,
   const minCost=.008+settings.weights.length*.0003;
   const heuristic=(v:Cell)=>(Math.abs(xs[v.x]-end[0])+
     Math.abs(zs[v.z]-end[2]))*minCost;
+  // Broad-phase AABBs avoid thousands of exact segment-distance checks
+  // against wiring on the opposite side of a large perfboard.
+  const occupiedBounds=occupied.map(wire=>{
+    const min:Vec3=[Infinity,Infinity,Infinity];
+    const max:Vec3=[-Infinity,-Infinity,-Infinity];
+    for(const point of wire.points)for(const axis of [0,1,2] as const){
+      min[axis]=Math.min(min[axis],point[axis]);
+      max[axis]=Math.max(max[axis],point[axis]);
+    }
+    return {wire,min,max,pad:(wire.diameterMm+settings.diameterMm)/2+
+      settings.clearanceMm+.03};
+  });
+  const intersectsBox=(a:Vec3,b:Vec3,min:Vec3,max:Vec3,pad:number)=>
+    ([0,1,2] as const).every(axis=>
+      Math.min(a[axis],b[axis])<=max[axis]+pad&&
+      Math.max(a[axis],b[axis])>=min[axis]-pad);
   const edgeCache=new Map<string,boolean>();
   const edgeClear=(a:Vec3,b:Vec3)=>{
     const k=a.join(',')+'>'+b.join(',');
@@ -261,9 +277,14 @@ function searchFace(document:ProjectDocument,from:WireAnchor,to:WireAnchor,
       const otherAnchor=anchors(other).some(anchor=>equalHole(anchor,from)||equalHole(anchor,to));
       return otherAnchor&&(j===0||(other.end.kind==='connected'&&j===other.points.length-2));
     };
+    const nearbyWires=occupiedBounds.filter(entry=>
+      intersectsBox(a,b,entry.min,entry.max,entry.pad)).map(entry=>entry.wire);
+    const componentPad=settings.diameterMm/2+settings.clearanceMm+.03;
+    const nearbyModels=obstacles.filter(item=>
+      intersectsBox(a,b,item.min,item.max,componentPad));
     const valid=!validateBoardGeometry(document,test,settings.clearanceMm).length&&
-      !validateComponentGeometry(test,obstacles,settings.clearanceMm).length&&
-      !validateConductorGeometry(test,occupied,settings.clearanceMm,intentional).length;
+      !validateComponentGeometry(test,nearbyModels,settings.clearanceMm).length&&
+      !validateConductorGeometry(test,nearbyWires,settings.clearanceMm,intentional).length;
     edgeCache.set(k,valid);return valid;
   };
   const ordered=[...directions.slice(seed%4),...directions.slice(0,seed%4)];
