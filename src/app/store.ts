@@ -137,7 +137,7 @@ interface EditorState {
   updateGroupGesture:(operation:GroupOperation)=>void;
   flipSelectedGroup:()=>boolean;
   importKiCad: (data: KiCadImport) => void;
-  applyKiCadRefresh: (data: KiCadImport) => boolean;
+  applyKiCadRefresh: (data: KiCadImport, unplaceForConflicts?:readonly string[]) => boolean;
   resolveKiCadFootprints: (result: {
     footprints: Record<string, PhysicalFootprint>;
     missing: MissingFootprint[];
@@ -260,6 +260,16 @@ function newEditSession(state:EditorState,kind:EditMode):EditSession {
 }
 function pushDocument(state: EditorState, document: ProjectDocument) {
   if(document===state.document)return {document};
+  // A physical edit to a flagged conductor is an explicit repair attempt.
+  // Keep other source-mismatch warnings until their own wire is edited.
+  if(document.wires!==state.document.wires && document.sourceMismatchWireIds?.length){
+    const oldWires=new Map(state.document.wires.map(wire=>[wire.id,wire]));
+    const flags=document.sourceMismatchWireIds.filter(id=>{
+      const current=document.wires.find(w=>w.id===id);
+      return Boolean(current&&oldWires.get(id)===current);
+    });
+    document={...document,sourceMismatchWireIds:flags};
+  }
   // Every edit mode owns its own per-operation history. The global project
   // history is frozen until Accept commits the session as one atomic entry.
   if(state.editSession)
@@ -1116,14 +1126,14 @@ export const useEditor = create<EditorState>((set, get) => ({
     const id=get().selectedComponentId;
     if(id)get().unplaceComponents([id]);
   },
-  applyKiCadRefresh:(data)=>{
+  applyKiCadRefresh:(data,unplaceForConflicts=[])=>{
     const state=get();
     if(state.editSession||state.placementGesture||state.wireHandleDragging){
       set({notice:'Finish or discard the current edit before synchronizing KiCad.'});
       return false;
     }
     try{
-      const updated=applyKiCadSource(state.document,data);
+      const updated=applyKiCadSource(state.document,data,unplaceForConflicts);
       if(updated===state.document)return false;
       const validIds=new Set(data.components.map(c=>c.id));
       const validNets=new Set(data.components.flatMap(c=>Object.values(c.pins)));
@@ -1136,7 +1146,9 @@ export const useEditor = create<EditorState>((set, get) => ({
         pinLocator:state.pinLocator&&validIds.has(state.pinLocator.componentId)
           ?state.pinLocator:null,
         autoPlacementIssues:[],
-        notice:'KiCad changes accepted. Physical geometry preserved; electrical checks refreshed.',
+        notice:unplaceForConflicts.length
+          ?'KiCad synchronized. Affected components were explicitly unplaced; wires remain for review. Undo is available.'
+          :'KiCad changes accepted. Physical wires preserved; electrical checks refreshed.',
       });
       return true;
     }catch(error){
