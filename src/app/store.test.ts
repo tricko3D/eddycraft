@@ -17,6 +17,8 @@ describe('editor document commands', () => {
     useEditor.getState().setDocument(doc);
     useEditor.getState().selectBoard();
     expect(useEditor.getState().boardSelectionActive).toBe(true);
+    expect(useEditor.getState().editSession?.kind).toBe('board-join');
+    useEditor.getState().discardEditSession();
     useEditor.getState().selectComponent('U1');
     expect(useEditor.getState().boardSelectionActive).toBe(false);
     useEditor.getState().startWire({column:2,row:4});
