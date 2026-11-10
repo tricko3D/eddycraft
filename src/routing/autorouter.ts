@@ -186,8 +186,8 @@ function searchFace(document:ProjectDocument,from:WireAnchor,to:WireAnchor,
   if(levelCap<1)return null;
   const levels=Math.min(8,settings.maxLevels,levelCap);
   const {xs,zs}=axisValues(document,start,end);
-  const sx=xs.findIndex(x=>near(x,start[0])),sz=zs.findIndex(z=>near(z,start[2]));
-  const tx=xs.findIndex(x=>near(x,end[0])),tz=zs.findIndex(z=>near(z,end[2]));
+  const sx=xs.indexOf(start[0]),sz=zs.indexOf(start[2]);
+  const tx=xs.indexOf(end[0]),tz=zs.indexOf(end[2]);
   if(sx<0||sz<0||tx<0||tz<0)return null;
   const point=(v:Cell):Vec3=>[xs[v.x],levelY(v.level),zs[v.z]];
   const first:Cell={x:sx,z:sz,level:seed%Math.min(levels,3),direction:2};
