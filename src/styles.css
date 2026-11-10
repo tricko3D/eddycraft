@@ -1377,3 +1377,22 @@ button.component-lock-icon:focus-visible {outline:2px solid #3478e8;outline-offs
 .kicad-sync-change .kicad-sync-blocker {margin-top:6px;color:#a34830;font-weight:600;}
 .kicad-sync-dialog .phase4-modal-footer {gap:9px;}
 .kicad-sync-dialog .phase4-modal-footer span {margin-right:auto;}
+
+
+.startup-dialog:has(.startup-recoveries) {max-height:calc(100vh - 100px);overflow:auto;}
+.startup-recoveries {margin-top:20px;padding-top:15px;
+  border-top:1px solid #e0e6ee;text-align:left;}
+.startup-recoveries h2 {font-size:13px;margin:0 0 5px;color:#293e56;}
+.startup-recoveries>p {font-size:11px;margin:0 0 10px;color:#7a8da2;}
+.startup-recovery-items {max-height:210px;overflow:auto;display:grid;gap:6px;}
+.startup-recovery {display:flex;align-items:center;gap:7px;padding:8px;
+  background:#f6f9fc;border:1px solid #e1e8f0;border-radius:6px;}
+.startup-recovery>div {display:flex;flex-direction:column;min-width:0;
+  margin-right:auto;gap:2px;color:#354c64;font-size:11px;}
+.startup-recovery>div strong {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.startup-recovery>div small {color:#7d91a7;font-size:10px;}
+.startup-recovery button {display:inline-flex;align-items:center;gap:4px;
+  padding:5px 7px;border:1px solid #ccd7e2;border-radius:4px;
+  background:#fff;color:#395472;font-size:11px;cursor:pointer;}
+.startup-recovery button:hover:not(:disabled) {background:#e8f1fe;border-color:#99b9e8;}
+.startup-recovery button:disabled {opacity:.45;cursor:default;}
