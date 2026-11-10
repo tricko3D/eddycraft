@@ -712,9 +712,20 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
             const summary=net.missingLinks+' missing physical link(s), '+
               net.missingPins+' pin(s) without physical attachment';
             const visibleWires=pinFilter==='unconnected'?[]:net.wires;
-            const visibleUnconnected=pinFilter==='connected'?[]:net.unconnectedPins;
-            if(pinFilter==='unconnected'&&real&&!visibleUnconnected.length)return null;
-            if(pinFilter==='connected'&&real&&!visibleWires.length)return null;
+            // Show every KiCad pin exactly once: under its physical wire when
+            // attached, otherwise directly beneath its named net.
+            const wirePinIds=new Set(net.wires.flatMap(wire=>wire.pins.map(pin=>
+              pin.componentId+':'+pin.number)));
+            const unconnectedIds=new Set(net.unconnectedPins.map(pin=>
+              pin.componentId+':'+pin.number));
+            const visibleLoosePins=net.pins.filter(pin=>{
+              const key=pin.componentId+':'+pin.number;
+              if(wirePinIds.has(key))return false;
+              const unconnected=unconnectedIds.has(key);
+              return pinFilter==='all'||(pinFilter==='unconnected')===unconnected;
+            });
+            if(pinFilter!=='all'&&real&&!visibleWires.length&&
+              !visibleLoosePins.length)return null;
             return <Fragment key={net.id}>
               <div className={selectedNetId===net.id
                 ?'tree-line depth-2 net-entry selected':'tree-line depth-2 net-entry'}>
@@ -766,16 +777,18 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
                   </div>)}
                 </Fragment>;
               })}
-              {open&&real&&visibleUnconnected.map(pin=><div
-                key={net.id+':'+pin.componentId+':'+pin.number}
-                className="tree-line depth-3 net-pin" style={{paddingLeft:52}}>
-                <span className={pin.physical?'net-pin-dot':'net-pin-dot missing'}/>
-                <button type="button" className="tree-line-label"
-                  onClick={()=>onPinLocate(pin.componentId,pin.number)}>
-                  <strong>{pin.reference}</strong> · Pin {pin.number}
-                  <small> (Unconnected)</small>
-                </button>
-              </div>)}
+              {open&&real&&visibleLoosePins.map(pin=>{
+                const unconnected=unconnectedIds.has(pin.componentId+':'+pin.number);
+                return <div key={net.id+':'+pin.componentId+':'+pin.number}
+                  className="tree-line depth-3 net-pin" style={{paddingLeft:52}}>
+                  <span className={unconnected?'net-pin-dot missing':'net-pin-dot'}/>
+                  <button type="button" className="tree-line-label"
+                    onClick={()=>onPinLocate(pin.componentId,pin.number)}>
+                    <strong>{pin.reference}</strong> · Pin {pin.number}
+                    {unconnected&&<small> (Unconnected)</small>}
+                  </button>
+                </div>;
+              })}
             </Fragment>;
           })}
           {expanded.nets&&((flatNets&&filteredPinEntries.length===0)||
