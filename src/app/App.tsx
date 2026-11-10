@@ -44,7 +44,8 @@ import { DiagnosticsStatusBar } from './DiagnosticsStatusBar';
 import {ElectricalInspector} from './ElectricalInspector';
 import {RoutingManagerPanel,RoutingResultsPanel} from '../routing/RoutingPanels';
 import {DEFAULT_ROUTE_SETTINGS,physicalRoutingKey,
-  candidateValid,type RouteCandidate,type RouteSettings,type RouteGeneration} from '../routing/autorouter';
+  candidateValid,routingScore,type RouteCandidate,type RouteSettings,
+  type RouteGeneration} from '../routing/autorouter';
 import {componentObstacles} from '../wiring/editor/component-obstacles';
 import {SaveMergeReviewDialog} from './SaveMergeReviewDialog';
 import {DiscardChangesDialog} from './DiscardChangesDialog';
@@ -1464,8 +1465,12 @@ export function App() {
   const routeWorkerRef=useRef<Worker|null>(null);
   useEffect(()=>()=>{routeWorkerRef.current?.terminate();routeWorkerRef.current=null;},[]);
   const bypassRouteConfirmationRef=useRef(false);
+  const rankedRouteCandidates=useMemo(()=>[...(routeRun?.candidates??[])].map(candidate=>({
+    ...candidate,score:routingScore(candidate.stats,routeSettings.weights),
+  })).sort((a,b)=>a.stats.unrouted-b.stats.unrouted||a.score-b.score),
+    [routeRun,routeSettings.weights]);
   const activeRoute=routeRun?.key===routeKey
-    ?routeRun.candidates.find(c=>c.id===routeSelectedId)??null:null;
+    ?rankedRouteCandidates.find(c=>c.id===routeSelectedId)??null:null;
   const routePreviewValid=useMemo(()=>Boolean(activeRoute&&
     candidateValid(project,activeRoute,componentObstacles(project))),
     [activeRoute,project]);
@@ -1498,8 +1503,19 @@ export function App() {
           reason:event.data.message});
       }else{
         const result=event.data.result;
-        setRouteRun({key:physicalRoutingKey(document),
-          candidates:result.candidates,reason:result.reason??null});
+
+        const key=physicalRoutingKey(document);
+        setRouteRun(previous=>{
+          const candidates=previous?.key===key
+            ?[...result.candidates,...previous.candidates]:result.candidates;
+          // Preserve alternatives from earlier runs for the same physical
+          // placement, with stable signatures and a bounded memory footprint.
+          const unique=new Map<string,RouteCandidate>();
+          for(const candidate of candidates)
+            if(!unique.has(candidate.signature))unique.set(candidate.signature,candidate);
+          return {key,candidates:[...unique.values()].slice(0,30),
+            reason:result.reason??null};
+        });
         setRouteSelectedId(result.candidates[0]?.id??null);
       }
       finish();
@@ -2421,7 +2437,7 @@ export function App() {
                 onRotateBoard={id=>{
                   if(!useEditor.getState().rotateBoard(id))
                     setNotice('Move or unplace components and disconnect joined boards before rotating this board.');
-                }}/>:<RoutingResultsPanel candidates={routeRun?.candidates??[]}
+                }}/>:<RoutingResultsPanel candidates={rankedRouteCandidates}
                   selectedId={routeSelectedId} onSelect={setRouteSelectedId}
                   onApply={applySelectedRoute} onGenerate={startRouteGeneration}
                   busy={routeBusy} reason={routeRun?.reason??null}
