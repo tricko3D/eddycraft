@@ -4,6 +4,15 @@
 >
 > **November 9 testing resolution:** source fixes on `phase5` introduce separate per-gesture Undo/Redo inside Wire/Move/Board edit sessions, one atomic global history entry on Accept, two-way hole termination by clicking or dragging, in-scene 3D branch/disconnect actions at occupied solder holes, Board edit sessions entered from the Browser, visible selected wire geometry, nested/flat net pin views, preserved mounted viewport on tab switches and an icon-only camera projection toggle. Advanced wire-to-wire solder taps have been removed from the user-facing workflow. These changes require fresh automated and native verification; no pass is claimed.
 
+## Current acceptance clarifications (November 10, 2026)
+
+- **Per-face occupancy:** one physical wire per drilled hole on each face, top and bottom independently. Both sides of the same hole share a physical electrical key. An existing same-face anchor cannot start a second wire or accept a second terminal, including via extrusion.
+- **Disconnect:** only fully connected wires advertise Disconnect. The action appears as a compact 2D mouse-adjacent control, not a large 3D mesh. An unfinished wire must not show the action or create a non-editable stub.
+- **Pin browsing:** a net retains all of its pins; a wire with zero connected pins has no disclosure chevron. Clicking a pin to locate it must not auto-scroll the Components tree.
+- **Viewport:** adding or rotating a board must frame the entire visible assembly, and both the global axes and face-normal gizmos must accept pointer input. Schematic and 3D scene remain mounted across tab switches to retain separate camera states.
+- **Board lifecycle:** a selected removable secondary board supports Delete/Backspace. Primary, wired, occupied and joined boards cannot be inadvertently deleted. Edit-session mutations stay in local Undo history.
+- **Controls:** use the existing CadSelect UI rather than native select elements.
+
 ## Goal and non-negotiable decisions
 
 Replace the legacy wiring implementation with one physically coherent, interactive wiring system. Treat the old source as an algorithm and behavior reference, **not** a framework to keep patching or run alongside V2.
