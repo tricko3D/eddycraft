@@ -1917,11 +1917,12 @@ export function App() {
             if(hole){
               const primary=state.document.boardInstances?.[0]?.id??'board-primary';
               const board=hole.boardId??primary;
+              const face=hole.side??'top';
               const anchored=state.document.wires.some(w=>
-                (w.start.boardId===board&&w.start.hole.column===hole.column&&
-                  w.start.hole.row===hole.row)||
+                (w.start.boardId===board&&w.start.face===face&&
+                  w.start.hole.column===hole.column&&w.start.hole.row===hole.row)||
                 (w.end.kind==='connected'&&w.end.anchor.boardId===board&&
-                  w.end.anchor.hole.column===hole.column&&
+                  w.end.anchor.face===face&&w.end.anchor.hole.column===hole.column&&
                   w.end.anchor.hole.row===hole.row));
               if(anchored){
                 if(state.tool!=='wire')state.setTool('wire');
