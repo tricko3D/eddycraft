@@ -28,3 +28,11 @@ Added tests cover multi-terminal fork trees (with degree limits), normal topolog
 - Arbitrary mid-wire taps that are not represented as board-pad contacts.
 - Guaranteed full routing when physical clearances or topology choices leave no legal solution.
 - Global optimality proof. Parallel multistart tree search with local revisions is heuristic, not exhaustive over all possible topologies and three-dimensional geometries.
+
+## Vertical profile: rise, cross, settle
+
+A planned physical wire is not required to remain elevated between its terminals. Level zero is now the minimum collision-safe board-clearance height, not an arbitrary full wire-diameter lift. Straight corridors are probed for routes that **rise locally**, cross a blockage, then **return to level zero** for a sustained clear run of at least two board-hole pitches, rather than alternating up/down at each hole.
+
+The full three-dimensional A* search also assigns a per-millimetre penalty to travel at higher levels, while ascent, descent, and direction changes carry fixed construction costs. Both the topology optimizer's local wire cost and the global candidate score penalize the length of elevated runs, not merely the number of distinct levels or maximum height. Full clearance, self-contact, board-penetration and component validation remains mandatory. Where a short permanent elevated route is simpler or no descent fits, it is still permitted.
+
+Rust regression coverage includes a low-level board clearance invariant and a blocked straight corridor where the wire must rise, clear the obstacle, descend, and stay low for multiple pitches.
