@@ -14,13 +14,23 @@ describe('Phase 4 board changes and automatic placement',()=>{
     useEditor.getState().addBoard(PERFBOARD_PRESETS[0]);
     const second=assemblyBoards(useEditor.getState().document)[1];
     useEditor.getState().selectBoard(second.id);
+    expect(useEditor.getState().editSession?.kind).toBe('board-join');
+    // Board edit operations have a local history until Accept. Their Undo
+    // must not undo the previously accepted Add Board command.
     useEditor.getState().renameProject('Version 2');
+    const globalCount=useEditor.getState().history.length;
     useEditor.getState().undo();
+    expect(useEditor.getState().document.name).toBe(doc.name);
     expect(useEditor.getState().selectedBoardId).toBe(second.id);
+    expect(useEditor.getState().history).toHaveLength(globalCount);
     useEditor.getState().redo();
+    expect(useEditor.getState().document.name).toBe('Version 2');
     expect(useEditor.getState().selectedBoardId).toBe(second.id);
-    useEditor.getState().undo(); // Undo rename.
-    useEditor.getState().undo(); // Undo Add Board.
+    useEditor.getState().acceptEditSession();
+    expect(useEditor.getState().history).toHaveLength(globalCount+1);
+    useEditor.getState().undo(); // Undo accepted board edit as one global change.
+    expect(useEditor.getState().selectedBoardId).toBe(second.id);
+    useEditor.getState().undo(); // Undo Add Board, no session remains active.
     expect(useEditor.getState().selectedBoardId).toBe(assemblyBoards(doc)[0].id);
   });
 
