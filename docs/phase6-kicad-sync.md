@@ -36,14 +36,24 @@ implemented yet and must not be implied by the review.
 ### Red/white physical wire warnings
 
 If a previously attached KiCad pad/net contact disappears or changes after a
-source update, the affected existing physical wires retain their geometry and
-are annotated in ProjectDocument as source mismatches. The 3D renderer shows
-red/white helical stripes regardless of normal net color. Selecting a flagged
-wire opens an explanatory warning in the Electrical Inspector; **Mark wire
-reviewed** explicitly clears the annotation as an undoable document revision.
-Simply moving a wire bend does not silently clear the warning, while deleting
-the actual wire deletes its annotation. These annotations mark changed
-historical expectations, not a complete formal wiring correctness proof.
+source update, the affected existing physical wires retain their geometry.
+The project stores the wire's **original pin/net contacts** along with a
+mismatch warning. The 3D renderer uses a single red/white striped wire
+surface, not an extra cylinder overlaid on a coloured wire.
+
+Subsequent KiCad sync re-evaluates the original contact signatures. Undoing
+a schematic wire deletion in KiCad and accepting the restored source
+**automatically clears** the matching warning, with no manual acknowledgment.
+Different connections continue to be flagged. Legacy warning IDs without
+saved contact baselines are conservatively retained except when the physical
+wire regains previously absent contacts.
+
+Selecting a flagged wire opens the explanation in the Electrical Inspector;
+**Mark wire reviewed** manually clears its warning and contact baseline as
+an undoable revision. Simply moving a bend does not silently clear it,
+and deleting the physical wire clears its associated metadata. These annotations
+identify changes to historical net expectations, not a formal proof of
+physical wiring correctness.
 
 ## Recovery history
 
@@ -55,7 +65,9 @@ is required to restore a standalone ProtoCAD assembly.
 Native snapshots remain private under app-data/recovery/, **not** in manually
 saved .protocad files. Autosaves debounce document revisions and coalesce
 updates into a two-minute bucket, preserving earlier buckets as independent
-history entries. Every successful manual Save additionally requests a distinct
+history entries. The history view uses a non-shrinking, vertically scrollable
+project-group list so even dozens of snapshots keep their names and actions
+visible. Every successful manual Save additionally requests a distinct
 timestamped checkpoint. Native listing and writes delete entries whose file
 modification time is older than seven days. A user can discard an individual
 snapshot without touching any manually saved assembly.
@@ -89,3 +101,18 @@ Tools command and red/white wire rendering in the actual Windows UI.
 - Compare private restore points with the user's last manually saved file
   without creating unsafe automatic overwrites.
 - Native test and owner acceptance on Windows and macOS before merge.
+
+## Owner-reported regression fixes
+
+- Recovery history with 24 available restore points displayed as empty,
+  compressed rows: the scroll container now keeps each project group at its
+  intrinsic height rather than shrinking grid rows.
+- KiCad disconnected a wire, then restored the original connection by Undo:
+  the red/white annotation now automatically disappears upon an accepted
+  reimport that restores all original physical pin/net memberships.
+- Double-wire visual appearance: source-warning shader replaces the one
+  conductor's surface material; no second striped cylinder is drawn.
+
+New regression cases cover delete/reconnect, reassign-to-different-net,
+retention of warnings across unrelated source edits, and recovery layout.
+**The branch changes still need a local Windows build and hands-on testing.**
