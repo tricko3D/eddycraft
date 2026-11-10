@@ -55,6 +55,7 @@ fn open_proto_devtools(app: tauri::AppHandle) -> Result<(), String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .manage(kicad::watch::SourceWatchState::default())
 .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             if let Err(error) = logging::initialize(app.handle()) {
@@ -73,6 +74,8 @@ pub fn run() {
             recovery::read_recovery_snapshot,
             recovery::discard_recovery_snapshot,
             kicad::importer::import_kicad_project,
+            kicad::watch::start_kicad_watch,
+            kicad::watch::stop_kicad_watch,
             kicad::library_resolver::repair_kicad_footprints,
             assets::inspect_kicad_assets,
             assets::prepare_kicad_assets,
