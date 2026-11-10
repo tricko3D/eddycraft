@@ -17,10 +17,12 @@ export interface NativeRoutingRequest{
   nets:AnchorGroup[];
   existingWires:PhysicalWire[];
   obstacles:Pick<ComponentObstacle,'min'|'max'>[];
+  pinPads:{boardId:string;hole:WireAnchor['hole'];netId:string}[];
   settings:{
     side:RouteSettings['side'];maxLevels:number;maximumHeightMm:number;
     diameterMm:number;clearanceMm:number;alternatives:number;
     budgetSeconds:number;deepSearch:boolean;weights:RouteSettings['weights'];
+    techniqueOrder:RouteSettings['techniqueOrder'];
   };
 }
 export interface NativeResult{
@@ -63,6 +65,7 @@ export function buildNativeRequest(document:ProjectDocument,settings:RouteSettin
     if(!root)continue;
     add(net,root,wire.start);
     if(wire.end.kind==='connected')add(net,root,wire.end.anchor);
+    if(wire.solderBridgeStart)add(net,root,wire.solderBridgeStart);
   }
   const nets=[...connected.entries()].map(([id,groups])=>({
     id,groups:[...groups.values()].map(holes=>[...holes.values()]),
@@ -87,12 +90,23 @@ export function buildNativeRequest(document:ProjectDocument,settings:RouteSettin
     }),
     nets,existingWires:document.wires,
     obstacles:obstacles.map(o=>({min:o.min,max:o.max})),
+    pinPads:[...graph.pins.filter(pin=>pin.hole).map(pin=>({
+      boardId:pin.boardId,hole:pin.hole!,netId:pin.netId,
+    })),...document.wires.flatMap(wire=>{
+      const netId=graph.wireNets[wire.id];
+      if(!netId)return [];
+      return [wire.start,...(wire.end.kind==='connected'?[wire.end.anchor]:[]),
+        ...(wire.solderBridgeStart?[wire.solderBridgeStart]:[])].map(anchor=>({
+        boardId:anchor.boardId,hole:anchor.hole,netId,
+      }));
+    })],
     settings:{
       side:settings.side,maxLevels:settings.maxLevels,
       maximumHeightMm:settings.maximumHeightMm,diameterMm:settings.diameterMm,
       clearanceMm:settings.clearanceMm,alternatives:settings.deepSearch?10:settings.alternatives,
       budgetSeconds:settings.budgetSeconds??90,
       deepSearch:Boolean(settings.deepSearch),weights:settings.weights,
+      techniqueOrder:settings.techniqueOrder,
     },
   };
   return {request,missingContacts:[...missingContacts]};
