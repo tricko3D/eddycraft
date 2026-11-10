@@ -1343,6 +1343,16 @@ pub fn cancel_autorouter(runtime:tauri::State<'_,RoutingRuntime>){
 
 /// Diagnose a native candidate using the SAME Rust geometry and collision
 /// rules as the actual router. UI code must not attempt alternative paths.
+fn physical_fork_count(wires:&[Wire])->usize{
+    let mut contacts=HashMap::<(String,usize,usize),HashSet<&str>>::new();
+    for wire in wires{
+        for anchor in wire.anchors(){
+            contacts.entry(reserved_pad(&anchor))
+                .or_default().insert(&wire.id);
+        }
+    }
+    contacts.values().filter(|ids|ids.len()>=3).count()
+}
 fn native_diagnostics(input:&Request,candidate:&Candidate,
     document_name:&str,progress:serde_json::Value)->serde_json::Value{
     use serde_json::json;
@@ -1441,6 +1451,7 @@ fn native_diagnostics(input:&Request,candidate:&Candidate,
         "candidate":{
             "id":candidate.id,"stats":candidate.stats,
             "score":candidate.score,"unroutedNets":candidate.unrouted_nets,
+            "physicalForkCount":physical_fork_count(&candidate.wires),
             "techniqueUsage":{
                 "bareWire":candidate.wires.iter()
                     .filter(|w|w.construction.as_deref()==Some("bareWire")).count(),
