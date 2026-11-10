@@ -112,6 +112,7 @@ interface EditorState {
   cancelWireCut:()=>void;
   selectedComponentId: string | null;
   selectedComponentIds:string[];
+  selectedComponentOrigin:'component'|'pin'|null;
   selectAllComponents:()=>void;
   placementGesture: PlacementGesture | null;
   selectComponent: (id: string) => void;
@@ -536,6 +537,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   wireCutMode:false,wireVertexMode:false,wireCutFirst:null,
   selectedComponentId: null,
   selectedComponentIds:[],
+  selectedComponentOrigin:null,
   selectedBoardId:PRIMARY_BOARD_ID,
   boardSelectionActive:false,
   assemblySelected:false,
@@ -634,6 +636,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     const ids=state.document.kicad?.components.map(c=>c.id)??[];
     if(!ids.length)return {};
     return {...selectTarget({kind:'components',ids}),
+      selectedComponentOrigin:'component' as const,
       tool:state.editSession?.kind==='move'?'move' as const:'select' as const,
       notice:null};
   }),
@@ -648,6 +651,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     // A Move session was rejected above, so this selection always returns
     // to Select. Do not compare against an already-narrowed mode.
     return {...selectTarget({kind:'components',ids}),
+      selectedComponentOrigin:'component' as const,
       tool:'select' as const,notice:null};
   }),
   selectComponent: (id) => set((state) => {
@@ -665,7 +669,8 @@ export const useEditor = create<EditorState>((set, get) => ({
       // replaces it, and Ctrl/Cmd-click remains additive via toggleSelection.
       const ids=state.selectedComponentIds.includes(id)
         ?state.selectedComponentIds:[id];
-      const target=selectTarget({kind:'components',ids});
+      const target={...selectTarget({kind:'components',ids}),
+        selectedComponentOrigin:'component' as const};
       if(!canMoveSelection(ids,state.document.placements??[]))
         return {...target,selectedBoardId:componentBoardOwner(state.document,id),
           notice:'Select only unlocked, placed components or footprints to move.'};
@@ -675,6 +680,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     }
     return {
       ...selectTarget({kind:'components',ids:[id]}),
+      selectedComponentOrigin:'component' as const,
       selectedBoardId:componentBoardOwner(state.document,id),
       // Move-session selection was handled above. Here the editor is
       // necessarily outside Move, so retain the current non-Move tool.
@@ -732,6 +738,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     const physical=graph.pins.some(pin=>pin.componentId===componentId&&
       pin.padNumber===padNumber);
     set({...selectTarget({kind:'components',ids:[componentId]}),
+      selectedComponentOrigin:'pin',
       pinLocator:physical?{componentId,padNumber,
         revision:(state.pinLocator?.revision??0)+1}:null,
       tool:'select',notice:!placed?'Place '+source.reference+
@@ -1973,7 +1980,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     set({
     document:normalized, savedSnapshot: JSON.stringify(normalized), projectPath: path,
     saveMergeReview:null,
-    assemblySelected:false,history: [], future: [], selectedComponentId: null, selectedComponentIds:[], selectedWireId: null, selectedWireSegmentIndex:null,
+    assemblySelected:false,history: [], future: [], selectedComponentId: null, selectedComponentIds:[], selectedComponentOrigin:null, selectedWireId: null, selectedWireSegmentIndex:null,
     selectedWireSegmentIndices:[],selectedWholeWire:false,placementGesture: null,
     selectedWireVertexIndices:[],selectedWireVertexIndex:null,
     pendingWireVertex:null,hoveredWireInsertion:null,
