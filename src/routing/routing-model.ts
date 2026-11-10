@@ -7,12 +7,22 @@ import type {PhysicalWire} from '../wiring/model/wire';
 /** TypeScript contains routing UI contracts only. All path search, diagnostics
  * and candidate scoring belong exclusively to the Rust Tauri backend. */
 export type RouteSide = 'both'|'top'|'bottom';
+export type RouteTechnique = 'bareWire'|'solderBridge'|'sharedJoint';
+export const DEFAULT_TECHNIQUE_ORDER:RouteTechnique[]=['bareWire','solderBridge','sharedJoint'];
+export function normalizeTechniqueOrder(input:unknown):RouteTechnique[]{
+  if(!Array.isArray(input))return [...DEFAULT_TECHNIQUE_ORDER];
+  const valid=DEFAULT_TECHNIQUE_ORDER.filter(item=>input.includes(item));
+  return valid.length===DEFAULT_TECHNIQUE_ORDER.length &&
+    new Set(input).size===DEFAULT_TECHNIQUE_ORDER.length?
+      input as RouteTechnique[]:[...DEFAULT_TECHNIQUE_ORDER];
+}
 export type RouteMetric = 'sides'|'levels'|'bends'|'transitions'|'congestion'|'length';
 export type RouteWeights = Record<RouteMetric,number>;
 export type RoutePreset = 'easy'|'flat'|'single'|'compact'|'custom';
 export interface RouteSettings {
   preset:RoutePreset;
   weights:RouteWeights;
+  techniqueOrder:RouteTechnique[];
   side:RouteSide;
   maxLevels:number;
   maximumHeightMm:number;
@@ -51,7 +61,7 @@ export const ROUTE_PRESETS:Record<Exclude<RoutePreset,'custom'>,RouteWeights>={
   compact:{sides:25,levels:35,bends:45,transitions:30,congestion:35,length:100},
 };
 export const DEFAULT_ROUTE_SETTINGS:RouteSettings={
-  preset:'easy',weights:{...ROUTE_PRESETS.easy},side:'both',maxLevels:4,
+  preset:'easy',weights:{...ROUTE_PRESETS.easy},techniqueOrder:[...DEFAULT_TECHNIQUE_ORDER],side:'both',maxLevels:4,
   maximumHeightMm:8,diameterMm:.54,clearanceMm:.12,alternatives:5,
   budgetSeconds:90,deepSearch:false,scope:'all',selectedNet:null,
 };
@@ -60,7 +70,7 @@ export const DEFAULT_ROUTE_SETTINGS:RouteSettings={
  * cached solution is revalidated before preview and before application. */
 export function physicalRoutingKey(document:ProjectDocument):string{
   return JSON.stringify({
-    solverVersion:'p7-rust-only-v3',
+    solverVersion:'p7-rust-only-v4',
     id:document.id,boards:assemblyBoards(document),placements:document.placements,
     components:document.kicad?.components.map(c=>[c.id,c.pins,c.footprint]),
     footprints:document.kicad?.footprints,
