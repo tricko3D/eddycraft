@@ -20,6 +20,7 @@ import {preservesWiredBoards} from '../domain/wire-board-invariants';
 import {electricalForProject} from '../domain/electrical';
 import {connectToHole,joinOpenWireEnds,detachConnectedEnd,anchorForHole,anchorPoint} from '../wiring/engine/connections';
 import {isRoutableKiCadNet} from '../domain/kicad-nets';
+import {applyKiCadSource} from '../domain/kicad-sync';
 import {componentObstacles} from '../wiring/editor/component-obstacles';
 import {extrudeWire,headingOf,validatePhysicalProposal} from '../wiring/engine/routing';
 import {displaceSegment,displaceSegmentGroup,insertBend,removeBend,snappedWireVertex,previewInsertedVertex} from '../wiring/engine/segments';
@@ -136,6 +137,7 @@ interface EditorState {
   updateGroupGesture:(operation:GroupOperation)=>void;
   flipSelectedGroup:()=>boolean;
   importKiCad: (data: KiCadImport) => void;
+  applyKiCadRefresh: (data: KiCadImport) => boolean;
   resolveKiCadFootprints: (result: {
     footprints: Record<string, PhysicalFootprint>;
     missing: MissingFootprint[];
@@ -1112,6 +1114,34 @@ export const useEditor = create<EditorState>((set, get) => ({
   unplaceSelectedComponent:()=>{
     const id=get().selectedComponentId;
     if(id)get().unplaceComponents([id]);
+  },
+  applyKiCadRefresh:(data)=>{
+    const state=get();
+    if(state.editSession||state.placementGesture||state.wireHandleDragging){
+      set({notice:'Finish or discard the current edit before synchronizing KiCad.'});
+      return false;
+    }
+    try{
+      const updated=applyKiCadSource(state.document,data);
+      if(updated===state.document)return false;
+      const validIds=new Set(data.components.map(c=>c.id));
+      const validNets=new Set(data.components.flatMap(c=>Object.values(c.pins)));
+      set({...pushDocument(state,updated),
+        selectedComponentIds:state.selectedComponentIds.filter(id=>validIds.has(id)),
+        selectedComponentId:state.selectedComponentId&&validIds.has(state.selectedComponentId)
+          ?state.selectedComponentId:null,
+        selectedNetId:state.selectedNetId&&validNets.has(state.selectedNetId)
+          ?state.selectedNetId:null,
+        pinLocator:state.pinLocator&&validIds.has(state.pinLocator.componentId)
+          ?state.pinLocator:null,
+        autoPlacementIssues:[],
+        notice:'KiCad changes accepted. Physical geometry preserved; electrical checks refreshed.',
+      });
+      return true;
+    }catch(error){
+      set({notice:error instanceof Error?error.message:String(error)});
+      return false;
+    }
   },
   importKiCad: (data) => set((state) => ({
     ...pushDocument(state, { ...state.document, kicad: data }),
