@@ -1,3 +1,5 @@
+# Phase 5 native testing checkpoint
+
 ## Final three native retests (November 10, 2026)
 
 The previous acceptance checklist is passed by the owner except for the three
@@ -23,8 +25,6 @@ issues below. Run these against the newest `phase5` commit, not the old PR #20.
 **Completion gate:** all three native retests pass and
 `npm run verify:local` succeeds on the current branch. Only then is
 Phase 5 owner-accepted and PR #21 ready for merge into `dev`.
-
-# Phase 5 native testing checkpoint
 
 **Branch:** `phase5` (consolidated Phase 5 + Phase 5.33). **Status:** fixes committed, new native acceptance and full local verification pending. Do not merge into dev until both pass.
 
