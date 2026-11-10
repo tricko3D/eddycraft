@@ -71,7 +71,8 @@ import {
   type NavigationInput, type NavigationPreference, type PointingDevices,
 } from './navigation-input';
 
-type RibbonTab = 'Assembly' | 'Wiring' | 'Inspect' | 'View' | 'Tools';
+type RibbonTab = 'Circuit' | 'Wiring' | 'Inspect' | 'View' | 'Tools';
+type ManagerTab = 'circuit' | 'routing';
 type CommandId =
   | 'select' | 'wire' | 'finish-wire' | 'delete-wire' | 'cut-wire' | 'pencil-wire' | 'unplace-component'
   | 'open' | 'save' | 'new' | 'undo' | 'redo' | 'open-palette'
@@ -96,7 +97,7 @@ interface RibbonGroup {
 }
 
 const ribbon: Record<RibbonTab, RibbonGroup[]> = {
-  Assembly: [
+  Circuit: [
     { title: 'Selection', actions: [
       { id: 'select', label: 'Select', icon: MousePointer2, help: 'Select a hole or a wire · Escape' },
       { id: 'wire', label: 'Wiring', icon: Cable, help: 'Start manual conductor wiring from a board hole' },
@@ -153,7 +154,7 @@ const ribbon: Record<RibbonTab, RibbonGroup[]> = {
   ],
   Tools: [
     { title: 'Project', actions: [
-      { id: 'new', label: 'New Assembly', icon: FilePlus2 },
+      { id: 'new', label: 'New Circuit', icon: FilePlus2 },
       { id: 'open', label: 'Open', icon: FolderOpen },
       { id: 'save', label: 'Save', icon: SaveIcon },
       { id: 'refresh-kicad', label: 'Check KiCad Changes', icon: RotateCcw,
@@ -216,8 +217,8 @@ async function saveAssembly(): Promise<boolean> {
   let path = initial.projectPath;
   if (!path) {
     path = await save({
-      title: 'Save ProtoCad assembly',
-      filters: [{ name: 'ProtoCad assembly', extensions: ['protocad'] }],
+      title: 'Save ProtoCad circuit',
+      filters: [{ name: 'ProtoCad circuit', extensions: ['protocad'] }],
       defaultPath: `${initial.document.name}.protocad`,
     });
   }
@@ -240,21 +241,21 @@ async function saveAssembly(): Promise<boolean> {
 async function openAssembly(): Promise<boolean> {
   if (!isTauri()) throw new Error('Opening files requires the ProtoCad desktop application.');
   const path = await open({
-    title: 'Open ProtoCad assembly',
+    title: 'Open ProtoCad circuit',
     multiple: false,
     directory: false,
-    filters: [{ name: 'ProtoCad assembly', extensions: ['protocad'] }],
+    filters: [{ name: 'ProtoCad circuit', extensions: ['protocad'] }],
   });
   if (typeof path !== 'string') return false;
-  const loading=beginLoading('Opening ProtoCAD assembly',{priority:25,blocking:true});
+  const loading=beginLoading('Opening ProtoCAD circuit',{priority:25,blocking:true});
   let transferred=false;
   try {
     const contents=await invoke<string>('load_project',{path});
     const value:unknown=JSON.parse(contents);
     if(!isProjectDocument(value))
-      throw new Error('Not a supported ProtoCad assembly.');
+      throw new Error('Not a supported ProtoCad circuit.');
     if(!value.kicad?.sourcePath)
-      throw new Error('This assembly has no KiCad project. ProtoCAD requires a linked KiCad source.');
+      throw new Error('This circuit has no KiCad project. ProtoCAD requires a linked KiCad source.');
     // Native file completion does not mean that the 3D scene is ready.
     // Show loading *before* the synchronous document hydration begins,
     // then transfer ownership to the shared scene/model coordinator.
@@ -277,7 +278,7 @@ async function openAssembly(): Promise<boolean> {
 async function confirmReplacingModifiedDocument(): Promise<boolean> {
   const state = useEditor.getState();
   if (!isDocumentDirty(state)) return true;
-  if (!isTauri()) return window.confirm('Discard changes to this assembly? Saving is only available in the desktop application.');
+  if (!isTauri()) return window.confirm('Discard changes to this circuit? Saving is only available in the desktop application.');
 
   const choice = await message(`Save changes to "${state.document.name}" before continuing?`, {
     title: 'Unsaved changes',
@@ -312,7 +313,7 @@ const menuNames: MenuName[] = ['File', 'Edit', 'View', 'Tools', 'Settings', 'Hel
 interface MenuItem { title?: string; id?: CommandId; shortcut?: string; separator?: boolean; planned?: boolean }
 const menus: Record<MenuName, MenuItem[]> = {
   File: [
-    { title: 'New assembly', id: 'new', shortcut: 'Ctrl+N' },
+    { title: 'New circuit', id: 'new', shortcut: 'Ctrl+N' },
     { title: 'Open…', id: 'open', shortcut: 'Ctrl+O' },
     { title: 'Save', id: 'save', shortcut: 'Ctrl+S' },
     { separator: true },
@@ -334,7 +335,7 @@ const menus: Record<MenuName, MenuItem[]> = {
     { title: 'Front', id: 'view-front' }, { title: 'Left', id: 'view-left' }, { title: 'Right', id: 'view-right' },
     { separator: true },
     { title: 'Show grid', id: 'toggle-grid' },
-    { title: 'Assembly browser', id: 'toggle-browser' },
+    { title: 'Circuit browser', id: 'toggle-browser' },
     { title: 'Properties inspector', id: 'toggle-inspector' },
   ],
   Tools: [
@@ -571,13 +572,13 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
   });
 
   return (
-    <aside className="browser-panel" aria-label="Assembly browser">
+    <aside className="browser-panel" aria-label="Circuit browser">
       <div className="panel-heading">
-        <span>ASSEMBLY BROWSER</span>
-        <button className="tiny-icon" title="Collapse assembly browser" aria-label="Collapse assembly browser" onClick={onClose}><PanelLeftClose size={16} /></button>
+        <span>CIRCUIT BROWSER</span>
+        <button className="tiny-icon" title="Collapse circuit browser" aria-label="Collapse circuit browser" onClick={onClose}><PanelLeftClose size={16} /></button>
       </div>
       <div className="browser-filter"><Search size={13} />
-        <input placeholder="Filter browser" value={filter} onChange={(event) => setFilter(event.target.value)} aria-label="Filter assembly browser" />
+        <input placeholder="Filter browser" value={filter} onChange={(event) => setFilter(event.target.value)} aria-label="Filter circuit browser" />
         {filter && <button title="Clear filter" onClick={() => setFilter('')}><X size={12} /></button>}
       </div>
       <div className="browser-scroll" ref={browserScroll}>
@@ -906,7 +907,7 @@ function Inspector({onChangeBoard,onRotateBoard}:{
               wire ? `Wire ${String(document.wires.indexOf(wire) + 1).padStart(3, '0')}` :
               netDetails ? displayKiCadNetName(netDetails.id) : selectedHole ? `Hole ${selectedHole.column + 1}, ${selectedHole.row + 1}` : boardSelectionActive?activeBoard.name:document.name}</strong>
             <small>{component ? 'KiCad component' : wire ? 'Open conductor' :
-              netDetails?'KiCad electrical net': selectedHole ? 'Board hole' : boardSelectionActive?'Perfboard instance':'Assembly'}</small>
+              netDetails?'KiCad electrical net': selectedHole ? 'Board hole' : boardSelectionActive?'Perfboard instance':'Circuit'}</small>
           </div>
         </div>
         {component ? (
@@ -1057,8 +1058,8 @@ function Inspector({onChangeBoard,onRotateBoard}:{
             </PropertySection>
           </>
         ) : (
-          <PropertySection title="Assembly">
-            <div className="property-control-label">Assembly name</div>
+          <PropertySection title="Circuit">
+            <div className="property-control-label">Circuit name</div>
             <ProjectNameEditor name={document.name}/>
             <PropertyRow label="Boards" value={String(boards.length)}/>
             <PropertyRow label="KiCad source" value={document.kicad?.sourcePath??'Not linked'} mono/>
@@ -1067,6 +1068,28 @@ function Inspector({onChangeBoard,onRotateBoard}:{
       </div>
     </aside>
   );
+}
+
+function RoutingManager() {
+  return <aside className="browser-panel routing-manager-panel" aria-label="RoutingManager">
+    <div className="panel-heading"><span>ROUTING MANAGER</span></div>
+    <div className="browser-scroll routing-manager-content">
+      <strong>Automatic routing</strong>
+      <p>Routing preferences and physical constraints will be configured here in Phase 7.</p>
+      <p>Existing manual tools remain available from the editor.</p>
+    </div>
+  </aside>;
+}
+
+function RoutingResultsInspector() {
+  return <aside className="inspector-panel" aria-label="Routing results">
+    <div className="panel-heading"><span>ROUTING RESULTS</span></div>
+    <div className="inspector-scroll routing-results-empty">
+      <GitBranch size={20} aria-hidden="true" />
+      <strong>No routing solutions yet</strong>
+      <p>Generated alternatives will appear here. Select a result to preview it in the 3D viewport.</p>
+    </div>
+  </aside>;
 }
 
 function ResizeGrip({ direction, onResize }: {
@@ -1237,6 +1260,12 @@ export function App() {
   },[startupOpen]);
   const [browserOpen, setBrowserOpen] = useState(() => window.innerWidth >= 780);
   const [inspectorOpen, setInspectorOpen] = useState(() => window.innerWidth >= 1150);
+  const [managerTab, setManagerTab] = useState<ManagerTab>('circuit');
+  const switchManager = useCallback((next:ManagerTab) => {
+    setManagerTab(next);
+    setBrowserOpen(true);
+    setInspectorOpen(true);
+  }, []);
   const [browserWidth, setBrowserWidth] = useState(265);
   const [inspectorWidth, setInspectorWidth] = useState(276);
   const [assemblyView,setAssemblyView]=useState(()=>
@@ -1672,14 +1701,14 @@ export function App() {
   const restoreRecovery=useCallback(async(snapshotId:string)=>{
     if(startupBusy||importInProgress.current)return;
     setStartupBusy(true);setStartupError(null);
-    const task=beginLoading('Restoring interrupted assembly',{priority:25,blocking:true});
+    const task=beginLoading('Restoring interrupted circuit',{priority:25,blocking:true});
     let transferred=false;
     try{
       const contents=await readRecoverySnapshot(snapshotId);
       const value:unknown=JSON.parse(contents);
       if(!isProjectDocument(value))
-        throw new Error('Recovery snapshot is not a valid ProtoCAD assembly.');
-      task.setLabel('Preparing recovered assembly');
+        throw new Error('Recovery snapshot is not a valid ProtoCAD circuit.');
+      task.setLabel('Preparing recovered circuit');
       await allowLoadingPaint();
       useEditor.getState().restoreRecoveryDocument(value);
       handOffProjectLoad(useEditor.getState().document,task);
@@ -1716,7 +1745,7 @@ export function App() {
     const state=useEditor.getState();
     const baseline=state.document;
     if(!baseline.kicad){
-      setNotice('This assembly has no linked KiCad project.');
+      setNotice('This circuit has no linked KiCad project.');
       return;
     }
     if(state.editSession||state.placementGesture||state.wireHandleDragging){
@@ -1735,7 +1764,7 @@ export function App() {
         path:baseline.kicad.sourcePath,
       });
       if(useEditor.getState().document!==baseline){
-        setNotice('Assembly changed during KiCad import. Check for changes again.');
+        setNotice('Circuit changed during KiCad import. Check for changes again.');
         return;
       }
       const diff=compareKiCadSources(baseline.kicad,refreshed,baseline);
@@ -1780,7 +1809,7 @@ export function App() {
   const acceptKiCadChanges=useCallback((resolvedConflictIds:string[])=>{
     if(!sourceReview)return;
     if(useEditor.getState().document!==sourceReview.baseline){
-      setNotice('Assembly changed since the KiCad review started. Check again.');
+      setNotice('Circuit changed since the KiCad review started. Check again.');
       setSourceReview(null);
       return;
     }
@@ -1849,7 +1878,7 @@ export function App() {
       case 'select-all-components': state.selectAllComponents();setActiveTab('assembly');break;
       case 'resolve-footprints':
         if (state.document.kicad?.missingFootprints?.length) setRepairDialogOpen(true);
-        else setNotice('There are no unresolved footprints in this assembly.');
+        else setNotice('There are no unresolved footprints in this circuit.');
         break;
       case 'application-log': setAppLogOpen(true); break;
       case 'manage-models': setModelSettingsOpen(true); break;
@@ -2130,7 +2159,19 @@ export function App() {
         {browserOpen && (
           <>
             <div className="browser-column" style={browserStyle}>
-              <ProjectTree showBoard={showBoard} onToggleBoard={() => toggleLayer('board')}
+              <div className="manager-tabs" role="tablist" aria-label="Editor managers">
+                <button type="button" role="tab" aria-selected={managerTab==='circuit'}
+                  className={managerTab==='circuit'?'manager-tab active':'manager-tab'}
+                  onClick={()=>switchManager('circuit')}>
+                  <CircuitBoard size={14}/> CircuitManager
+                </button>
+                <button type="button" role="tab" aria-selected={managerTab==='routing'}
+                  className={managerTab==='routing'?'manager-tab active':'manager-tab'}
+                  onClick={()=>switchManager('routing')}>
+                  <GitBranch size={14}/> RoutingManager
+                </button>
+              </div>
+              {managerTab==='circuit'?<ProjectTree showBoard={showBoard} onToggleBoard={() => toggleLayer('board')}
                 onAddBoard={()=>{setBoardLibraryTargetId(null);setBoardLibraryOpen(true);}}
                 onPlaceAll={openPlaceAll}
                 onBoardSelect={id=>{useEditor.getState().selectBoard(id);
@@ -2157,20 +2198,20 @@ export function App() {
                 onComponentMenu={(id, x, y) => {
                   setContextMenu(null);
                   setComponentMenu({ kind: 'component', id, x, y, source: 'browser' });
-                }} />
+                }} />:<RoutingManager/>}
             </div>
             <ResizeGrip direction="left" onResize={setBrowserWidth} />
           </>
         )}
         {!browserOpen && <button className="panel-edge-tab panel-edge-left"
-          title="Expand assembly browser" aria-label="Expand assembly browser"
+          title="Expand circuit browser" aria-label="Expand circuit browser"
           onClick={() => setBrowserOpen(true)}><PanelLeftOpen size={18} /></button>}
         <section className="workspace-panel">
           <div className="document-tabs" aria-label="Workspace views">
             <div className="document-tab-list" role="tablist" aria-label="Workspace tabs">
               <button className={activeTab === 'assembly' ? 'document-tab active' : 'document-tab'}
                 role="tab" aria-selected={activeTab === 'assembly'}
-                onClick={() => setActiveTab('assembly')}><Box size={15} /> 3D Assembly</button>
+                onClick={() => setActiveTab('assembly')}><Box size={15} /> 3D Circuit</button>
               {kicad && <button className={activeTab === 'schematic' ? 'document-tab active' : 'document-tab'}
                 role="tab" aria-selected={activeTab === 'schematic'}
                 onClick={() => setActiveTab('schematic')}><CircuitBoard size={15} /> Schematic</button>}
@@ -2284,12 +2325,12 @@ export function App() {
           <>
             <ResizeGrip direction="right" onResize={setInspectorWidth} />
             <div className="inspector-column" style={inspectorStyle}>
-              <Inspector
+              {managerTab==='circuit'?<Inspector
                 onChangeBoard={id=>{setBoardLibraryTargetId(id);setBoardLibraryOpen(true);}}
                 onRotateBoard={id=>{
                   if(!useEditor.getState().rotateBoard(id))
                     setNotice('Move or unplace components and disconnect joined boards before rotating this board.');
-                }}/>
+                }}/>:<RoutingResultsInspector/>}
             </div>
           </>
         )}
