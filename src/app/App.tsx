@@ -1999,8 +1999,28 @@ export function App() {
               onSetStyle={setDisplayStyle}/>}
           </div>
           <div className="viewport-wrap">
-            {activeTab === 'schematic' && kicad
-              ? <SchematicViewer source={kicad} selectedComponentId={selectedComponentId}
+            {/* Keep the GPU canvas mounted across Schematic tab changes. A hidden
+                layer preserves camera, orbit focus and loaded 3D resources. */}
+            <div className="assembly-viewport-layer"
+              style={{visibility:activeTab==='assembly'?'visible':'hidden',
+                pointerEvents:activeTab==='assembly'?'auto':'none'}}>
+              <Workspace3D visibility={assemblyView.visibility}
+                displayStyle={assemblyView.style} projection={assemblyView.projection}
+                onToggleProjection={()=>setAssemblyView(view=>({
+                  ...view,projection:view.projection==='perspective'?'orthographic':'perspective',
+                }))} cameraCommand={cameraCommand}
+                navigationInput={navigationInput}
+                onProjector={updateProjector}
+                onComponentMenu={(id, x, y) => {
+                  setContextMenu(null);
+                  setComponentMenu({ kind: 'component', id, x, y, source: 'viewport' });
+                }} />
+              {activeTab==='assembly'&&
+                <Shortcuts onAction={runContextAction} position={shortcutPosition}/>}
+            </div>
+            {activeTab==='schematic'&&kicad&&
+              <div className="schematic-viewport-layer">
+                <SchematicViewer source={kicad} selectedComponentId={selectedComponentId}
                   interactionLocked={Boolean(editSession)}
                   selectedComponentIds={selectedComponentIds}
                   focusRequest={schematicFocus}
@@ -2019,20 +2039,7 @@ export function App() {
                     setContextMenu(null);
                     setComponentMenu({kind:'component',id,x,y,source:'schematic'});
                   }} />
-              : <>
-                <Workspace3D visibility={assemblyView.visibility}
-                  displayStyle={assemblyView.style} projection={assemblyView.projection}
-                  onToggleProjection={()=>setAssemblyView(view=>({
-                    ...view,projection:view.projection==='perspective'?'orthographic':'perspective',
-                  }))} cameraCommand={cameraCommand}
-                  navigationInput={navigationInput}
-                  onProjector={updateProjector}
-                  onComponentMenu={(id, x, y) => {
-                    setContextMenu(null);
-                    setComponentMenu({ kind: 'component', id, x, y, source: 'viewport' });
-                  }} />
-                <Shortcuts onAction={runContextAction} position={shortcutPosition}/>
-              </>}
+              </div>}
             {activeTab==='assembly'&&!startupOpen&&<LoadingStatus/>}
             {editSession&&<div
               className="cad-mode-accept-controls"
