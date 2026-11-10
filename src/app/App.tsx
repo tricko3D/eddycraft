@@ -43,7 +43,7 @@ import { CadSelect } from './CadSelect';
 import { DiagnosticsStatusBar } from './DiagnosticsStatusBar';
 import {ElectricalInspector} from './ElectricalInspector';
 import {RoutingManagerPanel,RoutingResultsPanel} from '../routing/RoutingPanels';
-import {DEFAULT_ROUTE_SETTINGS,physicalRoutingKey,
+import {DEFAULT_ROUTE_SETTINGS,normalizeTechniqueOrder,physicalRoutingKey,
   candidateValid,type RouteCandidate,type RouteSettings,
   type RouteProgress} from '../routing/routing-model';
 import {buildNativeRequest,acceptNativeCandidate,type NativeResult} from '../routing/native-autorouter';
@@ -1452,7 +1452,10 @@ export function App() {
       const saved=window.localStorage.getItem('protocad.route.preferences.v1');
       if(saved){
         const parsed=JSON.parse(saved) as RouteSettings;
-        if(parsed.weights&&parsed.side&&parsed.maxLevels>0)return parsed;
+        if(parsed.weights&&parsed.side&&parsed.maxLevels>0)return {
+          ...DEFAULT_ROUTE_SETTINGS,...parsed,
+          techniqueOrder:normalizeTechniqueOrder(parsed.techniqueOrder),
+        };
       }
     }catch{/* Invalid local routing settings fall back to the default. */}
     return {...DEFAULT_ROUTE_SETTINGS,weights:{...DEFAULT_ROUTE_SETTINGS.weights}};
@@ -1460,7 +1463,8 @@ export function App() {
   useEffect(()=>{
     window.localStorage.setItem('protocad.route.preferences.v1',JSON.stringify(routeSettings));
   },[routeSettings]);
-  const routeKey=useMemo(()=>physicalRoutingKey(project),[project]);
+  const routeKey=useMemo(()=>JSON.stringify({geometry:physicalRoutingKey(project),
+    settings:routeSettings}),[project,routeSettings]);
   const [routeRun,setRouteRun]=useState<{
     key:string;candidates:RouteCandidate[];reason:string|null;
   }|null>(null);
@@ -1502,7 +1506,7 @@ export function App() {
     setRouteBusy(true);
     setRouteProgress(null);
     setRouteSelectedId(null);
-    const key=physicalRoutingKey(document);
+    const key=JSON.stringify({geometry:physicalRoutingKey(document),settings});
     const ingest=(incoming:RouteCandidate)=>{
       const valid=acceptNativeCandidate(document,settings,incoming,obstacles);
       if(!valid)return null;
