@@ -1002,164 +1002,239 @@ fn plan_topology(input:&Request,seed:u64)->Topology{
     }
     result
 }
-fn pairs(net:&Net,parents:&[usize])->Vec<(usize,usize,Anchor,Anchor,f64)>{
-    let root=|mut i:usize|{while parents[i]!=i{i=parents[i]};i};
-    let mut result=Vec::new();
-    for i in 0..net.groups.len(){
-        for j in i+1..net.groups.len(){
-            if root(i)==root(j){continue}
-            for a in &net.groups[i]{
-                for b in &net.groups[j]{
-                    if anchor_eq(a,b){continue}
-                    // Distances only used for ordering: precise geometry is
-                    // tested by the pathfinder with the actual board layout.
-                    result.push((i,j,a.clone(),b.clone(),0.));
-                }
-            }
-        }
-    }
-    result
+// Stage 2: materialize a complete topology on the board, retaining the
+// actual electrical tree even when individual geometry probes fail.
+struct Realized {
+    plan:Plan,
+    failed:Vec<usize>,
+    costly:Vec<usize>,
 }
-fn connect(input:&Request,seed:u64,shared:&Shared,initial:&[Routed])->Plan{
-    let mut added=initial.to_vec();
-    // Each physical solder-bridge pad is a real place to start the next
-    // conductor. Original KiCad terminal groups alone are insufficient.
-    let mut active_nets=input.nets.clone();
-    let mut occupied=input.existing_wires.clone();
-    occupied.extend(added.iter().map(|r|r.wire.clone()));
-    let mut parent=input.nets.iter().map(|n|(0..n.groups.len()).collect::<Vec<_>>())
-        .collect::<Vec<_>>();
-    let root=|p:&Vec<usize>,mut i:usize|{
-        while p[i]!=i{i=p[i]};i
-    };
-    // Reconstruct the electrical unions from any retained generated routes.
-    for route in initial{
-        let net=&input.nets[route.net];let p=&mut parent[route.net];
-        let anchored=route.wire.anchors();
-        let roots=net.groups.iter().enumerate().filter_map(|(i,g)|
-            g.iter().any(|a|anchored.iter().any(|b|anchor_eq(a,b)))
-                .then_some(root(p,i))).collect::<Vec<_>>();
-        if let Some(&lead)=roots.first(){
-            for &i in &roots[1..]{p[i]=lead}
-            if let Some(index)=net.groups.iter().enumerate()
-                .find_map(|(i,group)|group.iter().any(|a|
-                    anchored.iter().any(|b|anchor_eq(a,b))).then_some(i)){
-                for anchor in anchored{
-                    if !active_nets[route.net].groups[index].iter().any(|a|anchor_eq(a,&anchor)){
-                        active_nets[route.net].groups[index].push(anchor);
-                    }
-                }
-            }
+fn route_cost(input:&Request,w:&Wire)->f64{
+    let mut cost=wire_length(w)*0.08+
+        w.points.len().saturating_sub(2) as f64*input.settings.weights.bends*0.32;
+    let base=max_y(&input.boards,w.start.face,0,&input.settings);
+    let step=(input.settings.diameter_mm+
+        2.*input.settings.clearance_mm).max(0.78);
+    let height=w.points.iter().skip(1)
+        .take(w.points.len().saturating_sub(2))
+        .map(|p|((p[1]-base).abs()/step).round() as usize)
+        .max().unwrap_or(0);
+    cost+=height as f64*(12.+input.settings.weights.levels*1.6);
+    let method=if w.solder_bridge_start.is_some(){"solderBridge"}
+        else if w.construction.as_deref()==Some("bareWire"){"bareWire"}
+        else{"sharedJoint"};
+    let rank=input.settings.technique_order.iter().position(|v|v==method)
+        .unwrap_or(2);
+    cost+rank as f64*12.
+}
+fn route_edge(input:&Request,topology:&Topology,edge:&TopologyEdge,
+    occupied:&[Wire],seed:u64,id:&str,shared:&Shared)->Option<Wire>{
+    let a=&topology.nodes[edge.a];let b=&topology.nodes[edge.b];
+    let mut contacts=Vec::<(f64,&Anchor,&Anchor)>::new();
+    for from in &a.anchors{
+        for to in &b.anchors{
+            if anchor_eq(from,to){continue}
+            let valid_pad=|site:&Anchor|!input.pin_pads.iter().any(|pad|
+                pad.board_id==site.board_id&&pad.hole==site.hole&&
+                pad.net_id!=input.nets[edge.net].id);
+            if !valid_pad(from)||!valid_pad(to){continue}
+            contacts.push((planar_distance(&input.boards,from,to),from,to));
         }
     }
-    let max_links=input.nets.iter().map(|n|n.groups.len().saturating_sub(1)).sum::<usize>();
-
-    while shared.active()&&added.len()<max_links*2+8{
-        let mut options=Vec::new();
-        for (n,net) in active_nets.iter().enumerate(){
-            let mut choices=pairs(net,&parent[n]);
-            if choices.is_empty(){continue}
-            // Populate distances and test nearby anchor pairs first.
-            for entry in &mut choices{
-                if let (Some(a),Some(b))=(anchor_point(&input.boards,&entry.2),
-                    anchor_point(&input.boards,&entry.3)){
-                    entry.4=(a[0]-b[0]).abs()+(a[2]-b[2]).abs();
-                }else{entry.4=f64::INFINITY}
-            }
-            choices.sort_by(|a,b|a.4.total_cmp(&b.4));
-            let density=net.groups.iter().map(Vec::len).sum::<usize>();
-            // Different seed strategies explore difficult-first, nearest-first,
-            // and long-connection-first priority without a fixed MST order.
-            let distance=choices.first().map(|x|x.4).unwrap_or(f64::INFINITY);
-            let rank=match seed%4 {
-                0=> -(density as f64)*20.-distance,
-                1=>distance,2=>-distance,_=>distance+density as f64*3.,
-            };
-            options.push((rank,n,choices));
-        }
-        if options.is_empty(){break}
-        options.sort_by(|a,b|a.0.total_cmp(&b.0));
-        let mut success=false;
-        // First scan ALL disconnected nets and ALL available endpoint pairs
-        // using only low-cost, physical direct/dogleg checks. In the user's
-        // 44-link diagnostic, 14 still-viable L connections were left unused
-        // because slow A* consumed the budget on earlier pairs.
-        // The A* phase runs only when the cheap global pass finds nothing.
-        for quick in [true,false]{
-            for (_,n,choices) in &options{
+    contacts.sort_by(|a,b|a.0.total_cmp(&b.0));
+    let max_pairs=if input.settings.deep_search{12}else{5};
+    let mut best:Option<(f64,Wire)>=None;
+    for quick in [true,false]{
+        for (index,(_,from,to)) in contacts.iter().take(max_pairs).enumerate(){
+            if !shared.active(){break}
+            for variation in 0..(if input.settings.deep_search{2}else{1}){
                 if !shared.active(){break}
-                let lim=if quick{choices.len()}else if input.settings.deep_search{
-                    24
-                }else{6};
-                let skip=if !quick&&seed%7==0{
-                    (seed as usize)%choices.len().min(4)
-                }else{0};
-                for (i,j,from,to,_) in choices.iter().skip(skip).take(lim){
-                    if !shared.active(){break}
-                    shared.progress("searching",added.len()+1,Some(&input.nets[*n].id));
-                    let id=format!("rust-route-{}-{}-{}",seed,n,added.len());
-                    let candidate=connect_method(input,&occupied,from,to,
-                         seed+added.len() as u64,&id,quick,shared,&input.nets[*n].id);
-                    let Some(wire)=candidate else{continue};
-                    let a=root(&parent[*n],*i);let b=root(&parent[*n],*j);
-                    if a==b{continue}
-                    parent[*n][b]=a;
-                    // Future links may tap the explicit adjacent-pad site
-                    // of this route, rather than running back to a terminal.
-                    for anchor in wire.anchors(){
-                        if !active_nets[*n].groups[*i].iter().any(|a|anchor_eq(a,&anchor)){
-                            active_nets[*n].groups[*i].push(anchor);
-                        }
-                    }
-                    occupied.push(wire.clone());added.push(Routed{net:*n,wire});
-                    success=true;break
+                let attempt_seed=seed.wrapping_add(index as u64*13+variation*3);
+                let Some(w)=connect_method(input,occupied,from,to,attempt_seed,id,
+                    quick,shared,&input.nets[edge.net].id)else{continue};
+                let cost=route_cost(input,&w);
+                if best.as_ref().is_none_or(|(prior,_)|cost<*prior){
+                    best=Some((cost,w));
                 }
-                if success{break}
             }
-            if success||!shared.active(){break}
         }
-        if !success{break}
+        if best.is_some()||!shared.active(){break}
     }
-    assess(input,&added)
+    best.map(|(_,w)|w)
 }
-/** Splice physically compatible paths from two successful search histories.
- * This explores the user's requested solution recombination without retaining
- * more than the ten best plans or deleting any manually authored wiring. */
-fn recombine(input:&Request,seed:u64,shared:&Shared)->Vec<Routed>{
-    let (primary,secondary)={
-        let Ok(top)=shared.top.lock()else{return Vec::new()};
-        if top.is_empty(){return Vec::new()}
-        let first=top[0].wires.clone();
-        let second=top[seed as usize%top.len()].wires.clone();
-        (first,second)
-    };
-    let mut kept=Vec::<Routed>::new();
-    let mut occupied=input.existing_wires.clone();
-    let select_seed=seed as usize;
-    for (index,route) in primary.iter().enumerate(){
-        // Remove a portion of the initial topology for substantial rerouting.
-        if (index+select_seed)%5==0{continue}
-        occupied.push(route.wire.clone());
-        kept.push(route.clone());
-    }
-    if input.settings.deep_search{
-        for (index,route) in secondary.into_iter().enumerate(){
-            if (index+select_seed)%3==0{continue}
-            if kept.iter().any(|r|r.net==route.net&&
-                r.wire.points==route.wire.points){continue}
-            // Never join different KiCad nets through a common through-hole.
-            if kept.iter().any(|r|r.net!=route.net&&
-                r.wire.anchors().iter().any(|a|
-                    route.wire.anchors().iter().any(|b|anchor_eq(a,b)))){
-                continue
+fn prune_unproductive(input:&Request,routes:&[(usize,Routed)])->Vec<(usize,Routed)>{
+    let mut useful=HashSet::<(usize,String,usize,usize)>::new();
+    for (net_index,net) in input.nets.iter().enumerate(){
+        let mut graph=ElectricalGroups::default();
+        for group in &net.groups{graph.join_anchors(group)}
+        for (_,route) in routes.iter().filter(|(_,r)|r.net==net_index){
+            graph.join_anchors(&route.wire.anchors());
+        }
+        let mut counts=HashMap::<usize,usize>::new();
+        for group in &net.groups{
+            if let Some(anchor)=group.first(){
+                let site=graph.node(anchor);let root=graph.root(site);
+                *counts.entry(root).or_insert(0)+=1;
             }
-            if !full_valid(&input.boards,&input.obstacles,&occupied,
-                &route.wire,input.settings.clearance_mm){continue}
-            occupied.push(route.wire.clone());
-            kept.push(route);
+        }
+        for (_,route) in routes.iter().filter(|(_,r)|r.net==net_index){
+            let anchor=&route.wire.start;
+            let root=graph.root(graph.node(anchor));
+            if counts.get(&root).copied().unwrap_or(0)>=2{
+                useful.insert((net_index,anchor.board_id.clone(),
+                    anchor.hole.column,anchor.hole.row));
+            }
         }
     }
-    kept
+    routes.iter().filter(|(_,r)|{
+        let a=&r.wire.start;
+        useful.contains(&(r.net,a.board_id.clone(),a.hole.column,a.hole.row))
+    }).cloned().collect()
+}
+fn realize_topology(input:&Request,topology:&Topology,seed:u64,
+    shared:&Shared)->Realized{
+    let mut occupied=input.existing_wires.clone();
+    let mut placed=Vec::<(usize,Routed)>::new();
+    let mut failed=Vec::new();
+    let mut costed=Vec::<(f64,usize)>::new();
+    let mut order=(0..topology.edges.len()).collect::<Vec<_>>();
+    // The full fork tree already exists. Materialize the short local legs
+    // first, then the inter-fork backbone and long terminal connections.
+    order.sort_by(|&i,&j|{
+        let cost=|index:usize|{
+            let e=&topology.edges[index];
+            let distance=node_distance(&input.boards,
+                &topology.nodes[e.a],&topology.nodes[e.b]);
+            let fork=(!topology.nodes[e.a].terminal||
+                !topology.nodes[e.b].terminal) as u8;
+            distance+(fork as f64)*0.03+
+                ((seed+index as u64*7)%11) as f64*0.06
+        };
+        cost(i).total_cmp(&cost(j))
+    });
+    for index in order{
+        if !shared.active(){break}
+        let edge=&topology.edges[index];
+        shared.progress("searching",placed.len()+1,Some(&input.nets[edge.net].id));
+        let id=format!("rust-fork-{}-{}-{}",seed,edge.net,index);
+        if let Some(wire)=route_edge(input,topology,edge,&occupied,
+            seed.wrapping_add(index as u64*29),&id,shared){
+            let cost=route_cost(input,&wire);
+            costed.push((cost,index));
+            occupied.push(wire.clone());
+            placed.push((index,Routed{net:edge.net,wire}));
+        }else{
+            failed.push(index);
+        }
+    }
+    costed.sort_by(|a,b|b.0.total_cmp(&a.0));
+    let placed=prune_unproductive(input,&placed);
+    Realized{
+        plan:assess(input,&placed.iter().map(|(_,r)|r.clone()).collect::<Vec<_>>()),
+        failed,
+        costly:costed.into_iter().map(|(_,index)|index).collect(),
+    }
+}
+// Stage 3: use geometry failures and expensive physical paths to revise
+// existing fork locations or replace a tree edge. This is feedback-driven
+// topology optimization, not a solder-bridge-specific routing fallback.
+fn refine_topology(input:&Request,topology:&Topology,feedback:&Realized,
+    seed:u64)->Topology{
+    let mut next=topology.clone();
+    let focus=if !feedback.failed.is_empty(){
+        feedback.failed[(seed as usize)%feedback.failed.len()]
+    }else if !feedback.costly.is_empty(){
+        feedback.costly[(seed as usize)%feedback.costly.len().min(3)]
+    }else{return next};
+    let edge=next.edges[focus];
+    let candidates=[edge.a,edge.b];
+    for &node in &candidates{
+        if next.nodes[node].terminal{continue}
+        let old=next.nodes[node].anchors[0].clone();
+        let Some(board)=input.boards.iter().find(|board|board.id==old.board_id)
+            else{continue};
+        let mut options=Vec::<(f64,Anchor)>::new();
+        for (dc,dr) in [(-2isize,0isize),(-1,0),(1,0),(2,0),
+            (0,-2),(0,-1),(0,1),(0,2),(-1,-1),(-1,1),(1,-1),(1,1)]{
+            let c=old.hole.column as isize+dc;
+            let r=old.hole.row as isize+dr;
+            if c<0||r<0||c>=board.columns as isize||
+                r>=board.rows as isize{continue}
+            let pad=Anchor{board_id:old.board_id.clone(),
+                hole:Hole{column:c as usize,row:r as usize},face:old.face};
+            if input.pin_pads.iter().any(|pin|pin.board_id==pad.board_id&&
+                pin.hole==pad.hole)||
+                input.existing_wires.iter().any(|wire|wire.anchors().iter()
+                    .any(|anchor|anchor_eq(anchor,&pad)))||
+                next.nodes.iter().enumerate().any(|(i,n)|i!=node&&
+                    n.anchors.iter().any(|anchor|anchor_eq(anchor,&pad))){continue}
+            let mut cost=0.;
+            for e in next.edges.iter().filter(|e|e.a==node||e.b==node){
+                let other=if e.a==node{e.b}else{e.a};
+                let neighbour=&next.nodes[other];
+                let spatial=neighbour.anchors.iter()
+                    .map(|a|planar_distance(&input.boards,&pad,a))
+                    .fold(f64::INFINITY,f64::min);
+                cost+=spatial*if e.a==edge.a&&e.b==edge.b{1.6}else{1.};
+            }
+            options.push((cost,pad));
+        }
+        if options.is_empty(){continue}
+        options.sort_by(|a,b|a.0.total_cmp(&b.0));
+        let index=(seed as usize)%options.len().min(4);
+        next.nodes[node].anchors=vec![options[index].1.clone()];
+        return next
+    }
+    // The failing link may not touch a fork. Remove that proposed tree edge,
+    // then search a new connection across its two resulting components.
+    let mut parents=(0..next.nodes.len()).collect::<Vec<_>>();
+    let mut degree=vec![0usize;next.nodes.len()];
+    for (i,e) in next.edges.iter().enumerate(){
+        if i==focus{continue}
+        let a=topo_root(&parents,e.a);let b=topo_root(&parents,e.b);
+        parents[b]=a;degree[e.a]+=1;degree[e.b]+=1;
+    }
+    let mut alternatives=Vec::<(f64,usize,usize)>::new();
+    for (i,a) in next.nodes.iter().enumerate(){
+        if a.net!=edge.net||degree[i]>=4{continue}
+        for (j,b) in next.nodes.iter().enumerate().skip(i+1){
+            if b.net!=edge.net||degree[j]>=4||
+                topo_root(&parents,i)==topo_root(&parents,j){continue}
+            if (i==edge.a&&j==edge.b)||(i==edge.b&&j==edge.a){continue}
+            let dist=node_distance(&input.boards,a,b);
+            if dist.is_finite(){alternatives.push((dist,i,j))}
+        }
+    }
+    alternatives.sort_by(|a,b|a.0.total_cmp(&b.0));
+    if !alternatives.is_empty(){
+        let choice=(seed as usize)%alternatives.len().min(8);
+        let (_,a,b)=alternatives[choice];
+        next.edges[focus]=TopologyEdge{net:edge.net,a,b};
+    }
+    next
+}
+fn search_topologies(input:&Request,seed:u64,shared:&Shared)->Plan{
+    let mut topology=plan_topology(input,seed);
+    let mut result=realize_topology(input,&topology,seed,shared);
+    let mut best=result.plan.clone();
+    let passes=if input.settings.deep_search{4}else{2};
+    for pass in 0..passes{
+        if !shared.active(){break}
+        let mutated=refine_topology(input,&topology,&result,
+            seed.wrapping_add(pass as u64*17+1));
+        let attempted=realize_topology(input,&mutated,
+            seed.wrapping_mul(11).wrapping_add(pass as u64*53+7),shared);
+        let improved=attempted.plan.remaining<best.remaining||
+            (attempted.plan.remaining==best.remaining&&
+             attempted.plan.score<best.score);
+        if improved{best=attempted.plan.clone()}
+        // Continue the local refinement from accepted changes, with a
+        // small exploratory escape probability to avoid a fixed topology.
+        if improved||pass==0&&seed%3==0{
+            topology=mutated;result=attempted;
+        }
+    }
+    best
 }
 fn offer(shared:&Shared,p:Plan,seed:u64){
     if p.wires.is_empty(){return}
