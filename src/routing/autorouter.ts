@@ -349,7 +349,7 @@ function routePair(document:ProjectDocument,from:WireAnchor,to:WireAnchor,
   };
   // Explicitly explore a two-sided construction strategy, even when a
   // same-face solution exists. Preferences rank the alternatives afterward.
-  if(opts.seed%4===2){
+  if(!opts.fastOnly&&opts.seed%4===2){
     const candidate=viaRoute();
     if(candidate)return candidate;
   }
@@ -358,7 +358,7 @@ function routePair(document:ProjectDocument,from:WireAnchor,to:WireAnchor,
     const direct=searchFace(document,a,b,opts,baseId+'-'+face);
     if(direct)return {wires:[direct],transfers:0};
   }
-  return viaRoute();
+  return opts.fastOnly?null:viaRoute();
 }
 function stableRouteHash(value:string):string {
   let hash=2166136261;
