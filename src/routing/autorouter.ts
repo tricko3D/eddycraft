@@ -70,8 +70,16 @@ const anchors=(w:PhysicalWire)=>[w.start,...(w.end.kind==='connected'?[w.end.anc
 function metrics(wires:readonly PhysicalWire[],connected:number,unrouted:number,
   transfers:number,existing:readonly PhysicalWire[]):RouteStatistics{
   const sides=new Set(wires.map(w=>w.start.face));
-  const heights=new Set(wires.flatMap(w=>w.points.slice(1,-1)
-    .map(p=>Math.round(Math.abs(p[1])*10)/10)));
+  // Height levels are counted independently on each face. A one-level
+  // top/bottom construction has one elevation level, not two.
+  const heightsBySide=new Map<'top'|'bottom',Set<number>>();
+  for(const wire of wires){
+    const heights=heightsBySide.get(wire.start.face)??new Set<number>();
+    for(const point of wire.points.slice(1,-1))
+      heights.add(Math.round(point[1]*10)/10);
+    heightsBySide.set(wire.start.face,heights);
+  }
+  const levelCount=Math.max(0,...[...heightsBySide.values()].map(s=>s.size));
   let congestion=0;
   for(const w of wires)for(const other of existing){
     if(equalHole(w.start,other.start))continue;
@@ -81,7 +89,7 @@ function metrics(wires:readonly PhysicalWire[],connected:number,unrouted:number,
       if(separation<2)congestion+=Math.max(0,2-separation);
     }
   }
-  return {sides:sides.size,levels:heights.size,bends:wires.reduce((v,w)=>
+  return {sides:sides.size,levels:levelCount,bends:wires.reduce((v,w)=>
     v+Math.max(0,w.points.length-2),0),transitions:transfers,
     congestion, length:wires.reduce((v,w)=>v+lengthOf(w),0),connected,unrouted};
 }
