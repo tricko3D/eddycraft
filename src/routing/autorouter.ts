@@ -630,7 +630,12 @@ export function generateRoutingAlternatives(document:ProjectDocument,
       }
     }
     let lastNodes=0;
-    const pass=runRoutingPass(document,settings,obstacles,seed,starting,
+    // Search two practical elevations first, expanding to the user-set
+    // maximum only every third pass if the simpler construction cannot
+    // connect everything. This is a search priority, not a hard constraint.
+    const passSettings:RouteSettings=seed%3===2?settings:
+      {...settings,maxLevels:Math.min(settings.maxLevels,2)};
+    const pass=runRoutingPass(document,passSettings,obstacles,seed,starting,
       focusNet,passDeadline,(link,count,net,nodes)=>{
         currentLink=link;totalLinks=count;netId=net;
         expandedNodes+=Math.max(0,nodes-lastNodes);lastNodes=nodes;
