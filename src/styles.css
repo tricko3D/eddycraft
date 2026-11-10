@@ -158,6 +158,9 @@ button svg { flex: 0 0 auto; }
 .net-status.complete { color:#3a8064; }
 .tree-line.depth-3.net-pin { padding-left:56px;min-height:23px;
   gap:7px;font-size:10.5px; }
+.tree-line.depth-4.net-pin { padding-left:72px;min-height:22px;
+  gap:7px;font-size:10.5px; }
+.tree-line.depth-3.wire-entry {padding-left:39px;}
 .net-pin .tree-line-label { color:#6d7786; }
 .net-pin .tree-line-label strong { color:#3f5064;font-family:var(--mono); }
 .net-pin-dot { width:7px;height:7px;flex:0 0 7px;border-radius:50%;
