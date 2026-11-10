@@ -1440,3 +1440,63 @@ button.component-lock-icon:focus-visible {outline:2px solid #3478e8;outline-offs
 .wire-source-warning button {font:inherit;padding:6px 9px;border-radius:4px;
   color:#7c2530;background:#fff;border:1px solid #dfa2aa;cursor:pointer;}
 .wire-source-warning button:hover {background:#ffebec;}
+
+/* Phase 7 autorouting: manager controls remain within the existing CAD docks. */
+.routing-manager-form {display:flex;flex-direction:column;gap:0;padding:0 0 14px;}
+.route-section {border-bottom:1px solid var(--edge-soft);padding:12px 11px;display:flex;flex-direction:column;gap:9px;font-size:11px;}
+.route-section > strong {font-size:11px;color:#3d4b60;}
+.route-section .cad-select {width:100%;min-width:0;}
+.route-presets {display:grid;grid-template-columns:1fr 1fr;gap:6px;}
+.route-preset {min-height:40px;border:1px solid #d8dfe8;border-radius:4px;background:#fafbfc;color:#536072;
+  font-weight:650;font-size:10px;cursor:pointer;padding:8px 3px;}
+.route-preset:hover {background:#f2f6fc;}
+.route-preset.active {background:#e9f0fa;color:#28599a;border-color:#8badd8;}
+.route-disclosure {display:flex;align-items:center;gap:6px;border:0;padding:2px 0;
+  background:transparent;text-align:left;color:#445369;font-size:11px;font-weight:700;cursor:pointer;}
+.route-slider {display:block;padding:6px 0 4px;}
+.route-slider span {display:flex;justify-content:space-between;font-size:10px;color:#536071;}
+.route-slider span b {font-variant-numeric:tabular-nums;color:#455b75;}
+.route-slider input {display:block;width:100%;margin:9px 0 0;accent-color:#407abb;}
+.route-constraints {display:flex;flex-direction:column;gap:10px;}
+.route-constraints label {display:flex;flex-direction:column;gap:5px;font-size:10px;color:#536071;}
+.route-constraints input[type=number] {width:100%;padding:6px 8px;background:#fff;
+  border:1px solid #d7dfe8;border-radius:4px;color:#3d4d61;font-size:11px;}
+.route-reset {display:flex;gap:5px;align-items:center;border:0;background:transparent;
+  padding:5px 0;color:#426f9d;font-size:10px;cursor:pointer;}
+.route-manager-actions {padding:4px 11px 0;}
+.route-primary {display:flex;align-items:center;justify-content:center;gap:7px;width:100%;
+  min-height:34px;padding:8px 11px;background:#376fb4;color:#fff;border:1px solid #2c62a3;
+  border-radius:4px;font-size:11px;font-weight:700;cursor:pointer;}
+.route-primary:hover:not(:disabled){background:#285c9b;}
+.route-primary:disabled {opacity:.55;cursor:not-allowed;}
+.route-cache-note {padding:9px 11px;margin:7px 10px;border:1px solid #d8e3ee;
+  background:#f4f8fc;color:#546f88;border-radius:4px;font-size:10px;line-height:1.5;}
+.routing-results-scroll {padding:9px 9px 12px;}
+.route-empty {display:flex;flex-direction:column;align-items:flex-start;gap:7px;
+  padding:18px 8px;color:#728197;font-size:11px;}
+.route-empty strong {color:#3b4d65;}
+.route-empty p {margin:0;line-height:1.6;}
+.route-result-intro {font-size:10px;color:#6a798c;line-height:1.5;margin:1px 3px 10px;}
+.route-result-card {width:100%;display:flex;flex-direction:column;gap:10px;text-align:left;
+  padding:12px 10px;margin:0 0 7px;background:#fff;border:1px solid #d8dfe8;
+  border-radius:5px;cursor:pointer;color:#414d5f;}
+.route-result-card:hover {background:#f8fbff;border-color:#9fb6d4;}
+.route-result-card.selected {background:#f1f6fd;border-color:#4f83c5;box-shadow:inset 0 0 0 1px #4f83c5;}
+.route-result-title {display:flex;justify-content:space-between;align-items:center;font-size:11px;}
+.route-result-title svg {color:#3b79bd;}
+.route-result-measures {display:flex;justify-content:space-between;gap:5px;color:#6b788a;font-size:10px;}
+.route-result-measures b {display:block;color:#2c4057;font-size:14px;}
+.route-result-secondary {font-size:10px;color:#63758a;line-height:1.4;}
+.route-results-footer {padding:11px 10px;display:flex;flex-direction:column;gap:8px;
+  border-top:1px solid var(--edge);background:#f7f9fc;}
+.route-results-footer span {font-size:10px;color:#62758a;}
+.route-confirm-backdrop {position:fixed;inset:0;z-index:1000;background:#151e2d70;
+  display:flex;align-items:center;justify-content:center;padding:20px;}
+.route-confirm-card {width:min(440px,100%);background:#fff;border:1px solid #cbd5e1;border-radius:7px;
+  padding:20px 22px;box-shadow:0 12px 40px #16213750;color:#3d4b61;}
+.route-confirm-card h3 {font-size:15px;margin:0 0 12px;}
+.route-confirm-card p {font-size:12px;line-height:1.5;}
+.route-confirm-actions {display:flex;justify-content:flex-end;gap:8px;margin-top:15px;}
+.route-confirm-actions button {width:auto;min-height:32px;padding:7px 14px;border-radius:4px;
+  border:1px solid #b8c4d3;font-size:11px;cursor:pointer;}
+.route-confirm-actions button.route-primary {border-color:#2c62a3;}
