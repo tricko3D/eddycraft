@@ -114,5 +114,6 @@ Tools command and red/white wire rendering in the actual Windows UI.
   conductor's surface material; no second striped cylinder is drawn.
 
 New regression cases cover delete/reconnect, reassign-to-different-net,
-retention of warnings across unrelated source edits, and recovery layout.
+and retention of warnings across unrelated source edits. The recovery layout
+requires visual verification on Windows.
 **The branch changes still need a local Windows build and hands-on testing.**
