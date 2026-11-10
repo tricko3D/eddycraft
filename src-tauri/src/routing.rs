@@ -887,6 +887,14 @@ mod tests{
             .all(|p|(p[1]-y).abs()<EPS));
         assert!(full_valid(&r.boards,&[],&existing,&preferred,
             r.settings.clearance_mm));
+        let elevated=direct_at_level(&r.boards,&[],&existing,
+            &r.settings,&a,&b,0,"over",1).expect("higher straight route");
+        let mut comparison=request();
+        comparison.nets[0].groups=vec![vec![a.clone()],vec![b.clone()]];
+        let flat_score=assess(&comparison,&[Routed{net:0,wire:preferred}]).score;
+        let raised_score=assess(&comparison,&[Routed{net:0,wire:elevated}]).score;
+        assert!(flat_score<raised_score,
+            "a modest level-zero bend should rank ahead of an elevated crossing");
     }
     #[test] fn direct_route_is_collision_free(){
         let r=request();let w=straightforward(
