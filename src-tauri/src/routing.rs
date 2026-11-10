@@ -1003,6 +1003,22 @@ mod tests{
         assert!((rotated[0]-p[1]).abs()<EPS);
         assert!((rotated[1]+p[0]).abs()<EPS);
     }
+    #[test] fn native_diagnostics_reports_unconnected_groups_without_ts_solver(){
+        let req=request();
+        let empty=Candidate{
+            id:"unrouted".into(),wires:vec![],
+            stats:Stats{sides:0,levels:0,bends:0,transitions:0,
+                congestion:0.,length:0.,connected:0,unrouted:2},
+            score:2_000_000.,unrouted_nets:vec!["SIG".into()],
+            signature:"empty".into(),
+        };
+        let report=native_diagnostics(&req,&empty,"Test circuit",
+            serde_json::Value::Null);
+        assert_eq!(report["format"],"protocad-rust-route-diagnostics-v2");
+        assert_eq!(report["remainingAirwireCount"],2);
+        assert!(report["links"].as_array().is_some_and(|links|!links.is_empty()));
+        assert_eq!(report["document"]["name"],"Test circuit");
+    }
     #[test] fn same_height_bend_is_preferred_over_unnecessary_second_level(){
         let r=request();
         // A solder-side conductor across the direct corridor blocks the
