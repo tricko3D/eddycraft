@@ -45,7 +45,8 @@ import {ElectricalInspector} from './ElectricalInspector';
 import {RoutingManagerPanel,RoutingResultsPanel} from '../routing/RoutingPanels';
 import {DEFAULT_ROUTE_SETTINGS,physicalRoutingKey,
   candidateValid,routingScore,type RouteCandidate,type RouteSettings,
-  type RouteGeneration,type RouteProgress} from '../routing/autorouter';
+  type RouteProgress} from '../routing/autorouter';
+import {buildNativeRequest,acceptNativeCandidate,type NativeResult} from '../routing/native-autorouter';
 import {componentObstacles} from '../wiring/editor/component-obstacles';
 import type {RoutingDebugReport} from '../routing/route-diagnostics';
 import {SaveMergeReviewDialog} from './SaveMergeReviewDialog';
@@ -1469,13 +1470,12 @@ export function App() {
   const [routeSelectedId,setRouteSelectedId]=useState<string|null>(null);
   const [routeCommandConfirm,setRouteCommandConfirm]=useState<CommandId|'contextual-w'|null>(null);
   const routeGenerationRef=useRef(0);
-  const routeWorkerRef=useRef<Worker|null>(null);
   const diagnosticWorkerRef=useRef<Worker|null>(null);
   const [routeDiagnosticsBusy,setRouteDiagnosticsBusy]=useState(false);
   useEffect(()=>()=>{
-    routeWorkerRef.current?.terminate();
+    if(isTauri())void invoke('cancel_autorouter').catch(()=>undefined);
     diagnosticWorkerRef.current?.terminate();
-    routeWorkerRef.current=null;diagnosticWorkerRef.current=null;
+    diagnosticWorkerRef.current=null;
   },[]);
   const bypassRouteConfirmationRef=useRef(false);
   const rankedRouteCandidates=useMemo(()=>[...(routeRun?.candidates??[])].map(candidate=>({
@@ -1493,82 +1493,82 @@ export function App() {
       setNotice('Accept or discard the active edit mode before autorouting.');
       return;
     }
+    if(!isTauri()){
+      setRouteRun({key:routeKey,candidates:[],
+        reason:'Automatic routing runs in the Rust desktop backend. Launch ProtoCAD in Tauri.'});
+      return;
+    }
     const document=useEditor.getState().document;
+    const obstacles=componentObstacles(document);
     const settings=routeSettings;
     const generation=++routeGenerationRef.current;
-    routeWorkerRef.current?.terminate();
+    const {request,missingContacts}=buildNativeRequest(document,settings,obstacles,generation);
     setRouteBusy(true);
     setRouteProgress(null);
     setRouteSelectedId(null);
-    const worker=new Worker(new URL('../routing/autorouter.worker.ts',import.meta.url),
-      {type:'module'});
-    routeWorkerRef.current=worker;
-    const finish=()=>{
-      if(routeWorkerRef.current===worker)routeWorkerRef.current=null;
-      worker.terminate();
-      if(generation===routeGenerationRef.current)setRouteBusy(false);
+    const key=physicalRoutingKey(document);
+    const ingest=(incoming:RouteCandidate)=>{
+      const valid=acceptNativeCandidate(document,settings,incoming,obstacles);
+      if(!valid)return null;
+      setRouteRun(previous=>{
+        const entries=previous?.key===key?[...previous.candidates,valid]:[valid];
+        const unique=new Map<string,RouteCandidate>();
+        for(const candidate of entries)
+          if(!unique.has(candidate.signature))unique.set(candidate.signature,candidate);
+        const candidates=[...unique.values()]
+          .sort((a,b)=>a.stats.unrouted-b.stats.unrouted||a.score-b.score)
+          .slice(0,10);
+        return {key,candidates,reason:null};
+      });
+      setRouteSelectedId(previous=>previous??valid.id);
+      return valid;
     };
-    worker.onmessage=(event:MessageEvent<
-      {type:'complete';result:RouteGeneration}|
-      {type:'error';message:string}|
-      {type:'progress';progress:RouteProgress}|
-      {type:'candidate';candidate:RouteCandidate}>)=>{
-      if(generation!==routeGenerationRef.current){finish();return;}
-      if(event.data.type==='progress'){
-        setRouteProgress(event.data.progress);
-        return;
+    void (async()=>{
+      const unlisten:(()=>void)[]=[];
+      try{
+        const offProgress=await listen<{requestId:number;progress:RouteProgress}>(
+          'routing:native-progress',event=>{
+            if(generation!==routeGenerationRef.current||
+              event.payload.requestId!==generation)return;
+            setRouteProgress(event.payload.progress);
+          });
+        unlisten.push(offProgress);
+        const offCandidate=await listen<{requestId:number;candidate:RouteCandidate}>(
+          'routing:native-candidate',event=>{
+            if(generation!==routeGenerationRef.current||
+              event.payload.requestId!==generation)return;
+            ingest(event.payload.candidate);
+          });
+        unlisten.push(offCandidate);
+        if(generation!==routeGenerationRef.current)return;
+        const output=await invoke<NativeResult>('run_autorouter',{input:request});
+        if(generation!==routeGenerationRef.current)return;
+        const accepted=output.candidates.map(ingest).filter(Boolean);
+        setRouteRun(previous=>({
+          key,candidates:previous?.key===key?previous.candidates:accepted as RouteCandidate[],
+          reason:output.reason??(missingContacts.length
+            ?'Some nets have missing through-hole contacts: '+missingContacts.join(', ')
+            :null),
+        }));
+        if(accepted.length===0&&output.candidates.length>0)
+          setNotice('The native routes did not pass ProtoCAD physical validation. Use a new search or inspect logs.');
+      }catch(error){
+        if(generation===routeGenerationRef.current){
+          reportAppEvent('ERROR','rust-autorouting',error);
+          setRouteRun({key,candidates:[],
+            reason:'Native Rust autorouter error: '+
+              (error instanceof Error?error.message:String(error))});
+        }
+      }finally{
+        for(const release of unlisten)release();
+        if(generation===routeGenerationRef.current)setRouteBusy(false);
       }
-      if(event.data.type==='candidate'){
-        const candidate=event.data.candidate;
-        const key=physicalRoutingKey(document);
-        setRouteRun(previous=>{
-          const candidates=previous?.key===key
-            ?[...previous.candidates,candidate]:[candidate];
-          const unique=new Map<string,RouteCandidate>();
-          for(const item of candidates)unique.set(item.signature,item);
-          return {key,candidates:[...unique.values()].slice(0,30),
-            reason:null};
-        });
-        setRouteSelectedId(previous=>previous??candidate.id);
-        return;
-      }
-      if(event.data.type==='error'){
-        reportAppEvent('ERROR','autorouting-generation',event.data.message);
-        setRouteRun({key:physicalRoutingKey(document),candidates:[],
-          reason:event.data.message});
-      }else{
-        const result=event.data.result;
-
-        const key=physicalRoutingKey(document);
-        setRouteRun(previous=>{
-          const candidates=previous?.key===key
-            ?[...result.candidates,...previous.candidates]:result.candidates;
-          // Preserve alternatives from earlier runs for the same physical
-          // placement, with stable signatures and a bounded memory footprint.
-          const unique=new Map<string,RouteCandidate>();
-          for(const candidate of candidates)
-            if(!unique.has(candidate.signature))unique.set(candidate.signature,candidate);
-          return {key,candidates:[...unique.values()].slice(0,30),
-            reason:result.reason??null};
-        });
-        setRouteSelectedId(result.candidates[0]?.id??null);
-      }
-      finish();
-    };
-    worker.onerror=(error)=>{
-      if(generation===routeGenerationRef.current){
-        reportAppEvent('ERROR','autorouting-worker',error.message);
-        setRouteRun({key:physicalRoutingKey(document),candidates:[],
-          reason:'Routing worker failed. Review the application log.'});
-      }
-      finish();
-    };
-    worker.postMessage({document,settings,obstacles:componentObstacles(document)});
-  },[routeSettings,setNotice]);
+    })();
+  },[routeSettings,routeKey,setNotice]);
   const cancelRouteGeneration=useCallback(()=>{
     ++routeGenerationRef.current;
-    routeWorkerRef.current?.terminate();
-    routeWorkerRef.current=null;
+    if(isTauri())void invoke('cancel_autorouter').catch(error=>
+      reportAppEvent('ERROR','rust-autorouting-cancel',error));
     setRouteBusy(false);
   },[]);
   const copyRoutingDiagnostics=useCallback(()=>{
