@@ -10,8 +10,8 @@ export interface RecoveryEntry {
   bytes:number;
 }
 
-// Serialize writes and deletes, so an in-flight older snapshot cannot
-// resurrect a recovery file after a successful manual Save.
+// Serialize private recovery writes and individual snapshot deletions.
+// A user-discarded restore point cannot be resurrected by an older queued write.
 let recoveryOperations:Promise<void>=Promise.resolve();
 function enqueue(operation:()=>Promise<void>):Promise<void>{
   const request=recoveryOperations.catch(()=>undefined).then(operation);
