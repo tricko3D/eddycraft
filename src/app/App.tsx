@@ -47,6 +47,7 @@ import {DEFAULT_ROUTE_SETTINGS,physicalRoutingKey,
   candidateValid,routingScore,type RouteCandidate,type RouteSettings,
   type RouteGeneration,type RouteProgress} from '../routing/autorouter';
 import {componentObstacles} from '../wiring/editor/component-obstacles';
+import type {RoutingDebugReport} from '../routing/route-diagnostics';
 import {SaveMergeReviewDialog} from './SaveMergeReviewDialog';
 import {DiscardChangesDialog} from './DiscardChangesDialog';
 import {requiresDiscardConfirmation} from './discard-confirmation';
@@ -1469,7 +1470,13 @@ export function App() {
   const [routeCommandConfirm,setRouteCommandConfirm]=useState<CommandId|'contextual-w'|null>(null);
   const routeGenerationRef=useRef(0);
   const routeWorkerRef=useRef<Worker|null>(null);
-  useEffect(()=>()=>{routeWorkerRef.current?.terminate();routeWorkerRef.current=null;},[]);
+  const diagnosticWorkerRef=useRef<Worker|null>(null);
+  const [routeDiagnosticsBusy,setRouteDiagnosticsBusy]=useState(false);
+  useEffect(()=>()=>{
+    routeWorkerRef.current?.terminate();
+    diagnosticWorkerRef.current?.terminate();
+    routeWorkerRef.current=null;diagnosticWorkerRef.current=null;
+  },[]);
   const bypassRouteConfirmationRef=useRef(false);
   const rankedRouteCandidates=useMemo(()=>[...(routeRun?.candidates??[])].map(candidate=>({
     ...candidate,score:routingScore(candidate.stats,routeSettings.weights),
@@ -1564,6 +1571,59 @@ export function App() {
     routeWorkerRef.current=null;
     setRouteBusy(false);
   },[]);
+  const copyRoutingDiagnostics=useCallback(()=>{
+    if(!routePreview){
+      setNotice('Select a valid routing alternative before exporting diagnostics.');
+      return;
+    }
+    const currentDocument=useEditor.getState().document;
+    const candidate=routePreview;
+    diagnosticWorkerRef.current?.terminate();
+    setRouteDiagnosticsBusy(true);
+    const worker=new Worker(new URL('../routing/autorouter.worker.ts',import.meta.url),
+      {type:'module'});
+    diagnosticWorkerRef.current=worker;
+    const done=()=>{
+      worker.terminate();
+      if(diagnosticWorkerRef.current===worker){
+        diagnosticWorkerRef.current=null;
+        setRouteDiagnosticsBusy(false);
+      }
+    };
+    worker.onmessage=(event:MessageEvent<
+      {type:'diagnostics';report:RoutingDebugReport}|{type:'error';message:string}>)=>{
+      if(diagnosticWorkerRef.current!==worker)return;
+      done();
+      if(event.data.type==='error'){
+        reportAppEvent('ERROR','autorouting-diagnostics',event.data.message);
+        setNotice('Routing diagnostic failed: '+event.data.message);
+        return;
+      }
+      const contents=JSON.stringify(event.data.report,null,2);
+      const fallbackDownload=()=>{
+        const blob=new Blob([contents],{type:'application/json'});
+        const url=URL.createObjectURL(blob);
+        const link=document.createElement('a');
+        link.href=url;link.download='protocad-p7-route-diagnostics.json';
+        document.body.appendChild(link);link.click();link.remove();
+        window.setTimeout(()=>URL.revokeObjectURL(url),10000);
+        setNotice('Diagnostic report prepared as JSON. Send the file to review failed routes.');
+      };
+      if(navigator.clipboard?.writeText){
+        void navigator.clipboard.writeText(contents)
+          .then(()=>setNotice('Routing diagnostics copied. Paste the JSON into the chat.'))
+          .catch(fallbackDownload);
+      }else fallbackDownload();
+    };
+    worker.onerror=error=>{
+      reportAppEvent('ERROR','autorouting-diagnostics',error.message);
+      done();
+      setNotice('Routing diagnostic worker failed: '+error.message);
+    };
+    worker.postMessage({kind:'diagnose',document:currentDocument,
+      settings:routeSettings,candidate,
+      obstacles:componentObstacles(currentDocument),progress:routeProgress});
+  },[routePreview,routeSettings,routeProgress,setNotice]);
   const applySelectedRoute=useCallback(()=>{
     if(!routePreview)return false;
     const accepted=useEditor.getState().applyRoutingCandidate(routePreview);
@@ -2471,6 +2531,8 @@ export function App() {
                   onApply={applySelectedRoute} onGenerate={startRouteGeneration}
                   busy={routeBusy} reason={routeRun?.reason??null}
                   progress={routeProgress}
+                  onDiagnostics={copyRoutingDiagnostics}
+                  diagnosticsBusy={routeDiagnosticsBusy}
                   stale={Boolean(routeRun&&routeRun.key!==routeKey)||
                     Boolean(activeRoute&&!routePreviewValid)}/>}
             </div>
