@@ -152,16 +152,23 @@ export function WireSegment({
         <meshBasicMaterial color="#fff" transparent opacity={0}
           depthWrite={false} colorWrite={false}/>
       </mesh>
+      {/* A source-warning wire uses the striped shader as its actual
+          single surface, not a second cylinder layered over the original.
+          Otherwise the two surfaces can look like overlapping wires. */}
       <mesh raycast={()=>null} scale={[radius, transform.length, radius]}>
         <cylinderGeometry args={[1, 1, 1, 16]} />
-        <WireSurfaceMaterial displayStyle={displayStyle} color={color}/>
+        {mismatch?<shaderMaterial
+          vertexShader={HATCH_VERTEX} fragmentShader={SOURCE_WARNING_FRAGMENT}
+          uniforms={{ uLengthMm: { value: transform.length } }}
+          depthTest depthWrite side={THREE.FrontSide}
+        />:<WireSurfaceMaterial displayStyle={displayStyle} color={color}/>}
       </mesh>
-      {(construction || mismatch) && (
+      {construction && !mismatch && (
         <mesh raycast={()=>null}
           scale={[radius * 1.025, transform.length, radius * 1.025]} renderOrder={3}>
           <cylinderGeometry args={[1, 1, 1, 24]} />
           <shaderMaterial
-            vertexShader={HATCH_VERTEX} fragmentShader={mismatch?SOURCE_WARNING_FRAGMENT:HATCH_FRAGMENT}
+            vertexShader={HATCH_VERTEX} fragmentShader={HATCH_FRAGMENT}
             uniforms={{ uLengthMm: { value: transform.length } }}
             transparent depthWrite={false} depthTest side={THREE.FrontSide}
           />
