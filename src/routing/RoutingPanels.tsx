@@ -207,7 +207,7 @@ export function RoutingResultsPanel({candidates,selectedId,onSelect,onApply,onGe
           {candidate.unroutedNets.length>0&&<span className="route-result-secondary">
             Remaining nets: {candidate.unroutedNets.slice(0,3).map(displayKiCadNetName).join(', ')}
             {candidate.unroutedNets.length>3?' +'+(candidate.unroutedNets.length-3)+' more':''}
-          </span>
+          </span>}
         </button>)}
       </>}
     </div>
