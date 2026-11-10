@@ -658,6 +658,25 @@ pub fn solve(input:Request,app:AppHandle,token:Arc<AtomicU64>,run_id:u64)->Resul
     }
 }
 
+/// Tauri-managed cancellation token. Re-running or cancelling invalidates
+/// every worker from the old search. No TS worker performs routing.
+#[derive(Default)]
+pub struct RoutingRuntime{generation:Arc<AtomicU64>}
+
+#[tauri::command]
+pub async fn run_autorouter(app:AppHandle,runtime:tauri::State<'_,RoutingRuntime>,
+    input:Request)->Result<ResultSet,String>{
+    let token=runtime.generation.clone();
+    let run_id=token.fetch_add(1,Ordering::SeqCst)+1;
+    tauri::async_runtime::spawn_blocking(move||
+        solve(input,app,token,run_id))
+        .await.map_err(|e|format!("Native routing worker failed: {e}"))
+}
+#[tauri::command]
+pub fn cancel_autorouter(runtime:tauri::State<'_,RoutingRuntime>){
+    runtime.generation.fetch_add(1,Ordering::SeqCst);
+}
+
 #[cfg(test)]
 mod tests{
     use super::*;
