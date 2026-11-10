@@ -8,6 +8,7 @@ import {anchorForHole,anchorPoint,connectToHole,joinOpenWireEnds,detachConnected
 import {validateConductorGeometry,validateBoardGeometry} from './collisions';
 import {orthogonal,closestSegmentDistance} from './geometry';
 import {signedElevationLevels} from './segments';
+import {extrudeWire} from './routing';
 
 const project=createDocument();
 const board=assemblyBoards(project)[0];
@@ -177,5 +178,24 @@ describe('V2 pure wire geometry and connections',()=>{
     expect(signedElevationLevels(1.32,.54)).toBe(2);
     expect(signedElevationLevels(-1.32,.54)).toBe(-2);
     expect(signedElevationLevels(0,.54)).toBe(0);
+  });
+});
+
+describe('drag-to-hole solder termination',()=>{
+  it('terminates a top-face wire when dragging the tip down into a drilled hole',()=>{
+    const source=origin(5,5);
+    const [x,,z]=boardHoleWorld(board,{row:5,column:5});
+    const [targetX]=boardHoleWorld(board,{row:5,column:8});
+    const route:PhysicalWire={...source,points:[
+      [x,.06,z],[x,3,z],[targetX,3,z],
+    ]};
+    const result=extrudeWire(project,route,[0,-1,0],7,[]);
+    expect(result.error).toBeNull();
+    expect(result.wire?.end).toEqual({kind:'connected',
+      anchor:anchorForHole(project,{row:5,column:8,side:'top'})});
+    expect(result.wire?.points.at(-1)).toEqual([
+      targetX,.06,z,
+    ]);
+    expect(validateBoardGeometry(project,result.wire!)).toEqual([]);
   });
 });
