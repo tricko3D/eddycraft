@@ -1,95 +1,91 @@
 # Phase 6: KiCad synchronization and recovery
 
-> Development checkpoint, 10 November 2026. Phase 5 is owner-accepted. This
-> document describes the Phase 6 working branch, not native acceptance or a
-> release. Target base: `dev`, work branch: `phase6-kicad-sync`.
+> Development branch, 10 November 2026. Target: dev. PR #22 is a draft
+> until native Windows/macOS acceptance. Phase 5 is owner-accepted.
 
-## Data ownership
+## Ownership and synchronization
 
-- KiCad remains read-only. Rust imports the full schematic with its established
-  `import_kicad_project` command; no code in this phase writes KiCad sources.
-- `ProjectDocument` remains the sole authority for assembly state. No duplicate
-  board, placement, conductor or connectivity graph is introduced.
-- `compareKiCadSources` is pure. Its proposal is not document history.
-- An accepted, conflict-free proposal is one immutable, undoable store revision.
-  Existing board instances, component placement data, assignments, wire paths,
-  solder junctions and net display colors are unchanged.
-- Rejecting the review has no write side effects. A stale review cannot apply.
+KiCad remains read-only. All import/reimport goes through the existing native
+KiCad importer. The ProjectDocument retains authority for boards, assignments,
+placements, wires and solder. No physical wire is deleted during source sync.
 
-## Source detection
+The native watcher scans local .kicad_pro/.kicad_sch/footprint/model files
+and waits for stable changes. Externally located library dependencies remain
+a known limitation. Manual synchronization is exposed in BOTH the Tools
+ribbon and the application's top **Tools > Check KiCad Changes** menu. A
+no-op reimport produces a toast rather than a review.
 
-`src-tauri/src/kicad/watch.rs` owns native observation. It scans candidate KiCad
-schematic/project/footprint/model inputs within the project directory, hashes
-small files by content and observes metadata for large model files. Two stable
-polls are required before a `kicad-source-changed` event is emitted. A
-generation lease prevents an old project's cleanup from stopping a newer
-watcher. Opening a project starts watching; replacing it stops watching.
-The Tools command **Check KiCad Changes** is a manual fallback.
+The review compares stable component IDs, changed pin/net membership,
+footprint geometry, and sheets. Every accepted update is a single undoable
+transaction, with explicit stale-review rejection.
 
-The watcher is not a guarantee of complete external-library coverage: KiCad
-footprint libraries and models resolved outside the project directory require
-additional dependency tracking. A touched file that makes no observable change
-to the imported snapshot produces no review.
+### Physical conflicts
 
-## Comparison and transaction
+Removed components with physical placements or board assignments, and changed
+footprints used by placed parts, require a per-conflict choice in the review.
+**Unplace affected components** explicitly approves removing the specified
+placements/assignments in the same transaction as the KiCad change. This
+never removes physical wires; Undo restores the previous document. The
+choice must be made for every affected conflict. Duplicate source identities
+or a different KiCad source path remain blocking until corrected at source.
 
-Stable KiCad component instance IDs identify components; references are labels
-and can change. The comparator reviews:
-- component addition, removal, reference, value, footprint library identity,
-  sheet path;
-- changed pin-number-to-net membership and resulting net membership;
-- physical footprint geometry/model data indexed by imported footprint ID;
-- schematic sheet artwork and symbol mapping.
+This is a destructive-to-placement but user-authorized resolution. Keeping
+removed KiCad components as independent local/orphaned physical parts is not
+implemented yet and must not be implied by the review.
 
-Physical blockers include removed placed/assigned components, changed footprint
-identity/geometry used by placed parts, duplicate instance IDs or an unrelated
-source path. They appear with explicit explanations; **Accept is disabled**.
-The user must reject, resolve the physical work in the editor and check again.
+### Red/white physical wire warnings
 
-Netlist changes which do not invalidate physical identity may be accepted,
-after which Phase 5 electrical diagnostics recompute for the new source.
+If a previously attached KiCad pad/net contact disappears or changes after a
+source update, the affected existing physical wires retain their geometry and
+are annotated in ProjectDocument as source mismatches. The 3D renderer shows
+red/white helical stripes regardless of normal net color. Selecting a flagged
+wire opens an explanatory warning in the Electrical Inspector; **Mark wire
+reviewed** explicitly clears the annotation as an undoable document revision.
+Simply moving a wire bend does not silently clear the warning, while deleting
+the actual wire deletes its annotation. These annotations mark changed
+historical expectations, not a complete formal wiring correctness proof.
 
-## Recovery
+## Recovery history
 
-Existing private files under app-data `recovery/` are discoverable at startup.
-The user can explicitly restore or discard each entry. Native reads validate
-the project ID, supported schema and size. Discard removes the private copy,
-not a manually saved `.protocad` file. Recovery restoration sets no saved
-project path and marks the document dirty, making the next Save an explicit
-Save As. Successful manual saves discard their matching recovery copy, with
-writes/deletes serialized so stale writes cannot race cleanup.
+The welcome dialog has three fixed choices: New, Open, and **Recover a
+Previous Save**. Recovery history is a separate scrollable view grouped by
+ProtoCAD project UUID and displayed project name; no KiCad source or KiCad ID
+is required to restore a standalone ProtoCAD assembly.
 
-The recovery JSON intentionally does not embed the manually saved path.
-Consequently the startup UI cannot yet compare each snapshot directly with
-its last saved file. Recovery entries are shown conservatively, and the user
-chooses whether to restore.
+Native snapshots remain private under app-data/recovery/, **not** in manually
+saved .protocad files. Autosaves debounce document revisions and coalesce
+updates into a two-minute bucket, preserving earlier buckets as independent
+history entries. Every successful manual Save additionally requests a distinct
+timestamped checkpoint. Native listing and writes delete entries whose file
+modification time is older than seven days. A user can discard an individual
+snapshot without touching any manually saved assembly.
 
-## Verification state and acceptance
+Snapshot names embed the ProtoCAD document ID, not a KiCad identity.
+Reading validates filename/project ID, schema and size. Restore sets the
+project path to null and forces dirty Save As, so saving the recovered
+assembly cannot automatically overwrite the previously saved original.
+Manual Save no longer deletes all recovery history. Recovery JSON never
+contains the original native save path; comparison against the last saved
+project is therefore still not implemented.
 
-Automated cases are added in `src/domain/kicad-sync.test.ts`,
-`src/app/phase6-store.test.ts` and Rust recovery/watcher tests. They cover
-stable IDs, additions/deletions, footprint conflicts, net changes, no-op imports,
-undo/redo, project preservation and recovery discovery.
+## Verification
 
-These tests have **not** yet been executed in a full native development
-environment by this checkpoint. Run the repository's existing
-`npm run test:local` and verify the Windows and macOS Tauri builds before
-considering merge.
+The user's first Windows local verification at commit 2d5b811 reported
+442/442 Vitest tests, 42/42 Rust tests and 11/11 tooling tests passing;
+TypeScript and build both failed on the missing Cancel dialog label.
+That specific typing issue was corrected in commit 0ffc07d.
 
-Native acceptance should include: edit a loaded KiCad schematic, wait for the
-review, reject without state changes, accept a safe change with a single Undo,
-repeat while a component is physically placed/wired, verify a blocking
-footprint change, check missing/renamed source files and rapid multi-file
-writes, confirm a full crash-restart restore flow and Save As behavior.
+Additional Phase 6 tests now cover explicit unplacement, mismatched wire
+annotation, standalone recovery and undoable acknowledgement. Rust tests
+cover distinct manual checkpoints and independent project IDs. **These
+new commits have not yet been run in a native build.** Re-run
+npm run test:local and test the recovery history, conflict review, manual
+Tools command and red/white wire rendering in the actual Windows UI.
 
-### Known remaining work
+### Still outstanding
 
-1. Track external KiCad footprint/model dependencies rather than only local
-   project-directory inputs.
-2. Handle conflicted source changes with richer guided resolution, including
-   preserving orphaned physical parts if an explicit detachment workflow is
-   desired.
-3. Improve saved-project comparison for recovered snapshots, while keeping
-   manual file paths private and never auto-overwriting them.
-4. Native compile, unit/integration tests, and hands-on acceptance on Windows
-   and macOS.
+- Monitor external KiCad libraries and model files outside project tree.
+- Preserve removed KiCad parts as detached local physical entities if desired.
+- Compare private restore points with the user's last manually saved file
+  without creating unsafe automatic overwrites.
+- Native test and owner acceptance on Windows and macOS before merge.
