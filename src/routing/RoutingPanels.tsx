@@ -329,7 +329,7 @@ export function RoutingResultsPanel({candidates,selectedId,onSelect,onApply,onGe
       </span>}
       <button type="button" className="route-diagnostics-action"
         disabled={diagnosticsBusy||stale} onClick={onDiagnostics}>
-        {diagnosticsBusy?'Checking remaining links…':'Copy diagnostic report'}
+        {diagnosticsBusy?'Checking remaining links…':'Save diagnostic report…'}
       </button>
       <button type="button" className="route-primary" disabled={busy||stale}
         onClick={onApply}>{selected.stats.unrouted>0?'Apply partial routing':'Apply complete routing'}</button>
