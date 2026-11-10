@@ -76,6 +76,8 @@ export const DEFAULT_ROUTE_SETTINGS:RouteSettings={
  * proposal against the live conductors before preview or application. */
 export function physicalRoutingKey(document:ProjectDocument):string {
   return JSON.stringify({
+    // Keep alternatives from an older solver out of this iteration's cache.
+    solverVersion:'p7-connectivity-v2',
     id:document.id,boards:assemblyBoards(document),placements:document.placements,
     components:document.kicad?.components.map(c=>[c.id,c.pins,c.footprint]),
     footprints:document.kicad?.footprints,
