@@ -1457,6 +1457,19 @@ export const useEditor = create<EditorState>((set, get) => ({
     const wire=state.document.wires.find(w=>w.id===state.activeWireId);
     const anchor=anchorForHole(state.document,hole);
     if(!wire||!anchor||wire.end.kind!=='open')return false;
+    const reserved=state.document.wires.some(other=>{
+      if(other.id===wire.id)return false;
+      const same=(candidate:typeof anchor)=>
+        candidate.boardId===anchor.boardId&&candidate.face===anchor.face&&
+        candidate.hole.column===anchor.hole.column&&
+        candidate.hole.row===anchor.hole.row;
+      return same(other.start)||
+        (other.end.kind==='connected'&&same(other.end.anchor));
+    });
+    if(reserved){
+      set({notice:'This drilled hole already has a wire on this face.'});
+      return false;
+    }
     const last=wire.points.at(-1)!,before=wire.points.at(-2)!;
     const heading=Math.abs(last[2]-before[2])>Math.abs(last[0]-before[0])
       ?'z' as const:'x' as const;
