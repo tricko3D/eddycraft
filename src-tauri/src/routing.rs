@@ -647,7 +647,7 @@ fn bridge_route(input:&Request,occupied:&[Wire],from:&Anchor,to:&Anchor,
                     vec![],id,input.settings.diameter_mm)
             }else{
                 let mut settings=input.settings.clone();
-                settings.side=if face==Face::Top{"top"}else{"bottom"}.to_owned();
+                settings.side=(if face==Face::Top{"top"}else{"bottom"}).to_owned();
                 if quick {
                     quick_route(&input.boards,&input.obstacles,occupied,
                         &settings,from,&neighbour,seed,id)
