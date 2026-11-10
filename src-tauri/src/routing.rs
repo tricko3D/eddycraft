@@ -834,6 +834,174 @@ fn candidate(p:&Plan,seed:u64)->Candidate{
         stats:p.stats.clone(),score:p.score,unrouted_nets:p.unrouted_nets.clone(),
         signature:p.signature.clone()}
 }
+// A route starts as an electrical tree, not as a sequence of wire guesses.
+// Terminal nodes represent whole electrically connected groups; fork nodes
+// represent deliberate shared physical contacts on unused board pads.
+#[derive(Clone)]
+struct TopologyNode {
+    net:usize,
+    anchors:Vec<Anchor>,
+    terminal:bool,
+}
+#[derive(Clone,Copy)]
+struct TopologyEdge {net:usize,a:usize,b:usize}
+#[derive(Clone,Default)]
+struct Topology {
+    nodes:Vec<TopologyNode>,
+    edges:Vec<TopologyEdge>,
+}
+fn topo_root(parent:&[usize],mut i:usize)->usize{
+    while parent[i]!=i{i=parent[i]}
+    i
+}
+fn planar_distance(boards:&[Board],a:&Anchor,b:&Anchor)->f64{
+    match (anchor_point(boards,a),anchor_point(boards,b)){
+        (Some(a),Some(b))=>(a[0]-b[0]).abs()+(a[2]-b[2]).abs(),
+        _=>f64::INFINITY,
+    }
+}
+fn node_distance(boards:&[Board],a:&TopologyNode,b:&TopologyNode)->f64{
+    a.anchors.iter().flat_map(|x|b.anchors.iter().map(move |y|
+        planar_distance(boards,x,y))).fold(f64::INFINITY,f64::min)
+}
+fn closest_pair(boards:&[Board],a:&TopologyNode,b:&TopologyNode)
+    ->Option<(Anchor,Anchor)>{
+    let mut best:Option<(f64,Anchor,Anchor)>=None;
+    for x in &a.anchors{
+        for y in &b.anchors{
+            if x.board_id!=y.board_id{continue}
+            let cost=planar_distance(boards,x,y);
+            if best.as_ref().is_none_or(|(v,_,_)|cost<*v){
+                best=Some((cost,x.clone(),y.clone()));
+            }
+        }
+    }
+    best.map(|(_,a,b)|(a,b))
+}
+fn reserved_pad(a:&Anchor)->(String,usize,usize){
+    (a.board_id.clone(),a.hole.column,a.hole.row)
+}
+fn fork_pad(input:&Request,a:&Anchor,b:&Anchor,seed:u64,
+    reserved:&HashSet<(String,usize,usize)>)->Option<Anchor>{
+    if a.board_id!=b.board_id{return None}
+    let board=input.boards.iter().find(|board|board.id==a.board_id)?;
+    let p=board.xz(&a.hole);let q=board.xz(&b.hole);
+    let (wx,wz)=((p[0]+q[0])*0.5,(p[1]+q[1])*0.5);
+    let (dx,dz)=(wx-board.position_mm[0],wz-board.position_mm[1]);
+    let (lx,lz)=match board.rotation_quarter_turns%4{
+        1=>(-dz,dx),2=>(-dx,-dz),3=>(dz,-dx),_=>(dx,dz),
+    };
+    let column=(lx/board.pitch_mm+(board.columns as f64-1.)*0.5).round() as isize;
+    let row=(lz/board.pitch_mm+(board.rows as f64-1.)*0.5).round() as isize;
+    let mut possible=Vec::<(f64,Anchor)>::new();
+    for radius in [3isize,7]{
+        for dr in -radius..=radius{
+            for dc in -radius..=radius{
+                let col=column+dc;let r=row+dr;
+                if col<0||r<0||col>=board.columns as isize||
+                    r>=board.rows as isize{continue}
+                let site=Anchor{board_id:board.id.clone(),
+                    hole:Hole{column:col as usize,row:r as usize},face:Face::Bottom};
+                let key=reserved_pad(&site);
+                if reserved.contains(&key)||
+                    input.pin_pads.iter().any(|pad|
+                        pad.board_id==site.board_id&&pad.hole==site.hole)||
+                    input.existing_wires.iter().any(|wire|
+                        wire.anchors().iter().any(|anchor|anchor_eq(anchor,&site))){continue}
+                let pos=board.xz(&site.hole);
+                let mut cost=(pos[0]-wx).abs()+(pos[1]-wz).abs();
+                let y=-board.thickness_mm-0.06;
+                if input.obstacles.iter().any(|obs|
+                    pos[0]>=obs.min[0]-0.5&&pos[0]<=obs.max[0]+0.5&&
+                    pos[1]>=obs.min[2]-0.5&&pos[1]<=obs.max[2]+0.5&&
+                    y>=obs.min[1]-0.5&&y<=obs.max[1]+0.5){cost+=board.pitch_mm*20.}
+                possible.push((cost,site));
+            }
+        }
+        if possible.len()>=4{break}
+    }
+    possible.sort_by(|a,b|a.0.total_cmp(&b.0));
+    possible.dedup_by(|a,b|anchor_eq(&a.1,&b.1));
+    let sample=possible.len().min(4);
+    if sample==0{None}else{Some(possible[(seed as usize)%sample].1.clone())}
+}
+fn plan_topology(input:&Request,seed:u64)->Topology{
+    let mut result=Topology::default();
+    let mut reserved=HashSet::<(String,usize,usize)>::new();
+    for (net_index,net) in input.nets.iter().enumerate(){
+        let mut terminals=Vec::new();
+        for group in &net.groups{
+            if group.is_empty(){continue}
+            let index=result.nodes.len();
+            result.nodes.push(TopologyNode{
+                net:net_index,anchors:group.clone(),terminal:true,
+            });
+            terminals.push(index);
+        }
+        if terminals.len()<2{continue}
+        let mode=seed%6;
+        let mut pending=terminals.clone();
+        let mut hubs=Vec::new();
+        let mut created=0usize;
+        // Place physical forks BEFORE searching any conductor. In particular,
+        // they are not contingent on a successful solder-bridge wire.
+        if mode!=0&&terminals.len()>=3{
+            while pending.len()>2{
+                let position=((seed as usize).wrapping_add(created*7))%pending.len();
+                let left=pending.remove(position);
+                let mut choices=pending.iter().enumerate().filter_map(|(index,&right)|{
+                    closest_pair(&input.boards,&result.nodes[left],&result.nodes[right])
+                        .map(|(a,b)|(node_distance(&input.boards,
+                            &result.nodes[left],&result.nodes[right]),index,right,a,b))
+                }).collect::<Vec<_>>();
+                choices.sort_by(|a,b|a.0.total_cmp(&b.0));
+                if choices.is_empty(){hubs.push(left);continue}
+                let choice=((seed as usize/6)+created)%choices.len().min(3);
+                let (_,position,right,a,b)=choices.remove(choice);
+                let Some(site)=fork_pad(input,&a,&b,seed+created as u64,
+                    &reserved)else{hubs.push(left);continue};
+                pending.remove(position);
+                reserved.insert(reserved_pad(&site));
+                let fork=result.nodes.len();
+                result.nodes.push(TopologyNode{
+                    net:net_index,anchors:vec![site],terminal:false,
+                });
+                result.edges.push(TopologyEdge{net:net_index,a:left,b:fork});
+                result.edges.push(TopologyEdge{net:net_index,a:right,b:fork});
+                hubs.push(fork);
+                created+=1;
+                if mode==1&&created>=1{break}
+                if mode==3&&created>=terminals.len()/5+1{break}
+            }
+        }
+        hubs.extend(pending);
+        // Kruskal backbone with physical fork capacity included in its node
+        // degree. Every terminal group belongs to exactly one planned tree.
+        let mut degree=vec![0usize;result.nodes.len()];
+        for edge in result.edges.iter().filter(|e|e.net==net_index){
+            degree[edge.a]+=1;degree[edge.b]+=1;
+        }
+        let mut candidate_edges=Vec::<(f64,usize,usize)>::new();
+        for (i,&a) in hubs.iter().enumerate(){
+            for &b in hubs.iter().skip(i+1){
+                let dist=node_distance(&input.boards,&result.nodes[a],&result.nodes[b]);
+                if !dist.is_finite(){continue}
+                let jitter=((seed.wrapping_mul(37)+a as u64*17+b as u64*23)%31)
+                    as f64*0.05;
+                candidate_edges.push((dist+jitter,a,b));
+            }
+        }
+        candidate_edges.sort_by(|a,b|a.0.total_cmp(&b.0));
+        let mut parent=(0..result.nodes.len()).collect::<Vec<_>>();
+        for (_,a,b) in candidate_edges{
+            let ra=topo_root(&parent,a);let rb=topo_root(&parent,b);
+            if ra==rb||degree[a]>=4||degree[b]>=4{continue}
+            result.edges.push(TopologyEdge{net:net_index,a,b});
+            parent[rb]=ra;degree[a]+=1;degree[b]+=1;
+        }
+    }
+    result
+}
 fn pairs(net:&Net,parents:&[usize])->Vec<(usize,usize,Anchor,Anchor,f64)>{
     let root=|mut i:usize|{while parents[i]!=i{i=parents[i]};i};
     let mut result=Vec::new();
