@@ -1,5 +1,6 @@
 import type {KiCadComponent, KiCadImport, ProjectDocument} from './document';
 import {isRoutableKiCadNet} from './kicad-nets';
+import {analyzeElectrical} from './electrical';
 
 /** A source-only comparison. The editable physical assembly is never touched
  * while a proposal is prepared or reviewed. */
@@ -13,6 +14,8 @@ export interface KiCadSourceChange {
   detail: string;
   /** A loss of identity/physical contact that requires manual resolution. */
   conflict?: string;
+  /** Specific physical components the user can explicitly unplace to resolve. */
+  affectedComponentIds?: string[];
 }
 export interface KiCadSourceDiff {
   changes: KiCadSourceChange[];
@@ -85,7 +88,8 @@ export function compareKiCadSources(
         label:component.reference+' ('+component.value+')',
         detail:removed?'Removed from KiCad':'Added to KiCad',
         ...(removed&&(placed.has(id)||assigned.has(id))?{
-          conflict:'This component has a physical placement or board assignment. Its work cannot be silently removed.',
+          conflict:'This component has a physical placement or board assignment. Unplacing it is an explicit, undoable choice.',
+          affectedComponentIds:[id],
         }:{}),
       });
       continue;
@@ -98,7 +102,7 @@ export function compareKiCadSources(
         id:'component:'+id,entity:'component',kind:'modified',
         label:old.reference+(old.reference===current.reference?'':' → '+current.reference),
         detail:'Changed: '+fields.join(', '),
-        ...(unsafe?{conflict:'A placed component changed footprint identity. Verify or unplace it before importing.'}:{}),
+        ...(unsafe?{conflict:'A placed component changed footprint identity. Unplace it to accept the new footprint.',affectedComponentIds:[id]}:{}),
       });
     }
     const oldPins=pins(old),newPins=pins(current);
@@ -129,7 +133,8 @@ export function compareKiCadSources(
       label:id,
       detail:'Physical footprint geometry or 3D model data changed.',
       ...(impacted.length?{
-        conflict:'Placed components use this footprint. Preserve their existing geometry until reviewed and unplaced.',
+        conflict:'Placed components use this footprint. Unplace them explicitly to adopt the new geometry.',
+        affectedComponentIds:[...new Set(impacted.map(c=>c.id))],
       }:{}),
     });
   }
@@ -161,17 +166,57 @@ export function compareKiCadSources(
   return {changes,conflicts:changes.filter(change=>Boolean(change.conflict))};
 }
 
-/** One atomic document replacement; history is owned by the editor store.
- * A rejected/conflicted proposal leaves the original document unchanged.
- * Physical placements, boards, wires, junctions and display preferences are
- * intentionally preserved by reference, never recreated from the KiCad import.
+/** Source synchronization is one history entry. The editor may explicitly
+ * resolve specific physical conflicts by unplacing affected components.
+ * No placement or assignment is dropped unless each conflicting change was
+ * acknowledged in the review UI. Physical wires are never deleted.
  */
-export function applyKiCadSource(project:ProjectDocument,refreshed:KiCadImport):ProjectDocument{
+export function applyKiCadSource(
+  project:ProjectDocument,refreshed:KiCadImport,unplaceForConflicts:readonly string[]=[],
+):ProjectDocument{
   if(!project.kicad)throw new Error('This project has no KiCad source.');
   const proposal=compareKiCadSources(project.kicad,refreshed,project);
-  if(proposal.conflicts.length){
+  const acknowledged=new Set(unplaceForConflicts);
+  if(proposal.conflicts.some(change=>
+    !acknowledged.has(change.id)||!change.affectedComponentIds?.length)){
     throw new Error('Resolve '+proposal.conflicts.length+
       ' physical synchronization conflict(s) before accepting the KiCad update.');
   }
-  return equality(project.kicad,refreshed)?project:{...project,kicad:refreshed};
+  if(unplaceForConflicts.some(id=>!proposal.conflicts.some(c=>c.id===id))){
+    throw new Error('The physical conflict resolution is outdated. Check KiCad again.');
+  }
+  if(!proposal.changes.length)return project;
+  const unplaceIds=new Set(proposal.conflicts.flatMap(c=>c.affectedComponentIds??[]));
+  const assignments=Object.fromEntries(Object.entries(
+    project.componentBoardAssignments??{}).filter(([id])=>!unplaceIds.has(id)));
+  const updated:ProjectDocument={
+    ...project,kicad:refreshed,
+    ...(unplaceIds.size?{
+      placements:(project.placements??[]).filter(p=>!unplaceIds.has(p.componentId)),
+      componentBoardAssignments:assignments,
+    }:{}),
+  };
+  // A physical wire can remain in the assembly after its KiCad pad-net
+  // expectation disappears. Flag *only* wires previously in contact with
+  // changed source pins. The wires themselves are deliberately unchanged.
+  const before=analyzeElectrical(project);
+  const after=analyzeElectrical(updated);
+  const newlyMismatched:string[]=[];
+  for(const wire of project.wires){
+    const oldGroup=before.groups['wire:'+wire.id];
+    if(!oldGroup)continue;
+    const former=before.pins.filter(pin=>before.groups[pin.id]===oldGroup)
+      .map(pin=>pin.componentId+':'+pin.padNumber+'='+pin.netId);
+    if(!former.length)continue;
+    const newGroup=after.groups['wire:'+wire.id];
+    const current=new Set(after.pins.filter(pin=>after.groups[pin.id]===newGroup)
+      .map(pin=>pin.componentId+':'+pin.padNumber+'='+pin.netId));
+    if(former.some(contact=>!current.has(contact)))newlyMismatched.push(wire.id);
+  }
+  const mismatchIds=[...new Set([
+    ...(project.sourceMismatchWireIds??[]),...newlyMismatched,
+  ])].filter(id=>updated.wires.some(wire=>wire.id===id));
+  if(mismatchIds.length)updated.sourceMismatchWireIds=mismatchIds;
+  else delete updated.sourceMismatchWireIds;
+  return updated;
 }
