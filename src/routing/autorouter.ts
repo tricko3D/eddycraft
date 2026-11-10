@@ -258,14 +258,14 @@ function searchFace(document:ProjectDocument,from:WireAnchor,to:WireAnchor,
   return null;
 }
 function transferAnchors(document:ProjectDocument,from:WireAnchor,
-  to:WireAnchor,seed:number):WireAnchor[]{
+  to:WireAnchor,seed:number,diameterMm:number):WireAnchor[]{
   const boards=assemblyBoards(document);
   const target=anchorPoint(document,to),source=anchorPoint(document,from);
   if(!target||!source)return [];
   const choices:{anchor:WireAnchor;dist:number}[]=[];
   for(const board of boards)for(let row=0;row<board.definition.rows;row++)
     for(let column=0;column<board.definition.columns;column++){
-      if(board.definition.holeRadiusMm*2<DEFAULT_ROUTE_SETTINGS.diameterMm+.04)continue;
+      if(board.definition.holeRadiusMm*2<diameterMm+.04)continue;
       const [x,,z]=boardHoleWorld(board,{row,column});
       const distance=Math.hypot(source[0]-x,source[2]-z)+
         Math.hypot(target[0]-x,target[2]-z);
@@ -288,7 +288,7 @@ function routePair(document:ProjectDocument,from:WireAnchor,to:WireAnchor,
     if(allowed.length<2)return null;
     // Two independent conductors solder into a common drilled hole.
     // This is a buildable, explicit side transition, not substrate tunnelling.
-    for(const via of transferAnchors(document,from,to,opts.seed).slice(0,5)){
+    for(const via of transferAnchors(document,from,to,opts.seed,opts.settings.diameterMm).slice(0,5)){
       const otherFace:WireAnchor={...via,face:via.face==='top'?'bottom':'top'};
       const first=searchFace(document,{...from,face:via.face},via,opts,baseId+'-a');
       if(!first)continue;
