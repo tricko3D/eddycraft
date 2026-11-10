@@ -499,8 +499,14 @@ function runRoutingPass(document:ProjectDocument,settings:RouteSettings,
         onProgress(index+1,remaining.length,air.netId,expandedNodes);
         const pairs=anchorPairsForLink(work,graph,air,seed+successCount);
         const maxPairs=fastOnly?Math.min(pairs.length,12):Math.min(pairs.length,3);
+        // A single impossible header connection must not monopolize the
+        // entire routing pass while other nets could still be connected.
+        const linkBudget=fastOnly?250:
+          Math.max(200,Math.min(850,
+            Math.floor((deadline-Date.now())/Math.max(1,remaining.length-index))));
+        const linkDeadline=Math.min(deadline,Date.now()+linkBudget);
         for(let pi=0;pi<maxPairs;pi++){
-          if(Date.now()>=deadline)return;
+          if(Date.now()>=linkDeadline)break;
           const pair=pairs[pi];
           const candidate=routePair(document,pair.from,pair.to,{
             seed:seed+successCount+pi,
@@ -509,7 +515,7 @@ function runRoutingPass(document:ProjectDocument,settings:RouteSettings,
             occupied:[...document.wires,...added],
             onExpansion:count=>{
               expandedNodes+=count;
-              return Date.now()>=deadline;
+              return Date.now()>=linkDeadline;
             },
           },'auto-'+seed+'-'+added.length+'-'+pi);
           if(!candidate||!candidate.wires.length)continue;
