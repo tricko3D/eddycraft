@@ -129,6 +129,10 @@ function axisValues(document:ProjectDocument,start:Vec3,end:Vec3):{xs:number[];z
   const margin=Math.max(6*pitch,Math.hypot(start[0]-end[0],start[2]-end[2])*.4);
   const minX=Math.min(start[0],end[0])-margin,maxX=Math.max(start[0],end[0])+margin;
   const minZ=Math.min(start[2],end[2])-margin,maxZ=Math.max(start[2],end[2])+margin;
+  // Outside-the-hole-array corridors are legal for insulated wire. Without
+  // these extra coordinates an obstruction spanning all grid rows would make
+  // the finite A* grid incorrectly report no possible route.
+  xs.add(key(minX));xs.add(key(maxX));zs.add(key(minZ));zs.add(key(maxZ));
   for(const board of boards)for(let col=0;col<board.definition.columns;col++)
     for(let row=0;row<board.definition.rows;row++){
       const [x,,z]=boardHoleWorld(board,{column:col,row});
