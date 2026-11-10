@@ -486,6 +486,10 @@ fn straightforward(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
 fn wire_length(w:&Wire)->f64{
     w.points.windows(2).map(|p|d(p[0],p[1])).sum()
 }
+/// Search full board-width and board-height corridors before accepting an
+/// elevated shortcut. Five-pitch offsets miss simple valid perimeter routes
+/// on larger perfboards. Rank inexpensive geometric proposals first, then
+/// apply the exact conductor and component collision validator.
 fn dogleg_at_level(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
     settings:&Settings,from:&Anchor,to:&Anchor,seed:u64,id:&str,
     level:usize)->Option<Wire>{
@@ -496,42 +500,100 @@ fn dogleg_at_level(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
         let sb=anchor_point(boards,&Anchor{face,..to.clone()})?;
         let y=max_y(boards,face,level,settings);
         let s=[sa[0],y,sa[2]];let t=[sb[0],y,sb[2]];
-        let direct=(sa[0]-sb[0]).abs()+(sa[2]-sb[2]).abs();
-        let pitch=boards.iter().map(|b|b.pitch_mm)
-            .fold(f64::INFINITY,f64::min).max(0.5);
-        // A local bend is useful, but crossing half the board just to avoid
-        // one extra elevation isn't automatically an easier construction.
-        let max_length=direct*1.8+pitch*6.;
-        let mut routes:Vec<Vec<P>>=Vec::new();
-        for step in 1..=5{
-            let offset=step as f64*pitch;
-            for dir in [-1.,1.]{
-                for center in [sa[0],sb[0]]{
-                    let x=center+dir*offset;
-                    routes.push(vec![s,[x,y,sa[2]],[x,y,sb[2]],t]);
-                }
-                for center in [sa[2],sb[2]]{
-                    let z=center+dir*offset;
-                    routes.push(vec![s,[sa[0],y,z],[sb[0],y,z],t]);
-                }
-            }
+        // All real hole-aligned lanes plus the outer four-pitch margins.
+        // These include paths beyond either terminal's five nearest cells.
+        let (xs,zs)=grid(boards,sa,sb);
+        let mut options=Vec::<(f64,Vec<P>)>::new();
+        for x in xs{
+            if (x-sa[0]).abs()<EPS||(x-sb[0]).abs()<EPS{continue}
+            let points=vec![s,[x,y,sa[2]],[x,y,sb[2]],t];
+            let distance=2.*(x-sa[0]).abs().min((x-sb[0]).abs())+
+                (sa[0]-sb[0]).abs()+(sa[2]-sb[2]).abs();
+            options.push((distance,points));
         }
-        for points in routes{
+        for z in zs{
+            if (z-sa[2]).abs()<EPS||(z-sb[2]).abs()<EPS{continue}
+            let points=vec![s,[sa[0],y,z],[sb[0],y,z],t];
+            let distance=2.*(z-sa[2]).abs().min((z-sb[2]).abs())+
+                (sa[0]-sb[0]).abs()+(sa[2]-sb[2]).abs();
+            options.push((distance,points));
+        }
+        options.sort_by(|a,b|a.0.total_cmp(&b.0));
+        for (_,points) in options{
             let Some(w)=wire(boards,from,to,face,points,id,settings.diameter_mm)
                 else{continue};
             let length=wire_length(&w);
-            if length>max_length+2.*(s[1]-sa[1]).abs(){continue}
-            if !full_valid(boards,obstacles,occupied,&w,settings.clearance_mm){
-                continue
-            }
             let turns=w.points.len().saturating_sub(2) as f64;
             let score=length+turns*(0.6+settings.weights.bends/100.*2.4);
-            if best.as_ref().is_none_or(|(cost,_)|score<*cost){
+            if best.as_ref().is_some_and(|(cost,_)|score>=*cost){continue}
+            if full_valid(boards,obstacles,occupied,&w,settings.clearance_mm){
                 best=Some((score,w));
             }
         }
     }
     best.map(|(_,w)|w)
+}
+/// A cheap three-turn planar corridor can skirt a cluster of small wires
+/// without any unnecessary vertical climbing. Pick near-terminal lanes for
+/// its first and last legs, including the board edges, and try shortest
+/// candidates first. Multi-obstacle shapes still belong to the full A*.
+fn contour_three_turn(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
+    settings:&Settings,from:&Anchor,to:&Anchor,seed:u64,id:&str)->Option<Wire>{
+    if available_levels(settings)==0{return None}
+    for face in faces(settings,seed){
+        let sa=anchor_point(boards,&Anchor{face,..from.clone()})?;
+        let sb=anchor_point(boards,&Anchor{face,..to.clone()})?;
+        let y=max_y(boards,face,0,settings);
+        let s=[sa[0],y,sa[2]];let t=[sb[0],y,sb[2]];
+        let (xs,zs)=grid(boards,sa,sb);
+        let lanes=|coords:&[f64],reference:f64|->Vec<f64>{
+            let mut sorted=coords.to_vec();
+            sorted.sort_by(|a,b|
+                (a-reference).abs().total_cmp(&(b-reference).abs()));
+            // Six nearby lanes in either direction, plus outer lanes for
+            // routing around a long obstacle rather than over it.
+            let mut choice=sorted.into_iter().take(13).collect::<Vec<_>>();
+            if let (Some(lo),Some(hi))=(coords.first(),coords.last()){
+                choice.push(*lo);choice.push(*hi);
+            }
+            choice.sort_by(f64::total_cmp);
+            choice.dedup_by(|a,b|(*a-*b).abs()<EPS);
+            choice
+        };
+        let near_sx=lanes(&xs,sa[0]);
+        let near_sz=lanes(&zs,sa[2]);
+        let near_tx=lanes(&xs,sb[0]);
+        let near_tz=lanes(&zs,sb[2]);
+        let mut options=Vec::<(f64,Vec<P>)>::new();
+        for &x in &near_sx{
+            for &z in &near_tz{
+                if (x-sa[0]).abs()<EPS||(z-sb[2]).abs()<EPS{continue}
+                let path=vec![s,[x,y,sa[2]],[x,y,z],[sb[0],y,z],t];
+                let length=path.windows(2).map(|p|d(p[0],p[1])).sum::<f64>();
+                options.push((length,path));
+            }
+        }
+        for &z in &near_sz{
+            for &x in &near_tx{
+                if (z-sa[2]).abs()<EPS||(x-sb[0]).abs()<EPS{continue}
+                let path=vec![s,[sa[0],y,z],[x,y,z],[x,y,sb[2]],t];
+                let length=path.windows(2).map(|p|d(p[0],p[1])).sum::<f64>();
+                options.push((length,path));
+            }
+        }
+        options.sort_by(|a,b|a.0.total_cmp(&b.0));
+        // One candidate is always validated with production collision rules.
+        // Keeping this an inexpensive probe avoids starving other nets.
+        for (_,points) in options.into_iter().take(
+            if settings.deep_search{160}else{72}){
+            let Some(w)=wire(boards,from,to,face,points,id,settings.diameter_mm)
+                else{continue};
+            if full_valid(boards,obstacles,occupied,&w,settings.clearance_mm){
+                return Some(w)
+            }
+        }
+    }
+    None
 }
 fn faces(settings:&Settings,seed:u64)->Vec<Face>{
     match settings.side.as_str(){
