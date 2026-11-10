@@ -393,3 +393,35 @@ describe('Secondary board deletion',()=>{
     expect(useEditor.getState().document).toEqual(before);
   });
 });
+
+describe('camera framing requests are independent of Undo history',()=>{
+  it('frames explicit board addition but never deletion, Undo or Redo',()=>{
+    const initial=useEditor.getState().assemblyFrameRevision;
+    useEditor.getState().addBoard(PERFBOARD_PRESETS[0]);
+    const afterAdd=useEditor.getState().assemblyFrameRevision;
+    expect(afterAdd).toBe(initial+1);
+    const second=assemblyBoards(useEditor.getState().document)[1];
+    expect(useEditor.getState().removeBoard(second.id)).toBe(true);
+    expect(useEditor.getState().assemblyFrameRevision).toBe(afterAdd);
+    useEditor.getState().undo();
+    expect(assemblyBoards(useEditor.getState().document)).toHaveLength(2);
+    expect(useEditor.getState().assemblyFrameRevision).toBe(afterAdd);
+    useEditor.getState().redo();
+    expect(assemblyBoards(useEditor.getState().document)).toHaveLength(1);
+    expect(useEditor.getState().assemblyFrameRevision).toBe(afterAdd);
+  });
+
+  it('frames an explicit board rotation, but not local edit history changes',()=>{
+    useEditor.getState().addBoard(PERFBOARD_PRESETS[0]);
+    const second=assemblyBoards(useEditor.getState().document)[1];
+    const beforeRotation=useEditor.getState().assemblyFrameRevision;
+    expect(useEditor.getState().rotateBoard(second.id)).toBe(true);
+    const afterRotation=useEditor.getState().assemblyFrameRevision;
+    expect(afterRotation).toBe(beforeRotation+1);
+    useEditor.getState().selectBoard(second.id);
+    expect(useEditor.getState().removeBoard(second.id)).toBe(true);
+    useEditor.getState().undo();
+    useEditor.getState().redo();
+    expect(useEditor.getState().assemblyFrameRevision).toBe(afterRotation);
+  });
+});
