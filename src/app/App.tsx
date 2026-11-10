@@ -3,6 +3,7 @@ import {requestSafeClose} from './window-close';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { message, open, save } from '@tauri-apps/plugin-dialog';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import {listen} from '@tauri-apps/api/event';
 import {
   Box, Cable, Check, ChevronDown, ChevronRight, CircleCheck, CircleDashed, CircleDot, CircleHelp, CircuitBoard,
   Command, Eye, EyeOff, FilePlus2, FolderOpen, GitBranch, Grid2X2,
@@ -1750,6 +1751,30 @@ export function App() {
       task.finish();importInProgress.current=false;
     }
   },[setNotice,sourceReview]);
+
+  // A stable native source change begins the same explicit review as the
+  // manual Check command. Watching is separate from document mutations.
+  const refreshKiCadRef=useRef(refreshKiCad);
+  refreshKiCadRef.current=refreshKiCad;
+  useEffect(()=>{
+    if(!isTauri()||startupOpen||!kicad?.sourcePath)return;
+    const sourcePath=kicad.sourcePath;
+    let disposed=false;
+    const listener=listen<{sourcePath:string}>('kicad-source-changed',event=>{
+      if(disposed||event.payload.sourcePath!==sourcePath)return;
+      if(useEditor.getState().document.kicad?.sourcePath!==sourcePath)return;
+      void refreshKiCadRef.current();
+    });
+    void invoke<void>('start_kicad_watch',{sourcePath})
+      .catch(error=>reportAppEvent('WARN','kicad-watch-start',error));
+    return ()=>{
+      disposed=true;
+      void listener.then(unlisten=>unlisten())
+        .catch(error=>reportAppEvent('WARN','kicad-watch-listener',error));
+      void invoke<void>('stop_kicad_watch')
+        .catch(error=>reportAppEvent('WARN','kicad-watch-stop',error));
+    };
+  },[project.id,kicad?.sourcePath,startupOpen]);
 
   const acceptKiCadChanges=useCallback(()=>{
     if(!sourceReview)return;
