@@ -85,7 +85,7 @@ fn fingerprint(input: &Path) -> Result<[u8; 32], String> {
 #[tauri::command]
 pub fn start_kicad_watch(
     app: AppHandle, state: State<'_, SourceWatchState>, source_path: String,
-) -> Result<(), String> {
+) -> Result<u64, String> {
     let path = PathBuf::from(&source_path);
     let extension = path.extension().and_then(|s| s.to_str()).unwrap_or("");
     if extension != "kicad_pro" && extension != "kicad_sch" {
@@ -122,12 +122,14 @@ pub fn start_kicad_watch(
             });
         }
     });
-    Ok(())
+    Ok(lease)
 }
 
 #[tauri::command]
-pub fn stop_kicad_watch(state: State<'_, SourceWatchState>) {
-    state.generation.fetch_add(1, Ordering::SeqCst);
+pub fn stop_kicad_watch(state: State<'_, SourceWatchState>, lease: u64) {
+    // Cleanup for an older project must not stop a newer project's worker.
+    let _ = state.generation.compare_exchange(lease, lease + 1,
+        Ordering::SeqCst, Ordering::SeqCst);
 }
 
 #[cfg(test)]
