@@ -211,7 +211,7 @@ export function KiCadAssetSetup({ onClose, onCacheCleared }: {
             </div>
             <p className="asset-setup-note">
               Preparing everything can take <strong>1–2 hours</strong>, depending on your computer and
-              the models installed. It allows models to load faster when you add them to an assembly.
+              the models installed. It allows models to load faster when you add them to a circuit.
               This is optional, and you can keep using ProtoCad without it.
             </p>
             {details?.installed && <div className="asset-setup-details">
