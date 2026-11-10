@@ -179,11 +179,11 @@ function CameraController({ command }: { command: CameraCommand }) {
   return null;
 }
 
-/** Refocus the assembly when boards are added, removed, resized or
- * rotated. Merely switching tabs does not alter this signature and leaves
- * the user's camera untouched. */
+/** Camera framing belongs to deliberate board layout commands, not to
+ * document Undo/Redo. A restored board must not pan or zoom the viewport. */
 function FitAssemblyBoards(){
   const project=useEditor(s=>s.document);
+  const frameRevision=useEditor(s=>s.assemblyFrameRevision);
   const {camera,controls,size,invalidate}=useThree();
   const boards=assemblyBoards(project);
   const layout=boards.map(board=>{
@@ -191,9 +191,10 @@ function FitAssemblyBoards(){
     return {id:board.id,x:board.positionMm[0],z:board.positionMm[1],
       width,depth,rotation:board.rotationQuarterTurns};
   });
-  const signature=project.id+':'+layout.map(board=>[
-    board.id,board.x,board.z,board.width,board.depth,board.rotation,
-  ].join(':')).join('|');
+  // The project identifier frames newly opened projects; the revision
+  // advances only for explicit Add/Rotate/Resize/Join actions in the store.
+  // Undo and Redo restore geometry without changing camera or controls.
+  const signature=project.id+':'+frameRevision;
   const lastSignature=useRef<string|null>(null);
   useEffect(()=>{
     if(lastSignature.current===signature)return;
