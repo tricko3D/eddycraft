@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {createDocument, type KiCadComponent, type KiCadImport, type PhysicalFootprint} from './document';
+import {createDocument,holePosition, type KiCadComponent, type KiCadImport, type PhysicalFootprint} from './document';
 import {applyKiCadSource,compareKiCadSources} from './kicad-sync';
 
 const part=(id:string,reference:string,footprint='Lib:Part'):KiCadComponent=>({
@@ -135,4 +135,45 @@ describe('KiCad source comparison and safe physical merge',()=>{
     expect(compareKiCadSources(project.kicad!,duplicate,project).conflicts)
       .toContainEqual(expect.objectContaining({id:'identity:duplicate'}));
   });
+  it('allows explicit unplacement, but never silently removes a placed component',()=>{
+    const project=assembly();
+    project.placements=[{componentId:'uuid-1',anchorHole:{column:2,row:2},
+      boardId:'board-primary',rotationQuarterTurns:0,side:'top'}];
+    project.componentBoardAssignments={'uuid-1':'board-primary'};
+    const refreshed=source([]);
+    const conflicts=compareKiCadSources(project.kicad!,refreshed,project).conflicts;
+    expect(conflicts[0].affectedComponentIds).toEqual(['uuid-1']);
+    expect(()=>applyKiCadSource(project,refreshed)).toThrow(/conflict/);
+    const updated=applyKiCadSource(project,refreshed,['component:uuid-1']);
+    expect(updated.kicad!.components).toHaveLength(0);
+    expect(updated.placements).toEqual([]);
+    expect(updated.componentBoardAssignments).toEqual({});
+    expect(project.placements).toHaveLength(1);
+    expect(project.componentBoardAssignments).toHaveProperty('uuid-1');
+  });
+
+  it('marks attached physical wires when a KiCad pad loses its net',()=>{
+    const project=assembly();
+    project.placements=[{componentId:'uuid-1',anchorHole:{column:2,row:2},
+      boardId:'board-primary',rotationQuarterTurns:0,side:'top'}];
+    const [x,y,z]=holePosition(project.board,{column:2,row:2});
+    project.wires=[{id:'wire-1',diameterMm:0.8,
+      start:{boardId:'board-primary',face:'top',hole:{column:2,row:2}},
+      points:[[x,y,z],[x+2.54,y,z]],end:{kind:'open'}}];
+    const component=part('uuid-1','R1');
+    component.pins={'1':'','2':'VCC'};
+    const next=applyKiCadSource(project,source([component]));
+    expect(next.wires).toBe(project.wires);
+    expect(next.sourceMismatchWireIds).toContain('wire-1');
+    expect(project.sourceMismatchWireIds).toBeUndefined();
+  });
+
+  it('refuses to resolve identity conflicts by unplacing unrelated parts',()=>{
+    const project=assembly();
+    const changed=source();changed.sourcePath='/other/source.kicad_pro';
+    expect(()=>applyKiCadSource(project,changed,['identity:source'])).toThrow(/conflict/);
+    expect(()=>applyKiCadSource(project,source(),['component:unknown']))
+      .toThrow(/outdated/);
+  });
+
 });
