@@ -21,6 +21,39 @@ describe('assembly and board identities',()=>{
    useEditor.getState().undo();
    expect(assemblyBoards(useEditor.getState().document)[1].name).toBe('Board 2');
  });
+ it('renames while Board editing and restores the name with local Undo and Discard',()=>{
+   useEditor.getState().addBoard(PERFBOARD_PRESETS[0]);
+   const board=assemblyBoards(useEditor.getState().document)[1];
+   const globalHistory=useEditor.getState().history.length;
+   useEditor.getState().selectBoard(board.id);
+   expect(useEditor.getState().editSession?.kind).toBe('board-join');
+   useEditor.getState().renameBoard(board.id,'Drivers');
+   expect(assemblyBoards(useEditor.getState().document)[1].name).toBe('Drivers');
+   expect(useEditor.getState().history).toHaveLength(globalHistory);
+   expect(useEditor.getState().editSession?.undoHistory).toHaveLength(1);
+   useEditor.getState().undo();
+   expect(assemblyBoards(useEditor.getState().document)[1].name).toBe('Board 2');
+   useEditor.getState().redo();
+   expect(assemblyBoards(useEditor.getState().document)[1].name).toBe('Drivers');
+   useEditor.getState().discardEditSession();
+   expect(assemblyBoards(useEditor.getState().document)[1].name).toBe('Board 2');
+   expect(useEditor.getState().history).toHaveLength(globalHistory);
+ });
+ it('accepts renamed board as one global history checkpoint',()=>{
+   useEditor.getState().addBoard(PERFBOARD_PRESETS[0]);
+   const id=assemblyBoards(useEditor.getState().document)[1].id;
+   const globalHistory=useEditor.getState().history.length;
+   useEditor.getState().selectBoard(id);
+   useEditor.getState().renameBoard(id,'Motor drivers');
+   useEditor.getState().acceptEditSession();
+   expect(useEditor.getState().editSession).toBeNull();
+   expect(useEditor.getState().history).toHaveLength(globalHistory+1);
+   expect(assemblyBoards(useEditor.getState().document)[1].name).toBe('Motor drivers');
+   useEditor.getState().undo();
+   expect(assemblyBoards(useEditor.getState().document)[1].name).toBe('Board 2');
+   useEditor.getState().redo();
+   expect(assemblyBoards(useEditor.getState().document)[1].name).toBe('Motor drivers');
+ });
  it('requires a valid board name on disk',()=>{
    const doc=createDocument();doc.boardInstances![0].name='';
    expect(isProjectDocument(doc)).toBe(false);
