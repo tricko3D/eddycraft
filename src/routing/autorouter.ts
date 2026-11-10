@@ -141,6 +141,8 @@ export function candidateValid(document:ProjectDocument,candidate:RouteCandidate
 interface SearchOptions {
   seed:number;settings:RouteSettings;obstacles:readonly ComponentObstacle[];
   occupied:readonly PhysicalWire[];
+  fastOnly?:boolean;
+  maxExpansions?:number;
   /** Called at intervals during A* so even a hard net reports progress. */
   onExpansion?:(expansions:number)=>boolean;
 }
@@ -215,7 +217,8 @@ function searchFace(document:ProjectDocument,from:WireAnchor,to:WireAnchor,
   const point=(v:Cell):Vec3=>[xs[v.x],levelY(v.level),zs[v.z]];
   // A fast two-bend or one-bend path handles ordinary perfboard connections
   // without exploring thousands of 3D cells.
-  const simpleLevels=[seed%Math.min(levels,3),0,Math.min(levels-1,1)];
+  const simpleLevels=[...Array(levels).keys()];
+  if(seed%3===2)simpleLevels.reverse();
   for(const level of new Set(simpleLevels)){
     const y=levelY(level);
     const startHigh:Vec3=[start[0],y,start[2]];
@@ -232,7 +235,10 @@ function searchFace(document:ProjectDocument,from:WireAnchor,to:WireAnchor,
         !validateWireProposal(document,wire,occupied,obstacles).length)return wire;
     }
   }
-  const first:Cell={x:sx,z:sz,level:seed%Math.min(levels,3),direction:2};
+  // Fast path tests ALL allowed height levels, so a failed direct route
+  // is meaningful before committing to the expensive 3D maze search.
+  if(option.fastOnly)return null;
+  const first:Cell={x:sx,z:sz,level:seed%Math.min(levels,2),direction:2};
   const scores=new Map<string,number>([[cellId(first),0]]);
   const previous=new Map<string,string>();
   const cells=new Map<string,Cell>([[cellId(first),first]]);
@@ -261,7 +267,7 @@ function searchFace(document:ProjectDocument,from:WireAnchor,to:WireAnchor,
   };
   const ordered=[...directions.slice(seed%4),...directions.slice(0,seed%4)];
   let expansions=0;
-  while(queue.length&&expansions++<3500){
+  while(queue.length&&expansions++<(option.maxExpansions??6000)){
     if(expansions%256===0&&option.onExpansion?.(256))return null;
     const current=queue.pop()!;
     const cost=scores.get(current.id);
