@@ -22,7 +22,7 @@ import {connectToHole,joinOpenWireEnds,detachConnectedEnd,anchorForHole,anchorPo
 import {isRoutableKiCadNet} from '../domain/kicad-nets';
 import {applyKiCadSource} from '../domain/kicad-sync';
 import {componentObstacles} from '../wiring/editor/component-obstacles';
-import {candidateValid,type RouteCandidate} from '../routing/autorouter';
+import {candidateValid,type RouteCandidate} from '../routing/routing-model';
 import {extrudeWire,headingOf,validatePhysicalProposal} from '../wiring/engine/routing';
 import {displaceSegment,displaceSegmentGroup,insertBend,removeBend,snappedWireVertex,previewInsertedVertex} from '../wiring/engine/segments';
 import {type RedundantWireVertex,isRedundantWireVertex,redundantWireVertices,mergeRedundantWireVertices} from '../wiring/engine/redundant-vertices';
