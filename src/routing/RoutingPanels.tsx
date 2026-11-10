@@ -158,8 +158,9 @@ export function RoutingManagerPanel({settings,onChange,onGenerate,busy,onCancel,
 }
 
 export function RoutingResultsPanel({candidates,selectedId,onSelect,onApply,onGenerate,busy,
-  reason,stale,progress}:{candidates:readonly RouteCandidate[];selectedId:string|null;
-    onSelect:(id:string)=>void;onApply:()=>void;onGenerate:()=>void;
+  reason,stale,progress,onDiagnostics,diagnosticsBusy}:{candidates:readonly RouteCandidate[];
+    selectedId:string|null;onSelect:(id:string)=>void;onApply:()=>void;
+    onGenerate:()=>void;onDiagnostics:()=>void;diagnosticsBusy:boolean;
     busy:boolean;reason:string|null;stale:boolean;progress:RouteProgress|null}){
   const selected=useMemo(()=>candidates.find(x=>x.id===selectedId),
     [candidates,selectedId]);
@@ -218,6 +219,10 @@ export function RoutingResultsPanel({candidates,selectedId,onSelect,onApply,onGe
         This is not a complete circuit route. Remaining airwires will stay visible
         and can be routed in another pass.
       </span>}
+      <button type="button" className="route-diagnostics-action"
+        disabled={diagnosticsBusy||stale} onClick={onDiagnostics}>
+        {diagnosticsBusy?'Checking remaining links…':'Copy diagnostic report'}
+      </button>
       <button type="button" className="route-primary" disabled={busy||stale}
         onClick={onApply}>{selected.stats.unrouted>0?'Apply partial routing':'Apply complete routing'}</button>
     </div>}
