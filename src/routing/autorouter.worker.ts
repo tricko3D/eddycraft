@@ -11,7 +11,10 @@ self.onmessage=(event:MessageEvent<{
 }>)=>{
   try{
     const {document,settings,obstacles}=event.data;
-    const result=generateRoutingAlternatives(document,settings,obstacles);
+    const result=generateRoutingAlternatives(document,settings,obstacles,{
+      onProgress:progress=>self.postMessage({type:'progress',progress}),
+      onCandidate:candidate=>self.postMessage({type:'candidate',candidate}),
+    });
     self.postMessage({type:'complete',result});
   }catch(error){
     self.postMessage({type:'error',message:error instanceof Error?error.message:String(error)});
