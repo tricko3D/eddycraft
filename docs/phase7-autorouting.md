@@ -12,7 +12,7 @@ A successful route must be electrically correct, collision-free, feasible to ass
 - Left sidebar has SolidWorks-style `CircuitManager` (existing component / net / wire browser) and `RoutingManager` tabs.
 - Changing managers automatically changes the existing right Properties dock. In RoutingManager, the right dock lists candidate routing results.
 - The central 3D viewport always remains the actual inspection workspace. No separate compare view.
-- Selecting a candidate shows its non-pickable, translucent physical wire preview in the viewport, without changing the saved circuit.
+- Selecting a candidate shows full-diameter, net-colored, non-pickable wire geometry, including opposite-face wiring that remains visible for inspection. The saved circuit remains unchanged. Only airwires still disconnected **after including the preview** are shown.
 - Applying a result commits all generated conductors in a single Undo entry.
 - Pressing W or invoking the editing ribbon while a preview is active asks to apply the candidate before continuing. The confirmation is informational, not a failure warning.
 
@@ -52,3 +52,13 @@ User preferences influence generation, not only ranking. The engine explores dif
 - The route cache is in-memory and remains reusable only while the physical geometry signature matches and a new validation passes.
 - Multi-board and side-transition geometry requires Windows/macOS manual inspection on actual assemblies, even after unit checks pass.
 - Build, TypeScript, automated and native UI verification must be run on the `p7` head before the PR is accepted. No passing test status is assumed by this document.
+
+## Search responsiveness and incomplete solutions
+
+- Progress comes from the worker, not a simulated timer. RoutingManager and the results dock show completed search passes, current physical link and net, expanded search nodes, valid alternatives and elapsed time.
+- The search streams valid candidates immediately, allowing direct viewport inspection while subsequent alternatives are still explored.
+- Fast one-/two-bend routes are tried before expensive A*; each search has a bounded time and node budget. A timeout is reported as such.
+- Every candidate's connected/unresolved link counts are calculated using the actual electrical graph after its wires are provisionally added.
+- **Partial candidates are never represented as complete.** Result cards identify the unresolved links and net names. The Apply button explicitly says **Apply partial routing** if any physical links remain; those airwires stay visible after acceptance.
+- Applying a partial candidate does not invent connections or delete unresolved airwires. The user may route the remaining links in another pass.
+- The routing preview never hides unresolved connectivity behind cosmetic success markers.
