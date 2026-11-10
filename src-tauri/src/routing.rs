@@ -600,6 +600,93 @@ fn route_one(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
         .or_else(||maze(boards,obstacles,occupied,settings,
             from,to,seed,id,shared,available_levels(settings)))
 }
+
+fn bare_route(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
+    settings:&Settings,from:&Anchor,to:&Anchor,seed:u64,id:&str)->Option<Wire>{
+    if from.board_id!=to.board_id{return None}
+    for face in faces(settings,seed){
+        let a=anchor_point(boards,&Anchor{face,..from.clone()})?;
+        let b=anchor_point(boards,&Anchor{face,..to.clone()})?;
+        if !((a[0]-b[0]).abs()<EPS||(a[2]-b[2]).abs()<EPS){continue}
+        let y=max_y(boards,face,0,settings);
+        let Some(mut w)=wire(boards,from,to,face,
+          vec![[a[0],y,a[2]],[b[0],y,b[2]]],id,settings.diameter_mm)
+          else{continue};
+        w.construction=Some("bareWire".to_owned());
+        if full_valid(boards,obstacles,occupied,&w,settings.clearance_mm){
+            return Some(w)
+        }
+    }
+    None
+}
+/** Cardinal bridges can connect the centre pad to all four neighbours. */
+fn bridge_route(input:&Request,occupied:&[Wire],from:&Anchor,to:&Anchor,
+    seed:u64,id:&str,quick:bool,shared:&Shared,net_id:&str)->Option<Wire>{
+    let board=input.boards.iter().find(|b|b.id==to.board_id)?;
+    let mut best:Option<(f64,Wire)>=None;
+    for (dc,dr) in [(-1isize,0isize),(1,0),(0,-1),(0,1)]{
+        for face in faces(&input.settings,seed){
+            let target=Anchor{face,..to.clone()};
+            let c=target.hole.column as isize+dc;
+            let r=target.hole.row as isize+dr;
+            if c<0||r<0||c as usize>=board.columns||r as usize>=board.rows{continue}
+            let neighbour=Anchor{board_id:target.board_id.clone(),
+                hole:Hole{column:c as usize,row:r as usize},face};
+            if input.pin_pads.iter().any(|pad|pad.board_id==neighbour.board_id&&
+                pad.hole==neighbour.hole&&pad.net_id!=net_id){continue}
+            let Some(target_point)=anchor_point(&input.boards,&target)else{continue};
+            let candidate=if anchor_eq(from,&neighbour){
+                wire(&input.boards,from,&target,face,
+                    vec![],id,input.settings.diameter_mm)
+            }else{
+                let mut settings=input.settings.clone();
+                settings.side=if face==Face::Top{"top"}else{"bottom"}.to_owned();
+                if quick {
+                    quick_route(&input.boards,&input.obstacles,occupied,
+                        &settings,from,&neighbour,seed,id)
+                }else{
+                    route_one(&input.boards,&input.obstacles,occupied,
+                        &settings,from,&neighbour,seed,id,shared)
+                }
+            };
+            let Some(mut result)=candidate else{continue};
+            if !anchor_eq(from,&neighbour){result.points.push(target_point)}
+            result.end=Endpoint::Connected{anchor:target};
+            result.solder_bridge_start=Some(neighbour);
+            if !full_valid(&input.boards,&input.obstacles,occupied,
+              &result,input.settings.clearance_mm){continue}
+            let cost=wire_length(&result);
+            if best.as_ref().is_none_or(|(score,_)|cost<*score){
+                best=Some((cost,result));
+            }
+        }
+    }
+    best.map(|(_,w)|w)
+}
+fn connect_method(input:&Request,occupied:&[Wire],from:&Anchor,to:&Anchor,
+    seed:u64,id:&str,quick:bool,shared:&Shared,net_id:&str)->Option<Wire>{
+    let order=if input.settings.technique_order.is_empty(){
+        default_techniques()
+    }else{input.settings.technique_order.clone()};
+    for method in order{
+        let result=match method.as_str(){
+            "bareWire"=>bare_route(&input.boards,&input.obstacles,occupied,
+                &input.settings,from,to,seed,id),
+            "solderBridge"=>bridge_route(input,occupied,from,to,seed,id,
+                quick,shared,net_id),
+            "sharedJoint"=>if quick{
+                quick_route(&input.boards,&input.obstacles,occupied,
+                    &input.settings,from,to,seed,id)
+            }else{
+                route_one(&input.boards,&input.obstacles,occupied,
+                    &input.settings,from,to,seed,id,shared)
+            },
+            _=>None,
+        };
+        if result.is_some(){return result}
+    }
+    None
+}
 fn signature(wires:&[Routed])->String{
     let mut parts=wires.iter().map(|r|{
         let w=&r.wire;format!("{}:{}:{}:{}:{:?}",r.net,w.start.board_id,
