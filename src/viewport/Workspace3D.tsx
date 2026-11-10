@@ -324,6 +324,7 @@ function Scene({ visibility, displayStyle, projection, cameraCommand, navigation
   const manipulating = useEditor(state => Boolean(state.placementGesture));
   const wireHandleDragging=useEditor(state=>state.wireHandleDragging);
   const reviewingWireVertices=useEditor(state=>Boolean(state.saveMergeReview));
+  const routingDocument=useEditor(state=>state.document);
   return (
     <>
       <color attach="background" args={['#f1f3f6']} />
@@ -336,8 +337,9 @@ function Scene({ visibility, displayStyle, projection, cameraCommand, navigation
       {visibility.board && <BoardsScene displayStyle={displayStyle} showCopper={visibility.copper}/>}
       {(visibility.wires||reviewingWireVertices) &&
         <Wires displayStyle={displayStyle} showSolder={visibility.solder}/>}
-      <ElectricalOverlay showAirwires={visibility.airwires}/>
-      {routePreview?.length ? <AutoRoutePreview wires={routePreview}/> : null}
+      <ElectricalOverlay showAirwires={visibility.airwires} previewWires={routePreview}/>
+      {routePreview?.length ? <AutoRoutePreview project={routingDocument}
+        wires={routePreview}/> : null}
       {(visibility.components || visibility.footprintComponentSide ||
         visibility.footprintSolderSide) && <PlacedComponents
           displayStyle={displayStyle} showComponents={visibility.components}
