@@ -62,3 +62,20 @@ User preferences influence generation, not only ranking. The engine explores dif
 - **Partial candidates are never represented as complete.** Result cards identify the unresolved links and net names. The Apply button explicitly says **Apply partial routing** if any physical links remain; those airwires stay visible after acceptance.
 - Applying a partial candidate does not invent connections or delete unresolved airwires. The user may route the remaining links in another pass.
 - The routing preview never hides unresolved connectivity behind cosmetic success markers.
+
+## Routing completeness and negotiated search (iteration, November 10)
+
+The first A* prototype froze a greedy minimum-spanning-tree list of pin pairs, routed each once, and retained the first physical paths found. In the user's actual 45-link prototype that produced only 20–32 connections per candidate, many near-identical alternatives, and excessive bends despite clear remaining board area. Repeated expensive A* alone is not a solution.
+
+The current TypeScript experimental solver follows the approach used by established negotiated routers, such as [Freerouting's routing passes](https://freerouting.org/freerouting/autorouter-algorithm): connect the accessible network first, recompute live electrical connectivity, and retry blocked links by changing order or selectively removing generated routes.
+
+- **Dynamic connectivity:** After each wire the electrical graph is recomputed. Subsequent links can use any accessible placed pin or already-joined wire endpoint belonging to either disconnected group on that same net. This avoids rerouting redundant original airwires and enables physical daisy chains.
+- **Fast before complex:** Every allowed height is tested with simple Manhattan L routes first; costly A* is deferred until no simple links remain. A safe bounding-box broad phase narrows component/wire collision checks during A*.
+- **Repair passes:** An incomplete candidate does not end the search. Another pass prioritizes previously unresolved nets, starting from an empty set of generated wires, thereby rebuilding the auto wiring under a different global order. Periodically a repair pass removes one or two generated conductors near an unresolved link and attempts to reconnect the affected groups. Existing **manual** wires are never removed.
+- **Prefer two elevations:** Initial searches use at most two elevations per face. Every third pass can explore additional heights up to the user's hard limit.
+- **Completion outranks cosmetics:** Every candidate is scored from its actual post-routing electrical graph. Zero missing connections ranks above any partially routed alternative, regardless of length or bends. The search budget is limited, and partial results remain clearly marked.
+- **No disguised collisions:** The same conductor, board and component validators are used as for manually placed wires and for Apply.
+
+This is a first negotiated-routing iteration, not a claim that the user's target assembly is fully routable with only two levels. The exact remaining blocking conditions can be investigated with **Copy diagnostic report** from the selected result. The diagnostic JSON compares simple-L feasibility with the original wiring versus with generated wiring, using current physical validation rules. That report can be inspected without accepting the route.
+
+**Porting boundary:** Keep the experimental algorithm in TypeScript until its completion rate, stability and buildability are validated on real circuits; then migrate the geometric engine to Rust while retaining the validated behavior.
