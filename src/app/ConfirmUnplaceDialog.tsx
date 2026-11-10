@@ -39,7 +39,7 @@ export function ConfirmUnplaceDialog({ reference, count=1, onConfirm, onCancel }
           aria-label="Cancel" onClick={onCancel}><X size={16}/></button>
       </header>
       <p id="unplace-confirm-description">
-        <strong>{reference}</strong> will be removed from the physical assembly.
+        <strong>{reference}</strong> will be removed from the physical circuit.
         {count===1?'It will stay':'They will stay'} in the component browser and
         KiCad schematic. You can undo this change.
       </p>
