@@ -279,7 +279,7 @@ describe('nested Undo/Redo within edit sessions',()=>{
     useEditor.getState().markSaved(original,'fixture.protocad');
     useEditor.getState().selectWire(wire.id);
     useEditor.getState().setTool('wire');
-    const session=useEditor.getState().editSession;
+    expect(useEditor.getState().editSession?.kind).toBe('wire');
     const last=wire.points.at(-1)!;
     const extended={...wire,points:[...wire.points,
       [last[0]+original.board.pitchMm,last[1],last[2]] as [number,number,number]]};
