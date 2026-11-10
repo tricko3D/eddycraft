@@ -211,18 +211,17 @@ button svg { flex: 0 0 auto; }
 .document-tab-fill { flex: 1; }
 .document-tab-label { align-self: center; padding: 0 8px; font-size: 9px; font-weight: 750; color: #929caa; letter-spacing: .6px; }
 .viewport-wrap { flex: 1; min-height: 0; position: relative; overflow: hidden; background: #f1f3f6; }
+.assembly-viewport-layer,.schematic-viewport-layer { position:absolute; inset:0; }
+.schematic-viewport-layer { z-index:2; background:#f1f3f6; }
 .cad-canvas { position: absolute; inset: 0; }
 .cad-canvas canvas { display: block; width: 100%; height: 100%; outline: none; }
 .cad-projection-toggle {
   position:absolute;top:12px;right:12px;z-index:15;
-  display:flex;align-items:center;justify-content:center;gap:7px;
-  min-height:32px;padding:6px 11px;border:1px solid #becbd8;
-  border-radius:6px;background:rgba(255,255,255,.94);
-  box-shadow:0 2px 9px rgba(34,52,70,.16);
-  color:#33465e;font-family:inherit;font-size:11px;font-weight:600;cursor:pointer;
+  display:grid;place-items:center;width:32px;height:32px;
+  padding:5px;border:0;border-radius:5px;background:transparent;
+  color:#33465e;cursor:pointer;
 }
-.cad-projection-toggle:hover {border-color:#7c9ac9;background:#f1f6ff;color:#2259a7;}
-.cad-projection-toggle[aria-pressed="true"] {border-color:#92acd3;color:#2259a7;}
+.cad-projection-toggle:hover {color:#2259a7;background:#dbe9f776;}
 .cad-projection-toggle:focus-visible {outline:2px solid #508aea;outline-offset:2px;}
 
 /* Loading belongs to the 3D viewport. Foreground operations blur the
