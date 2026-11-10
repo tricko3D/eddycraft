@@ -48,7 +48,8 @@ export function AutoRoutePreview({project,wires}:{
       return <group key={wire.id} raycast={()=>null}>
         {wire.points.slice(1).map((to,i)=><PreviewSegment key={i}
           from={wire.points[i]} to={to} radius={wire.diameterMm/2}
-          color={color}/>)}
+          color={wire.solderBridgeStart&&i===wire.points.length-2?'#CBCFD6':
+            wire.construction==='bareWire'?'#C7894B':color}/>)}
       </group>;
     })}
   </group>;
