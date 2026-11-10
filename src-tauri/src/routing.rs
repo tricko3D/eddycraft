@@ -56,11 +56,18 @@ pub struct Anchor{pub board_id:String,pub hole:Hole,pub face:Face}
 pub enum Endpoint{Open,Connected{anchor:Anchor}}
 #[derive(Debug,Clone,Serialize,Deserialize)]
 #[serde(rename_all="camelCase")]
-pub struct Wire{pub id:String,pub diameter_mm:f64,pub start:Anchor,pub end:Endpoint,pub points:Vec<P>}
+pub struct Wire{
+    pub id:String,pub diameter_mm:f64,pub start:Anchor,pub end:Endpoint,pub points:Vec<P>,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    pub construction:Option<String>,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    pub solder_bridge_start:Option<Anchor>,
+}
 impl Wire{
     fn anchors(&self)->Vec<Anchor>{
         let mut a=vec![self.start.clone()];
         if let Endpoint::Connected{anchor}= &self.end{a.push(anchor.clone())}
+        if let Some(anchor)=&self.solder_bridge_start{a.push(anchor.clone())}
         a
     }
 }
@@ -98,18 +105,26 @@ pub struct Weights{
     pub sides:f64,pub levels:f64,pub bends:f64,pub transitions:f64,
     pub congestion:f64,pub length:f64,
 }
+fn default_techniques()->Vec<String>{
+    ["bareWire","solderBridge","sharedJoint"].iter().map(|s|s.to_string()).collect()
+}
 #[derive(Debug,Clone,Serialize,Deserialize)]
 #[serde(rename_all="camelCase")]
 pub struct Settings{
     pub side:String,pub max_levels:usize,pub maximum_height_mm:f64,
     pub diameter_mm:f64,pub clearance_mm:f64,pub alternatives:usize,
     pub budget_seconds:u64,pub deep_search:bool,pub weights:Weights,
+    #[serde(default="default_techniques")]pub technique_order:Vec<String>,
 }
+#[derive(Debug,Clone,Serialize,Deserialize)]
+#[serde(rename_all="camelCase")]
+pub struct NetPad{pub board_id:String,pub hole:Hole,pub net_id:String}
 #[derive(Debug,Clone,Serialize,Deserialize)]
 #[serde(rename_all="camelCase")]
 pub struct Request{
     pub request_id:u64,pub boards:Vec<Board>,pub nets:Vec<Net>,
     pub existing_wires:Vec<Wire>,pub obstacles:Vec<Box3>,pub settings:Settings,
+    #[serde(default)]pub pin_pads:Vec<NetPad>,
 }
 #[derive(Debug,Clone,Serialize,Deserialize)]
 #[serde(rename_all="camelCase")]
@@ -296,7 +311,8 @@ fn wire(boards:&[Board],from:&Anchor,to:&Anchor,face:Face,
     let start=anchor_point(boards,&a)?;let end=anchor_point(boards,&b)?;
     points.insert(0,start);points.push(end);
     Some(Wire{id:id.to_owned(),diameter_mm:diam,start:a,
-        end:Endpoint::Connected{anchor:b},points:simplify(points)})
+        end:Endpoint::Connected{anchor:b},points:simplify(points),
+        construction:None,solder_bridge_start:None})
 }
 fn available_levels(settings:&Settings)->usize{
     let step=(settings.diameter_mm+2.*settings.clearance_mm).max(0.78);
@@ -991,13 +1007,13 @@ mod tests{
             position_mm:[0.,0.],rotation_quarter_turns:0,
         }],nets:vec![Net{id:"SIG".into(),groups:vec![
             vec![anchor(1,1)],vec![anchor(8,9)],vec![anchor(5,2)]]}],
-        existing_wires:vec![],obstacles:vec![],
+        existing_wires:vec![],obstacles:vec![],pin_pads:vec![],
         settings:Settings{
             side:"bottom".into(),max_levels:2,maximum_height_mm:3.,
             diameter_mm:0.54,clearance_mm:0.12,alternatives:10,
             budget_seconds:5,deep_search:true,
             weights:Weights{sides:80.,levels:80.,bends:90.,transitions:70.,
-                congestion:70.,length:15.},
+                congestion:70.,length:15.},technique_order:default_techniques(),
         }}
     }
     #[test] fn multi_terminal_connectivity_is_counted_from_native_wire_endpoints(){
