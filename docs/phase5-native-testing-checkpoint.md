@@ -34,7 +34,7 @@ Run the cases **in order, one at a time**. Each has one small action and one vis
 ## C. Picking, disconnecting and joining (16-19)
 
 - [ ] **16. Wire over pad:** Hover/click a visible wire directly in front of a pad, then rotate the camera so the pad is unobstructed. **Expected:** the front wire wins first; only the newly visible pad becomes selectable after rotation. Hidden rear layers are not cycled through.
-- [ ] **17. Occupied-hole W:** Select a drilled hole already connected to a wire and press `W`. **Expected:** in-scene 3D actions include Start Branch and Disconnect, not a flat popup.
+- [ ] **17. Occupied-hole W:** Select a drilled hole that already hosts a completed wire on the visible face and press `W`. **Expected:** a compact 2D screen-space Disconnect icon appears at the cursor, not a 3D mesh. No Start Branch is offered because only one wire is allowed per hole per face.
 - [ ] **18. Disconnect:** Use Disconnect on a finished wire. **Expected:** only that end detaches, the last descending lead is removed up to its previous bend, and the new open tip has extrusion arrows. The same action can be opened by selecting a connected wire endpoint while editing.
 - [ ] **19. Join two wires:** Make two separate wires with open endpoints, activate one open endpoint, then click the other. **Expected:** `Join wires` appears on hover and, when physically valid, one continuous conductor retains both original board anchors.
 
@@ -52,7 +52,7 @@ Run the cases **in order, one at a time**. Each has one small action and one vis
 - [ ] **26. Net selection:** Select a net. **Expected:** matching connected wires/pins highlight; remaining airwires for the selected net are orange animated dashes, while other airwires remain red.
 - [ ] **27. Visibility:** Toggle Airwires, Copper, and Solder separately in display settings. **Expected:** each display layer changes independently, without deleting real wire geometry or changing derived connectivity.
 - [ ] **28. Net color:** Select a named net and choose a preset color. **Expected:** corresponding physical wires reflect the override; Undo returns to the previous color.
-- [ ] **29. Connection semantics:** Cross two insulated wires at distinct elevations; they retain separate electrical groups. Then start a branch at an already soldered drilled hole. **Expected:** the branch shares the soldered hole's electrical net without creating a free-standing wire-to-wire joint.
+- [ ] **29. Connection semantics:** Cross two insulated wires at distinct elevations; they retain separate electrical groups. Create a wire at a drilled hole on the top face, then another at the same hole on the bottom face. **Expected:** both are allowed and electrically share the hole; a second wire on either already-occupied face is blocked.
 - [ ] **30. Board/face ownership:** Try a valid route on a second joined board or the underside if available. **Expected:** the board offset and underside face are respected, and extrusion cannot go through the board to the opposite face.
 - [ ] **31. Accept and merge:** Insert two straight vertices using Pencil and click the Wire checkmark. **Expected:** review shows the vertex count and focused blue/red beacon, with other vertices gray. Previous/Next focuses each, Cancel preserves geometry; Merge & Finish removes redundant points and exits Wire mode as one undoable global history action. Ctrl/Cmd+S saves the working project without opening the merge review.
 - [ ] **32. Transaction and reopen:** Accept edits, Undo/Redo, save, and reopen. **Expected:** anchors, solder relationships, net colors and board ownership survive. A canceled or failed save retains the original editable vertices.
@@ -68,3 +68,15 @@ Run the cases **in order, one at a time**. Each has one small action and one vis
 From the repo root run `npm run verify:local` once after updating to the checkpoint commit. It covers TypeScript, frontend unit tests, frontend build and Rust tests. Save `.verification/report.md` and, on a failure, `.verification/last-run.log`. These automated checks do **not** substitute for the pointer/hover/drag cases above.
 
 **Checkpoint acceptance:** record PASS/FAIL/N/A per numbered case. Do not mark Phase 5 done merely because compilation or unit tests pass. Keep the consolidated Phase 5 PR in draft and GitHub Actions disabled until native acceptance and local verification pass.
+
+## Follow-up from second native test round (2026-11-10)
+
+- [ ] Add a 10×15 board, rotate it and verify the full multi-board assembly stays inside the camera frame.
+- [ ] Select the secondary board in the Browser, press Delete/Backspace, Undo, and repeat inside Board edit; primary or wired/joined boards cannot be destroyed accidentally.
+- [ ] A wire without connected pins has no disclosure chevron in the Nets tree.
+- [ ] An unfinished wire never advertises Disconnect at its sole anchored hole; a finished end does. The action is a single screen-facing icon near the pointer, not a large 3D control.
+- [ ] One wire per drilled hole per board face, with independent top/bottom occupation; never leave a short, uneditable second-wire stub.
+- [ ] Clicking a pin in Nets highlights/locates its component without scrolling the Assembly Browser up to the Component section.
+- [ ] Switching tabs preserves both the 3D camera and the Schematic page/zoom/pan state.
+- [ ] Global axis gizmo and board face toggle accept pointer clicks.
+- [ ] Nets connection-status filter uses the shared non-native CadSelect component, with no browser-native dropdown.
