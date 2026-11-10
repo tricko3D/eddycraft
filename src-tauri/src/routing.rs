@@ -298,33 +298,92 @@ fn wire(boards:&[Board],from:&Anchor,to:&Anchor,face:Face,
     Some(Wire{id:id.to_owned(),diameter_mm:diam,start:a,
         end:Endpoint::Connected{anchor:b},points:simplify(points)})
 }
-fn straightforward(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
-  settings:&Settings,from:&Anchor,to:&Anchor,seed:u64,id:&str)->Option<Wire>{
-    let faces=faces(settings,seed);
+fn available_levels(settings:&Settings)->usize{
     let step=(settings.diameter_mm+2.*settings.clearance_mm).max(0.78);
-    for face in faces{
+    ((settings.maximum_height_mm/step).floor() as usize)
+        .min(settings.max_levels).min(12)
+}
+fn direct_at_level(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
+    settings:&Settings,from:&Anchor,to:&Anchor,seed:u64,id:&str,
+    level:usize)->Option<Wire>{
+    if level>=available_levels(settings){return None}
+    for face in faces(settings,seed){
         let sa=anchor_point(boards,&Anchor{face,..from.clone()})?;
         let sb=anchor_point(boards,&Anchor{face,..to.clone()})?;
-        let cap=((settings.maximum_height_mm/step).floor() as usize)
-            .min(settings.max_levels).min(12);
-        let mut levels:Vec<usize>=(0..cap).collect();
-        if seed%3==2{levels.reverse()}
-        for level in levels{
-            let y=max_y(boards,face,level,settings);
-            let s=[sa[0],y,sa[2]];let t=[sb[0],y,sb[2]];
-            let corners=if seed%2==0 {
-                vec![[sb[0],y,sa[2]],[sa[0],y,sb[2]]]
-            }else{vec![[sa[0],y,sb[2]],[sb[0],y,sa[2]]]};
-            for corner in corners{
-                let Some(candidate)=wire(boards,from,to,face,
-                  vec![s,corner,t],id,settings.diameter_mm)else{continue};
-                if full_valid(boards,obstacles,occupied,&candidate,settings.clearance_mm){
-                    return Some(candidate)
-                }
+        let y=max_y(boards,face,level,settings);
+        let s=[sa[0],y,sa[2]];let t=[sb[0],y,sb[2]];
+        let corners=if seed%2==0{
+            vec![[sb[0],y,sa[2]],[sa[0],y,sb[2]]]
+        }else{vec![[sa[0],y,sb[2]],[sb[0],y,sa[2]]]};
+        for corner in corners{
+            let Some(candidate)=wire(boards,from,to,face,
+                vec![s,corner,t],id,settings.diameter_mm)else{continue};
+            if full_valid(boards,obstacles,occupied,&candidate,settings.clearance_mm){
+                return Some(candidate)
             }
         }
     }
     None
+}
+fn straightforward(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
+  settings:&Settings,from:&Anchor,to:&Anchor,seed:u64,id:&str)->Option<Wire>{
+    // Try LOWER elevations first. Higher levels must not win only because
+    // the random seed happened to reverse the iteration order.
+    for level in 0..available_levels(settings){
+        if let Some(w)=direct_at_level(boards,obstacles,occupied,
+            settings,from,to,seed,id,level){return Some(w)}
+    }
+    None
+}
+fn wire_length(w:&Wire)->f64{
+    w.points.windows(2).map(|p|d(p[0],p[1])).sum()
+}
+fn dogleg_at_level(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
+    settings:&Settings,from:&Anchor,to:&Anchor,seed:u64,id:&str,
+    level:usize)->Option<Wire>{
+    if level>=available_levels(settings){return None}
+    let mut best:Option<(f64,Wire)>=None;
+    for face in faces(settings,seed){
+        let sa=anchor_point(boards,&Anchor{face,..from.clone()})?;
+        let sb=anchor_point(boards,&Anchor{face,..to.clone()})?;
+        let y=max_y(boards,face,level,settings);
+        let s=[sa[0],y,sa[2]];let t=[sb[0],y,sb[2]];
+        let direct=(sa[0]-sb[0]).abs()+(sa[2]-sb[2]).abs();
+        let pitch=boards.iter().map(|b|b.pitch_mm)
+            .fold(f64::INFINITY,f64::min).max(0.5);
+        // A local bend is useful, but crossing half the board just to avoid
+        // one extra elevation isn't automatically an easier construction.
+        let max_length=direct*1.8+pitch*6.;
+        let mut routes:Vec<Vec<P>>=Vec::new();
+        for step in 1..=5{
+            let offset=step as f64*pitch;
+            for dir in [-1.,1.]{
+                for center in [sa[0],sb[0]]{
+                    let x=center+dir*offset;
+                    routes.push(vec![s,[x,y,sa[2]],[x,y,sb[2]],t]);
+                }
+                for center in [sa[2],sb[2]]{
+                    let z=center+dir*offset;
+                    routes.push(vec![s,[sa[0],y,z],[sb[0],y,z],t]);
+                }
+            }
+        }
+        for points in routes{
+            let Some(w)=wire(boards,from,to,face,points,id,settings.diameter_mm)
+                else{continue};
+            let length=wire_length(&w);
+            if length>max_length+2.*(s[1]-sa[1]).abs(){continue}
+            if !full_valid(boards,obstacles,occupied,&w,settings.clearance_mm){
+                continue
+            }
+            let turns=w.points.len().saturating_sub(2) as f64;
+            let score=length+turns*(0.6+settings.weights.bends/100.*2.4);
+            if best.as_ref().is_none_or(|(cost,_)|score<*cost){
+                best=Some((score,w));
+            }
+        }
+    }
+    best.map(|(_,w)|w)
 }
 fn faces(settings:&Settings,seed:u64)->Vec<Face>{
     match settings.side.as_str(){
@@ -361,10 +420,8 @@ fn grid(boards:&[Board],a:P,b:P)->(Vec<f64>,Vec<f64>){
 }
 fn maze(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
     settings:&Settings,from:&Anchor,to:&Anchor,seed:u64,id:&str,
-    shared:&Shared)->Option<Wire>{
-    let levels=((settings.maximum_height_mm/
-        (settings.diameter_mm+2.*settings.clearance_mm).max(0.78)).floor() as usize)
-        .min(settings.max_levels).min(12);
+    shared:&Shared,level_limit:usize)->Option<Wire>{
+    let levels=available_levels(settings).min(level_limit);
     if levels==0{return None}
     for face in faces(settings,seed){
         if !shared.active(){return None}
@@ -375,16 +432,22 @@ fn maze(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
         let sz=zs.iter().position(|z|(*z-source[2]).abs()<EPS)?;
         let tx=xs.iter().position(|x|(*x-target[0]).abs()<EPS)?;
         let tz=zs.iter().position(|z|(*z-target[2]).abs()<EPS)?;
-        let start=State{ix:sx,iz:sz,level:(seed as usize)%levels,dir:2};
+        // Begin beside the board. Randomly starting high is never evidence
+        // that a higher layer is actually needed.
+        let start=State{ix:sx,iz:sz,level:0,dir:2};
         let coord=|s:State|[xs[s.ix],max_y(boards,face,s.level,settings),zs[s.iz]];
         let mut heap=BinaryHeap::new();let mut distance=HashMap::new();
         let mut previous:HashMap<State,State>=HashMap::new();
         let h=|s:State|(xs[s.ix]-target[0]).abs()+(zs[s.iz]-target[2]).abs();
         heap.push(Heap{cost:h(start),g:0.,s:start});distance.insert(start,0.);
         let bend=0.6+settings.weights.bends/100.*2.4;
-        let elevation=0.3+settings.weights.levels/100.*1.5;
+        // Climbing costs more than a few extra horizontal bends.
+        // A* still uses higher levels when ground-level paths are blocked.
+        let elevation=4.+settings.weights.levels/100.*12.;
         let length_weight=1.+settings.weights.length/200.;
-        let cap=if settings.deep_search{350_000}else{26_000};
+        let cap=if levels==1 {
+            if settings.deep_search{75_000}else{12_000}
+        }else if settings.deep_search{350_000}else{26_000};
         for iteration in 0..cap{
             if iteration%256==0{
                 shared.nodes.fetch_add(256,Ordering::Relaxed);
@@ -434,8 +497,23 @@ fn maze(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
 fn route_one(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
     settings:&Settings,from:&Anchor,to:&Anchor,seed:u64,id:&str,
     shared:&Shared)->Option<Wire>{
-    straightforward(boards,obstacles,occupied,settings,from,to,seed,id)
-        .or_else(||maze(boards,obstacles,occupied,settings,from,to,seed,id,shared))
+    // Do not climb over an obstacle before trying to bend around it:
+    // level-0 direct, level-0 Z/dogleg, planar A*, then elevated routing.
+    direct_at_level(boards,obstacles,occupied,settings,from,to,seed,id,0)
+        .or_else(||dogleg_at_level(boards,obstacles,occupied,
+            settings,from,to,seed,id,0))
+        .or_else(||maze(boards,obstacles,occupied,
+            settings,from,to,seed,id,shared,1)
+            .filter(|w|{
+                let a=w.points[0];let b=*w.points.last().unwrap();
+                let direct=(a[0]-b[0]).abs()+(a[2]-b[2]).abs();
+                wire_length(w)<=direct*1.8+16.
+            }))
+        .or_else(||(1..available_levels(settings)).find_map(|level|
+            direct_at_level(boards,obstacles,occupied,
+                settings,from,to,seed,id,level)))
+        .or_else(||maze(boards,obstacles,occupied,settings,
+            from,to,seed,id,shared,available_levels(settings)))
 }
 fn signature(wires:&[Routed])->String{
     let mut parts=wires.iter().map(|r|{
