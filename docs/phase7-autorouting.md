@@ -79,3 +79,37 @@ The current TypeScript experimental solver follows the approach used by establis
 This is a first negotiated-routing iteration, not a claim that the user's target assembly is fully routable with only two levels. The exact remaining blocking conditions can be investigated with **Copy diagnostic report** from the selected result. The diagnostic JSON compares simple-L feasibility with the original wiring versus with generated wiring, using current physical validation rules. That report can be inspected without accepting the route.
 
 **Porting boundary:** Keep the experimental algorithm in TypeScript until its completion rate, stability and buildability are validated on real circuits; then migrate the geometric engine to Rust while retaining the validated behavior.
+
+## Native Rust Deep Search (November 10, 2026)
+
+The project owner explicitly requested a **Rust** router for Phase 7. The
+production editor no longer calls the TypeScript routing generator.
+
+- `src-tauri/src/routing.rs` owns native A* pathfinding, segment/board/component
+  clearance checks, candidate pool ranking, parallel search threads, best-plan
+  recombination and cancellation.
+- `run_autorouter` and `cancel_autorouter` are registered Tauri commands.
+  The search runs on a blocking thread pool and emits
+  `routing:native-progress` and `routing:native-candidate` events.
+- `src/routing/native-autorouter.ts` only packages physical boards, existing
+  conductors and disconnected KiCad net groups for the Rust solver. It also
+  performs a **second, independent validation** using ProtoCAD's existing
+  TypeScript physical and electrical rules before displaying or applying
+  native proposals.
+- A configurable **Deep Search** mode explores many independent candidate
+  layouts in parallel. It can evaluate very large numbers of attempts over
+  a user-selected time budget, but retains **only the ten highest-ranked
+  solutions**. No claim is made that a million candidates will always finish
+  or that a mathematically exhaustive search of the continuous 3D space is
+  possible.
+- The search continues for the selected budget, even when some solutions are
+  already found, to improve their quality. Rust can recombine physically
+  compatible routes from high-ranking solutions.
+- Routing quality ranks **complete electrical connectivity first**. Number of
+  sides, elevation levels, bends and physical length are secondary.
+- An incomplete candidate must remain explicitly labeled partial.
+- The legacy TypeScript router is retained as reference code for tests and
+  diagnostics, but the regular Generate button does **not** invoke it.
+- A native build and regression test pass must be performed before merging:
+  `cargo test --manifest-path src-tauri/Cargo.toml`,
+  `npm run typecheck`, `npm test`, and `npm run build`.
