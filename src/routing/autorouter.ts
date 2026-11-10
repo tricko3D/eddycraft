@@ -25,6 +25,7 @@ export interface RouteSettings {
   alternatives:number;
   /** Search time in seconds, focused on completing and repairing candidates. */
   budgetSeconds:number;
+  deepSearch:boolean;
   scope:'all'|'selected';
   selectedNet:string|null;
 }
@@ -71,7 +72,7 @@ export const ROUTE_PRESETS:Record<Exclude<RoutePreset,'custom'>,RouteWeights>={
 export const DEFAULT_ROUTE_SETTINGS:RouteSettings={
   preset:'easy',weights:{...ROUTE_PRESETS.easy},side:'both',maxLevels:4,
   maximumHeightMm:8,diameterMm:.54,clearanceMm:.12,alternatives:5,
-  budgetSeconds:90,
+  budgetSeconds:90,deepSearch:false,
   scope:'all',selectedNet:null,
 };
 
@@ -80,7 +81,7 @@ export const DEFAULT_ROUTE_SETTINGS:RouteSettings={
 export function physicalRoutingKey(document:ProjectDocument):string {
   return JSON.stringify({
     // Keep alternatives from an older solver out of this iteration's cache.
-    solverVersion:'p7-search-v3',
+    solverVersion:'p7-native-rust-v1',
     id:document.id,boards:assemblyBoards(document),placements:document.placements,
     components:document.kicad?.components.map(c=>[c.id,c.pins,c.footprint]),
     footprints:document.kicad?.footprints,
