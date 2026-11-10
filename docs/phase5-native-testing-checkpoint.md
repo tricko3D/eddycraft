@@ -1,3 +1,29 @@
+## Final three native retests (November 10, 2026)
+
+The previous acceptance checklist is passed by the owner except for the three
+issues below. Run these against the newest `phase5` commit, not the old PR #20.
+
+- [ ] **Detach marker at a joined edge:** In Board edit mode select either
+  board of a joined pair. The orange puzzle pieces and red separation strike
+  stay centered across the two physical boards, draw in front of both boards
+  from above, below and oblique views, keep facing the camera and remain
+  clickable. Separating the boards works.
+- [ ] **Undo deletion is instant and camera-stable:** Add and rotate a secondary
+  board, then pan and zoom away from the initial perspective. Delete the
+  secondary board and Undo/Redo its removal in and outside Board edit mode.
+  The original camera orientation, pan and zoom are preserved, and bringing
+  the board back does not produce a noticeable one-second freeze. Adding or
+  explicitly rotating a board can still frame the assembly appropriately.
+- [ ] **SVG face toggle beside projection:** The old 3D board-normal arrow is
+  absent. A borderless 32×32 SVG icon sits directly to the left of the
+  Perspective/Orthographic icon. Clicking it flips Component/Solder view,
+  updates its arrow, remains usable with the camera and projection controls,
+  and displays an appropriate accessible tooltip.
+
+**Completion gate:** all three native retests pass and
+`npm run verify:local` succeeds on the current branch. Only then is
+Phase 5 owner-accepted and PR #21 ready for merge into `dev`.
+
 # Phase 5 native testing checkpoint
 
 **Branch:** `phase5` (consolidated Phase 5 + Phase 5.33). **Status:** fixes committed, new native acceptance and full local verification pending. Do not merge into dev until both pass.
