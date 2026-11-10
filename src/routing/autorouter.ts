@@ -37,7 +37,28 @@ export interface RouteGeneration {
   candidates:RouteCandidate[];
   reason?:string;
   missingContacts:string[];
+  /** Stops searching after the bounded time budget; successful routes remain usable. */
+  limited?:boolean;
 }
+export interface RouteProgress {
+  phase:'preparing'|'searching'|'validating';
+  completedAttempts:number;
+  totalAttempts:number;
+  currentLink:number;
+  totalLinks:number;
+  netId:string|null;
+  candidatesFound:number;
+  expandedNodes:number;
+  elapsedMs:number;
+  budgetMs:number;
+}
+export interface RouteCallbacks {
+  onProgress?:(progress:RouteProgress)=>void;
+  onCandidate?:(candidate:RouteCandidate)=>void;
+  /** Worker search budget, separate from the per-path node exploration cap. */
+  budgetMs?:number;
+}
+
 export const ROUTE_PRESETS:Record<Exclude<RoutePreset,'custom'>,RouteWeights>={
   easy:{sides:85,levels:80,bends:90,transitions:75,congestion:65,length:15},
   flat:{sides:40,levels:100,bends:80,transitions:50,congestion:65,length:25},
@@ -120,6 +141,8 @@ export function candidateValid(document:ProjectDocument,candidate:RouteCandidate
 interface SearchOptions {
   seed:number;settings:RouteSettings;obstacles:readonly ComponentObstacle[];
   occupied:readonly PhysicalWire[];
+  /** Called at intervals during A* so even a hard net reports progress. */
+  onExpansion?:(expansions:number)=>boolean;
 }
 function axisValues(document:ProjectDocument,start:Vec3,end:Vec3):{xs:number[];zs:number[]} {
   // Preserve exact anchor coordinates. Rounding them to grid precision
@@ -190,6 +213,25 @@ function searchFace(document:ProjectDocument,from:WireAnchor,to:WireAnchor,
   const tx=xs.indexOf(end[0]),tz=zs.indexOf(end[2]);
   if(sx<0||sz<0||tx<0||tz<0)return null;
   const point=(v:Cell):Vec3=>[xs[v.x],levelY(v.level),zs[v.z]];
+  // A fast two-bend or one-bend path handles ordinary perfboard connections
+  // without exploring thousands of 3D cells.
+  const simpleLevels=[seed%Math.min(levels,3),0,Math.min(levels-1,1)];
+  for(const level of new Set(simpleLevels)){
+    const y=levelY(level);
+    const startHigh:Vec3=[start[0],y,start[2]];
+    const endHigh:Vec3=[end[0],y,end[2]];
+    for(const corner of [
+      [end[0],y,start[2]] as Vec3,
+      [start[0],y,end[2]] as Vec3,
+    ]){
+      const wire:PhysicalWire={
+        id,start:from,end:{kind:'connected',anchor:to},diameterMm:settings.diameterMm,
+        points:simplify([start,startHigh,corner,endHigh,end]),
+      };
+      if(wire.points.length>=2&&
+        !validateWireProposal(document,wire,occupied,obstacles).length)return wire;
+    }
+  }
   const first:Cell={x:sx,z:sz,level:seed%Math.min(levels,3),direction:2};
   const scores=new Map<string,number>([[cellId(first),0]]);
   const previous=new Map<string,string>();
@@ -219,7 +261,8 @@ function searchFace(document:ProjectDocument,from:WireAnchor,to:WireAnchor,
   };
   const ordered=[...directions.slice(seed%4),...directions.slice(0,seed%4)];
   let expansions=0;
-  while(queue.length&&expansions++<25000){
+  while(queue.length&&expansions++<3500){
+    if(expansions%256===0&&option.onExpansion?.(256))return null;
     const current=queue.pop()!;
     const cost=scores.get(current.id);
     if(cost===undefined||current.cost>cost+heuristic(cells.get(current.id)!)+1e-6)continue;
@@ -300,7 +343,7 @@ function routePair(document:ProjectDocument,from:WireAnchor,to:WireAnchor,
   };
   // Explicitly explore a two-sided construction strategy, even when a
   // same-face solution exists. Preferences rank the alternatives afterward.
-  if(opts.seed%4===0){
+  if(opts.seed%4===2){
     const candidate=viaRoute();
     if(candidate)return candidate;
   }
@@ -323,23 +366,53 @@ function routeSignature(wires:readonly PhysicalWire[]):string {
 /** Conventional bounded 3D A* with candidate diversity. No invented paths:
  * generated conductors must pass the same physical/electrical checks as manual
  * wires. Failure is reported as incomplete routing, not a successful result. */
+/** Run bounded batches, emit real search state and make early valid candidates
+ * available to the UI before all alternatives have finished. */
 export function generateRoutingAlternatives(document:ProjectDocument,
-  settings:RouteSettings,obstacles:readonly ComponentObstacle[]=[]):RouteGeneration{
+  settings:RouteSettings,obstacles:readonly ComponentObstacle[]=[],
+  callbacks:RouteCallbacks={}):RouteGeneration{
+  const started=Date.now();
+  const budgetMs=Math.max(500,Math.min(120000,callbacks.budgetMs??20000));
+  const deadline=started+budgetMs;
+  const limit=Math.max(1,Math.min(10,settings.alternatives));
+  const attempts=Math.max(8,limit*4);
+  let expandedNodes=0;
+  let completedAttempts=0,currentLink=0,totalLinks=0,candidatesFound=0;
+  let netId:string|null=null;
+  let phase:RouteProgress['phase']='preparing';
+  let lastReport=0;
+  const report=(force=false)=>{
+    const now=Date.now();
+    if(!force&&now-lastReport<140)return;
+    lastReport=now;
+    callbacks.onProgress?.({
+      phase,completedAttempts,totalAttempts:attempts,currentLink,totalLinks,
+      netId,candidatesFound,expandedNodes,elapsedMs:now-started,budgetMs,
+    });
+  };
+  const outOfTime=()=>Date.now()>=deadline;
+  report(true);
   const graph=electricalForProject(document);
-  const requested=graph.airwires.filter(a=>settings.scope==='all'||a.netId===settings.selectedNet);
+  const requested=graph.airwires.filter(a=>
+    settings.scope==='all'||a.netId===settings.selectedNet);
   const pins=new Map(graph.pins.map(pin=>[pin.id,pin]));
   const missingContacts=[...new Set(requested.filter(a=>
     !pins.get(a.fromPinId)?.hole||!pins.get(a.toPinId)?.hole).map(a=>a.netId))];
   const routable=requested.filter(a=>pins.get(a.fromPinId)?.hole&&pins.get(a.toPinId)?.hole);
+  totalLinks=routable.length;
   if(!requested.length)return {candidates:[],missingContacts:[],
     reason:'No disconnected physical nets in the selected scope.'};
   if(!routable.length)return {candidates:[],missingContacts,
     reason:'Pins require placed, compatible through-hole attachments before routing.'};
-  const limit=Math.max(1,Math.min(10,settings.alternatives));
   const candidates:RouteCandidate[]=[];
   const seen=new Set<string>();
-  const orders=[...routable].sort((a,b)=>a.netId.localeCompare(b.netId)||a.id.localeCompare(b.id));
-  for(let seed=0;seed<Math.max(8,limit*4);seed++){
+  const orders=[...routable].sort((a,b)=>
+    a.netId.localeCompare(b.netId)||a.id.localeCompare(b.id));
+  phase='searching';
+  report(true);
+  let limited=false;
+  for(let seed=0;seed<attempts;seed++){
+    if(outOfTime()){limited=true;break;}
     const wires:PhysicalWire[]=[];
     const misses=[...missingContacts];
     let connected=0,transfers=0;
@@ -348,30 +421,59 @@ export function generateRoutingAlternatives(document:ProjectDocument,
         Math.hypot(a.from[0]-a.to[0],a.from[2]-a.to[2])-
         Math.hypot(b.from[0]-b.to[0],b.from[2]-b.to[2]));
     for(const [index,air] of ordered.entries()){
+      if(outOfTime()){limited=true;break;}
+      currentLink=index+1;netId=air.netId;report(true);
       const fromPin=pins.get(air.fromPinId),toPin=pins.get(air.toPinId);
       if(!fromPin?.hole||!toPin?.hole)continue;
       const from:WireAnchor={boardId:fromPin.boardId,hole:fromPin.hole,face:'bottom'};
       const to:WireAnchor={boardId:toPin.boardId,hole:toPin.hole,face:'bottom'};
       const pair=routePair(document,from,to,{
         seed:seed+index,settings,obstacles,occupied:[...document.wires,...wires],
+        onExpansion:(count)=>{
+          expandedNodes+=count;
+          report();
+          return outOfTime();
+        },
       },'auto-'+seed+'-'+index);
       if(!pair){misses.push(air.netId);continue;}
       wires.push(...pair.wires);connected++;transfers+=pair.transfers;
     }
-    if(!wires.length)continue;
-    const signature=routeSignature(wires);
-    if(seen.has(signature))continue;
-    seen.add(signature);
-    const stats=metrics(wires,connected,misses.length,transfers,
-      [...document.wires]);
-    const candidate:RouteCandidate={
-      id:'solution-'+seed+'-'+stableRouteHash(signature),wires,stats,
-      score:routingScore(stats,settings.weights),
-      unroutedNets:[...new Set(misses)],signature,
-    };
-    if(candidateValid(document,candidate,obstacles))candidates.push(candidate);
+    completedAttempts++;
+    currentLink=totalLinks;netId=null;
+    phase='validating';
+    report(true);
+    if(wires.length){
+      const signature=routeSignature(wires);
+      if(!seen.has(signature)){
+        seen.add(signature);
+        const stats=metrics(wires,connected,misses.length,transfers,document.wires);
+        const candidate:RouteCandidate={
+          id:'solution-'+seed+'-'+stableRouteHash(signature),wires,stats,
+          score:routingScore(stats,settings.weights),
+          unroutedNets:[...new Set(misses)],signature,
+        };
+        if(candidateValid(document,candidate,obstacles)){
+          candidates.push(candidate);
+          candidatesFound++;
+          callbacks.onCandidate?.(candidate);
+        }
+      }
+    }
+    phase='searching';
+    report(true);
+    // Return promptly once the requested number of distinct buildable
+    // alternatives is found; avoid exhausting redundant permutations.
+    if(candidates.length>=limit)break;
+    if(limited)break;
   }
   candidates.sort((a,b)=>a.stats.unrouted-b.stats.unrouted||a.score-b.score);
-  return {candidates:candidates.slice(0,limit),missingContacts,
-    reason:candidates.length?undefined:'No physically valid routing solution was found.'};
+  report(true);
+  return {
+    candidates:candidates.slice(0,limit),missingContacts,limited,
+    reason:limited
+      ?candidates.length
+        ?'Search budget reached. Showing the valid alternatives found.'
+        :'Search budget reached without a valid route. Try a selected net or simpler constraints.'
+      :candidates.length?undefined:'No physically valid routing solution was found.',
+  };
 }
