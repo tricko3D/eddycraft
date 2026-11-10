@@ -25,6 +25,21 @@ const TECHNIQUES:Record<RouteTechnique,{label:string;difficulty:number;descripti
   sharedJoint:{label:'Shared solder joint',difficulty:3,description:'Up to four wires per pad, one incoming wire from each cardinal direction'},
 };
 const FIELD_RANGE=(n:number)=>Number.isFinite(n)?n:0;
+/** Count real multiway physical contacts, not speculative planned forks. */
+function physicalForkCount(candidate:RouteCandidate):number{
+  const sites=new Map<string,Set<string>>();
+  for(const wire of candidate.wires){
+    const anchors=[wire.start,
+      ...(wire.end.kind==='connected'?[wire.end.anchor]:[]),
+      ...(wire.solderBridgeStart?[wire.solderBridgeStart]:[])];
+    for(const anchor of anchors){
+      const key=anchor.boardId+':'+anchor.hole.column+':'+anchor.hole.row;
+      const attached=sites.get(key)??new Set<string>();
+      attached.add(wire.id);sites.set(key,attached);
+    }
+  }
+  return [...sites.values()].filter(ids=>ids.size>=3).length;
+}
 function RoutingSearchProgress({progress,compact=false}:{
   progress:RouteProgress|null;compact?:boolean;
 }){
@@ -290,7 +305,8 @@ export function RoutingResultsPanel({candidates,selectedId,onSelect,onApply,onGe
             {candidate.stats.length.toFixed(1)} mm wire · {candidate.stats.transitions} side changes
           </span>
           <span className="route-result-secondary">
-            {candidate.wires.filter(w=>w.construction==='bareWire').length} bare wires ·
+            {physicalForkCount(candidate)} forks ·
+            {' '}{candidate.wires.filter(w=>w.construction==='bareWire').length} bare wires ·
             {' '}{candidate.wires.filter(w=>w.solderBridgeStart).length} solder bridges ·
             {' '}{candidate.wires.filter(w=>w.construction!=='bareWire'&&!w.solderBridgeStart).length} other wires
           </span>
