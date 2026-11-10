@@ -102,7 +102,8 @@ export function analyzeElectrical(project:ProjectDocument):ElectricalGraph{
   for(const wire of project.wires){
     const node='wire:'+wire.id;
     dsu.add(node);
-    const contacts=[wire.start,...(wire.end.kind==='connected'?[wire.end.anchor]:[])];
+    const contacts=[wire.start,...(wire.end.kind==='connected'?[wire.end.anchor]:[]),
+      ...(wire.solderBridgeStart?[wire.solderBridgeStart]:[])];
     for(const contact of contacts)if(boards.some(b=>b.id===contact.boardId))
       dsu.join(node,holeElectricalKey(contact.boardId,contact.hole));
   }
