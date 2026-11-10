@@ -1,7 +1,7 @@
 import {describe,expect,it} from 'vitest';
 import {createDocument} from '../domain/document';
 import {DEFAULT_ROUTE_SETTINGS,ROUTE_PRESETS,candidateValid,
-  physicalRoutingKey} from './routing-model';
+  physicalRoutingKey,normalizeTechniqueOrder} from './routing-model';
 import type {RouteCandidate} from './routing-model';
 
 const candidate=(id:string):RouteCandidate=>({
@@ -15,6 +15,15 @@ describe('Rust routing UI contract and independent editor validation',()=>{
     expect(DEFAULT_ROUTE_SETTINGS.budgetSeconds).toBeGreaterThan(0);
     expect(ROUTE_PRESETS.easy.bends).toBeGreaterThan(ROUTE_PRESETS.easy.length);
     expect(ROUTE_PRESETS.easy.levels).toBeGreaterThan(ROUTE_PRESETS.easy.length);
+  });
+  it('restores default physical construction priority from older saved settings',()=>{
+    expect(normalizeTechniqueOrder(undefined)).toEqual([
+      'bareWire','solderBridge','sharedJoint',
+    ]);
+    expect(normalizeTechniqueOrder(['sharedJoint','bareWire','solderBridge']))
+      .toEqual(['sharedJoint','bareWire','solderBridge']);
+    expect(normalizeTechniqueOrder(['bareWire','bareWire','solderBridge']))
+      .toEqual(['bareWire','solderBridge','sharedJoint']);
   });
   it('does not invalidate cached solutions just because manual wires change',()=>{
     const document=createDocument(),key=physicalRoutingKey(document);
