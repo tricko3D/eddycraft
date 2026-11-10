@@ -446,11 +446,23 @@ export function generateRoutingAlternatives(document:ProjectDocument,
       const signature=routeSignature(wires);
       if(!seen.has(signature)){
         seen.add(signature);
-        const stats=metrics(wires,connected,misses.length,transfers,document.wires);
+        // Use the actual post-routing electrical graph for completion metrics.
+        // Failed search attempts are not a reliable measure of disconnected nets,
+        // particularly for multi-pin nets and shared drilled-hole contacts.
+        const previewGraph=analyzeElectrical({
+          ...document,wires:[...document.wires,...wires],
+        });
+        const remaining=previewGraph.airwires.filter(a=>
+          settings.scope==='all'||a.netId===settings.selectedNet);
+        const unresolved=[...new Set([...remaining.map(a=>a.netId),...misses])];
+        const stats=metrics(wires,
+          Math.max(0,requested.length-remaining.length),
+          remaining.length+missingContacts.length,
+          transfers,document.wires);
         const candidate:RouteCandidate={
           id:'solution-'+seed+'-'+stableRouteHash(signature),wires,stats,
           score:routingScore(stats,settings.weights),
-          unroutedNets:[...new Set(misses)],signature,
+          unroutedNets:unresolved,signature,
         };
         if(candidateValid(document,candidate,obstacles)){
           candidates.push(candidate);
