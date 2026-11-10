@@ -230,11 +230,8 @@ async function saveAssembly(): Promise<boolean> {
   }
   useEditor.getState().markSaved(document,path);
   useEditor.getState().setNotice('Project saved.');
-  // A successful manual save supersedes the recovery copy; the queued
-  // deletion waits for any older snapshot write to finish.
-  await discardRecoverySnapshot(document.id).catch((error: unknown)=>{
-    console.error('ProtoCad recovery cleanup failed:',error);
-  });
+  // A manual save never deletes private recovery history. Older restore points
+  // remain available for seven days and are independent from this file.
   return true;
 }
 
@@ -345,6 +342,8 @@ const menus: Record<MenuName, MenuItem[]> = {
     { separator: true },
     { title: 'Measure', id: 'measure', planned: true },
     { title: 'Solder junction', id: 'junction' },
+    { separator: true },
+    { title: 'Check KiCad Changes', id: 'refresh-kicad' },
     { separator: true },
     { title: 'Command palette', id: 'open-palette', shortcut: 'Ctrl+K' },
   ],
@@ -1668,16 +1667,16 @@ export function App() {
     }finally{setStartupBusy(false);}
   },[startupBusy]);
 
-  const restoreRecovery=useCallback(async(projectId:string)=>{
+  const restoreRecovery=useCallback(async(snapshotId:string)=>{
     if(startupBusy||importInProgress.current)return;
     setStartupBusy(true);setStartupError(null);
     const task=beginLoading('Restoring interrupted assembly',{priority:25,blocking:true});
     let transferred=false;
     try{
-      const contents=await readRecoverySnapshot(projectId);
+      const contents=await readRecoverySnapshot(snapshotId);
       const value:unknown=JSON.parse(contents);
-      if(!isProjectDocument(value)||!value.kicad?.sourcePath)
-        throw new Error('Recovery snapshot is not a valid linked assembly.');
+      if(!isProjectDocument(value))
+        throw new Error('Recovery snapshot is not a valid ProtoCAD assembly.');
       task.setLabel('Preparing recovered assembly');
       await allowLoadingPaint();
       useEditor.getState().restoreRecoveryDocument(value);
@@ -1694,7 +1693,7 @@ export function App() {
     }
   },[startupBusy]);
 
-  const discardRecovery=useCallback(async(projectId:string)=>{
+  const discardRecovery=useCallback(async(snapshotId:string)=>{
     if(startupBusy)return;
     try{
       const answer=await message(
@@ -1703,8 +1702,8 @@ export function App() {
           buttons:{yes:'Discard',no:'Keep',cancel:'Cancel'},
         });
       if(answer!=='Yes'&&answer!=='Discard')return;
-      await discardRecoverySnapshot(projectId);
-      setRecoveries(current=>current.filter(entry=>entry.projectId!==projectId));
+      await discardRecoverySnapshot(snapshotId);
+      setRecoveries(current=>current.filter(entry=>entry.snapshotId!==snapshotId));
     }catch(error){
       setStartupError('Could not discard recovery: '+
         (error instanceof Error?error.message:String(error)));
