@@ -263,10 +263,16 @@ function pushDocument(state: EditorState, document: ProjectDocument) {
   if(document===state.document)return {document};
   // Source mismatch warnings persist until acknowledged, even if a vertex
   // moves. Deleting the corresponding wire removes only its stale annotation.
-  if(document.wires!==state.document.wires && document.sourceMismatchWireIds?.length){
+  if(document.wires!==state.document.wires &&
+    (document.sourceMismatchWireIds?.length||document.sourceMismatchContacts)){
     const ids=new Set(document.wires.map(wire=>wire.id));
-    document={...document,sourceMismatchWireIds:
-      document.sourceMismatchWireIds.filter(id=>ids.has(id))};
+    document={...document,
+      sourceMismatchWireIds:document.sourceMismatchWireIds?.filter(id=>ids.has(id)),
+      sourceMismatchContacts:document.sourceMismatchContacts
+        ?Object.fromEntries(Object.entries(document.sourceMismatchContacts)
+          .filter(([id])=>ids.has(id)))
+        :undefined,
+    };
   }
   // Every edit mode owns its own per-operation history. The global project
   // history is frozen until Accept commits the session as one atomic entry.
@@ -1161,8 +1167,11 @@ export const useEditor = create<EditorState>((set, get) => ({
       return;
     }
     if(!state.document.sourceMismatchWireIds?.includes(wireId))return;
+    const original=Object.fromEntries(Object.entries(
+      state.document.sourceMismatchContacts??{}).filter(([id])=>id!==wireId));
     set({...pushDocument(state,{...state.document,
-      sourceMismatchWireIds:state.document.sourceMismatchWireIds.filter(id=>id!==wireId)}),
+      sourceMismatchWireIds:state.document.sourceMismatchWireIds.filter(id=>id!==wireId),
+      sourceMismatchContacts:Object.keys(original).length?original:undefined}),
       notice:'Wire source mismatch acknowledged. Undo is available.'});
   },
   importKiCad: (data) => set((state) => ({
