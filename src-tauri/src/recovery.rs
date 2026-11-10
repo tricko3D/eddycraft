@@ -134,7 +134,7 @@ pub(crate) fn list_snapshots(root: &Path) -> Result<Vec<RecoveryEntry>, String> 
             .and_then(|name| name.strip_suffix(".protocad.recovery.json")) else { continue };
         let Ok(contents) = read_snapshot(root, id) else { continue };
         let Ok(data) = serde_json::from_str::<serde_json::Value>(&contents) else { continue };
-        let name = data.get("name").and_then(|v| v.as_str()).unwrap_or("Recovered assembly");
+        let name = data.get("name").and_then(|v| v.as_str()).unwrap_or("Recovered circuit");
         let Ok(metadata) = item.metadata() else { continue };
         let modified_at_ms = metadata.modified().ok()
             .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
