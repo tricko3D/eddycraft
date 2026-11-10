@@ -48,7 +48,6 @@ import {DEFAULT_ROUTE_SETTINGS,physicalRoutingKey,
   type RouteProgress} from '../routing/routing-model';
 import {buildNativeRequest,acceptNativeCandidate,type NativeResult} from '../routing/native-autorouter';
 import {componentObstacles} from '../wiring/editor/component-obstacles';
-import type {RoutingDebugReport} from '../routing/route-diagnostics';
 import {SaveMergeReviewDialog} from './SaveMergeReviewDialog';
 import {DiscardChangesDialog} from './DiscardChangesDialog';
 import {requiresDiscardConfirmation} from './discard-confirmation';
@@ -1470,12 +1469,9 @@ export function App() {
   const [routeSelectedId,setRouteSelectedId]=useState<string|null>(null);
   const [routeCommandConfirm,setRouteCommandConfirm]=useState<CommandId|'contextual-w'|null>(null);
   const routeGenerationRef=useRef(0);
-  const diagnosticWorkerRef=useRef<Worker|null>(null);
   const [routeDiagnosticsBusy,setRouteDiagnosticsBusy]=useState(false);
   useEffect(()=>()=>{
     if(isTauri())void invoke('cancel_autorouter').catch(()=>undefined);
-    diagnosticWorkerRef.current?.terminate();
-    diagnosticWorkerRef.current=null;
   },[]);
   const bypassRouteConfirmationRef=useRef(false);
   const rankedRouteCandidates=useMemo(
@@ -1576,53 +1572,39 @@ export function App() {
       setNotice('Select a valid routing alternative before exporting diagnostics.');
       return;
     }
-    const currentDocument=useEditor.getState().document;
+    if(!isTauri()){
+      setNotice('Routing diagnostics require the Rust desktop backend.');
+      return;
+    }
+    const document=useEditor.getState().document;
+    const {request}=buildNativeRequest(document,routeSettings,
+      componentObstacles(document),routeGenerationRef.current);
     const candidate=routePreview;
-    diagnosticWorkerRef.current?.terminate();
     setRouteDiagnosticsBusy(true);
-    const worker=new Worker(new URL('../routing/autorouter.worker.ts',import.meta.url),
-      {type:'module'});
-    diagnosticWorkerRef.current=worker;
-    const done=()=>{
-      worker.terminate();
-      if(diagnosticWorkerRef.current===worker){
-        diagnosticWorkerRef.current=null;
-        setRouteDiagnosticsBusy(false);
-      }
-    };
-    worker.onmessage=(event:MessageEvent<
-      {type:'diagnostics';report:RoutingDebugReport}|{type:'error';message:string}>)=>{
-      if(diagnosticWorkerRef.current!==worker)return;
-      done();
-      if(event.data.type==='error'){
-        reportAppEvent('ERROR','autorouting-diagnostics',event.data.message);
-        setNotice('Routing diagnostic failed: '+event.data.message);
-        return;
-      }
-      const contents=JSON.stringify(event.data.report,null,2);
+    void invoke<unknown>('diagnose_autorouter',{
+      input:request,candidate,documentName:document.name,progress:routeProgress,
+    }).then(report=>{
+      const contents=JSON.stringify(report,null,2);
       const fallbackDownload=()=>{
         const blob=new Blob([contents],{type:'application/json'});
         const url=URL.createObjectURL(blob);
         const link=document.createElement('a');
-        link.href=url;link.download='protocad-p7-route-diagnostics.json';
+        link.href=url;link.download='protocad-p7-rust-route-diagnostics.json';
         document.body.appendChild(link);link.click();link.remove();
         window.setTimeout(()=>URL.revokeObjectURL(url),10000);
-        setNotice('Diagnostic report prepared as JSON. Send the file to review failed routes.');
+        setNotice('Rust routing diagnostic saved as JSON.');
       };
       if(navigator.clipboard?.writeText){
-        void navigator.clipboard.writeText(contents)
-          .then(()=>setNotice('Routing diagnostics copied. Paste the JSON into the chat.'))
+        return navigator.clipboard.writeText(contents)
+          .then(()=>setNotice('Rust routing diagnostics copied.'))
           .catch(fallbackDownload);
-      }else fallbackDownload();
-    };
-    worker.onerror=error=>{
-      reportAppEvent('ERROR','autorouting-diagnostics',error.message);
-      done();
-      setNotice('Routing diagnostic worker failed: '+error.message);
-    };
-    worker.postMessage({kind:'diagnose',document:currentDocument,
-      settings:routeSettings,candidate,
-      obstacles:componentObstacles(currentDocument),progress:routeProgress});
+      }
+      fallbackDownload();
+    }).catch(error=>{
+      reportAppEvent('ERROR','rust-autorouting-diagnostics',error);
+      setNotice('Rust routing diagnostics failed: '+
+        (error instanceof Error?error.message:String(error)));
+    }).finally(()=>setRouteDiagnosticsBusy(false));
   },[routePreview,routeSettings,routeProgress,setNotice]);
   const applySelectedRoute=useCallback(()=>{
     if(!routePreview)return false;
