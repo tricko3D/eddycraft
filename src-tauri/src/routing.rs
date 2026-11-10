@@ -1265,7 +1265,7 @@ mod tests{
         let mut r=request();
         let first=anchor(1,1);
         let second=anchor(5,1);
-        let third=anchor(5,5);
+        let third=anchor(4,5);
         let intermediary=anchor(4,1);
         r.nets[0].groups=vec![vec![first.clone()],vec![second.clone()],
             vec![third.clone()]];
@@ -1278,8 +1278,13 @@ mod tests{
         bridge.end=Endpoint::Connected{anchor:second};
         bridge.solder_bridge_start=Some(intermediary.clone());
         assert!(valid_bridge(&r.boards,&bridge));
+        assert!(full_valid(&r.boards,&[],&[],&bridge,r.settings.clearance_mm));
+        let end=anchor_point(&r.boards,&third).unwrap();
         let extension=wire(&r.boards,&intermediary,&third,Face::Bottom,
-            vec![],"extension",0.54).unwrap();
+            vec![[mid[0],y,mid[2]],[end[0],y,end[2]]],
+            "extension",0.54).unwrap();
+        assert!(full_valid(&r.boards,&[],&[bridge.clone()],&extension,
+            r.settings.clearance_mm));
         let plan=assess(&r,&[Routed{net:0,wire:bridge.clone()},
             Routed{net:0,wire:extension.clone()}]);
         assert_eq!(plan.remaining,0,
