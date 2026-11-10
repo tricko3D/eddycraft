@@ -502,6 +502,16 @@ fn preferred_flat_route(boards:&[Board],obstacles:&[Box3],
         .or_else(||dogleg_at_level(boards,obstacles,occupied,
             settings,from,to,seed,id,0))
 }
+/// Cheap global-sweep probe: test uncomplicated paths without entering A*.
+/// Running it across every net first avoids exhausting the search budget on
+/// 24 unrouteable near-neighbor pairs while missing a trivial later pair.
+fn quick_route(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
+    settings:&Settings,from:&Anchor,to:&Anchor,seed:u64,id:&str)->Option<Wire>{
+    preferred_flat_route(boards,obstacles,occupied,settings,from,to,seed,id)
+        .or_else(||(1..available_levels(settings)).find_map(|level|
+            direct_at_level(boards,obstacles,occupied,settings,
+                from,to,seed,id,level)))
+}
 fn route_one(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
     settings:&Settings,from:&Anchor,to:&Anchor,seed:u64,id:&str,
     shared:&Shared)->Option<Wire>{
@@ -666,24 +676,43 @@ fn connect(input:&Request,seed:u64,shared:&Shared,initial:&[Routed])->Plan{
         if options.is_empty(){break}
         options.sort_by(|a,b|a.0.total_cmp(&b.0));
         let mut success=false;
-        for (_,n,choices) in options{
-            if !shared.active(){break}
-            let lim=if input.settings.deep_search{24}else{6};
-            let skip=if seed%7==0{(seed as usize)%choices.len().min(4)}else{0};
-            for (i,j,from,to,_) in choices.iter().skip(skip).take(lim){
+        // First scan ALL disconnected nets and ALL available endpoint pairs
+        // using only low-cost, physical direct/dogleg checks. In the user's
+        // 44-link diagnostic, 14 still-viable L connections were left unused
+        // because slow A* consumed the budget on earlier pairs.
+        // The A* phase runs only when the cheap global pass finds nothing.
+        for quick in [true,false]{
+            for (_,n,choices) in &options{
                 if !shared.active(){break}
-                shared.progress("searching",added.len()+1,Some(&input.nets[n].id));
-                let id=format!("rust-route-{}-{}-{}",seed,n,added.len());
-                let Some(wire)=route_one(&input.boards,&input.obstacles,&occupied,
-                    &input.settings,from,to,seed+added.len() as u64,&id,shared)
-                  else{continue};
-                let a=root(&parent[n],*i);let b=root(&parent[n],*j);
-                if a==b{continue}
-                parent[n][b]=a;
-                occupied.push(wire.clone());added.push(Routed{net:n,wire});
-                success=true;break
+                let lim=if quick{choices.len()}else if input.settings.deep_search{
+                    24
+                }else{6};
+                let skip=if !quick&&seed%7==0{
+                    (seed as usize)%choices.len().min(4)
+                }else{0};
+                for (i,j,from,to,_) in choices.iter().skip(skip).take(lim){
+                    if !shared.active(){break}
+                    shared.progress("searching",added.len()+1,Some(&input.nets[*n].id));
+                    let id=format!("rust-route-{}-{}-{}",seed,n,added.len());
+                    let candidate=if quick{
+                        quick_route(&input.boards,&input.obstacles,&occupied,
+                            &input.settings,from,to,
+                            seed+added.len() as u64,&id)
+                    }else{
+                        route_one(&input.boards,&input.obstacles,&occupied,
+                            &input.settings,from,to,
+                            seed+added.len() as u64,&id,shared)
+                    };
+                    let Some(wire)=candidate else{continue};
+                    let a=root(&parent[*n],*i);let b=root(&parent[*n],*j);
+                    if a==b{continue}
+                    parent[*n][b]=a;
+                    occupied.push(wire.clone());added.push(Routed{net:*n,wire});
+                    success=true;break
+                }
+                if success{break}
             }
-            if success{break}
+            if success||!shared.active(){break}
         }
         if !success{break}
     }
