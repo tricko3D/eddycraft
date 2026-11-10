@@ -738,6 +738,38 @@ mod tests{
                 congestion:70.,length:15.},
         }}
     }
+    #[test] fn multi_terminal_connectivity_is_counted_from_native_wire_endpoints(){
+        let mut req=request();
+        req.nets[0].groups=vec![
+            vec![anchor(1,1)],vec![anchor(4,1)],
+            vec![anchor(7,1)],vec![anchor(10,1)],
+        ];
+        let mut routed=Vec::new();
+        for i in 0..3{
+            let from=&req.nets[0].groups[i][0];
+            let to=&req.nets[0].groups[i+1][0];
+            let p=anchor_point(&req.boards,from).expect("valid start");
+            let q=anchor_point(&req.boards,to).expect("valid end");
+            let h=-req.boards[0].thickness_mm-0.06-0.78;
+            let w=wire(&req.boards,from,to,Face::Bottom,
+                vec![[p[0],h,p[2]],[q[0],h,q[2]]],
+                &format!("route-{i}"),0.54).expect("physical anchors");
+            routed.push(Routed{net:0,wire:w});
+        }
+        let result=assess(&req,&routed);
+        assert_eq!(result.remaining,0);
+        assert_eq!(result.stats.connected,3);
+        assert_eq!(result.unrouted_nets.len(),0);
+    }
+    #[test] fn board_hole_world_coordinates_match_circuit_quarter_turns(){
+        let mut r=request();
+        let b=&mut r.boards[0];
+        let p=b.xz(&Hole{column:1,row:2});
+        b.rotation_quarter_turns=1;
+        let rotated=b.xz(&Hole{column:1,row:2});
+        assert!((rotated[0]-p[1]).abs()<EPS);
+        assert!((rotated[1]+p[0]).abs()<EPS);
+    }
     #[test] fn direct_route_is_collision_free(){
         let r=request();let w=straightforward(
             &r.boards,&r.obstacles,&[],&r.settings,
