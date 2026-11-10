@@ -145,6 +145,7 @@ struct ProgressEvent{request_id:u64,progress:Progress}
 struct CandidateEvent{request_id:u64,candidate:Candidate}
 #[derive(Clone)]
 struct Routed{net:usize,wire:Wire}
+#[derive(Clone)]
 struct Plan{wires:Vec<Routed>,remaining:usize,score:f64,stats:Stats,signature:String,unrouted_nets:Vec<String>}
 #[derive(Clone)]
 struct Shared{
@@ -181,7 +182,7 @@ fn anchor_point(boards:&[Board],a:&Anchor)->Option<P>{
     let b=boards.iter().find(|b|b.id==a.board_id)?;
     if a.hole.column>=b.columns||a.hole.row>=b.rows{return None}
     let [x,z]=b.xz(&a.hole);
-    Some([x,if a.face==Face::Top{.06}else{-b.thickness_mm-.06},z])
+    Some([x,if a.face==Face::Top{0.06}else{-b.thickness_mm-0.06},z])
 }
 fn edge_box(a:P,b:P,min:P,max:P,pad:f64)->bool{
     (0..3).all(|i|a[i].min(b[i])<=max[i]+pad&&a[i].max(b[i])>=min[i]-pad)
@@ -283,9 +284,9 @@ fn full_valid(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],w:&Wire,
     true
 }
 fn max_y(boards:&[Board],face:Face,level:usize,settings:&Settings)->f64{
-    let step=(settings.diameter_mm+2.*settings.clearance_mm).max(.78);
-    if face==Face::Top{.06+step*(level as f64+1.)}
-    else{-boards.iter().map(|b|b.thickness_mm).fold(0.,f64::max)-.06-
+    let step=(settings.diameter_mm+2.*settings.clearance_mm).max(0.78);
+    if face==Face::Top{0.06+step*(level as f64+1.)}
+    else{-boards.iter().map(|b|b.thickness_mm).fold(0.,f64::max)-0.06-
         step*(level as f64+1.)}
 }
 fn wire(boards:&[Board],from:&Anchor,to:&Anchor,face:Face,
@@ -300,7 +301,7 @@ fn wire(boards:&[Board],from:&Anchor,to:&Anchor,face:Face,
 fn straightforward(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
   settings:&Settings,from:&Anchor,to:&Anchor,seed:u64,id:&str)->Option<Wire>{
     let faces=faces(settings,seed);
-    let step=(settings.diameter_mm+2.*settings.clearance_mm).max(.78);
+    let step=(settings.diameter_mm+2.*settings.clearance_mm).max(0.78);
     for face in faces{
         let sa=anchor_point(boards,&Anchor{face,..from.clone()})?;
         let sb=anchor_point(boards,&Anchor{face,..to.clone()})?;
@@ -362,7 +363,7 @@ fn maze(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
     settings:&Settings,from:&Anchor,to:&Anchor,seed:u64,id:&str,
     shared:&Shared)->Option<Wire>{
     let levels=((settings.maximum_height_mm/
-        (settings.diameter_mm+2.*settings.clearance_mm).max(.78)).floor() as usize)
+        (settings.diameter_mm+2.*settings.clearance_mm).max(0.78)).floor() as usize)
         .min(settings.max_levels).min(12);
     if levels==0{return None}
     for face in faces(settings,seed){
@@ -494,9 +495,9 @@ fn assess(input:&Request,wires:&[Routed])->Plan{
     let score=remaining as f64*1_000_000.+
         stats.sides.saturating_sub(1) as f64*w.sides*3.+
         stats.levels.saturating_sub(1) as f64*w.levels*1.7+
-        bends as f64*w.bends*.48+
+        bends as f64*w.bends*0.48+
         stats.transitions as f64*w.transitions*2.2+
-        length*w.length*.045;
+        length*w.length*0.045;
     Plan{wires:wires.to_vec(),remaining,score,stats,signature:signature(wires),unrouted_nets:unrouted}
 }
 fn candidate(p:&Plan,seed:u64)->Candidate{
@@ -542,8 +543,8 @@ fn connect(input:&Request,seed:u64,shared:&Shared,initial:&[Routed])->Plan{
         if let Some(&lead)=roots.first(){for &i in &roots[1..]{p[i]=lead}}
     }
     let max_links=input.nets.iter().map(|n|n.groups.len().saturating_sub(1)).sum::<usize>();
-    let mut stagnation=0usize;
-    while shared.active()&&added.len()<max_links*2+8&&stagnation<max_links+3{
+
+    while shared.active()&&added.len()<max_links*2+8{
         let mut options=Vec::new();
         for (n,net) in input.nets.iter().enumerate(){
             let mut choices=pairs(net,&parent[n]);
@@ -584,11 +585,11 @@ fn connect(input:&Request,seed:u64,shared:&Shared,initial:&[Routed])->Plan{
                 if a==b{continue}
                 parent[n][b]=a;
                 occupied.push(wire.clone());added.push(Routed{net:n,wire});
-                success=true;stagnation=0;break
+                success=true;break
             }
             if success{break}
         }
-        if !success{stagnation+=1;break}
+        if !success{break}
     }
     assess(input,&added)
 }
@@ -600,7 +601,7 @@ fn recombine(input:&Request,seed:u64,shared:&Shared)->Vec<Routed>{
         let Ok(top)=shared.top.lock()else{return Vec::new()};
         if top.is_empty(){return Vec::new()}
         let first=top[0].wires.clone();
-        let second=top[(seed as usize%top.len())].wires.clone();
+        let second=top[seed as usize%top.len()].wires.clone();
         (first,second)
     };
     let mut kept=Vec::<Routed>::new();
@@ -631,7 +632,7 @@ fn recombine(input:&Request,seed:u64,shared:&Shared)->Vec<Routed>{
     }
     kept
 }
-fn offer(shared:&Shared,input:&Request,p:Plan,seed:u64){
+fn offer(shared:&Shared,p:Plan,seed:u64){
     if p.wires.is_empty(){return}
     let mut top=match shared.top.lock(){Ok(g)=>g,Err(_)=>return};
     if top.iter().any(|o|o.signature==p.signature){return}
@@ -676,7 +677,7 @@ pub fn solve(input:Request,app:AppHandle,token:Arc<AtomicU64>,run_id:u64)->Resul
                         recombine(request,seed,&shared)
                     }else{Vec::new()};
                     let p=connect(request,seed,&shared,&inherited);
-                    offer(&shared,request,p,seed);
+                    offer(&shared,p,seed);
                     if seed%8==0{shared.progress("validating",0,None);}
                 }
             });
@@ -724,14 +725,14 @@ mod tests{
     fn request()->Request{
         Request{request_id:1,boards:vec![Board{
             id:"b".into(),columns:12,rows:12,pitch_mm:2.54,
-            thickness_mm:1.6,hole_radius_mm:.5,width_mm:35.,depth_mm:35.,
+            thickness_mm:1.6,hole_radius_mm:0.5,width_mm:35.,depth_mm:35.,
             position_mm:[0.,0.],rotation_quarter_turns:0,
         }],nets:vec![Net{id:"SIG".into(),groups:vec![
             vec![anchor(1,1)],vec![anchor(8,9)],vec![anchor(5,2)]]}],
         existing_wires:vec![],obstacles:vec![],
         settings:Settings{
             side:"bottom".into(),max_levels:2,maximum_height_mm:3.,
-            diameter_mm:.54,clearance_mm:.12,alternatives:10,
+            diameter_mm:0.54,clearance_mm:0.12,alternatives:10,
             budget_seconds:5,deep_search:true,
             weights:Weights{sides:80.,levels:80.,bends:90.,transitions:70.,
                 congestion:70.,length:15.},
@@ -748,7 +749,7 @@ mod tests{
             &r.boards,&[],&[],&r.settings,
             &anchor(2,2),&anchor(9,2),0,"a").unwrap();
         assert!(segment_valid(&r.boards,&[],&[a],&anchor(5,1),
-            &anchor(5,4),Face::Bottom,.54,.12,
+            &anchor(5,4),Face::Bottom,0.54,0.12,
             [r.boards[0].xz(&Hole{column:5,row:1})[0],-2.44,
               r.boards[0].xz(&Hole{column:5,row:1})[1]],
             [r.boards[0].xz(&Hole{column:5,row:4})[0],-2.44,
