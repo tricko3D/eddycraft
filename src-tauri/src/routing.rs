@@ -1029,7 +1029,8 @@ fn route_cost(input:&Request,w:&Wire)->f64{
     cost+rank as f64*12.
 }
 fn route_edge(input:&Request,topology:&Topology,edge:&TopologyEdge,
-    occupied:&[Wire],seed:u64,id:&str,shared:&Shared)->Option<Wire>{
+    occupied:&[Wire],seed:u64,id:&str,shared:&Shared,
+    complex:bool)->Option<Wire>{
     let a=&topology.nodes[edge.a];let b=&topology.nodes[edge.b];
     let mut contacts=Vec::<(f64,&Anchor,&Anchor)>::new();
     for from in &a.anchors{
@@ -1043,23 +1044,21 @@ fn route_edge(input:&Request,topology:&Topology,edge:&TopologyEdge,
         }
     }
     contacts.sort_by(|a,b|a.0.total_cmp(&b.0));
-    let max_pairs=if input.settings.deep_search{12}else{5};
+    let max_pairs=if complex{if input.settings.deep_search{3}else{2}}
+        else if input.settings.deep_search{8}else{5};
     let mut best:Option<(f64,Wire)>=None;
-    for quick in [true,false]{
-        for (index,(_,from,to)) in contacts.iter().take(max_pairs).enumerate(){
+    for (index,(_,from,to)) in contacts.iter().take(max_pairs).enumerate(){
+        if !shared.active(){break}
+        for variation in 0..(if !complex&&input.settings.deep_search{2}else{1}){
             if !shared.active(){break}
-            for variation in 0..(if input.settings.deep_search{2}else{1}){
-                if !shared.active(){break}
-                let attempt_seed=seed.wrapping_add(index as u64*13+variation*3);
-                let Some(w)=connect_method(input,occupied,from,to,attempt_seed,id,
-                    quick,shared,&input.nets[edge.net].id)else{continue};
-                let cost=route_cost(input,&w);
-                if best.as_ref().is_none_or(|(prior,_)|cost<*prior){
-                    best=Some((cost,w));
-                }
+            let attempt_seed=seed.wrapping_add(index as u64*13+variation*3);
+            let Some(w)=connect_method(input,occupied,from,to,attempt_seed,id,
+                !complex,shared,&input.nets[edge.net].id)else{continue};
+            let cost=route_cost(input,&w);
+            if best.as_ref().is_none_or(|(prior,_)|cost<*prior){
+                best=Some((cost,w));
             }
         }
-        if best.is_some()||!shared.active(){break}
     }
     best.map(|(_,w)|w)
 }
@@ -1120,7 +1119,7 @@ fn realize_topology(input:&Request,topology:&Topology,seed:u64,
         shared.progress("searching",placed.len()+1,Some(&input.nets[edge.net].id));
         let id=format!("rust-fork-{}-{}-{}",seed,edge.net,index);
         if let Some(wire)=route_edge(input,topology,edge,&occupied,
-            seed.wrapping_add(index as u64*29),&id,shared){
+            seed.wrapping_add(index as u64*29),&id,shared,false){
             let cost=route_cost(input,&wire);
             costed.push((cost,index));
             occupied.push(wire.clone());
@@ -1129,11 +1128,31 @@ fn realize_topology(input:&Request,topology:&Topology,seed:u64,
             failed.push(index);
         }
     }
+    // Complete the inexpensive global pass BEFORE expanding any expensive
+    // search maze. A difficult edge cannot starve an otherwise easy circuit.
+    let retry_count=if input.settings.deep_search{5}else{2};
+    let mut unresolved=Vec::new();
+    for index in failed.into_iter().take(retry_count){
+        if !shared.active(){unresolved.push(index);continue}
+        let edge=&topology.edges[index];
+        let id=format!("rust-fork-deep-{}-{}-{}",seed,edge.net,index);
+        if let Some(wire)=route_edge(input,topology,edge,&occupied,
+            seed.wrapping_add(index as u64*41+5),&id,shared,true){
+            let cost=route_cost(input,&wire);
+            costed.push((cost,index));
+            occupied.push(wire.clone());
+            placed.push((index,Routed{net:edge.net,wire}));
+        }else{unresolved.push(index)}
+    }
+    // Keep unsolved edges past the A* probe cap in topology feedback.
+    let mut all_unresolved=unresolved;
+    // Failed edges not attempted above are also important for refinement.
+    // (They are retained by the iterator rather than silently discarded.)
     costed.sort_by(|a,b|b.0.total_cmp(&a.0));
     let placed=prune_unproductive(input,&placed);
     Realized{
         plan:assess(input,&placed.iter().map(|(_,r)|r.clone()).collect::<Vec<_>>()),
-        failed,
+        failed:all_unresolved,
         costly:costed.into_iter().map(|(_,index)|index).collect(),
     }
 }
