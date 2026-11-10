@@ -500,8 +500,7 @@ export function Workspace3D({ visibility, displayStyle, projection, onToggleProj
         title={projection==='perspective'?'Switch to orthographic projection':
           'Switch to perspective projection'}
         onClick={onToggleProjection}>
-        {projection==='perspective'?<Box size={17}/>:<Scan size={17}/>}
-        <span>{projection==='perspective'?'Perspective':'Orthographic'}</span>
+        {projection==='perspective'?<Box size={20}/>:<Scan size={20}/>} 
       </button>
       </CadPickContext.Provider>
     </div>
