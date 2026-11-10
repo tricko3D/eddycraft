@@ -1320,10 +1320,11 @@ export const useEditor = create<EditorState>((set, get) => ({
       return;
     }
     if(get().tool==='wire'){
+      const face=hole.side??'top';
       const occupied=get().document.wires.some(w=>
-        (w.start.boardId===(hole.boardId??PRIMARY_BOARD_ID)&&
+        (w.start.boardId===(hole.boardId??PRIMARY_BOARD_ID)&&w.start.face===face&&
           w.start.hole.column===hole.column&&w.start.hole.row===hole.row)||
-        (w.end.kind==='connected'&&
+        (w.end.kind==='connected'&&w.end.anchor.face===face&&
           w.end.anchor.boardId===(hole.boardId??PRIMARY_BOARD_ID)&&
           w.end.anchor.hole.column===hole.column&&
           w.end.anchor.hole.row===hole.row));
@@ -1348,16 +1349,18 @@ export const useEditor = create<EditorState>((set, get) => ({
     const origin=anchorPoint(state.document,anchor);
     if(!origin)return {notice:'Starting board missing.'};
     const outward=anchor.face==='bottom'?-1:1;
-    // A board hole hosts at most one wire. Connected endpoints and
-    // unfinished starts both reserve their physical hole.
+    // One wire per drilled hole *on each face*. Top and bottom have
+    // separate physical slots but share the same hole electrical node.
     const occupied=state.document.wires.some(other=>{
-      const site=(anchor:{boardId:string;hole:{column:number;row:number}})=>
-        anchor.boardId===anchor.boardId &&
-        anchor.boardId=== (hole.boardId??PRIMARY_BOARD_ID) &&
-        anchor.hole.column===hole.column&&anchor.hole.row===hole.row;
-      return site(other.start)||(other.end.kind==='connected'&&site(other.end.anchor));
+      const site=(siteAnchor:{boardId:string;face:'top'|'bottom';
+        hole:{column:number;row:number}})=>
+        siteAnchor.boardId===anchor.boardId&&siteAnchor.face===anchor.face&&
+        siteAnchor.hole.column===anchor.hole.column&&
+        siteAnchor.hole.row===anchor.hole.row;
+      return site(other.start)||
+        (other.end.kind==='connected'&&site(other.end.anchor));
     });
-    if(occupied)return {notice:'This drilled hole already has a wire.'};
+    if(occupied)return {notice:'This drilled hole already has a wire on this face.'};
     const leadLength=DEFAULT_WIRE_DIAMETER*1.9;
     const wire:WirePath={
       id:crypto.randomUUID(),diameterMm:DEFAULT_WIRE_DIAMETER,
@@ -1386,14 +1389,13 @@ export const useEditor = create<EditorState>((set, get) => ({
   requestWireAtHole:(hole)=>{
     const state=get();
     const matches=state.document.wires.filter(wire=>{
-      const h=wire.start.hole;
-      const primary=wire.start.boardId=== (hole.boardId??PRIMARY_BOARD_ID)&&
-        h.column===hole.column&&h.row===hole.row;
-      const tail=wire.end.kind==='connected'&&
-        wire.end.anchor.boardId===(hole.boardId??PRIMARY_BOARD_ID)&&
-        wire.end.anchor.hole.column===hole.column&&
-        wire.end.anchor.hole.row===hole.row;
-      return primary||tail;
+      const site=(anchor:{boardId:string;face:'top'|'bottom';
+        hole:{column:number;row:number}})=>
+        anchor.boardId===(hole.boardId??PRIMARY_BOARD_ID)&&
+        anchor.face===(hole.side??'top')&&
+        anchor.hole.column===hole.column&&anchor.hole.row===hole.row;
+      return site(wire.start)||
+        (wire.end.kind==='connected'&&site(wire.end.anchor));
     });
     if(matches.length){
       // Disconnection applies only to a completed conductor. An open wire
@@ -1413,9 +1415,10 @@ export const useEditor = create<EditorState>((set, get) => ({
     if(!hole||!wire||wire.end.kind!=='connected'||
       state.tool!=='wire'||state.editSession?.kind!=='wire')return false;
     const board=hole.boardId??PRIMARY_BOARD_ID;
-    const inHole=(anchor:{boardId:string;hole:{column:number;row:number}})=>
-      anchor.boardId===board&&anchor.hole.column===hole.column&&
-      anchor.hole.row===hole.row;
+    const inHole=(anchor:{boardId:string;face:'top'|'bottom';
+      hole:{column:number;row:number}})=>
+      anchor.boardId===board&&anchor.face===(hole.side??'top')&&
+      anchor.hole.column===hole.column&&anchor.hole.row===hole.row;
     const byEnd=wire.end.kind==='connected'&&inHole(wire.end.anchor);
     const byStart=inHole(wire.start);
     if(!byStart&&!byEnd)return false;
