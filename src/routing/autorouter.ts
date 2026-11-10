@@ -88,6 +88,18 @@ const equalHole=(a:WireAnchor,b:WireAnchor)=>
 const lengthOf=(w:PhysicalWire)=>w.points.slice(1).reduce((n,p,i)=>
   n+Math.hypot(p[0]-w.points[i][0],p[1]-w.points[i][1],p[2]-w.points[i][2]),0);
 const anchors=(w:PhysicalWire)=>[w.start,...(w.end.kind==='connected'?[w.end.anchor]:[])];
+/** Count real through-hole transitions, including inherited candidate wires
+ * during repair passes. A transition is one shared soldered hole with
+ * conductors on both faces, not merely using two sides somewhere on the board. */
+function countSideTransitions(wires:readonly PhysicalWire[]):number{
+  const faces=new Map<string,Set<'top'|'bottom'>>();
+  for(const wire of wires)for(const contact of anchors(wire)){
+    const id=contact.boardId+':'+contact.hole.column+':'+contact.hole.row;
+    const connected=faces.get(id)??new Set<'top'|'bottom'>();
+    connected.add(wire.start.face);faces.set(id,connected);
+  }
+  return [...faces.values()].filter(value=>value.size>1).length;
+}
 
 function metrics(wires:readonly PhysicalWire[],connected:number,unrouted:number,
   transfers:number,existing:readonly PhysicalWire[]):RouteStatistics{
@@ -581,7 +593,7 @@ export function generateRoutingAlternatives(document:ProjectDocument,
     const signature=routeSignature(wires);
     const stats=metrics(wires,
       Math.max(0,requested.length-remaining.length),remaining.length,
-      transfers,document.wires);
+      Math.max(transfers,countSideTransitions(wires)),document.wires);
     const candidate:RouteCandidate={
       id:'solution-'+seed+'-'+stableRouteHash(signature),
       wires,stats,score:routingScore(stats,settings.weights),
