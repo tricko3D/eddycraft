@@ -87,7 +87,8 @@ describe('W on a hole with existing wire',()=>{
     expect(changed.start.hole).toEqual({column:8,row:5});
     expect(changed.end.kind).toBe('open');
     expect(changed.points[0]).toEqual(wire.points.at(-1));
-    expect(changed.points.at(-1)).toEqual(wire.points[0]);
+    expect(changed.points.at(-1)).toEqual(wire.points[1]);
+    expect(changed.points.length).toBe(wire.points.length-1);
   });
   it('continues the existing open wire rather than creating another at its anchor',()=>{
     useEditor.getState().setTool('wire');
