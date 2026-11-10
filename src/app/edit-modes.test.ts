@@ -334,3 +334,30 @@ describe('nested Undo/Redo within edit sessions',()=>{
     expect(useEditor.getState().document.placements?.[0].side).toBe('top');
   });
 });
+
+describe('Board editing is a local transaction',()=>{
+  it('starts from Browser selection, undoes a join locally, then commits one global edit',()=>{
+    const editor=useEditor.getState();
+    editor.addBoard(PERFBOARD_PRESETS[0]);
+    const [a,b]=assemblyBoards(useEditor.getState().document);
+    const before=useEditor.getState().document;
+    const globalCount=useEditor.getState().history.length;
+    useEditor.getState().selectBoard(a.id);
+    expect(useEditor.getState().editSession?.kind).toBe('board-join');
+    useEditor.getState().clickBoardEdge(a.id,'east');
+    useEditor.getState().selectBoard(b.id);
+    useEditor.getState().clickBoardEdge(b.id,'west');
+    expect(useEditor.getState().document).not.toBe(before);
+    expect(useEditor.getState().history).toHaveLength(globalCount);
+    useEditor.getState().undo();
+    expect(useEditor.getState().document).toEqual(before);
+    expect(useEditor.getState().editSession?.kind).toBe('board-join');
+    useEditor.getState().redo();
+    expect(assemblyBoards(useEditor.getState().document).some(board=>board.joinedTo))
+      .toBe(true);
+    useEditor.getState().acceptEditSession();
+    expect(useEditor.getState().history).toHaveLength(globalCount+1);
+    useEditor.getState().undo();
+    expect(useEditor.getState().document).toEqual(before);
+  });
+});
