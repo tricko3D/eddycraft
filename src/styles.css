@@ -1319,3 +1319,23 @@ button.component-lock-icon:focus-visible {outline:2px solid #3478e8;outline-offs
 .phase5-actions button:focus-visible,.phase5-axis-grid button:focus-visible,
 .phase5-junction button:focus-visible,.phase5-tap-button:focus-visible,
 .inspector-board-choice select:focus-visible {outline:2px solid #4188d6;outline-offset:2px;}
+
+/* Phase 5 contextual actions stay in screen-space, adjacent to the mouse.
+ * They are normal CAD controls, not world-space solder meshes. */
+.wire-hole-action-popup {
+  position:fixed;z-index:55;
+  display:flex;align-items:center;gap:4px;
+  border:1px solid #c5d1de;border-radius:6px;
+  padding:3px;background:#fff;
+  box-shadow:0 3px 12px rgba(30,50,73,.18);
+}
+.wire-hole-action-popup button {
+  display:flex;align-items:center;gap:6px;
+  border:0;background:transparent;border-radius:4px;
+  padding:6px 9px;color:#344860;font-size:11px;font-weight:600;cursor:pointer;
+}
+.wire-hole-action-popup button:hover {background:#eaf1fc;color:#2158a1;}
+.wire-hole-action-popup button:focus-visible {outline:2px solid #508aea;}
+.net-pin-filter {flex:0 1 104px;min-width:72px;max-width:104px;
+  height:24px;min-height:24px;font-size:10px;padding:2px 5px;}
+.net-pin-filter .cad-select-chevron {flex:none;}
