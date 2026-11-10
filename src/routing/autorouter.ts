@@ -506,11 +506,11 @@ function runRoutingPass(document:ProjectDocument,settings:RouteSettings,
   const graph=analyzeElectrical(current());
   return {wires:added,transfers,remaining:graph.airwires.filter(selected).length};
 }
-/** Conventional bounded 3D A* with candidate diversity. No invented paths:
- * generated conductors must pass the same physical/electrical checks as manual
- * wires. Failure is reported as incomplete routing, not a successful result. */
-/** Run bounded batches, emit real search state and make early valid candidates
- * available to the UI before all alternatives have finished. */
+/** Route completion is the primary objective. We first connect what is
+ * reachable, then regenerate the network with previously blocked nets promoted,
+ * and periodically rip up only generated conductors near a remaining airwire.
+ * Manual conductors are NEVER removed. The scoring preferences rank physical
+ * alternatives only after completeness has been evaluated. */
 export function generateRoutingAlternatives(document:ProjectDocument,
   settings:RouteSettings,obstacles:readonly ComponentObstacle[]=[],
   callbacks:RouteCallbacks={}):RouteGeneration{
@@ -518,7 +518,7 @@ export function generateRoutingAlternatives(document:ProjectDocument,
   const budgetMs=Math.max(500,Math.min(120000,callbacks.budgetMs??20000));
   const deadline=started+budgetMs;
   const limit=Math.max(1,Math.min(10,settings.alternatives));
-  const attempts=Math.max(8,limit*4);
+  const attempts=Math.max(7,limit*3);
   let expandedNodes=0;
   let completedAttempts=0,currentLink=0,totalLinks=0,candidatesFound=0;
   let netId:string|null=null;
@@ -533,103 +533,114 @@ export function generateRoutingAlternatives(document:ProjectDocument,
       netId,candidatesFound,expandedNodes,elapsedMs:now-started,budgetMs,
     });
   };
-  const outOfTime=()=>Date.now()>=deadline;
   report(true);
-  const graph=electricalForProject(document);
-  const requested=graph.airwires.filter(a=>
-    settings.scope==='all'||a.netId===settings.selectedNet);
-  const pins=new Map(graph.pins.map(pin=>[pin.id,pin]));
+  const initial=electricalForProject(document);
+  const selected=(a:ElectricalAirwire)=>settings.scope==='all'||
+    a.netId===settings.selectedNet;
+  const requested=initial.airwires.filter(selected);
+  const pins=new Map(initial.pins.map(pin=>[pin.id,pin]));
   const missingContacts=[...new Set(requested.filter(a=>
-    !pins.get(a.fromPinId)?.hole||!pins.get(a.toPinId)?.hole).map(a=>a.netId))];
-  const routable=requested.filter(a=>pins.get(a.fromPinId)?.hole&&pins.get(a.toPinId)?.hole);
-  totalLinks=routable.length;
+    !pins.get(a.fromPinId)?.hole||!pins.get(a.toPinId)?.hole)
+    .map(a=>a.netId))];
+  totalLinks=requested.length;
   if(!requested.length)return {candidates:[],missingContacts:[],
     reason:'No disconnected physical nets in the selected scope.'};
-  if(!routable.length)return {candidates:[],missingContacts,
+  if(requested.every(a=>!pins.get(a.fromPinId)?.hole||
+      !pins.get(a.toPinId)?.hole))return {candidates:[],missingContacts,
     reason:'Pins require placed, compatible through-hole attachments before routing.'};
   const candidates:RouteCandidate[]=[];
   const seen=new Set<string>();
-  const orders=[...routable].sort((a,b)=>
-    a.netId.localeCompare(b.netId)||a.id.localeCompare(b.id));
-  phase='searching';
-  report(true);
+  let best:RouteCandidate|null=null;
+  let focusNet:string|null=null;
   let limited=false;
+  const makeCandidate=(wires:PhysicalWire[],transfers:number,seed:number)=>{
+    if(!wires.length)return null;
+    const graph=analyzeElectrical({...document,wires:[...document.wires,...wires]});
+    const remaining=graph.airwires.filter(selected);
+    const signature=routeSignature(wires);
+    const stats=metrics(wires,
+      Math.max(0,requested.length-remaining.length),remaining.length,
+      transfers,document.wires);
+    const candidate:RouteCandidate={
+      id:'solution-'+seed+'-'+stableRouteHash(signature),
+      wires,stats,score:routingScore(stats,settings.weights),
+      unroutedNets:[...new Set(remaining.map(a=>a.netId))],signature,
+    };
+    return candidate;
+  };
   for(let seed=0;seed<attempts;seed++){
-    if(outOfTime()){limited=true;break;}
-    const wires:PhysicalWire[]=[];
-    const misses=[...missingContacts];
-    let connected=0,transfers=0;
-    const ordered=seed%3===0?[...orders].reverse():
-      seed%3===1?[...orders]:[...orders].sort((a,b)=>
-        Math.hypot(a.from[0]-a.to[0],a.from[2]-a.to[2])-
-        Math.hypot(b.from[0]-b.to[0],b.from[2]-b.to[2]));
-    for(const [index,air] of ordered.entries()){
-      if(outOfTime()){limited=true;break;}
-      currentLink=index+1;netId=air.netId;report(true);
-      const fromPin=pins.get(air.fromPinId),toPin=pins.get(air.toPinId);
-      if(!fromPin?.hole||!toPin?.hole)continue;
-      const from:WireAnchor={boardId:fromPin.boardId,hole:fromPin.hole,face:'bottom'};
-      const to:WireAnchor={boardId:toPin.boardId,hole:toPin.hole,face:'bottom'};
-      const pair=routePair(document,from,to,{
-        seed:seed+index,settings,obstacles,occupied:[...document.wires,...wires],
-        onExpansion:(count)=>{
-          expandedNodes+=count;
-          report();
-          return outOfTime();
-        },
-      },'auto-'+seed+'-'+index);
-      if(!pair){misses.push(air.netId);continue;}
-      wires.push(...pair.wires);connected++;transfers+=pair.transfers;
-    }
-    completedAttempts++;
-    currentLink=totalLinks;netId=null;
-    phase='validating';
-    report(true);
-    if(wires.length){
-      const signature=routeSignature(wires);
-      if(!seen.has(signature)){
-        seen.add(signature);
-        // Use the actual post-routing electrical graph for completion metrics.
-        // Failed search attempts are not a reliable measure of disconnected nets,
-        // particularly for multi-pin nets and shared drilled-hole contacts.
-        const previewGraph=analyzeElectrical({
-          ...document,wires:[...document.wires,...wires],
-        });
-        const remaining=previewGraph.airwires.filter(a=>
-          settings.scope==='all'||a.netId===settings.selectedNet);
-        const unresolved=[...new Set([...remaining.map(a=>a.netId),...misses])];
-        const stats=metrics(wires,
-          Math.max(0,requested.length-remaining.length),
-          remaining.length,
-          transfers,document.wires);
-        const candidate:RouteCandidate={
-          id:'solution-'+seed+'-'+stableRouteHash(signature),wires,stats,
-          score:routingScore(stats,settings.weights),
-          unroutedNets:unresolved,signature,
-        };
-        if(candidateValid(document,candidate,obstacles)){
-          candidates.push(candidate);
-          candidatesFound++;
-          callbacks.onCandidate?.(candidate);
-        }
+    const timeLeft=deadline-Date.now();
+    if(timeLeft<=0){limited=true;break;}
+    phase='searching';
+    const perPassBudget=Math.max(600,Math.min(6500,
+      Math.floor(timeLeft/(seed===0?3:2))));
+    const passDeadline=Math.min(deadline,Date.now()+perPassBudget);
+    let starting:PhysicalWire[]=[];
+    // Rip-up trials are deliberately limited to GENERATED wires. Target a
+    // high-congestion region along an unresolved net, preserving all other
+    // routes, then rejoin whatever that removal disconnected.
+    if(seed>=2&&seed%3===2&&best&&best.stats.unrouted>0){
+      const graph=analyzeElectrical({
+        ...document,wires:[...document.wires,...best.wires],
+      });
+      const unresolved=graph.airwires.filter(selected);
+      const preferred=unresolved.find(a=>a.netId===focusNet)??unresolved[0];
+      if(preferred&&best.wires.length>=2){
+        const distanceToRoute=(wire:PhysicalWire)=>
+          Math.min(...wire.points.slice(1).map((p,i)=>
+            closestSegmentDistance(preferred.from,preferred.to,
+              wire.points[i],p)));
+        const victims=[...best.wires].sort((a,b)=>
+          distanceToRoute(a)-distanceToRoute(b)).slice(0,1+seed%2);
+        const victimIds=new Set(victims.map(w=>w.id));
+        starting=best.wires.filter(w=>!victimIds.has(w.id));
       }
     }
+    let lastNodes=0;
+    const pass=runRoutingPass(document,settings,obstacles,seed,starting,
+      focusNet,passDeadline,(link,count,net,nodes)=>{
+        currentLink=link;totalLinks=count;netId=net;
+        expandedNodes+=Math.max(0,nodes-lastNodes);lastNodes=nodes;
+        report();
+      });
+    completedAttempts++;
+    phase='validating';
+    currentLink=totalLinks;netId=null;
+    report(true);
+    const candidate=makeCandidate(pass.wires,pass.transfers,seed);
+    if(candidate&&candidateValid(document,candidate,obstacles)){
+      if(!seen.has(candidate.signature)){
+        seen.add(candidate.signature);
+        candidatesFound++;
+        candidates.push(candidate);
+        callbacks.onCandidate?.(candidate);
+      }
+      if(!best||candidate.stats.unrouted<best.stats.unrouted||
+        (candidate.stats.unrouted===best.stats.unrouted&&
+          candidate.score<best.score))best=candidate;
+    }
+    // The next full pass prioritizes one of the currently unresolved nets,
+    // forcing a different global ordering rather than repeating greedy A*.
+    if(best?.unroutedNets.length)
+      focusNet=best.unroutedNets[seed%best.unroutedNets.length];
+    else focusNet=null;
     phase='searching';
     report(true);
-    // Partial candidates are useful previews, but must never stop the solver
-    // from looking for fully connected arrangements. Only finish early when
-    // enough complete, distinct solutions have been found.
-    if(candidates.filter(candidate=>candidate.stats.unrouted===0).length>=limit)break;
-    if(limited)break;
+    // Don't stop merely because five different PARTIAL candidates exist.
+    // The circuit is solved only when all required physical links connect.
+    if(candidates.filter(item=>item.stats.unrouted===0).length>=limit)break;
   }
+  if(Date.now()>=deadline)limited=true;
   candidates.sort((a,b)=>a.stats.unrouted-b.stats.unrouted||a.score-b.score);
   report(true);
   return {
     candidates:candidates.slice(0,limit),missingContacts,limited,
     reason:limited
       ?candidates.length
-        ?'Search budget reached. Showing the valid alternatives found.'
+        ?'Search budget reached. Showing the physically valid alternatives found.'
         :'Search budget reached without a valid route. Try a selected net or simpler constraints.'
-      :candidates.length?undefined:'No physically valid routing solution was found.',
+      :candidates.length&&candidates[0].stats.unrouted>0
+        ?'Physical routes remain unresolved. Review the diagnostic report for blocked nets.'
+        :candidates.length?undefined:'No physically valid routing solution was found.',
   };
 }
