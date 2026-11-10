@@ -1459,7 +1459,7 @@ export function App() {
   }|null>(null);
   const [routeBusy,setRouteBusy]=useState(false);
   const [routeSelectedId,setRouteSelectedId]=useState<string|null>(null);
-  const [routeCommandConfirm,setRouteCommandConfirm]=useState<CommandId|null>(null);
+  const [routeCommandConfirm,setRouteCommandConfirm]=useState<CommandId|'contextual-w'|null>(null);
   const routeGenerationRef=useRef(0);
   const routeWorkerRef=useRef<Worker|null>(null);
   useEffect(()=>()=>{routeWorkerRef.current?.terminate();routeWorkerRef.current=null;},[]);
@@ -1854,6 +1854,43 @@ export function App() {
   // manual Check command. Watching is separate from document mutations.
   const refreshKiCadRef=useRef(refreshKiCad);
   refreshKiCadRef.current=refreshKiCad;
+  const performContextualW=useCallback((confirmed=false)=>{
+    if(routePreview&&!confirmed){
+      setRouteCommandConfirm('contextual-w');
+      return;
+    }
+          const state=useEditor.getState();
+          const action=contextualWCommand(selectionTarget(state));
+          if(action==='move-component' && !canMoveSelection(
+            state.selectedComponentIds,state.document.placements??[])){
+            state.setNotice('Select only unlocked, placed components or footprints to move.');
+          }else if(action==='move-component'){
+            // W acts on the selection directly, unlike the pick-first Move button.
+            state.setTool('move');
+            setActiveTab('assembly');
+          }else if(action==='start-wire'){
+            const hole=state.selectedHole;
+            if(hole){
+              const primary=state.document.boardInstances?.[0]?.id??'board-primary';
+              const board=hole.boardId??primary;
+              const face=hole.side??'top';
+              const anchored=state.document.wires.some(w=>
+                (w.start.boardId===board&&w.start.face===face&&
+                  w.start.hole.column===hole.column&&w.start.hole.row===hole.row)||
+                (w.end.kind==='connected'&&w.end.anchor.boardId===board&&
+                  w.end.anchor.face===face&&w.end.anchor.hole.column===hole.column&&
+                  w.end.anchor.hole.row===hole.row));
+              if(anchored){
+                if(state.tool!=='wire')state.setTool('wire');
+                useEditor.getState().requestWireAtHole(hole);
+              }else if(state.activeWireId)state.connectActiveWire(hole);
+              else if(state.tool==='wire')state.startWire(hole);
+              else state.setTool('wire');
+            }else state.setTool('wire');
+            setActiveTab('assembly');
+          }else if(action)runCommand(action);
+  },[routePreview,runCommand]);
+
   useEffect(()=>{
     if(!isTauri()||startupOpen||!kicad?.sourcePath)return;
     const sourcePath=kicad.sourcePath;
@@ -2153,36 +2190,7 @@ export function App() {
       } else if (!event.ctrlKey && !event.metaKey && !event.altKey) {
         if (key === 'w') {
           event.preventDefault();
-          const state=useEditor.getState();
-          const action=contextualWCommand(selectionTarget(state));
-          if(action==='move-component' && !canMoveSelection(
-            state.selectedComponentIds,state.document.placements??[])){
-            state.setNotice('Select only unlocked, placed components or footprints to move.');
-          }else if(action==='move-component'){
-            // W acts on the selection directly, unlike the pick-first Move button.
-            state.setTool('move');
-            setActiveTab('assembly');
-          }else if(action==='start-wire'){
-            const hole=state.selectedHole;
-            if(hole){
-              const primary=state.document.boardInstances?.[0]?.id??'board-primary';
-              const board=hole.boardId??primary;
-              const face=hole.side??'top';
-              const anchored=state.document.wires.some(w=>
-                (w.start.boardId===board&&w.start.face===face&&
-                  w.start.hole.column===hole.column&&w.start.hole.row===hole.row)||
-                (w.end.kind==='connected'&&w.end.anchor.boardId===board&&
-                  w.end.anchor.face===face&&w.end.anchor.hole.column===hole.column&&
-                  w.end.anchor.hole.row===hole.row));
-              if(anchored){
-                if(state.tool!=='wire')state.setTool('wire');
-                useEditor.getState().requestWireAtHole(hole);
-              }else if(state.activeWireId)state.connectActiveWire(hole);
-              else if(state.tool==='wire')state.startWire(hole);
-              else state.setTool('wire');
-            }else state.setTool('wire');
-            setActiveTab('assembly');
-          }else if(action)runCommand(action);
+          performContextualW();
         }
         if (key === 's') {
           event.preventDefault();
@@ -2213,7 +2221,8 @@ export function App() {
   }, [paletteOpen, runCommand, modelSettingsOpen, modelPreviewId,
     repairDialogOpen, appLogOpen, boardLibraryOpen, placeAllOpen, componentMenu, contextMenu,
     pendingUnplaceId,pendingBulkUnplaceIds,requestUnplace,requestBulkUnplace,
-    startupOpen,saveMergeReview,sourceReview,discardDialogOpen,requestDiscardEditSession]);
+    startupOpen,saveMergeReview,sourceReview,discardDialogOpen,requestDiscardEditSession,
+    performContextualW]);
 
   const browserStyle = useMemo(() => ({ width: browserWidth }), [browserWidth]);
   const inspectorStyle = useMemo(() => ({ width: inspectorWidth }), [inspectorWidth]);
@@ -2438,7 +2447,10 @@ export function App() {
               if(applySelectedRoute()){
                 setRouteCommandConfirm(null);
                 bypassRouteConfirmationRef.current=true;
-                try{runCommand(command);}finally{bypassRouteConfirmationRef.current=false;}
+                try{
+                  if(command==='contextual-w')performContextualW(true);
+                  else runCommand(command);
+                }finally{bypassRouteConfirmationRef.current=false;}
               }
             }}>Apply and edit</button>
           </div>
