@@ -1378,7 +1378,7 @@ button.component-lock-icon:focus-visible {outline:2px solid #3478e8;outline-offs
 
 .kicad-sync-resolve {margin-top:9px;border:1px solid #bac7d6;border-radius:5px;
   background:#f7fbff;color:#345572;padding:7px 10px;cursor:pointer;
-  font:600 11px inherit;}
+  font-family:inherit;font-size:11px;font-weight:600;}
 .kicad-sync-resolve:hover {background:#eef5fd;border-color:#82a6cf;}
 .kicad-sync-resolve.chosen {border-color:#83af9a;background:#eef9f0;color:#276048;}
 .kicad-sync-resolve:focus-visible {outline:2px solid #3679c9;outline-offset:2px;}
@@ -1414,3 +1414,11 @@ button.component-lock-icon:focus-visible {outline:2px solid #3478e8;outline-offs
   background:#fff;color:#395472;font-size:11px;cursor:pointer;}
 .startup-recovery button:hover:not(:disabled) {background:#e8f1fe;border-color:#99b9e8;}
 .startup-recovery button:disabled {opacity:.45;cursor:default;}
+
+.wire-source-warning {margin-top:9px;padding:10px;border:1px solid #e7b2b8;
+  background:#fff5f5;border-radius:5px;color:#832a35;font-size:11px;}
+.wire-source-warning strong {font-weight:700;}
+.wire-source-warning p {margin:5px 0 9px;line-height:1.45;}
+.wire-source-warning button {font:inherit;padding:6px 9px;border-radius:4px;
+  color:#7c2530;background:#fff;border:1px solid #dfa2aa;cursor:pointer;}
+.wire-source-warning button:hover {background:#ffebec;}
