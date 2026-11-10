@@ -3,7 +3,7 @@ import {ChevronDown,ChevronRight,Check,GitBranch,RefreshCw,Route,RotateCcw,Slide
 import {CadSelect} from '../app/CadSelect';
 import {displayKiCadNetName} from '../domain/kicad-nets';
 import {DEFAULT_ROUTE_SETTINGS,ROUTE_PRESETS,type RouteSettings,type RouteMetric,
-  type RoutePreset,type RouteCandidate} from './autorouter';
+  type RoutePreset,type RouteCandidate,type RouteProgress} from './autorouter';
 
 const METRICS:{key:RouteMetric;label:string}[]=[
   {key:'sides',label:'Fewer board sides'},
@@ -20,10 +20,39 @@ const STYLES:{id:Exclude<RoutePreset,'custom'>;label:string}[]=[
   {id:'compact',label:'Compact'},
 ];
 const FIELD_RANGE=(n:number)=>Number.isFinite(n)?n:0;
+function RoutingSearchProgress({progress,compact=false}:{
+  progress:RouteProgress|null;compact?:boolean;
+}){
+  const stage=progress?.phase==='validating'?'Checking route validity':
+    progress?.phase==='searching'?'Searching physical routes':'Preparing routing graph';
+  const total=progress?.totalAttempts??0;
+  return <div className={compact?'route-progress compact':'route-progress'} role="status">
+    <div className="route-progress-header">
+      <span className="route-progress-spinner" aria-hidden="true"/>
+      <strong>{stage}</strong>
+    </div>
+    {progress&&<>
+      <progress max={Math.max(1,total)} value={progress.completedAttempts}
+        aria-label="Completed routing alternatives search attempts"/>
+      <div className="route-progress-stats">
+        <span>Search {progress.completedAttempts} / {total}</span>
+        <span>{progress.candidatesFound} valid alternative{progress.candidatesFound===1?'':'s'}</span>
+      </div>
+      {progress.totalLinks>0&&<small>
+        Link {Math.min(progress.currentLink,progress.totalLinks)} / {progress.totalLinks}
+        {progress.netId?' · '+displayKiCadNetName(progress.netId):''}
+      </small>}
+      {!compact&&<small>{progress.expandedNodes.toLocaleString()} search nodes ·
+        {' '}{(progress.elapsedMs/1000).toFixed(1)} / {(progress.budgetMs/1000).toFixed(0)} s search budget
+      </small>}
+    </>}
+  </div>;
+}
 export function RoutingManagerPanel({settings,onChange,onGenerate,busy,onCancel,nets,
-  cacheMessage,missingModelCount}:{settings:RouteSettings;onChange:(next:RouteSettings)=>void;
+  cacheMessage,missingModelCount,progress}:{settings:RouteSettings;onChange:(next:RouteSettings)=>void;
     onGenerate:()=>void;busy:boolean;onCancel:()=>void;
-    nets:readonly string[];cacheMessage:string|null;missingModelCount:number}){
+    nets:readonly string[];cacheMessage:string|null;missingModelCount:number;
+    progress:RouteProgress|null}){
   const [advanced,setAdvanced]=useState(false);
   const [constraints,setConstraints]=useState(false);
   const update=<K extends keyof RouteSettings>(key:K,value:RouteSettings[K])=>
@@ -116,6 +145,7 @@ export function RoutingManagerPanel({settings,onChange,onGenerate,busy,onCancel,
       </p>}
       {cacheMessage&&<p className="route-cache-note" role="status">{cacheMessage}</p>}
       <div className="route-manager-actions">
+        {busy&&<RoutingSearchProgress progress={progress} compact/>}
         {busy?<button type="button" className="route-primary" onClick={onCancel}>
           <X size={15}/> Cancel routing
         </button>:<button type="button" className="route-primary" onClick={onGenerate}
@@ -128,9 +158,9 @@ export function RoutingManagerPanel({settings,onChange,onGenerate,busy,onCancel,
 }
 
 export function RoutingResultsPanel({candidates,selectedId,onSelect,onApply,onGenerate,busy,
-  reason,stale}:{candidates:readonly RouteCandidate[];selectedId:string|null;
+  reason,stale,progress}:{candidates:readonly RouteCandidate[];selectedId:string|null;
     onSelect:(id:string)=>void;onApply:()=>void;onGenerate:()=>void;
-    busy:boolean;reason:string|null;stale:boolean}){
+    busy:boolean;reason:string|null;stale:boolean;progress:RouteProgress|null}){
   const selected=useMemo(()=>candidates.find(x=>x.id===selectedId),
     [candidates,selectedId]);
   return <aside className="inspector-panel routing-results-panel" aria-label="Routing results">
@@ -140,7 +170,7 @@ export function RoutingResultsPanel({candidates,selectedId,onSelect,onApply,onGe
         <RefreshCw size={15}/></button>
     </div>
     <div className="inspector-scroll routing-results-scroll">
-      {busy&&<p className="route-cache-note" role="status">Searching for physical routes…</p>}
+      {busy&&<RoutingSearchProgress progress={progress}/>}
       {!busy&&!candidates.length&&<div className="route-empty">
         <GitBranch size={21}/><strong>No solutions generated</strong>
         <p>{reason??'Choose preferences in RoutingManager, then generate alternatives.'}</p>
@@ -148,6 +178,7 @@ export function RoutingResultsPanel({candidates,selectedId,onSelect,onApply,onGe
       {candidates.length>0&&<>
         <p className="route-result-intro">{candidates.length} distinct alternative{candidates.length===1?'':'s'}.
           Click to preview in the viewport.</p>
+        {reason&&<p className="route-cache-note">{reason}</p>}
         {stale&&<p className="route-cache-note">The circuit changed. Cached candidates are rechecked before application.</p>}
         {candidates.map((candidate,index)=><button type="button" key={candidate.id}
           className={candidate.id===selectedId?'route-result-card selected':'route-result-card'}
@@ -156,6 +187,11 @@ export function RoutingResultsPanel({candidates,selectedId,onSelect,onApply,onGe
           <span className="route-result-title">
             <strong>{String(index+1).padStart(2,'0')} · {index===0?'Best preference match':'Alternative'}</strong>
             {candidate.id===selectedId&&<Check size={14}/>}
+          </span>
+          <span className={candidate.stats.unrouted>0?'route-result-status partial':'route-result-status complete'}>
+            {candidate.stats.unrouted>0
+              ?'Partial solution · '+candidate.stats.unrouted+' unresolved link'+(candidate.stats.unrouted===1?'':'s')
+              :'All targeted physical links connected'}
           </span>
           <span className="route-result-measures">
             <span><b>{candidate.stats.sides}</b> sides</span>
@@ -166,13 +202,18 @@ export function RoutingResultsPanel({candidates,selectedId,onSelect,onApply,onGe
             {candidate.stats.length.toFixed(1)} mm wire · {candidate.stats.transitions} side changes
           </span>
           <span className="route-result-secondary">
-            {candidate.stats.connected} links routed · {candidate.stats.unrouted} not routed
+            {candidate.stats.connected} links connected · {candidate.stats.unrouted} remaining
+          </span>
+          {candidate.unroutedNets.length>0&&<span className="route-result-secondary">
+            Remaining nets: {candidate.unroutedNets.slice(0,3).map(displayKiCadNetName).join(', ')}
+            {candidate.unroutedNets.length>3?' +'+(candidate.unroutedNets.length-3)+' more':''}
           </span>
         </button>)}
       </>}
     </div>
     {selected&&<div className="route-results-footer">
-      <span>Previewing alternative {candidates.findIndex(c=>c.id===selectedId)+1}</span>
+      <span>{selected.stats.unrouted>0?'Previewing partial':'Previewing complete'} alternative
+        {' '}{candidates.findIndex(c=>c.id===selectedId)+1}</span>
       <button type="button" className="route-primary" disabled={busy||stale}
         onClick={onApply}>Apply selected solution</button>
     </div>}
