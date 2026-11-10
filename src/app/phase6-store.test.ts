@@ -65,4 +65,33 @@ describe('Phase 6 editor transactions',()=>{
     expect(state.document.name).toBe('Work from interrupted session');
     expect(isDocumentDirty(state)).toBe(true);
   });
+  it('accepts explicitly resolved unplacement in a single Undo step',()=>{
+    const initial=useEditor.getState().document;
+    const positioned={...initial,
+      placements:[{componentId:'component-uuid',
+        anchorHole:{column:2,row:2},boardId:'board-primary' as const,
+        rotationQuarterTurns:0 as const,side:'top' as const}],
+      componentBoardAssignments:{'component-uuid':'board-primary'},
+    };
+    useEditor.getState().setDocument(positioned,'/saved/test.protocad');
+    const previous=useEditor.getState().document;
+    const changed=source();changed.components=[];
+    expect(useEditor.getState().applyKiCadRefresh(changed,['component:component-uuid'])).toBe(true);
+    expect(useEditor.getState().document.placements).toEqual([]);
+    expect(useEditor.getState().document.componentBoardAssignments).toEqual({});
+    expect(useEditor.getState().history).toHaveLength(1);
+    useEditor.getState().undo();
+    expect(useEditor.getState().document).toBe(previous);
+    expect(useEditor.getState().document.placements).toHaveLength(1);
+  });
+
+  it('can restore a standalone assembly with no KiCad link',()=>{
+    const recovered=createDocument();
+    recovered.name='Standalone board';
+    useEditor.getState().restoreRecoveryDocument(recovered);
+    expect(useEditor.getState().document.kicad).toBeUndefined();
+    expect(useEditor.getState().projectPath).toBeNull();
+    expect(isDocumentDirty(useEditor.getState())).toBe(true);
+  });
+
 });
