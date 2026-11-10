@@ -385,6 +385,7 @@ fn maze(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
             if iteration%256==0{
                 shared.nodes.fetch_add(256,Ordering::Relaxed);
                 if !shared.active(){break}
+                if iteration%2048==0{shared.progress("searching",0,None);}
             }
             let Some(Heap{g,s,..})=heap.pop()else{break};
             if g>distance.get(&s).copied().unwrap_or(f64::INFINITY)+EPS{continue}
@@ -440,7 +441,7 @@ fn signature(wires:&[Routed])->String{
     parts.sort();parts.join("|")
 }
 fn assess(input:&Request,wires:&[Routed])->Plan{
-    let mut sides=HashSet::new();let mut levels=HashSet::new();
+    let mut sides=HashSet::new();let mut levels:HashMap<Face,HashSet<i64>>=HashMap::new();
     let mut transitions=HashMap::<String,HashSet<Face>>::new();
     let mut length=0.;let mut bends=0;
     for route in wires{
@@ -448,7 +449,7 @@ fn assess(input:&Request,wires:&[Routed])->Plan{
         length+=w.points.windows(2).map(|p|d(p[0],p[1])).sum::<f64>();
         bends+=w.points.len().saturating_sub(2);
         for p in w.points.iter().skip(1).take(w.points.len().saturating_sub(2)){
-            levels.insert((w.start.face,(p[1]*100.).round() as i64));
+            levels.entry(w.start.face).or_default().insert((p[1]*100.).round() as i64);
         }
         for a in w.anchors(){
             transitions.entry(format!("{}:{}:{}",a.board_id,a.hole.column,a.hole.row))
@@ -482,7 +483,7 @@ fn assess(input:&Request,wires:&[Routed])->Plan{
     }
     let remaining=unrouted.len();
     let stats=Stats{
-        sides:sides.len(),levels:levels.len(),bends,
+        sides:sides.len(),levels:levels.values().map(HashSet::len).max().unwrap_or(0),bends,
         transitions:transitions.values().filter(|s|s.len()>1).count(),
         congestion:0.,length,connected:completed,unrouted:remaining,
     };
