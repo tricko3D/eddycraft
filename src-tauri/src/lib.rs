@@ -39,6 +39,22 @@ fn load_project(path: String) -> Result<String, String> {
 }
 
 #[tauri::command]
+fn export_routing_diagnostics(path: String, contents: String) -> Result<(), String> {
+    let destination = PathBuf::from(&path);
+    if destination.extension().and_then(|s| s.to_str()) != Some("json") {
+        return Err("Routing diagnostics must be saved as a JSON file".into());
+    }
+    let report: serde_json::Value = serde_json::from_str(&contents)
+        .map_err(|error| format!("Invalid diagnostic JSON: {error}"))?;
+    if !report.get("format").and_then(|v| v.as_str())
+        .is_some_and(|format| format.starts_with("protocad-rust-route-diagnostics-")) {
+        return Err("Unsupported ProtoCAD routing diagnostics format".into());
+    }
+    fs::write(&destination, contents)
+        .map_err(|error| format!("Could not save routing diagnostics to {}: {error}", destination.display()))
+}
+
+#[tauri::command]
 fn app_health() -> &'static str {
     "ProtoCad native backend ready"
 }
@@ -70,6 +86,7 @@ pub fn run() {
             routing::run_autorouter,
             routing::cancel_autorouter,
             routing::diagnose_autorouter,
+            export_routing_diagnostics,
             open_proto_devtools,
             input_devices::detect_pointing_devices,
             save_project,
