@@ -77,6 +77,8 @@ interface EditorState {
   /** Transient Move command armed without a target. No transaction yet. */
   pendingMoveTarget:boolean;
   editSession:EditSession|null;
+  /** Explicit viewport framing requests, not document history revisions. */
+  assemblyFrameRevision:number;
   acceptEditSession:()=>void;
   discardEditSession:()=>void;
   /** One command decision path for toolbar, browser dialogs and store actions. */
@@ -303,6 +305,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   tool: 'select',
   pendingMoveTarget:false,
   editSession:null,
+  assemblyFrameRevision:0,
   prepareEditorCommand:(command)=>{
     const decision=editorDecision(get(),command);
     if(decision.kind==='reject'){
@@ -1201,6 +1204,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     if(!preservesWiredBoards(current,updatedBoards))return false;
     set({...pushDocument(state,{...current,board,boardInstances:updatedBoards,placements}),
       autoPlacementIssues:[],placementGesture:null,wireHandleDragging:false,activeWireId:null,
+      assemblyFrameRevision:state.assemblyFrameRevision+1,
       selectedHole:null,hoveredHole:null,tool:'select',
       notice:'Board changed. Review placed components and existing wiring for physical fit.'});
     return true;
@@ -1218,7 +1222,8 @@ export const useEditor = create<EditorState>((set, get) => ({
     set({...pushDocument(state,{...state.document,boardInstances}),
       selectedBoardId:next.id,boardSelectionActive:true,pendingEdgeJoin:null,selectedComponentId:null,
       selectedComponentIds:[],
-      selectedWireId:null,selectedHole:null,placementGesture:null,tool:'select',notice:null});
+      selectedWireId:null,selectedHole:null,placementGesture:null,tool:'select',
+      assemblyFrameRevision:state.assemblyFrameRevision+1,notice:null});
   },
   setBoardType:(id,definition)=>{
     const state=get();
@@ -1240,6 +1245,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       return false;
     }
     set({...pushDocument(state,{...state.document,boardInstances:updated}),
+      assemblyFrameRevision:state.assemblyFrameRevision+1,
       pendingEdgeJoin:null,notice:null});
     return true;
   },
@@ -1256,7 +1262,8 @@ export const useEditor = create<EditorState>((set, get) => ({
     const updated=reflowFloatingBoards(items.map(item=>item.id===id?{...item,
       rotationQuarterTurns:((item.rotationQuarterTurns+1)%4) as 0|1|2|3}:item));
     if(!preservesWiredBoards(state.document,updated))return false;
-    set({...pushDocument(state,{...state.document,boardInstances:updated}),pendingEdgeJoin:null});
+    set({...pushDocument(state,{...state.document,boardInstances:updated}),
+      assemblyFrameRevision:state.assemblyFrameRevision+1,pendingEdgeJoin:null});
     return true;
   },
   removeBoard:(id)=>{
@@ -1332,7 +1339,8 @@ export const useEditor = create<EditorState>((set, get) => ({
       return;
     }
     set({...pushDocument(state,{...state.document,boardInstances:layout}),
-      selectedBoardId:id,pendingEdgeJoin:null,notice:null});
+      selectedBoardId:id,pendingEdgeJoin:null,
+      assemblyFrameRevision:state.assemblyFrameRevision+1,notice:null});
   },
   detachBoard:(targetId)=>{
     const state=get();
@@ -1353,6 +1361,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     set({...pushDocument({...state,editSession:active},{...state.document,
       boardInstances:updated}),
       pendingEdgeJoin:null,selectedBoardId:targetId,
+      assemblyFrameRevision:state.assemblyFrameRevision+1,
       boardSelectionActive:true,notice:null});
   },
   cancelBoardJoin:()=>set({pendingEdgeJoin:null}),
