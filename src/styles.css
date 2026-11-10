@@ -1539,3 +1539,21 @@ button.component-lock-icon:focus-visible {outline:2px solid #3478e8;outline-offs
 .route-deep-toggle b {font-size:11px;color:#334969;}
 .route-deep-toggle small {display:block;color:#697d93;font-size:10px;
   font-weight:normal;line-height:1.45;}
+
+/* Ordered physical routing techniques. */
+.route-techniques { gap: 9px; }
+.route-technique-list { display: flex; flex-direction: column; gap: 6px; }
+.route-technique { display: flex; align-items: center; gap: 7px; padding: 8px 6px;
+  border: 1px solid var(--border, #9995); border-radius: 7px;
+  background: var(--surface, transparent); }
+.route-technique.dragging { opacity: .5; }
+.route-technique-handle { display: grid; place-items: center; flex-shrink: 0;
+  width: 24px; height: 30px; padding: 0; border: 0; border-radius: 4px;
+  background: transparent; color: inherit; cursor: grab; }
+.route-technique-handle:active { cursor: grabbing; }
+.route-technique-handle:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+.route-technique-index { font-size: 11px; opacity: .65; font-variant-numeric: tabular-nums; }
+.route-technique-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; }
+.route-technique-copy b { font-size: 12px; font-weight: 600; }
+.route-technique-copy small { font-size: 10px; line-height: 1.35; opacity: .7; }
+.route-technique-difficulty { font-size: 11px; white-space: nowrap; opacity: .72; }
