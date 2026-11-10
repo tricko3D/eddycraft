@@ -232,7 +232,7 @@ async function saveAssembly(): Promise<boolean> {
   useEditor.getState().setNotice('Project saved.');
   // Manual saves also create a private restore point. Failure cannot undo
   // a successful Save: it only means this optional recovery copy is missing.
-  await writeRecoverySnapshot(document).catch(error=>
+  await writeRecoverySnapshot(document,true).catch(error=>
     reportAppEvent('WARN','recovery-after-save',error));
   return true;
 }
