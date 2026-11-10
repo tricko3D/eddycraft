@@ -196,27 +196,39 @@ export function applyKiCadSource(
       componentBoardAssignments:assignments,
     }:{}),
   };
-  // A physical wire can remain in the assembly after its KiCad pad-net
-  // expectation disappears. Flag *only* wires previously in contact with
-  // changed source pins. The wires themselves are deliberately unchanged.
-  const before=analyzeElectrical(project);
-  const after=analyzeElectrical(updated);
-  const newlyMismatched:string[]=[];
-  for(const wire of project.wires){
-    const oldGroup=before.groups['wire:'+wire.id];
-    if(!oldGroup)continue;
-    const former=before.pins.filter(pin=>before.groups[pin.id]===oldGroup)
-      .map(pin=>pin.componentId+':'+pin.padNumber+'='+pin.netId);
-    if(!former.length)continue;
-    const newGroup=after.groups['wire:'+wire.id];
-    const current=new Set(after.pins.filter(pin=>after.groups[pin.id]===newGroup)
-      .map(pin=>pin.componentId+':'+pin.padNumber+'='+pin.netId));
-    if(former.some(contact=>!current.has(contact)))newlyMismatched.push(wire.id);
+  // Preserve each wire's original physical pin/net expectations while KiCad
+  // changes. Unlike a sticky warning ID, this baseline can be rechecked when
+  // KiCad reconnects a deleted pin or restores a previous net assignment.
+  const previousGraph=analyzeElectrical(project);
+  const nextGraph=analyzeElectrical(updated);
+  const contactsAt=(graph:ReturnType<typeof analyzeElectrical>,wireId:string):string[]=>{
+    const group=graph.groups['wire:'+wireId];
+    if(!group)return [];
+    return graph.pins.filter(pin=>graph.groups[pin.id]===group)
+      .map(pin=>pin.componentId+':'+pin.padNumber+'='+pin.netId).sort();
+  };
+  const mismatched:string[]=[];
+  const expected:Record<string,string[]>={};
+  for(const wire of updated.wires){
+    const id=wire.id;
+    const former=contactsAt(previousGraph,id);
+    const current=new Set(contactsAt(nextGraph,id));
+    const original=project.sourceMismatchContacts?.[id]??former;
+    if(original.some(binding=>!current.has(binding))){
+      mismatched.push(id);
+      expected[id]=original;
+    }else if(project.sourceMismatchWireIds?.includes(id) &&
+      !project.sourceMismatchContacts?.[id] &&
+      // Older Phase 6 files have a warning without a stored baseline.
+      // A wire that regains all its missing contacts can be cleared safely
+      // only if the old source had none and the new one has some.
+      !(former.length===0&&current.size>0)){
+      mismatched.push(id);
+    }
   }
-  const mismatchIds=[...new Set([
-    ...(project.sourceMismatchWireIds??[]),...newlyMismatched,
-  ])].filter(id=>updated.wires.some(wire=>wire.id===id));
-  if(mismatchIds.length)updated.sourceMismatchWireIds=mismatchIds;
+  if(mismatched.length)updated.sourceMismatchWireIds=mismatched;
   else delete updated.sourceMismatchWireIds;
+  if(Object.keys(expected).length)updated.sourceMismatchContacts=expected;
+  else delete updated.sourceMismatchContacts;
   return updated;
 }
