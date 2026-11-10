@@ -176,4 +176,64 @@ describe('KiCad source comparison and safe physical merge',()=>{
       .toThrow(/outdated/);
   });
 
+  it('automatically clears the warning when KiCad restores the original net',()=>{
+    const project=assembly();
+    project.placements=[{componentId:'uuid-1',anchorHole:{column:2,row:2},
+      boardId:'board-primary',rotationQuarterTurns:0,side:'top'}];
+    const [x,y,z]=holePosition(project.board,{column:2,row:2});
+    project.wires=[{id:'wire-1',diameterMm:0.8,
+      start:{boardId:'board-primary',face:'top',hole:{column:2,row:2}},
+      points:[[x,y,z],[x+2.54,y,z]],end:{kind:'open'}}];
+    // First KiCad edit deletes the pad-1 connection, without touching wires.
+    const removed=part('uuid-1','R1');
+    removed.pins={'1':'','2':'VCC'};
+    const disconnected=applyKiCadSource(project,source([removed]));
+    expect(disconnected.sourceMismatchWireIds).toEqual(['wire-1']);
+    expect(disconnected.sourceMismatchContacts?.['wire-1']).toContain('uuid-1:1=GND');
+
+    // Undo in KiCad and accept a second synchronization.
+    const restored=applyKiCadSource(disconnected,source());
+    expect(restored.wires).toBe(project.wires);
+    expect(restored.sourceMismatchWireIds).toBeUndefined();
+    expect(restored.sourceMismatchContacts).toBeUndefined();
+    expect(restored.kicad!.components[0].pins['1']).toBe('GND');
+  });
+
+  it('keeps the original warning if KiCad reconnects to a different net',()=>{
+    const project=assembly();
+    project.placements=[{componentId:'uuid-1',anchorHole:{column:2,row:2},
+      boardId:'board-primary',rotationQuarterTurns:0,side:'top'}];
+    const [x,y,z]=holePosition(project.board,{column:2,row:2});
+    project.wires=[{id:'wire-1',diameterMm:0.8,
+      start:{boardId:'board-primary',face:'top',hole:{column:2,row:2}},
+      points:[[x,y,z],[x+2.54,y,z]],end:{kind:'open'}}];
+    const changed=part('uuid-1','R1');
+    changed.pins={'1':'','2':'VCC'};
+    const disconnected=applyKiCadSource(project,source([changed]));
+    const alternate=part('uuid-1','R1');
+    alternate.pins={'1':'NEW_NET','2':'VCC'};
+    const reassigned=applyKiCadSource(disconnected,source([alternate]));
+    expect(reassigned.sourceMismatchWireIds).toEqual(['wire-1']);
+    expect(reassigned.sourceMismatchContacts?.['wire-1']).toContain('uuid-1:1=GND');
+  });
+
+  it('clears earlier warnings for unaffected wires when the correct nets return',()=>{
+    const project=assembly();
+    project.placements=[{componentId:'uuid-1',anchorHole:{column:2,row:2},
+      boardId:'board-primary',rotationQuarterTurns:0,side:'top'}];
+    const [x,y,z]=holePosition(project.board,{column:2,row:2});
+    project.wires=[{id:'wire-1',diameterMm:0.8,
+      start:{boardId:'board-primary',face:'top',hole:{column:2,row:2}},
+      points:[[x,y,z],[x+2.54,y,z]],end:{kind:'open'}}];
+    const changed=part('uuid-1','R1');
+    changed.pins={'1':'','2':'VCC'};
+    const disconnected=applyKiCadSource(project,source([changed]));
+    const otherChanges=source([changed]);
+    otherChanges.sheets[0].svg='<svg id="new"/>';
+    const stillDisconnected=applyKiCadSource(disconnected,otherChanges);
+    expect(stillDisconnected.sourceMismatchWireIds).toEqual(['wire-1']);
+    const restored=applyKiCadSource(stillDisconnected,source());
+    expect(restored.sourceMismatchWireIds).toBeUndefined();
+  });
+
 });
