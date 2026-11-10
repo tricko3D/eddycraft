@@ -1,6 +1,6 @@
 # Phase 5 native testing checkpoint
 
-**Branch:** `phase5.33-wire-system-v2`, PR #20. **Status:** manual acceptance pending. Do not merge into dev until the user has tested the interactions and the local verification suite passes.
+**Branch:** `phase5` (consolidated Phase 5 + Phase 5.33). **Status:** fixes committed, new native acceptance and full local verification pending. Do not merge into dev until both pass.
 
 This is the **current Phase 5 + Phase 5.33 behavior**, not the superseded Phase 5 inspector/legacy wire workflow. Keep GitHub Actions disabled. A recent `npm run verify:local` report from an earlier commit is not proof that this checkpoint passes.
 
@@ -27,7 +27,7 @@ Run the cases **in order, one at a time**. Each has one small action and one vis
 - [ ] **10. Pencil inserts cube:** Click a valid snapped cube preview. **Expected:** a permanent neutral cube appears immediately while Pencil remains active. The new cube is **not selected**, and no gizmo appears.
 - [ ] **11. Added cube cannot be pulled:** Exit Pencil with Escape, then click the inserted straight cube. **Expected:** no vertex selection or drag gizmo; the wire stays unchanged. A genuine bend vertex still has its normal editing gizmo.
 - [ ] **12. Undo/Redo insertion:** Undo the new straight vertex, then Redo. **Expected:** Undo removes the cube; Redo restores it at its snapped position without changing bends.
-- [ ] **13. Persistence before Save:** Leave Pencil, click empty space, then Accept the Wire edit. **Expected:** inserted cubes stay visible and nonselectable until Save & Merge All.
+- [ ] **13. Vertex review on Accept:** Leave Pencil, click empty space, then Accept the Wire edit. **Expected:** a compact merge review appears. Cancel preserves the existing straight vertices without exiting Wire edit.
 - [ ] **14. Geometry selection:** Click an edge, then Ctrl-click (Cmd-click on macOS) a vertex or another edge. **Expected:** additive selection affects only those geometric elements; their grouped gizmo acts on that selection.
 - [ ] **15. Whole-wire selection:** Shift-click the wire. **Expected:** the whole conductor becomes selected, without changing its soldered anchor locations.
 
@@ -54,7 +54,7 @@ Run the cases **in order, one at a time**. Each has one small action and one vis
 - [ ] **28. Net color:** Select a named net and choose a preset color. **Expected:** corresponding physical wires reflect the override; Undo returns to the previous color.
 - [ ] **29. Connection semantics:** Cross two wires without a solder tap, then create an explicit valid junction in a separate attempt. **Expected:** visual crossing alone never joins their nets; a valid physical solder junction does.
 - [ ] **30. Board/face ownership:** Try a valid route on a second joined board or the underside if available. **Expected:** the board offset and underside face are respected, and extrusion cannot go through the board to the opposite face.
-- [ ] **31. Save & Merge All:** Insert two straight vertices using Pencil, then press Ctrl/Cmd+S. **Expected:** the review dialog counts them, with glowing red cubes and a blue focused cube. Next/Previous focuses each, Cancel keeps both. Reopen Save and choose **Save & Merge All**. **Expected:** the dialog displays Saving, then closes after successful native write, both cubes disappear from the live scene, and the success notice reports how many were merged. The saved file has no redundant straight vertices.
+- [ ] **31. Accept and merge:** Insert two straight vertices using Pencil and click the Wire checkmark. **Expected:** review shows the vertex count and focused blue/red beacon, with other vertices gray. Previous/Next focuses each, Cancel preserves geometry; Merge & Finish removes redundant points and exits Wire mode as one undoable global history action. Ctrl/Cmd+S saves the working project without opening the merge review.
 - [ ] **32. Transaction and reopen:** Accept edits, Undo/Redo, save, and reopen. **Expected:** anchors, solder relationships, net colors and board ownership survive. A canceled or failed save retains the original editable vertices.
 
 ## F. Tool exit and discard protection (33-35)
@@ -67,4 +67,4 @@ Run the cases **in order, one at a time**. Each has one small action and one vis
 
 From the repo root run `npm run verify:local` once after updating to the checkpoint commit. It covers TypeScript, frontend unit tests, frontend build and Rust tests. Save `.verification/report.md` and, on a failure, `.verification/last-run.log`. These automated checks do **not** substitute for the pointer/hover/drag cases above.
 
-**Checkpoint acceptance:** record PASS/FAIL/N/A per numbered case. Do not mark Phase 5 done merely because compilation or unit tests pass. Keep PR #20 in draft and GitHub Actions disabled until the maintainer chooses to merge.
+**Checkpoint acceptance:** record PASS/FAIL/N/A per numbered case. Do not mark Phase 5 done merely because compilation or unit tests pass. Keep the consolidated Phase 5 PR in draft and GitHub Actions disabled until native acceptance and local verification pass.
