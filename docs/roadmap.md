@@ -1,10 +1,10 @@
 # ProtoCAD development roadmap
 
-> **Canonical roadmap, updated 8 November 2026.** Phases 1–4 and the architecture consolidation are merged into `dev` and accepted by the project owner. Their feature scope is treated as complete. Phases 5–9 below describe **new work**, not a reopening of the validated Phase 4 refactor.
+> **Canonical roadmap, updated 10 November 2026.** Phases 1–5, including Wire System V2 (5.33), are merged into `dev` and accepted by the project owner. Phase 6 is in progress on `phase6-kicad-sync`. Later phases remain planned.
 >
 > Earlier 0.1–0.6 milestone numbers and Phase 4 draft/PR checkpoints have been superseded by this phase sequence. The older planning documents remain historical references, not active status reports.
 
-## Current implementation baseline: Phases 1–4 complete
+## Current implementation baseline: Phases 1–5 complete
 
 The accepted `dev` baseline includes:
 
@@ -17,11 +17,11 @@ The accepted `dev` baseline includes:
 - Assembly display styles, visibility controls, camera orientation and view-normal tools, unified editing sessions, and in-viewport loading feedback.
 - Physical Problems diagnostics, application logging and automatically written recovery snapshots.
 
-**Important distinction:** Imported KiCad nets and physical collision diagnostics do **not** yet constitute an authoritative electrical connectivity engine, electrical DRC or manufacturing validation. No autorouting, full-scene export, source-change review or account/event backend is claimed complete.
+**Important distinction:** Phase 5's electrical connectivity graph, net visualization, airwires and electrical diagnostics are accepted. They are not a claim of manufacturing certification. Autorouting, full-scene export, accepted source-change review and account/event backend remain uncompleted phases.
 
 ## Phase 5: Electrical intelligence
 
-> **Consolidated working branch: [phase5](https://github.com/tricko3D/protocad/tree/phase5).** The electrical graph, hole-based wiring, inferred nets, airwires and electrical Problems are combined with Phase 5.33 V2 on one branch based on `dev`. Native acceptance and verification are pending. Earlier PRs #19 and #20 are historical sources, not separate releases. Advanced free-wire solder joints are postponed; a new wire can start on the opposite face of a drilled hole, but a second wire on the same face is disallowed.
+> **Completed and owner-accepted on `dev`, 10 November 2026.** Includes the authoritative electrical graph, hole-based manual wiring, inferred nets, airwires, electrical Problems and Phase 5.33 Wire System V2. Earlier Phase 5 PRs are historical. Advanced free-standing wire-to-wire solder junctions remain deferred.
 
 **Goal:** Represent the electrical meaning of the physical assembly in one authoritative graph, shared by visualization, diagnostics and later routing.
 
@@ -39,9 +39,11 @@ The accepted `dev` baseline includes:
 
 ## Phase 5.33: Wire System V2 and Unified CAD Selection (consolidated into Phase 5)
 
-> [Current V2 architecture and acceptance plan](phase5.33-wire-system-v2.md). The `phase5` branch replaces the old wiring runtime and adds in-scene selection, anchored physical connections, 3D geometry/cutting and transaction editing. It is in pre-acceptance verification, not merged into `dev`.
+> [Wire System V2 architecture and accepted implementation](phase5.33-wire-system-v2.md). Implemented and accepted within Phase 5 on `dev`.
 
 ## Phase 6: KiCad synchronization and recovery
+
+> **In progress on [phase6-kicad-sync](https://github.com/tricko3D/protocad/tree/phase6-kicad-sync).** [Architecture, implemented checkpoint, native acceptance and known gaps](phase6-kicad-sync.md). First pass covers detection, comparison, review, guarded application and private recovery restoration. Native tests and product-owner acceptance are still pending.
 
 **Goal:** Update the physical design when its source KiCad project changes, without silently discarding physical work.
 
@@ -90,13 +92,29 @@ The accepted `dev` baseline includes:
 
 **Done when:** ProtoCAD can propose physically plausible, electrically valid connections for a placed KiCad assembly without using AI, including across joined boards, and users can inspect and edit the result.
 
-## Phase 9: Routing intelligence infrastructure
+## Phase 9: Simple Build Guide
+
+**Goal:** Turn the physical assembly into a practical, easy-to-follow construction experience, with millimetre-accurate placement guidance.
+
+### Implement in order
+
+1. **Component placement guide.** Walk through the physical board orientation and component positions, one part at a time, using the existing 3D scene.
+2. **True-scale placement mask.** Generate a printable 1:1 template in physical millimetres, aligned with the selected perfboard's holes and component positions; include a scale-verification mark and printer scaling guidance.
+3. **Hierarchical wire order.** Derive a sensible assembly order from electrical connectivity, with initial anchors/branches and dependencies, rather than an arbitrary component or wire list.
+4. **Wire-by-wire 3D guide.** Show each wire's ends, bends, face and solder locations in the real assembly, one wire at a time. Keep geometry faithful and interactions simple; special animations are not required.
+5. **Progress and verification.** Let the builder advance through placed parts and conductors, with visibility of already completed work and the next operation.
+
+**Already present:** Physical 3D component and wire geometry, boards in real millimetres, electrical connectivity and project document.
+
+**Done when:** A user can print a verified 1:1 component placement mask and build a saved project component by component and wire by wire using the 3D guide.
+
+## Phase 10: Accounts and routing intelligence infrastructure
 
 **Goal:** Prepare ProtoCAD to collect useful real-world routing decisions transparently and produce a controlled research dataset. This is the **final planned ProtoCAD application phase**.
 
 ### Implement in order
 
-1. **Free accounts.** Add authentication and account lifecycle for the planned free product. No separate paid/private product or cloud-backup requirement is part of this phase.
+1. **Accounts.** Add authentication and account lifecycle as needed for the product's licensing or research choices, with clear device/user controls.
 2. **Versioned event contract.** Describe routing decisions, edits, refusals and surrounding physical context using stable project/session identifiers and explicit schema versions; capture only the data necessary for research.
 3. **Local event queue.** Reliably buffer events locally and synchronize to a private backend with retry, ordering/idempotency and failure handling.
 4. **Private ingestion.** Validate, deduplicate, retain and version incoming events and derived datasets without mixing raw events with the authoritative user project file.
@@ -107,13 +125,13 @@ The accepted `dev` baseline includes:
 
 **Done when:** The application can reliably and transparently collect well-defined routing-decision data and build a reproducible private dataset. Users retain ownership of their designs; the collected dataset is controlled separately under disclosed terms.
 
-## After Phase 9: Separate open-source AI routing research
+## After Phase 10: Separate open-source AI routing research
 
-The neural/AI routing engine is a **separate project**, not a hidden prerequisite for Phases 5–9. Its source code will be open-sourced whether the research succeeds or fails. The user-contributed routing-event dataset remains private and is **not** included in that open-source release. Compare AI-generated proposals against the deterministic Phase 8 baseline using measurable correctness, route quality and runtime metrics.
+The neural/AI routing engine is a **separate project**, not a hidden prerequisite for Phases 5–10. Its source code will be open-sourced whether the research succeeds or fails. The user-contributed routing-event dataset remains private and is **not** included in that open-source release. Compare AI-generated proposals against the deterministic Phase 8 baseline using measurable correctness, route quality and runtime metrics.
 
 ## Delivery order and design constraints
 
-**Agreed sequence: Phase 5 → Phase 6 → Phase 7 → Phase 8 → Phase 9 → separate AI research.**
+**Agreed sequence: Phase 5 (complete) → Phase 6 → Phase 7 → Phase 8 → Phase 9 (Simple Build Guide) → Phase 10 (Accounts & Data) → separate AI research.**
 
 Phases 6 and 7 can be engineered independently after the Phase 5 foundation, but the agreed roadmap order remains unchanged. Each phase should integrate into the existing domain document and editing architecture. Do not introduce a parallel representation of nets, boards or physical wiring.
 
