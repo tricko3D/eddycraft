@@ -2026,7 +2026,7 @@ export function App() {
   }, [paletteOpen, runCommand, modelSettingsOpen, modelPreviewId,
     repairDialogOpen, appLogOpen, boardLibraryOpen, placeAllOpen, componentMenu, contextMenu,
     pendingUnplaceId,pendingBulkUnplaceIds,requestUnplace,requestBulkUnplace,
-    startupOpen,saveMergeReview,discardDialogOpen,requestDiscardEditSession]);
+    startupOpen,saveMergeReview,sourceReview,discardDialogOpen,requestDiscardEditSession]);
 
   const browserStyle = useMemo(() => ({ width: browserWidth }), [browserWidth]);
   const inspectorStyle = useMemo(() => ({ width: inspectorWidth }), [inspectorWidth]);
