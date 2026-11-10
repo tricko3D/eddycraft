@@ -1,15 +1,10 @@
-import {generateRoutingAlternatives,type RouteSettings,type RouteCandidate,
-  type RouteProgress} from './autorouter';
+import type {RouteSettings,RouteCandidate,RouteProgress} from './autorouter';
 import {diagnoseRoutingCandidate} from './route-diagnostics';
 import type {ProjectDocument} from '../domain/document';
 import type {ComponentObstacle} from '../wiring/engine/collisions';
 
-interface RouteRequest {
-  kind?:'route';
-  document:ProjectDocument;
-  settings:RouteSettings;
-  obstacles:ComponentObstacle[];
-}
+/** TypeScript worker performs diagnostics only. The complete automatic
+ * routing search runs natively in Rust via Tauri run_autorouter. */
 interface DiagnoseRequest {
   kind:'diagnose';
   document:ProjectDocument;
@@ -18,25 +13,15 @@ interface DiagnoseRequest {
   progress:RouteProgress|null;
   obstacles:ComponentObstacle[];
 }
-
-/** Isolated routing/probe context: expensive searches never block the 3D
- * viewport, and both requests can be cancelled by terminating the worker. */
-self.onmessage=(event:MessageEvent<RouteRequest|DiagnoseRequest>)=>{
+self.onmessage=(event:MessageEvent<DiagnoseRequest>)=>{
   try{
     const request=event.data;
-    if(request.kind==='diagnose'){
-      const report=diagnoseRoutingCandidate(
-        request.document,request.settings,request.candidate,
-        request.obstacles,request.progress);
-      self.postMessage({type:'diagnostics',report});
-      return;
-    }
-    const {document,settings,obstacles}=request;
-    const result=generateRoutingAlternatives(document,settings,obstacles,{
-      onProgress:progress=>self.postMessage({type:'progress',progress}),
-      onCandidate:candidate=>self.postMessage({type:'candidate',candidate}),
-    });
-    self.postMessage({type:'complete',result});
+    if(request.kind!=='diagnose')
+      throw new Error('Routing generation is available only from the native Rust backend.');
+    const report=diagnoseRoutingCandidate(
+      request.document,request.settings,request.candidate,
+      request.obstacles,request.progress);
+    self.postMessage({type:'diagnostics',report});
   }catch(error){
     self.postMessage({type:'error',message:error instanceof Error?error.message:String(error)});
   }
