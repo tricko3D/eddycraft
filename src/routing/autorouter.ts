@@ -457,7 +457,7 @@ export function generateRoutingAlternatives(document:ProjectDocument,
         const unresolved=[...new Set([...remaining.map(a=>a.netId),...misses])];
         const stats=metrics(wires,
           Math.max(0,requested.length-remaining.length),
-          remaining.length+missingContacts.length,
+          remaining.length,
           transfers,document.wires);
         const candidate:RouteCandidate={
           id:'solution-'+seed+'-'+stableRouteHash(signature),wires,stats,
