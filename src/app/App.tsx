@@ -9,7 +9,7 @@ import {
   GripVertical, Layers3, Lock, Maximize, Plus,
   MousePointer2, Move3D, PanelLeftClose, PanelLeftOpen,
   PanelRightOpen, Ruler, Save as SaveIcon,
-  Search, Settings2, Trash2, Waypoints, RotateCcw, Scissors, Pencil, X,
+  Search, Settings2, Trash2, Waypoints, RotateCcw, Scissors, Pencil, ListTree, List, X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { isDocumentDirty, useEditor } from './store';
@@ -514,6 +514,8 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
   const [expandedNets,setExpandedNets]=useState<Set<string>>(()=>new Set());
   const [expandedWireIds,setExpandedWireIds]=useState<Set<string>>(()=>new Set());
   const [filter, setFilter] = useState('');
+  const [flatNets,setFlatNets]=useState(false);
+  const [pinFilter,setPinFilter]=useState<'all'|'connected'|'unconnected'>('all');
   useEffect(() => {
     if (!focusComponent) return;
     setFilter('');
@@ -536,10 +538,19 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
     .filter(component => matches(`${component.reference} ${component.value} ${component.footprint}`));
   const nets=useMemo(()=>netsForBrowser(document),[document]);
   const filteredNets=nets.filter(item=>
-    matches(item.kind==='net'?item.id:item.kind==='unassigned'?'Unassigned':'Unconnected')||
+    matches(item.kind==='net'?item.id:'Unassigned')||
     (item.kind==='net'&&matches(displayKiCadNetName(item.id)))||
     item.pins.some(pin=>matches(pin.reference+' '+pin.number))||
     item.wires.some(wire=>matches('Wire '+String(wire.index+1).padStart(3,'0'))));
+  const filteredPinEntries=filteredNets.filter(net=>net.kind==='net')
+    .flatMap(net=>net.pins.map(pin=>({
+      netId:net.id,pin,unconnected:net.unconnectedPins.some(other=>
+        other.componentId===pin.componentId&&other.number===pin.number),
+    })))
+    .filter(entry=>
+      (pinFilter==='all'||(pinFilter==='unconnected')===entry.unconnected)&&
+      (matches(entry.pin.reference+' '+entry.pin.number)||
+        matches(entry.netId)||matches(displayKiCadNetName(entry.netId))));
   const toggleNet=(id:string)=>setExpandedNets(previous=>{
     const next=new Set(previous);
     if(next.has(id))next.delete(id);else next.add(id);
@@ -662,17 +673,48 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
             <GitBranch size={15}/>
             <button className="tree-line-label" onClick={() => toggle('nets')}>Nets</button>
             <span className="tree-count">{nets.length}</span>
+            <button type="button" className="tree-disclosure"
+              title={flatNets?'Show nested net hierarchy':'Show flat pin list'}
+              aria-label={flatNets?'Show nested net hierarchy':'Show flat pin list'}
+              onClick={()=>setFlatNets(current=>!current)}>
+              {flatNets?<ListTree size={15}/>:<List size={15}/>}
+            </button>
+            <select aria-label="Filter net pins" title="Filter pins by connection status"
+              value={pinFilter} onChange={event=>
+                setPinFilter(event.target.value as 'all'|'connected'|'unconnected')}
+              style={{maxWidth:104,fontSize:11,border:'1px solid #b5c3d2',
+                borderRadius:4,background:'transparent',padding:2}}>
+              <option value="all">All pins</option>
+              <option value="connected">Connected</option>
+              <option value="unconnected">Unconnected</option>
+            </select>
           </div>
-          {expanded.nets && filteredNets.map(net=>{
+          {expanded.nets&&flatNets&&filteredPinEntries.map(({netId,pin,unconnected})=>
+            <div key={netId+':'+pin.componentId+':'+pin.number}
+              className="tree-line depth-2 net-pin">
+              <span className="net-swatch" style={{
+                backgroundColor:projectNetColor(document,netId)}}/>
+              <button className="tree-line-label" type="button"
+                onClick={()=>onPinLocate(pin.componentId,pin.number)}>
+                <strong>{pin.reference}</strong> · Pin {pin.number}
+                <small> · {displayKiCadNetName(netId)}</small>
+              </button>
+              {unconnected&&<span className="wire-open">OPEN</span>}
+            </div>)}
+          {expanded.nets&&!flatNets&&filteredNets.filter(net=>
+            pinFilter==='all'||net.kind==='net').map(net=>{
             const open=expandedNets.has(net.id);
             const real=net.kind==='net';
-            const label=real?displayKiCadNetName(net.id):
-              net.kind==='unassigned'?'Unassigned':'Unconnected';
+            const label=real?displayKiCadNetName(net.id):'Unassigned';
             const unresolved=net.missingLinks>0||net.missingPins>0;
             const status=net.missingLinks>0?net.missingLinks+' OPEN':
               net.missingPins>0?net.missingPins+' MISSING':'OK';
             const summary=net.missingLinks+' missing physical link(s), '+
               net.missingPins+' pin(s) without physical attachment';
+            const visibleWires=pinFilter==='unconnected'?[]:net.wires;
+            const visibleUnconnected=pinFilter==='connected'?[]:net.unconnectedPins;
+            if(pinFilter==='unconnected'&&real&&!visibleUnconnected.length)return null;
+            if(pinFilter==='connected'&&real&&!visibleWires.length)return null;
             return <Fragment key={net.id}>
               <div className={selectedNetId===net.id
                 ?'tree-line depth-2 net-entry selected':'tree-line depth-2 net-entry'}>
@@ -683,12 +725,12 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
                   onClick={()=>real?onNetSelect(net.id):toggleNet(net.id)}>{label}</button>
                 <span className="net-pin-count"
                   title={real?net.pins.length+' pin(s)':net.wires.length+' wire(s)'}>
-                  {real?net.pins.length:net.kind==='unassigned'?net.wires.length:net.pins.length}
+                  {real?net.pins.length:net.wires.length}
                 </span>
                 {real&&<span className={unresolved?'net-status incomplete':'net-status complete'}
                   title={summary}>{status}</span>}
               </div>
-              {open && net.wires.map(wire=>{
+              {open&&visibleWires.map(wire=>{
                 const expandedWire=expandedWireIds.has(wire.id);
                 const member=document.wires.find(item=>item.id===wire.id);
                 return <Fragment key={wire.id}>
@@ -715,7 +757,7 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
                   </div>
                   {expandedWire&&wire.pins.map(pin=><div
                     key={wire.id+':'+pin.componentId+':'+pin.number}
-                    className="tree-line depth-3 net-pin" style={{paddingLeft:55}}>
+                    className="tree-line depth-4 net-pin" style={{paddingLeft:72}}>
                     <span className="net-pin-dot"/>
                     <button type="button" className="tree-line-label"
                       onClick={()=>onPinLocate(pin.componentId,pin.number)}>
@@ -724,21 +766,24 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
                   </div>)}
                 </Fragment>;
               })}
-              {open && net.kind==='unconnected'&&net.pins.map(pin=><div
-                key={pin.componentId+':'+pin.number}
-                className="tree-line depth-3 net-pin">
+              {open&&real&&visibleUnconnected.map(pin=><div
+                key={net.id+':'+pin.componentId+':'+pin.number}
+                className="tree-line depth-3 net-pin" style={{paddingLeft:52}}>
                 <span className={pin.physical?'net-pin-dot':'net-pin-dot missing'}/>
                 <button type="button" className="tree-line-label"
                   onClick={()=>onPinLocate(pin.componentId,pin.number)}>
                   <strong>{pin.reference}</strong> · Pin {pin.number}
+                  <small> (Unconnected)</small>
                 </button>
               </div>)}
             </Fragment>;
           })}
-          {expanded.nets && filteredNets.length===0 &&
+          {expanded.nets&&((flatNets&&filteredPinEntries.length===0)||
+            (!flatNets&&filteredNets.length===0))&&
             <div className="tree-message">
-              {nets.length?'No matching nets':'No electrical connections or wires'}
+              {nets.length?'No matching nets or pins':'No electrical connections or wires'}
             </div>}
+
         </div>
       </div>
     </aside>
