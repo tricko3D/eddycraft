@@ -681,21 +681,22 @@ fn bridge_route(input:&Request,occupied:&[Wire],from:&Anchor,to:&Anchor,
     }
     best.map(|(_,w)|w)
 }
-fn connect_method(input:&Request,occupied:&[Wire],from:&Anchor,to:&Anchor,
-    seed:u64,id:&str,quick:bool,shared:&Shared,net_id:&str)->Option<Wire>{
-    let order=if input.settings.technique_order.is_empty(){
+/// Preferred techniques lead most searches, while other searches deliberately
+/// explore construction alternatives rather than stopping on the first type.
+fn technique_schedule(settings:&Settings,seed:u64)->Vec<String>{
+    let order=if settings.technique_order.is_empty(){
         default_techniques()
-    }else{input.settings.technique_order.clone()};
-    // Diversify construction choices between Rust search attempts. The
-    // user's order is the default; other attempts deliberately try lower
-    // preferences first, letting global completeness/score decide. Otherwise
-    // the first method to succeed permanently hides every other technique.
-    let shift=(if order.len()<2{0}else if input.settings.deep_search{
+    }else{settings.technique_order.clone()};
+    let shift=(if order.len()<2{0}else if settings.deep_search{
         match seed%8{0..=3=>0,4..=5=>1,_=>2}
     }else{
         match seed%12{0..=8=>0,9..=10=>1,_=>2}
     })%order.len();
-    for method in order.iter().cycle().skip(shift).take(order.len()){
+    order.iter().cycle().skip(shift).take(order.len()).cloned().collect()
+}
+fn connect_method(input:&Request,occupied:&[Wire],from:&Anchor,to:&Anchor,
+    seed:u64,id:&str,quick:bool,shared:&Shared,net_id:&str)->Option<Wire>{
+    for method in technique_schedule(&input.settings,seed){
         let result=match method.as_str(){
             "bareWire"=>bare_route(&input.boards,&input.obstacles,occupied,
                 &input.settings,from,to,seed,id),
@@ -1259,6 +1260,47 @@ mod tests{
         assert_eq!(result.remaining,0);
         assert_eq!(result.stats.connected,3);
         assert_eq!(result.unrouted_nets.len(),0);
+    }
+    #[test] fn intermediate_bridge_contact_is_a_reusable_net_branch(){
+        let mut r=request();
+        let first=anchor(1,1);
+        let second=anchor(5,1);
+        let third=anchor(5,5);
+        let intermediary=anchor(4,1);
+        r.nets[0].groups=vec![vec![first.clone()],vec![second.clone()],
+            vec![third.clone()]];
+        let a=anchor_point(&r.boards,&first).unwrap();
+        let mid=anchor_point(&r.boards,&intermediary).unwrap();
+        let y=max_y(&r.boards,Face::Bottom,0,&r.settings);
+        let mut bridge=wire(&r.boards,&first,&intermediary,Face::Bottom,
+            vec![[a[0],y,a[2]],[mid[0],y,mid[2]]],"bridge",0.54).unwrap();
+        bridge.points.push(anchor_point(&r.boards,&second).unwrap());
+        bridge.end=Endpoint::Connected{anchor:second};
+        bridge.solder_bridge_start=Some(intermediary.clone());
+        assert!(valid_bridge(&r.boards,&bridge));
+        let extension=wire(&r.boards,&intermediary,&third,Face::Bottom,
+            vec![],"extension",0.54).unwrap();
+        let plan=assess(&r,&[Routed{net:0,wire:bridge.clone()},
+            Routed{net:0,wire:extension.clone()}]);
+        assert_eq!(plan.remaining,0,
+            "an explicit solder-bridge pad connects later routes transitively");
+        let candidate=Candidate{id:"tapped".into(),
+            wires:vec![bridge,extension],stats:plan.stats.clone(),
+            score:plan.score,unrouted_nets:vec![],signature:"tapped".into()};
+        let report=native_diagnostics(&r,&candidate,"Test",serde_json::Value::Null);
+        assert_eq!(report["remainingAirwireCount"],0);
+        assert_eq!(report["candidate"]["techniqueUsage"]["solderBridge"],1);
+    }
+    #[test] fn deep_search_explores_all_methods_without_discarding_priority(){
+        let r=request();
+        assert_eq!(technique_schedule(&r.settings,0)[0],"bareWire");
+        assert_eq!(technique_schedule(&r.settings,4)[0],"solderBridge");
+        assert_eq!(technique_schedule(&r.settings,6)[0],"sharedJoint");
+        let mut preference=r.settings;
+        preference.technique_order=vec!["sharedJoint".into(),
+            "bareWire".into(),"solderBridge".into()];
+        assert_eq!(technique_schedule(&preference,0)[0],"sharedJoint");
+        assert_eq!(technique_schedule(&preference,4)[0],"bareWire");
     }
     #[test] fn board_hole_world_coordinates_match_circuit_quarter_turns(){
         let mut r=request();
