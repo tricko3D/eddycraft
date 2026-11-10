@@ -690,11 +690,11 @@ fn connect_method(input:&Request,occupied:&[Wire],from:&Anchor,to:&Anchor,
     // user's order is the default; other attempts deliberately try lower
     // preferences first, letting global completeness/score decide. Otherwise
     // the first method to succeed permanently hides every other technique.
-    let shift=if order.len()<2{0}else if input.settings.deep_search{
+    let shift=(if order.len()<2{0}else if input.settings.deep_search{
         match seed%8{0..=3=>0,4..=5=>1,_=>2}
     }else{
         match seed%12{0..=8=>0,9..=10=>1,_=>2}
-    }%order.len();
+    })%order.len();
     for method in order.iter().cycle().skip(shift).take(order.len()){
         let result=match method.as_str(){
             "bareWire"=>bare_route(&input.boards,&input.obstacles,occupied,
