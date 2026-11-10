@@ -113,3 +113,29 @@ production editor no longer calls the TypeScript routing generator.
 - A native build and regression test pass must be performed before merging:
   `cargo test --manifest-path src-tauri/Cargo.toml`,
   `npm run typecheck`, `npm test`, and `npm run build`.
+
+## Level-first routing correction
+
+The original native implementation searched for the first valid L-shaped route
+at **any** elevation before considering horizontal detours. An unnecessary
+second-level crossing could therefore win even when a simple same-level bend
+would have cleared an existing solder-side wire.
+
+The Rust solver now tries, in order:
+
+1. The direct L at the lowest permitted elevation.
+2. Short same-level Z/dogleg detours, including offsets around other conductors.
+3. A planar A* path at the lowest elevation, provided the detour length stays
+   within a reasonable multiple of the direct connection.
+4. Higher-elevation direct routes, followed by full multi-elevation A* when
+   lower-level paths are blocked or excessively long.
+
+Random seeds no longer reverse height priority. Higher elevations have a larger
+per-move A* penalty and an additional scoring penalty even when a higher
+elevation is the *only* distinct level in the candidate. A local detour is
+therefore preferred to an unnecessary elevated crossing, without banning
+higher routes when a flat construction is genuinely impractical.
+
+Rust regression tests include a blocked direct solder-side route with an
+available higher straight crossing and a short lower-level dogleg; the
+production path selection and the candidate score must prefer the lower route.
