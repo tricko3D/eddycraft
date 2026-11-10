@@ -42,6 +42,10 @@ import { PlaceAllDialog } from './PlaceAllDialog';
 import { CadSelect } from './CadSelect';
 import { DiagnosticsStatusBar } from './DiagnosticsStatusBar';
 import {ElectricalInspector} from './ElectricalInspector';
+import {RoutingManagerPanel,RoutingResultsPanel} from '../routing/RoutingPanels';
+import {DEFAULT_ROUTE_SETTINGS,generateRoutingAlternatives,physicalRoutingKey,
+  candidateValid,type RouteCandidate,type RouteSettings} from '../routing/autorouter';
+import {componentObstacles} from '../wiring/editor/component-obstacles';
 import {SaveMergeReviewDialog} from './SaveMergeReviewDialog';
 import {DiscardChangesDialog} from './DiscardChangesDialog';
 import {requiresDiscardConfirmation} from './discard-confirmation';
@@ -1070,28 +1074,6 @@ function Inspector({onChangeBoard,onRotateBoard}:{
   );
 }
 
-function RoutingManager() {
-  return <aside className="browser-panel routing-manager-panel" aria-label="RoutingManager">
-    <div className="panel-heading"><span>ROUTING MANAGER</span></div>
-    <div className="browser-scroll routing-manager-content">
-      <strong>Automatic routing</strong>
-      <p>Routing preferences and physical constraints will be configured here in Phase 7.</p>
-      <p>Existing manual tools remain available from the editor.</p>
-    </div>
-  </aside>;
-}
-
-function RoutingResultsInspector() {
-  return <aside className="inspector-panel" aria-label="Routing results">
-    <div className="panel-heading"><span>ROUTING RESULTS</span></div>
-    <div className="inspector-scroll routing-results-empty">
-      <GitBranch size={20} aria-hidden="true" />
-      <strong>No routing solutions yet</strong>
-      <p>Generated alternatives will appear here. Select a result to preview it in the 3D viewport.</p>
-    </div>
-  </aside>;
-}
-
 function ResizeGrip({ direction, onResize }: {
   direction: 'left' | 'right';
   onResize: (width: number) => void;
@@ -1458,6 +1440,72 @@ export function App() {
 
   const project = useEditor((state) => state.document);
   const kicad = project.kicad;
+  const [routeSettings,setRouteSettings]=useState<RouteSettings>(() => {
+    try {
+      const saved=window.localStorage.getItem('protocad.route.preferences.v1');
+      if(saved){
+        const parsed=JSON.parse(saved) as RouteSettings;
+        if(parsed.weights&&parsed.side&&parsed.maxLevels>0)return parsed;
+      }
+    }catch{/* Invalid local routing settings fall back to the default. */}
+    return {...DEFAULT_ROUTE_SETTINGS,weights:{...DEFAULT_ROUTE_SETTINGS.weights}};
+  });
+  useEffect(()=>{
+    window.localStorage.setItem('protocad.route.preferences.v1',JSON.stringify(routeSettings));
+  },[routeSettings]);
+  const routeKey=useMemo(()=>physicalRoutingKey(project),[project]);
+  const [routeRun,setRouteRun]=useState<{
+    key:string;candidates:RouteCandidate[];reason:string|null;
+  }|null>(null);
+  const [routeBusy,setRouteBusy]=useState(false);
+  const [routeSelectedId,setRouteSelectedId]=useState<string|null>(null);
+  const [routeCommandConfirm,setRouteCommandConfirm]=useState<CommandId|null>(null);
+  const routeGenerationRef=useRef(0);
+  const bypassRouteConfirmationRef=useRef(false);
+  const activeRoute=routeRun?.key===routeKey
+    ?routeRun.candidates.find(c=>c.id===routeSelectedId)??null:null;
+  const routePreviewValid=useMemo(()=>Boolean(activeRoute&&
+    candidateValid(project,activeRoute,componentObstacles(project))),
+    [activeRoute,project]);
+  const routePreview=routePreviewValid?activeRoute:null;
+  const startRouteGeneration=useCallback(()=>{
+    if(useEditor.getState().editSession){
+      setNotice('Accept or discard the active edit mode before autorouting.');
+      return;
+    }
+    const document=useEditor.getState().document;
+    const settings=routeSettings;
+    const generation=++routeGenerationRef.current;
+    setRouteBusy(true);
+    setRouteSelectedId(null);
+    // Allow the progress indicator to paint before exploring search states.
+    window.setTimeout(()=>{
+      if(generation!==routeGenerationRef.current)return;
+      try{
+        const result=generateRoutingAlternatives(document,settings,componentObstacles(document));
+        if(generation!==routeGenerationRef.current)return;
+        setRouteRun({key:physicalRoutingKey(document),
+          candidates:result.candidates,reason:result.reason??null});
+        setRouteSelectedId(result.candidates[0]?.id??null);
+      }catch(error){
+        reportAppEvent('ERROR','autorouting-generation',error);
+        setRouteRun({key:physicalRoutingKey(document),candidates:[],
+          reason:error instanceof Error?error.message:String(error)});
+      }finally{
+        if(generation===routeGenerationRef.current)setRouteBusy(false);
+      }
+    },0);
+  },[routeSettings,setNotice]);
+  const cancelRouteGeneration=useCallback(()=>{
+    ++routeGenerationRef.current;
+    setRouteBusy(false);
+  },[]);
+  const applySelectedRoute=useCallback(()=>{
+    if(!routePreview)return false;
+    const accepted=useEditor.getState().applyRoutingCandidate(routePreview);
+    if(accepted)setRouteSelectedId(null);
+    return accepted;
+  },[routePreview]);
   const selectedComponentId = useEditor((state) => state.selectedComponentId);
   const selectedComponentIds=useEditor(state=>state.selectedComponentIds);
   const placementGesture = useEditor(state=>state.placementGesture);
@@ -1819,6 +1867,12 @@ export function App() {
 
   const runCommand = useCallback((command: CommandId) => {
     const state = useEditor.getState();
+    const editingCommand=['wire','cut-wire','pencil-wire','move-component',
+      'edit-wire','bend-wire','delete-wire','unplace-component'] as CommandId[];
+    if(routePreview&&!bypassRouteConfirmationRef.current&&editingCommand.includes(command)){
+      setRouteCommandConfirm(command);
+      return;
+    }
     switch (command) {
       case 'select':
         if(state.editSession)state.setNotice('Accept or discard the active editing mode first.');
@@ -1908,7 +1962,8 @@ export function App() {
       default: break; // Planned commands remain disabled in the UI.
     }
     state.setShortcutOpen(false);
-  }, [runNative, requestDocumentAction, toggleLayer,requestUnplace,requestBulkUnplace,openPlaceAll,refreshKiCad]);
+  }, [runNative, requestDocumentAction, toggleLayer,requestUnplace,requestBulkUnplace,
+    openPlaceAll,refreshKiCad,routePreview]);
 
   /** Escape from an active tool is separate from discarding its edit session.
    * Warn only if the document changed since this session began. */
@@ -2198,7 +2253,11 @@ export function App() {
                 onComponentMenu={(id, x, y) => {
                   setContextMenu(null);
                   setComponentMenu({ kind: 'component', id, x, y, source: 'browser' });
-                }} />:<RoutingManager/>}
+                }} />:<RoutingManagerPanel settings={routeSettings} onChange={setRouteSettings}
+                  onGenerate={startRouteGeneration} busy={routeBusy}
+                  onCancel={cancelRouteGeneration}
+                  nets={netsForBrowser(project).filter(n=>n.kind==='net').map(n=>n.id)}
+                  cacheMessage={routeRun?.key===routeKey?'Previous alternatives retained in memory.':null}/>}
             </div>
             <ResizeGrip direction="left" onResize={setBrowserWidth} />
           </>
@@ -2234,6 +2293,7 @@ export function App() {
                 }))} cameraCommand={cameraCommand}
                 navigationInput={navigationInput}
                 onProjector={updateProjector}
+                routePreview={managerTab==='routing'?routePreview?.wires:undefined}
                 onComponentMenu={(id, x, y) => {
                   setContextMenu(null);
                   setComponentMenu({ kind: 'component', id, x, y, source: 'viewport' });
@@ -2330,7 +2390,12 @@ export function App() {
                 onRotateBoard={id=>{
                   if(!useEditor.getState().rotateBoard(id))
                     setNotice('Move or unplace components and disconnect joined boards before rotating this board.');
-                }}/>:<RoutingResultsInspector/>}
+                }}/>:<RoutingResultsPanel candidates={routeRun?.candidates??[]}
+                  selectedId={routeSelectedId} onSelect={setRouteSelectedId}
+                  onApply={applySelectedRoute} onGenerate={startRouteGeneration}
+                  busy={routeBusy} reason={routeRun?.reason??null}
+                  stale={Boolean(routeRun&&routeRun.key!==routeKey)||
+                    Boolean(activeRoute&&!routePreviewValid)}/>}
             </div>
           </>
         )}
@@ -2338,6 +2403,27 @@ export function App() {
           title="Expand properties inspector" aria-label="Expand properties inspector"
           onClick={() => setInspectorOpen(true)}><PanelRightOpen size={18} /></button>}
       </div>
+      {routeCommandConfirm&&routePreview&&<div className="route-confirm-backdrop"
+        role="presentation" onPointerDown={event=>event.stopPropagation()}>
+        <section role="dialog" aria-modal="true" aria-labelledby="route-confirm-title"
+          className="route-confirm-card">
+          <h3 id="route-confirm-title">Apply routing before editing?</h3>
+          <p>The selected autorouting solution is currently a preview.
+            Apply it to the circuit before using manual editing tools.</p>
+          <p>Other solutions remain cached while compatible with the circuit geometry.</p>
+          <div className="route-confirm-actions">
+            <button type="button" onClick={()=>setRouteCommandConfirm(null)}>Cancel</button>
+            <button type="button" className="route-primary" onClick={()=>{
+              const command=routeCommandConfirm;
+              if(applySelectedRoute()){
+                setRouteCommandConfirm(null);
+                bypassRouteConfirmationRef.current=true;
+                try{runCommand(command);}finally{bypassRouteConfirmationRef.current=false;}
+              }
+            }}>Apply and edit</button>
+          </div>
+        </section>
+      </div>}
       <DiagnosticsStatusBar onRetryModel={id=>{
         const component=useEditor.getState().document.kicad?.components.find(c=>c.id===id);
         const source=useEditor.getState().document.kicad;
