@@ -76,9 +76,8 @@ pub(crate) fn save_snapshot(root: &Path, project_id: &str, contents: &str) -> Re
     fs::write(&temp, contents.as_bytes()).map_err(|error| error.to_string())?;
     // The bucket's latest revision supersedes earlier snapshots *in that
     // two-minute bucket only*. Prior buckets remain as restore points.
-    if target.exists() {
-        fs::remove_file(&target).map_err(|error| error.to_string())?;
-    }
+    // Rename directly over the previous private bucket revision rather than
+    // deleting it first. A failed rename must not destroy the last snapshot.
     fs::rename(&temp, &target).map_err(|error| error.to_string())?;
     prune_snapshots(root)?;
     Ok(id)
