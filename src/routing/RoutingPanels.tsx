@@ -21,9 +21,9 @@ const STYLES:{id:Exclude<RoutePreset,'custom'>;label:string}[]=[
 ];
 const FIELD_RANGE=(n:number)=>Number.isFinite(n)?n:0;
 export function RoutingManagerPanel({settings,onChange,onGenerate,busy,onCancel,nets,
-  cacheMessage}:{settings:RouteSettings;onChange:(next:RouteSettings)=>void;
+  cacheMessage,missingModelCount}:{settings:RouteSettings;onChange:(next:RouteSettings)=>void;
     onGenerate:()=>void;busy:boolean;onCancel:()=>void;
-    nets:readonly string[];cacheMessage:string|null}){
+    nets:readonly string[];cacheMessage:string|null;missingModelCount:number}){
   const [advanced,setAdvanced]=useState(false);
   const [constraints,setConstraints]=useState(false);
   const update=<K extends keyof RouteSettings>(key:K,value:RouteSettings[K])=>
@@ -109,6 +109,11 @@ export function RoutingManagerPanel({settings,onChange,onGenerate,busy,onCancel,
           options={[3,5,8,10].map(n=>({value:String(n),label:n+' solutions'}))}
           onChange={value=>update('alternatives',Number(value))}/>
       </section>
+      {missingModelCount>0&&<p className="route-cache-note" role="status">
+        {missingModelCount} placed component model{missingModelCount===1?' is':'s are'} not fully available.
+        Routing will use known geometry, but component clearance cannot be guaranteed
+        until the models finish loading.
+      </p>}
       {cacheMessage&&<p className="route-cache-note" role="status">{cacheMessage}</p>}
       <div className="route-manager-actions">
         {busy?<button type="button" className="route-primary" onClick={onCancel}>
