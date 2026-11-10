@@ -84,3 +84,15 @@ describe('Phase 5 net browser',()=>{
     expect(netsForBrowser(createDocument())).toEqual([]);
   });
 });
+
+describe('net hierarchy after connection status changes',()=>{
+  it('keeps unresolved pins under their real net rather than inventing a separate net',()=>{
+    const items=netsForBrowser(fixture(),graph());
+    expect(items.some(item=>item.id==='__unconnected__')).toBe(false);
+    const signal=items.find(item=>item.id==='SIGNAL')!;
+    expect(signal.unconnectedPins.map(pin=>pin.reference)).toContain('J3');
+    expect(signal.unconnectedPins.every(pin=>
+      signal.pins.some(own=>own.componentId===pin.componentId&&
+        own.number===pin.number))).toBe(true);
+  });
+});
