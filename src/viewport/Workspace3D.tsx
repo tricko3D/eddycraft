@@ -25,7 +25,7 @@ import {finishProjectLoad,placedModelReadiness,
   projectLoadAssets,projectLoadEpoch} from '../app/project-load-lifecycle';
 import {useModelAssets} from './model-assets';
 import {assemblyBoards} from '../domain/document';
-import {boardPhysicalSize} from '../domain/board-assembly';
+import {boardPhysicalSize,boardWorldSize} from '../domain/board-assembly';
 import {componentObstacles} from '../wiring/editor/component-obstacles';
 import {cameraMouseButtons,CAMERA_ORBIT} from './camera-navigation';
 import {cameraGridY,cameraUpY,reflectCameraHeight,toggleCameraViewSide,
@@ -179,6 +179,62 @@ function CameraController({ command }: { command: CameraCommand }) {
   return null;
 }
 
+/** Refocus the assembly when boards are added, removed, resized or
+ * rotated. Merely switching tabs does not alter this signature and leaves
+ * the user's camera untouched. */
+function FitAssemblyBoards(){
+  const project=useEditor(s=>s.document);
+  const {camera,controls,size,invalidate}=useThree();
+  const boards=assemblyBoards(project);
+  const layout=boards.map(board=>{
+    const [width,depth]=boardWorldSize(board);
+    return {id:board.id,x:board.positionMm[0],z:board.positionMm[1],
+      width,depth,rotation:board.rotationQuarterTurns};
+  });
+  const signature=project.id+':'+layout.map(board=>[
+    board.id,board.x,board.z,board.width,board.depth,board.rotation,
+  ].join(':')).join('|');
+  const lastSignature=useRef<string|null>(null);
+  useEffect(()=>{
+    if(lastSignature.current===signature)return;
+    lastSignature.current=signature;
+    if(!layout.length||!size.width||!size.height)return;
+    const bounds=new THREE.Box3();
+    for(const board of layout){
+      bounds.expandByPoint(new THREE.Vector3(
+        board.x-board.width/2,-8,board.z-board.depth/2));
+      bounds.expandByPoint(new THREE.Vector3(
+        board.x+board.width/2,38,board.z+board.depth/2));
+    }
+    const center=bounds.getCenter(new THREE.Vector3());
+    const diagonal=bounds.getSize(new THREE.Vector3());
+    const radius=Math.max(15,diagonal.length()/2);
+    const orbit=controls as unknown as {
+      target?:THREE.Vector3;update?:()=>void;
+    }|null;
+    const direction=camera.position.clone().sub(orbit?.target??new THREE.Vector3());
+    if(direction.lengthSq()<1)direction.set(62,75,74);
+    if(camera instanceof THREE.PerspectiveCamera){
+      const vfov=THREE.MathUtils.degToRad(camera.fov);
+      const hfov=2*Math.atan(Math.tan(vfov/2)*size.width/size.height);
+      const distance=radius/Math.sin(Math.min(hfov,vfov)/2)*1.22;
+      camera.position.copy(center).add(direction.setLength(distance));
+    }else if(camera instanceof THREE.OrthographicCamera){
+      const viewWidth=camera.right-camera.left;
+      const viewHeight=camera.top-camera.bottom;
+      camera.zoom=Math.min(viewWidth/(diagonal.x*1.30),
+        viewHeight/(Math.max(diagonal.z,diagonal.y)*1.30));
+      camera.position.copy(center).add(direction.setLength(Math.max(100,radius*2)));
+      camera.updateProjectionMatrix();
+    }
+    if(orbit?.target){orbit.target.copy(center);orbit.update?.();}
+    else camera.lookAt(center);
+    camera.updateMatrixWorld();
+    invalidate();
+  },[signature,controls,camera,size.width,size.height,invalidate]);
+  return null;
+}
+
 /** Bridges R3F's live camera ray to the pure per-board projection solver.
  * All board faces are tested before falling back to off-board staging. */
 function BoardProjectionBridge({ onProjector }: {
@@ -290,6 +346,7 @@ function Scene({ visibility, displayStyle, projection, cameraCommand, navigation
         projection={projection} navigationInput={navigationInput}
         enabled={!manipulating && !wireHandleDragging} zoomEnabled={!zoomLocked}/>
       <CameraController command={cameraCommand} />
+      <FitAssemblyBoards/>
       <BoardProjectionBridge onProjector={onProjector}/>
       <VisibleSceneRayBounds/>
       <GizmoHelper alignment="bottom-right" margin={[68, 68]}>
