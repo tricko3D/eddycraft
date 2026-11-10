@@ -1,7 +1,7 @@
 import {describe,expect,it} from 'vitest';
 import {createDocument,type PhysicalFootprint} from '../domain/document';
 import {analyzeElectrical} from '../domain/electrical';
-import {DEFAULT_ROUTE_SETTINGS} from './autorouter';
+import {DEFAULT_ROUTE_SETTINGS} from './routing-model';
 import {acceptNativeCandidate,buildNativeRequest} from './native-autorouter';
 
 function fixture(){
