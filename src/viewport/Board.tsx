@@ -11,6 +11,13 @@ import {useCadPick} from '../cad-interaction/pick-context';
 
 const TOP_PAD_Y = 0.045;
 
+// A board restored by Undo uses the same immutable BoardDefinition object.
+// Reuse its expensive triangulated substrate (hundreds of drilled holes)
+// rather than blocking the viewport while ExtrudeGeometry builds it again.
+// R3F must not dispose these shared geometries on board unmount.
+const substrateCache=new WeakMap<BoardDefinition,THREE.ExtrudeGeometry>();
+const substrateOutlineCache=new WeakMap<THREE.ExtrudeGeometry,THREE.BufferGeometry>();
+
 function BoardBody({ board, displayStyle, editable, onSelect }: {
   board: BoardDefinition;
   displayStyle: AssemblyDisplayStyle;
@@ -18,6 +25,8 @@ function BoardBody({ board, displayStyle, editable, onSelect }: {
   onSelect:()=>void;
 }) {
   const geometry = useMemo(() => {
+    const cached=substrateCache.get(board);
+    if(cached)return cached;
     const [width,depth]=boardPhysicalSize(board);
     const shape=new THREE.Shape();
     shape.moveTo(-width/2,-depth/2);
@@ -49,14 +58,20 @@ function BoardBody({ board, displayStyle, editable, onSelect }: {
     });
     result.rotateX(Math.PI / 2); // local +depth -> world -Y
     result.computeVertexNormals();
+    substrateCache.set(board,result);
     return result;
   }, [board]);
 
-  const outline=useMemo(()=>
-    displayStyle==='transparent-edges'?featureEdgesFor(geometry):null,
-    [geometry,displayStyle]);
+  const outline=useMemo(()=>{
+    if(displayStyle!=='transparent-edges')return null;
+    const cached=substrateOutlineCache.get(geometry);
+    if(cached)return cached;
+    const edges=featureEdgesFor(geometry);
+    substrateOutlineCache.set(geometry,edges);
+    return edges;
+  },[geometry,displayStyle]);
   return <group>
-    <mesh geometry={geometry} receiveShadow
+    <mesh geometry={geometry} receiveShadow dispose={null}
       userData={editable?{cadOccluder:true}:{}}
       raycast={editable?undefined:()=>null}
       onClick={editable?event=>{event.stopPropagation();onSelect();}:undefined}>
