@@ -1,23 +1,8 @@
 # Phase 5.33: Wire System V2 and Unified CAD Selection
 
-> **Status: V2 code cutover present on `phase5.33-wire-system-v2`, acceptance outstanding.** The branch includes integrated selection, physical wiring, connection, segment, cutting and electrical code, but `npm run verify:local` and native desktop acceptance have not been completed here.
-> Captures the requirements agreed on 9 November 2026 and the current implementation state. Do not mark the phase released until the completion gates and native interaction checks pass.
+> **Current implementation:** consolidated into `phase5`, squashed onto `dev` preserving the Phase 5.33 source tree. PRs #19 and #20 are historical draft references. Native acceptance is **not complete**, and the locally reported verification at `163fc59` failed two tooling self-tests and one frontend unit test.
 >
-> **Baseline:** the Phase 5 electrical-intelligence work on `phase5-electrical-intelligence` (PR #19), currently not merged into `dev`. Implementation is proceeding on dedicated branch `phase5.33-wire-system-v2` based on the Phase 5 branch, currently as a draft and not ready to merge.
-
-## Implementation checkpoint (9 November 2026)
-
-**Code present on the Phase 5.33 branch:** shared semantic viewport selection, persistent physical hole targets, wheel and hover overlap cycling with icons, render-only substrate, contextual W, single V2 physical wire schema (no net ID or legacy migration), anchored start and destination completion, endpoint retraction, underside-UP termination, shared geometry/collision checks, direct segment elevation gizmos, signed level labels, automatic two-cut removal of floating sections, a derived electrical graph and net-oriented browser hierarchy. The old route-drag, wire-editing and wire-route modules are no longer in the current branch tree. Existing regression tests cover key physical operations and atomic edit-session undo/redo.
-
-**Local testing feedback update (9 November 2026):** Pliers appears only while the Wire edit session is active. A single click can split a physical wire at a 3D point along a conductor, without requiring two cut positions. Two-cut isolation remains available by holding Shift on the first cut. A two-ended wire becomes two anchored, open-ended pieces; an unfinished wire keeps its anchored side and discards the unanchored offcut because the document does not persist free-floating conductor scraps. Pliers shows a scissors cursor and a translucent-red 50% opacity cut plane perpendicular to the current wire segment. Hovering a wire displays alternating black/yellow diagonal construction stripes. Wire mode prioritizes wires over pads and components, supports distinct vertex/edge selection, Ctrl/Cmd additive geometry selection, and Shift-click whole-wire selection. Selected internal segments can be moved together with anchored endpoints fixed. Sibling gizmo arrows dim 50% during hover and 90% during an active drag.
-
-**Simplification (9 November 2026):** The user removed the detached-piece retention workflow entirely. Single cuts and Shift two-cut isolation now discard every fully floating fragment automatically. The optional Keep/Delete dialog and reconnect-middle choice are removed from the code and test contracts. 
-
-**Additional hardening in this pass:** collision-checked raised dogleg fallback when both one-bend routes are blocked; mutual collision validation between all pieces created by a double cut; and automatic two-cut removal validated by the same geometry rules as the commit. Corresponding regression tests have been added.
-
-**Manual checkpoint:** [Phase 5 native testing, one case at a time](phase5-native-testing-checkpoint.md). The vertex drag regression is case 11. Cases 10, 13, and 31 additionally verify that straight vertices persist after deselection and that Save reviews and merges them.
-
-**Outstanding acceptance:** `npm run verify:local` (TypeScript, frontend tests, production build and Rust tests), native mouse/trackpad behavior on macOS and Windows, complete interaction matrix from §5.33.8, and resolving any failures. The draft PR must remain unmerged until these gates pass. GitHub Actions remains disabled and backed up as `.github/workflows/verify.yml.bak`.
+> **November 9 testing resolution:** source fixes on `phase5` introduce separate per-gesture Undo/Redo inside Wire/Move/Board edit sessions, one atomic global history entry on Accept, two-way hole termination by clicking or dragging, in-scene 3D branch/disconnect actions at occupied solder holes, Board edit sessions entered from the Browser, visible selected wire geometry, nested/flat net pin views, preserved mounted viewport on tab switches and an icon-only camera projection toggle. Advanced wire-to-wire solder taps have been removed from the user-facing workflow. These changes require fresh automated and native verification; no pass is claimed.
 
 ## Goal and non-negotiable decisions
 
@@ -211,7 +196,7 @@ Rebuild electrical derivation around explicit V2 anchors and intentional solder.
 - Derive resolved wire nets from physically attached KiCad pin groups, not just the wire's explicit `netId`. A physically connected `+24V` wire must display `+24V` in Properties even without manual assignment.
 - A physical group connected to conflicting KiCad nets raises a **short**; do not pick one arbitrarily.
 - Recompute airwires, opens, physical groups, pin status and diagnostics from the same graph. Persist physical construction only, not the derived graph.
-- **Remove the standalone Wires browser section**. Under **Nets → net name**, list **Wire 001 → connected component pins**, plus **Unconnected → outstanding pins**. Retain **Unassigned** for physically anchored wires with no derived KiCad net.
+- **Remove the standalone Wires browser section**. Under **Nets → net name**, list **Wire 001 → connected component pins**, plus outstanding pins **within their own net** (optional flat filter view). Retain **Unassigned** for physically anchored wires with no derived KiCad net.
 - Wire labels use the established naming scheme. Tree selection routes back to the shared semantic selection system and supports wire/segment locating.
 - Net colour swatches remain. **Wire Colour Pairs** is a later feature: intended, but pairing semantics remain unspecified and must not be invented in Phase 5.33.
 
