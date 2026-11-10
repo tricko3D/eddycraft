@@ -94,4 +94,18 @@ describe('Phase 6 editor transactions',()=>{
     expect(isDocumentDirty(useEditor.getState())).toBe(true);
   });
 
+  it('keeps a mismatched wire flagged until an undoable acknowledgement',()=>{
+    const project=assembly();
+    project.wires=[{id:'warn-wire',diameterMm:0.8,
+      start:{boardId:'board-primary',hole:{column:1,row:1},face:'top'},
+      points:[[0,0,0],[2.54,0,0]],end:{kind:'open'}}];
+    project.sourceMismatchWireIds=['warn-wire'];
+    useEditor.getState().setDocument(project,'/saved/test.protocad');
+    useEditor.getState().acknowledgeWireSourceMismatch('warn-wire');
+    expect(useEditor.getState().document.sourceMismatchWireIds).toEqual([]);
+    expect(useEditor.getState().history).toHaveLength(1);
+    useEditor.getState().undo();
+    expect(useEditor.getState().document.sourceMismatchWireIds).toEqual(['warn-wire']);
+  });
+
 });
