@@ -44,8 +44,8 @@ import { DiagnosticsStatusBar } from './DiagnosticsStatusBar';
 import {ElectricalInspector} from './ElectricalInspector';
 import {RoutingManagerPanel,RoutingResultsPanel} from '../routing/RoutingPanels';
 import {DEFAULT_ROUTE_SETTINGS,physicalRoutingKey,
-  candidateValid,routingScore,type RouteCandidate,type RouteSettings,
-  type RouteProgress} from '../routing/autorouter';
+  candidateValid,type RouteCandidate,type RouteSettings,
+  type RouteProgress} from '../routing/routing-model';
 import {buildNativeRequest,acceptNativeCandidate,type NativeResult} from '../routing/native-autorouter';
 import {componentObstacles} from '../wiring/editor/component-obstacles';
 import type {RoutingDebugReport} from '../routing/route-diagnostics';
@@ -1478,10 +1478,10 @@ export function App() {
     diagnosticWorkerRef.current=null;
   },[]);
   const bypassRouteConfirmationRef=useRef(false);
-  const rankedRouteCandidates=useMemo(()=>[...(routeRun?.candidates??[])].map(candidate=>({
-    ...candidate,score:routingScore(candidate.stats,routeSettings.weights),
-  })).sort((a,b)=>a.stats.unrouted-b.stats.unrouted||a.score-b.score),
-    [routeRun,routeSettings.weights]);
+  const rankedRouteCandidates=useMemo(
+    ()=>[...(routeRun?.candidates??[])].sort((a,b)=>
+      a.stats.unrouted-b.stats.unrouted||a.score-b.score),
+    [routeRun]);
   const activeRoute=routeRun?.key===routeKey
     ?rankedRouteCandidates.find(c=>c.id===routeSelectedId)??null:null;
   const routePreviewValid=useMemo(()=>Boolean(activeRoute&&
