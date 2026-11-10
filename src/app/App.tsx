@@ -45,7 +45,7 @@ import {ElectricalInspector} from './ElectricalInspector';
 import {RoutingManagerPanel,RoutingResultsPanel} from '../routing/RoutingPanels';
 import {DEFAULT_ROUTE_SETTINGS,physicalRoutingKey,
   candidateValid,routingScore,type RouteCandidate,type RouteSettings,
-  type RouteGeneration} from '../routing/autorouter';
+  type RouteGeneration,type RouteProgress} from '../routing/autorouter';
 import {componentObstacles} from '../wiring/editor/component-obstacles';
 import {SaveMergeReviewDialog} from './SaveMergeReviewDialog';
 import {DiscardChangesDialog} from './DiscardChangesDialog';
@@ -1464,6 +1464,7 @@ export function App() {
     key:string;candidates:RouteCandidate[];reason:string|null;
   }|null>(null);
   const [routeBusy,setRouteBusy]=useState(false);
+  const [routeProgress,setRouteProgress]=useState<RouteProgress|null>(null);
   const [routeSelectedId,setRouteSelectedId]=useState<string|null>(null);
   const [routeCommandConfirm,setRouteCommandConfirm]=useState<CommandId|'contextual-w'|null>(null);
   const routeGenerationRef=useRef(0);
@@ -1490,6 +1491,7 @@ export function App() {
     const generation=++routeGenerationRef.current;
     routeWorkerRef.current?.terminate();
     setRouteBusy(true);
+    setRouteProgress(null);
     setRouteSelectedId(null);
     const worker=new Worker(new URL('../routing/autorouter.worker.ts',import.meta.url),
       {type:'module'});
@@ -1500,8 +1502,29 @@ export function App() {
       if(generation===routeGenerationRef.current)setRouteBusy(false);
     };
     worker.onmessage=(event:MessageEvent<
-      {type:'complete';result:RouteGeneration}|{type:'error';message:string}>)=>{
+      {type:'complete';result:RouteGeneration}|
+      {type:'error';message:string}|
+      {type:'progress';progress:RouteProgress}|
+      {type:'candidate';candidate:RouteCandidate}>)=>{
       if(generation!==routeGenerationRef.current){finish();return;}
+      if(event.data.type==='progress'){
+        setRouteProgress(event.data.progress);
+        return;
+      }
+      if(event.data.type==='candidate'){
+        const candidate=event.data.candidate;
+        const key=physicalRoutingKey(document);
+        setRouteRun(previous=>{
+          const candidates=previous?.key===key
+            ?[...previous.candidates,candidate]:[candidate];
+          const unique=new Map<string,RouteCandidate>();
+          for(const item of candidates)unique.set(item.signature,item);
+          return {key,candidates:[...unique.values()].slice(0,30),
+            reason:null};
+        });
+        setRouteSelectedId(previous=>previous??candidate.id);
+        return;
+      }
       if(event.data.type==='error'){
         reportAppEvent('ERROR','autorouting-generation',event.data.message);
         setRouteRun({key:physicalRoutingKey(document),candidates:[],
@@ -2307,7 +2330,7 @@ export function App() {
                   setComponentMenu({ kind: 'component', id, x, y, source: 'browser' });
                 }} />:<RoutingManagerPanel settings={routeSettings} onChange={setRouteSettings}
                   onGenerate={startRouteGeneration} busy={routeBusy}
-                  onCancel={cancelRouteGeneration}
+                  progress={routeProgress} onCancel={cancelRouteGeneration}
                   nets={netsForBrowser(project).filter(n=>n.kind==='net').map(n=>n.id)}
                   missingModelCount={missingRouteModels}
                   cacheMessage={routeRun?.key===routeKey?'Previous alternatives retained in memory.':null}/>}
@@ -2447,6 +2470,7 @@ export function App() {
                   selectedId={routeSelectedId} onSelect={setRouteSelectedId}
                   onApply={applySelectedRoute} onGenerate={startRouteGeneration}
                   busy={routeBusy} reason={routeRun?.reason??null}
+                  progress={routeProgress}
                   stale={Boolean(routeRun&&routeRun.key!==routeKey)||
                     Boolean(activeRoute&&!routePreviewValid)}/>}
             </div>
