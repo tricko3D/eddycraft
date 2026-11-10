@@ -14,6 +14,10 @@ export interface PhysicalWire {
   points:Vec3[];
   start:WireAnchor;
   end:WireEndpoint;
+  /** Explicit construction type. Legacy wires are insulated. */
+  construction?:'insulated'|'bareWire';
+  /** A short surface solder bridge from an adjacent pad into the end pad. */
+  solderBridgeStart?:WireAnchor;
 }
 export interface PhysicalSolder {
   id:string;
