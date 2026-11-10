@@ -1345,3 +1345,82 @@ button.component-lock-icon:focus-visible {outline:2px solid #3478e8;outline-offs
 .net-pin-filter {flex:0 1 104px;min-width:72px;max-width:104px;
   height:24px;min-height:24px;font-size:10px;padding:2px 5px;}
 .net-pin-filter .cad-select-chevron {flex:none;}
+
+
+/* Phase 6: KiCad source changes are reviewed as one document transaction. */
+.kicad-sync-dialog {width:min(740px,calc(100vw - 40px));}
+.kicad-sync-content {flex:1;min-height:120px;max-height:65vh;
+  overflow:auto;padding:12px 16px;background:#fff;}
+.kicad-sync-summary {display:flex;align-items:center;gap:10px;
+  color:#3a5169;font-size:12px;margin-bottom:10px;}
+.kicad-sync-summary strong {margin-left:auto;color:#9c4228;}
+.kicad-sync-group {margin:9px 0 13px;border:1px solid #dce5ef;border-radius:6px;overflow:hidden;}
+.kicad-sync-group h3 {display:flex;gap:9px;align-items:center;margin:0;
+  padding:10px 12px;font-size:12px;color:#344960;background:#f5f8fb;
+  border-bottom:1px solid #dce5ef;}
+.kicad-sync-group h3 span {color:#7890a7;font-weight:400;}
+.kicad-sync-row {display:flex;align-items:flex-start;gap:12px;
+  padding:10px 12px;border-top:1px solid #edf1f6;}
+.kicad-sync-row:first-of-type {border-top:0;}
+.kicad-sync-kind {font-size:10px;text-transform:uppercase;letter-spacing:.3px;
+  border:1px solid #d3dde9;color:#4a6078;min-width:60px;text-align:center;
+  padding:4px 5px;border-radius:4px;}
+.kicad-sync-added {color:#1c7555;border-color:#b0d8c6;background:#edf9f3;}
+.kicad-sync-removed {color:#a43c36;border-color:#ebc0bc;background:#fff4f2;}
+.kicad-sync-change {min-width:0;overflow-wrap:anywhere;}
+.kicad-sync-change strong {font-weight:600;color:#293f57;font-size:11.5px;}
+.kicad-sync-change p {margin:3px 0 0;color:#687b8f;font-size:11px;line-height:1.45;}
+.kicad-sync-conflict {display:flex;align-items:flex-start;gap:9px;
+  padding:11px 12px;background:#fff7eb;border:1px solid #e6cba0;
+  border-radius:5px;color:#875623;font-size:11px;}
+.kicad-sync-conflict p {margin:4px 0 0;line-height:1.45;}
+.kicad-sync-change .kicad-sync-blocker {margin-top:6px;color:#a34830;font-weight:600;}
+
+.kicad-sync-resolve {margin-top:9px;border:1px solid #bac7d6;border-radius:5px;
+  background:#f7fbff;color:#345572;padding:7px 10px;cursor:pointer;
+  font-family:inherit;font-size:11px;font-weight:600;}
+.kicad-sync-resolve:hover {background:#eef5fd;border-color:#82a6cf;}
+.kicad-sync-resolve.chosen {border-color:#83af9a;background:#eef9f0;color:#276048;}
+.kicad-sync-resolve:focus-visible {outline:2px solid #3679c9;outline-offset:2px;}
+.kicad-sync-dialog .phase4-modal-footer {gap:9px;}
+.kicad-sync-dialog .phase4-modal-footer span {margin-right:auto;}
+
+
+.startup-history-view {width:min(620px,calc(100vw - 36px));max-height:min(650px,calc(100vh - 110px));
+  display:flex;flex-direction:column;overflow:hidden;text-align:left;}
+.startup-history-heading {display:flex;align-items:flex-start;gap:14px;}
+.startup-history-heading h1 {font-size:20px;}
+.startup-history-heading p {margin:3px 0 12px;}
+.startup-dialog .startup-history-back {display:grid;place-items:center;flex-shrink:0;
+  padding:7px;background:#f5f7fa;border:1px solid #d6e0ea;border-radius:6px;cursor:pointer;}
+.startup-history-list {flex:1 1 auto;min-height:0;overflow-y:auto;display:flex;
+  flex-direction:column;align-items:stretch;gap:12px;
+  padding:2px 5px 4px 1px;}
+.startup-history-group {display:block;flex:0 0 auto;min-height:78px;
+  border:1px solid #dbe3ed;border-radius:8px;overflow:hidden;}
+.startup-history-project {display:flex;flex-direction:column;gap:2px;
+  background:#f0f5fa;border-bottom:1px solid #dbe3ed;padding:11px;}
+.startup-history-project strong {font-size:12px;color:#263e58;}
+.startup-history-project small {font-size:10px;color:#6c7d91;overflow-wrap:anywhere;}
+.startup-history-empty {padding:20px;text-align:center;}
+.startup-history-group .startup-recovery {border:0;border-radius:0;border-top:1px solid #e9eef4;}
+.startup-history-group .startup-recovery:first-of-type {border-top:0;}
+.startup-recovery {display:flex;align-items:center;gap:7px;padding:8px;
+  background:#f6f9fc;border:1px solid #e1e8f0;border-radius:6px;}
+.startup-recovery>div {display:flex;flex-direction:column;min-width:0;
+  margin-right:auto;gap:2px;color:#354c64;font-size:11px;}
+.startup-recovery>div strong {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.startup-recovery>div small {color:#7d91a7;font-size:10px;}
+.startup-recovery button {display:inline-flex;align-items:center;gap:4px;
+  padding:5px 7px;border:1px solid #ccd7e2;border-radius:4px;
+  background:#fff;color:#395472;font-size:11px;cursor:pointer;}
+.startup-recovery button:hover:not(:disabled) {background:#e8f1fe;border-color:#99b9e8;}
+.startup-recovery button:disabled {opacity:.45;cursor:default;}
+
+.wire-source-warning {margin-top:9px;padding:10px;border:1px solid #e7b2b8;
+  background:#fff5f5;border-radius:5px;color:#832a35;font-size:11px;}
+.wire-source-warning strong {font-weight:700;}
+.wire-source-warning p {margin:5px 0 9px;line-height:1.45;}
+.wire-source-warning button {font:inherit;padding:6px 9px;border-radius:4px;
+  color:#7c2530;background:#fff;border:1px solid #dfa2aa;cursor:pointer;}
+.wire-source-warning button:hover {background:#ffebec;}

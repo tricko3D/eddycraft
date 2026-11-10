@@ -3,6 +3,7 @@ import {requestSafeClose} from './window-close';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { message, open, save } from '@tauri-apps/plugin-dialog';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import {listen} from '@tauri-apps/api/event';
 import {
   Box, Cable, Check, ChevronDown, ChevronRight, CircleCheck, CircleDashed, CircleDot, CircleHelp, CircuitBoard,
   Command, Eye, EyeOff, FilePlus2, FolderOpen, GitBranch, Grid2X2,
@@ -13,9 +14,12 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { isDocumentDirty, useEditor } from './store';
-import { RECOVERY_DEBOUNCE_MS, writeRecoverySnapshot } from './recovery';
+import { RECOVERY_DEBOUNCE_MS, writeRecoverySnapshot, discardRecoverySnapshot,
+  listRecoverySnapshots, readRecoverySnapshot, type RecoveryEntry } from './recovery';
 import { createDocument, holePosition, isProjectDocument, DEFAULT_WIRE_DIAMETER, assemblyBoards } from '../domain/document';
-import type { KiCadImport, WirePath } from '../domain/document';
+import type { KiCadImport, ProjectDocument, WirePath } from '../domain/document';
+import {compareKiCadSources,type KiCadSourceDiff} from '../domain/kicad-sync';
+import {KiCadSourceReviewDialog} from './KiCadSourceReviewDialog';
 import { SchematicViewer, type SchematicFocusRequest } from './SchematicViewer';
 import { KiCadAssetSetup } from './KiCadAssetSetup';
 import { ModelPreviewModal } from './ModelPreviewModal';
@@ -76,7 +80,7 @@ type CommandId =
   | 'navigation-auto' | 'navigation-mouse' | 'navigation-trackpad'
   | 'help' | 'manage-models' | 'application-log' | 'resolve-footprints' | 'view-3d-model' | 'move-component'
   | 'edit-wire' | 'bend-wire' | 'junction' | 'measure' | 'highlight-net' | 'export-glb'
-  | 'board-library' | 'place-all' | 'select-all-components';
+  | 'board-library' | 'place-all' | 'select-all-components' | 'refresh-kicad';
 
 interface RibbonAction {
   id: CommandId;
@@ -152,6 +156,8 @@ const ribbon: Record<RibbonTab, RibbonGroup[]> = {
       { id: 'new', label: 'New Assembly', icon: FilePlus2 },
       { id: 'open', label: 'Open', icon: FolderOpen },
       { id: 'save', label: 'Save', icon: SaveIcon },
+      { id: 'refresh-kicad', label: 'Check KiCad Changes', icon: RotateCcw,
+        help: 'Compare the linked KiCad project and review any source changes' },
     ] },
 
     { title: 'Export · planned', actions: [
@@ -224,9 +230,10 @@ async function saveAssembly(): Promise<boolean> {
   }
   useEditor.getState().markSaved(document,path);
   useEditor.getState().setNotice('Project saved.');
-  await writeRecoverySnapshot(document).catch((error: unknown)=>{
-    console.error('ProtoCad recovery snapshot failed:',error);
-  });
+  // Manual saves also create a private restore point. Failure cannot undo
+  // a successful Save: it only means this optional recovery copy is missing.
+  await writeRecoverySnapshot(document,true).catch(error=>
+    reportAppEvent('WARN','recovery-after-save',error));
   return true;
 }
 
@@ -337,6 +344,8 @@ const menus: Record<MenuName, MenuItem[]> = {
     { separator: true },
     { title: 'Measure', id: 'measure', planned: true },
     { title: 'Solder junction', id: 'junction' },
+    { separator: true },
+    { title: 'Check KiCad Changes', id: 'refresh-kicad' },
     { separator: true },
     { title: 'Command palette', id: 'open-palette', shortcut: 'Ctrl+K' },
   ],
@@ -1217,6 +1226,15 @@ export function App() {
   const [startupOpen,setStartupOpen]=useState(true);
   const [startupBusy,setStartupBusy]=useState(false);
   const [startupError,setStartupError]=useState<string|null>(null);
+  const [recoveries,setRecoveries]=useState<RecoveryEntry[]>([]);
+  useEffect(()=>{
+    if(!isTauri()||!startupOpen)return;
+    let active=true;
+    void listRecoverySnapshots()
+      .then(entries=>{if(active)setRecoveries(entries);})
+      .catch(error=>reportAppEvent('WARN','recovery-list',error));
+    return ()=>{active=false;};
+  },[startupOpen]);
   const [browserOpen, setBrowserOpen] = useState(() => window.innerWidth >= 780);
   const [inspectorOpen, setInspectorOpen] = useState(() => window.innerWidth >= 1150);
   const [browserWidth, setBrowserWidth] = useState(265);
@@ -1402,6 +1420,9 @@ export function App() {
   const [modelPreviewId, setModelPreviewId] = useState<string | null>(null);
   const [modelPreviewInitialTab,setModelPreviewInitialTab]=useState<'model'|'footprint'>('model');
   const [repairDialogOpen, setRepairDialogOpen] = useState(false);
+  const [sourceReview,setSourceReview]=useState<{
+    baseline:ProjectDocument;refreshed:KiCadImport;diff:KiCadSourceDiff;
+  }|null>(null);
   const importInProgress = useRef(false);
   const notice = useEditor((state) => state.notice);
   const setNotice = useEditor((state) => state.setNotice);
@@ -1457,6 +1478,8 @@ export function App() {
     observedDocument.current = project;
     if (!isTauri()) return;
     const timer = window.setTimeout(() => {
+      // Do not recreate a recovery copy when Save completed during debounce.
+      if(!isDocumentDirty(useEditor.getState()))return;
       void writeRecoverySnapshot(project).catch((error: unknown) => {
         const reason = error instanceof Error ? error.message : String(error);
         console.error('Recovery snapshot failed:', reason);
@@ -1646,6 +1669,125 @@ export function App() {
     }finally{setStartupBusy(false);}
   },[startupBusy]);
 
+  const restoreRecovery=useCallback(async(snapshotId:string)=>{
+    if(startupBusy||importInProgress.current)return;
+    setStartupBusy(true);setStartupError(null);
+    const task=beginLoading('Restoring interrupted assembly',{priority:25,blocking:true});
+    let transferred=false;
+    try{
+      const contents=await readRecoverySnapshot(snapshotId);
+      const value:unknown=JSON.parse(contents);
+      if(!isProjectDocument(value))
+        throw new Error('Recovery snapshot is not a valid ProtoCAD assembly.');
+      task.setLabel('Preparing recovered assembly');
+      await allowLoadingPaint();
+      useEditor.getState().restoreRecoveryDocument(value);
+      handOffProjectLoad(useEditor.getState().document,task);
+      transferred=true;
+      setActiveTab('assembly');
+      setStartupOpen(false);
+    }catch(error){
+      reportAppEvent('ERROR','recovery-restore',error);
+      setStartupError(error instanceof Error?error.message:String(error));
+    }finally{
+      if(!transferred)cancelProjectLoad(task);
+      setStartupBusy(false);
+    }
+  },[startupBusy]);
+
+  const discardRecovery=useCallback(async(snapshotId:string)=>{
+    if(startupBusy)return;
+    try{
+      const answer=await message(
+        'Discard this private recovery copy? Manually saved project files are unaffected.',{
+          title:'Discard recovery',kind:'warning',
+          buttons:{yes:'Discard',no:'Keep',cancel:'Cancel'},
+        });
+      if(answer!=='Yes'&&answer!=='Discard')return;
+      await discardRecoverySnapshot(snapshotId);
+      setRecoveries(current=>current.filter(entry=>entry.snapshotId!==snapshotId));
+    }catch(error){
+      setStartupError('Could not discard recovery: '+
+        (error instanceof Error?error.message:String(error)));
+    }
+  },[startupBusy]);
+
+  const refreshKiCad=useCallback(async()=>{
+    const state=useEditor.getState();
+    const baseline=state.document;
+    if(!baseline.kicad){
+      setNotice('This assembly has no linked KiCad project.');
+      return;
+    }
+    if(state.editSession||state.placementGesture||state.wireHandleDragging){
+      setNotice('Finish the active editing mode before checking KiCad.');
+      return;
+    }
+    if(importInProgress.current||sourceReview)return;
+    if(!isTauri()){
+      setNotice('KiCad synchronization requires the desktop application.');
+      return;
+    }
+    importInProgress.current=true;
+    const task=beginLoading('Checking KiCad source',{priority:25,blocking:true});
+    try{
+      const refreshed=await invoke<KiCadImport>('import_kicad_project',{
+        path:baseline.kicad.sourcePath,
+      });
+      if(useEditor.getState().document!==baseline){
+        setNotice('Assembly changed during KiCad import. Check for changes again.');
+        return;
+      }
+      const diff=compareKiCadSources(baseline.kicad,refreshed,baseline);
+      if(!diff.changes.length){
+        setNotice('KiCad source is up to date.');
+        return;
+      }
+      setSourceReview({baseline,refreshed,diff});
+    }catch(error){
+      reportAppEvent('ERROR','kicad-synchronization-check',error);
+      setNotice('Could not refresh KiCad: '+
+        (error instanceof Error?error.message:String(error)));
+    }finally{
+      task.finish();importInProgress.current=false;
+    }
+  },[setNotice,sourceReview]);
+
+  // A stable native source change begins the same explicit review as the
+  // manual Check command. Watching is separate from document mutations.
+  const refreshKiCadRef=useRef(refreshKiCad);
+  refreshKiCadRef.current=refreshKiCad;
+  useEffect(()=>{
+    if(!isTauri()||startupOpen||!kicad?.sourcePath)return;
+    const sourcePath=kicad.sourcePath;
+    let disposed=false;
+    const listener=listen<{sourcePath:string}>('kicad-source-changed',event=>{
+      if(disposed||event.payload.sourcePath!==sourcePath)return;
+      if(useEditor.getState().document.kicad?.sourcePath!==sourcePath)return;
+      void refreshKiCadRef.current();
+    });
+    const started=invoke<number>('start_kicad_watch',{sourcePath});
+    void started.catch(error=>reportAppEvent('WARN','kicad-watch-start',error));
+    return ()=>{
+      disposed=true;
+      void listener.then(unlisten=>unlisten())
+        .catch(error=>reportAppEvent('WARN','kicad-watch-listener',error));
+      void started.then(lease=>invoke<void>('stop_kicad_watch',{lease}))
+        .catch(error=>reportAppEvent('WARN','kicad-watch-stop',error));
+    };
+  },[project.id,kicad?.sourcePath,startupOpen]);
+
+  const acceptKiCadChanges=useCallback((resolvedConflictIds:string[])=>{
+    if(!sourceReview)return;
+    if(useEditor.getState().document!==sourceReview.baseline){
+      setNotice('Assembly changed since the KiCad review started. Check again.');
+      setSourceReview(null);
+      return;
+    }
+    if(useEditor.getState().applyKiCadRefresh(sourceReview.refreshed,resolvedConflictIds))
+      setSourceReview(null);
+  },[sourceReview,setNotice]);
+
   const runCommand = useCallback((command: CommandId) => {
     const state = useEditor.getState();
     switch (command) {
@@ -1700,6 +1842,7 @@ export function App() {
         break;
       case 'open': void requestDocumentAction('open'); break;
       case 'save': void runNative(saveAssembly); break;
+      case 'refresh-kicad': void refreshKiCad(); break;
       case 'new': void requestDocumentAction('new'); break;
       case 'board-library': setBoardLibraryTargetId(null);setBoardLibraryOpen(true); break;
       case 'place-all': openPlaceAll(); break;
@@ -1736,7 +1879,7 @@ export function App() {
       default: break; // Planned commands remain disabled in the UI.
     }
     state.setShortcutOpen(false);
-  }, [runNative, requestDocumentAction, toggleLayer,requestUnplace,requestBulkUnplace,openPlaceAll]);
+  }, [runNative, requestDocumentAction, toggleLayer,requestUnplace,requestBulkUnplace,openPlaceAll,refreshKiCad]);
 
   /** Escape from an active tool is separate from discarding its edit session.
    * Warn only if the document changed since this session began. */
@@ -1795,6 +1938,10 @@ export function App() {
   useEffect(() => {
     function onKeyboard(event: KeyboardEvent) {
       if(startupOpen) return; // The startup gate cannot be dismissed by keyboard.
+      if(sourceReview){
+        if(event.key==='Escape'){event.preventDefault();setSourceReview(null);}
+        return;
+      }
       if(saveMergeReview){
         if(event.key==='Escape')closeSaveMergeReview(false);
         else if(event.key==='ArrowRight'||event.key==='ArrowLeft'){
@@ -1962,7 +2109,7 @@ export function App() {
   }, [paletteOpen, runCommand, modelSettingsOpen, modelPreviewId,
     repairDialogOpen, appLogOpen, boardLibraryOpen, placeAllOpen, componentMenu, contextMenu,
     pendingUnplaceId,pendingBulkUnplaceIds,requestUnplace,requestBulkUnplace,
-    startupOpen,saveMergeReview,discardDialogOpen,requestDiscardEditSession]);
+    startupOpen,saveMergeReview,sourceReview,discardDialogOpen,requestDiscardEditSession]);
 
   const browserStyle = useMemo(() => ({ width: browserWidth }), [browserWidth]);
   const inspectorStyle = useMemo(() => ({ width: inspectorWidth }), [inspectorWidth]);
@@ -1970,9 +2117,11 @@ export function App() {
   return (
     <div className={startupOpen?"cad-app startup-active":"cad-app"}>
       {startupOpen && <StartupDialog
-        busy={startupBusy} error={startupError}
+        busy={startupBusy} error={startupError} recoveries={recoveries}
         onNew={()=>{void startNewProject();}}
-        onOpen={()=>{void startExistingProject();}}/>}
+        onOpen={()=>{void startExistingProject();}}
+        onRestore={id=>{void restoreRecovery(id);}}
+        onDiscard={id=>{void discardRecovery(id);}}/>}
       <Header onCommand={runCommand} showGrid={showGrid} browserOpen={browserOpen}
         inspectorOpen={inspectorOpen} navigationPreference={navigationPreference}
         navigationInput={navigationInput} startup={startupOpen} />
@@ -2205,6 +2354,9 @@ export function App() {
         onConfirm={confirmDiscardEditSession}
         onCancel={()=>setDiscardDialogOpen(false)}/>}
       {appLogOpen && <ApplicationLogDialog onClose={() => setAppLogOpen(false)} />}
+      {sourceReview && <KiCadSourceReviewDialog diff={sourceReview.diff}
+        stale={sourceReview.baseline!==project}
+        onAccept={acceptKiCadChanges} onReject={()=>setSourceReview(null)}/>}
       {pendingBulkUnplaceIds.length>0 && <ConfirmUnplaceDialog
         reference={`${pendingBulkUnplaceIds.length} selected components`}
         count={pendingBulkUnplaceIds.length}
