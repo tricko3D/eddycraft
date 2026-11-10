@@ -47,7 +47,7 @@ function SolderHoleAction({position,kind,label,onActivate}:{
       <cylinderGeometry args={[1.05,1.05,.30,24]}/>
       <meshStandardMaterial color={branch?'#1c91a5':'#b94e55'}
         metalness={.25} roughness={.33} emissive={branch?'#127e92':'#9b3238'}
-        emissiveIntensity={hovered?.35:.12}/>
+        emissiveIntensity={hovered?0.35:0.12}/>
     </mesh>
     <mesh position={[0,.20,0]}>
       <boxGeometry args={[1.20,.13,.23]}/>
