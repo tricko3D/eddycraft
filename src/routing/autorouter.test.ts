@@ -35,6 +35,31 @@ describe('Phase 7 physical autorouter',()=>{
     expect(doc.wires).toHaveLength(0);
     expect(isProjectDocument({...doc,wires:selected.wires})).toBe(true);
   });
+  it('streams actual search milestones and verified candidates',()=>{
+    const doc=twoPinCircuit();
+    const stages:string[]=[];
+    const completed:number[]=[];
+    const streamed:string[]=[];
+    const result=generateRoutingAlternatives(doc,
+      {...DEFAULT_ROUTE_SETTINGS,alternatives:3},[],{
+        onProgress:progress=>{
+          stages.push(progress.phase);
+          completed.push(progress.completedAttempts);
+          expect(progress.completedAttempts).toBeLessThanOrEqual(progress.totalAttempts);
+        },
+        onCandidate:candidate=>{
+          streamed.push(candidate.id);
+          expect(candidateValid(doc,candidate)).toBe(true);
+        },
+      });
+    expect(stages).toContain('preparing');
+    expect(stages).toContain('searching');
+    expect(stages).toContain('validating');
+    expect(completed.at(-1)).toBeGreaterThan(0);
+    expect(streamed.length).toBeGreaterThan(0);
+    expect(result.candidates[0].stats.unrouted)
+      .toBe(analyzeElectrical({...doc,wires:result.candidates[0].wires}).airwires.length);
+  });
   it('honours a solder-side-only hard constraint',()=>{
     const doc=twoPinCircuit();
     const result=generateRoutingAlternatives(doc,{
