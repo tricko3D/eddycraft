@@ -8,7 +8,7 @@ const SNAPSHOT_INTERVAL_MS: u128 = 2 * 60 * 1000;
 const MAX_SNAPSHOT_BYTES: u64 = 16 * 1024 * 1024;
 
 fn valid_id(id: &str) -> bool {
-    !id.is_empty() && id.len() <= 128 &&
+    !id.is_empty() && id.len() <= 160 &&
         id.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
 }
 fn snapshot_identity(snapshot_id: &str) -> Result<&str, String> {
@@ -30,7 +30,7 @@ fn current_interval() -> u128 {
         / SNAPSHOT_INTERVAL_MS
 }
 fn snapshot_id(project_id: &str, checkpoint: bool) -> Result<String, String> {
-    if !valid_id(project_id) { return Err("Invalid project ID".into()); }
+    if !valid_id(project_id) || project_id.len() > 128 { return Err("Invalid project ID".into()); }
     // Each manual Save gets its own checkpoint. Routine autosave continues
     // coalescing rapid edits into one two-minute recovery slot.
     let id = if checkpoint {
