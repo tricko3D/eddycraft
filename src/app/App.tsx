@@ -1587,23 +1587,15 @@ export function App() {
     setRouteDiagnosticsBusy(true);
     void invoke<unknown>('diagnose_autorouter',{
       input:request,candidate,documentName:document.name,progress:routeProgress,
-    }).then(report=>{
+    }).then(async report=>{
       const contents=JSON.stringify(report,null,2);
-      const fallbackDownload=()=>{
-        const blob=new Blob([contents],{type:'application/json'});
-        const url=URL.createObjectURL(blob);
-        const link=window.document.createElement('a');
-        link.href=url;link.download='protocad-p7-rust-route-diagnostics.json';
-        window.document.body.appendChild(link);link.click();link.remove();
-        window.setTimeout(()=>URL.revokeObjectURL(url),10000);
-        setNotice('Rust routing diagnostic saved as JSON.');
-      };
-      if(navigator.clipboard?.writeText){
-        return navigator.clipboard.writeText(contents)
-          .then(()=>setNotice('Rust routing diagnostics copied.'))
-          .catch(fallbackDownload);
-      }
-      fallbackDownload();
+      const path=await save({
+        defaultPath:'protocad-routing-diagnostics.json',
+        filters:[{name:'JSON diagnostics',extensions:['json']}],
+      });
+      if(!path)return;
+      await invoke('export_routing_diagnostics',{path,contents});
+      setNotice('Rust routing diagnostic saved to '+path);
     }).catch(error=>{
       reportAppEvent('ERROR','rust-autorouting-diagnostics',error);
       setNotice('Rust routing diagnostics failed: '+
