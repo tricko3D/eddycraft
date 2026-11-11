@@ -185,13 +185,14 @@ export function reviewNativeCandidate(document:ProjectDocument,
       p[1]-w.points[i][1],p[2]-w.points[i][2]),0),0);
   const bends=kept.reduce((sum,w)=>sum+Math.max(0,w.points.length-2),0);
   const sides=new Set(kept.map(w=>w.start.face)).size;
-  let peakLevel=0,raisedDistance=0,raisedSegments=0;
+  let peakLevel=0,raisedDistance=0,raisedSegments=0,heightChanges=0;
   const thickness=Math.max(0,...assemblyBoards(document).map(b=>b.definition.thicknessMm));
   const clearance=Math.max(.1,settings.clearanceMm);
   const terminalFaces=new Map<string,Set<string>>();
   for(const wire of kept){
     if(!wire.solderBridgeStart)for(let i=1;i<wire.points.length;i++){
       const a=wire.points[i-1],b=wire.points[i];
+      if(i>1&&i<wire.points.length-1&&Math.abs(a[1]-b[1])>1e-5)heightChanges++;
       const height=wire.start.face==='top'?Math.max(a[1],b[1])-.06:
         -Math.min(a[1],b[1])-thickness-.06;
       const level=Math.max(0,Math.round((height-wire.diameterMm/2-clearance)/
@@ -211,7 +212,7 @@ export function reviewNativeCandidate(document:ProjectDocument,
   const levels=kept.length?peakLevel+1:0;
   const transitions=[...terminalFaces.values()].filter(set=>set.size>1).length;
   const stats={...candidate.stats,connected,unrouted:remaining.length,
-    bends,length,sides,levels,transitions,peakLevel,raisedDistance,raisedSegments};
+    bends,length,sides,levels,transitions,peakLevel,raisedDistance,raisedSegments,heightChanges};
   const score=length+bends*2+transitions*8+Math.max(0,sides-1)*4;
   return {accepted:{
     ...candidate,id:candidate.id+'-safe-subset',

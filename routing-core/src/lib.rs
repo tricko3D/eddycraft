@@ -15,7 +15,7 @@ use std::{
     time::{Duration, Instant},
 };
 pub use types::*;
-pub const ENGINE_VERSION: &str = "p7-rebuild-4";
+pub const ENGINE_VERSION: &str = "p7-rebuild-5";
 #[derive(Clone)]
 pub enum Event {
     Progress(Progress),
@@ -35,6 +35,7 @@ pub fn compare_candidates(a: &Candidate, b: &Candidate) -> Ordering {
         .cmp(&b.stats.unrouted)
         .then(a.stats.peak_level.cmp(&b.stats.peak_level))
         .then(a.stats.sides.cmp(&b.stats.sides))
+        .then(a.stats.height_changes.cmp(&b.stats.height_changes))
         .then(a.stats.raised_distance.total_cmp(&b.stats.raised_distance))
         .then(a.stats.raised_segments.cmp(&b.stats.raised_segments))
         .then(a.score.total_cmp(&b.score))
@@ -69,6 +70,7 @@ fn assess(input: &Request, grid: &Grid, routes: &[Routed], id: u64) -> Candidate
     for w in routes.iter().flat_map(|r| &r.wires) {
         sides.insert(w.start.face);
         stats.bends += w.points.len().saturating_sub(2);
+        stats.height_changes += intermediate_height_changes(w);
         for p in w.points.windows(2) {
             let length = distance(p[0], p[1]);
             stats.length += length;
@@ -463,6 +465,44 @@ mod tests {
             hole: Hole { column: x, row: z },
             face: Face::Bottom,
         }
+    }
+    #[test]
+    fn removes_height_stairs_only_when_the_flat_run_is_clear() {
+        let mut input = fixture();
+        let start = a(2, 2);
+        let end = a(7, 2);
+        let p = anchor_point(&input.boards, &start).unwrap();
+        let q = anchor_point(&input.boards, &end).unwrap();
+        let wire = Wire {
+            id: "stairs".into(),
+            diameter_mm: 0.54,
+            start,
+            end: Endpoint::Connected { anchor: end },
+            points: vec![
+                p,
+                [p[0], -2.05, p[2]],
+                [p[0] + 2., -2.05, p[2]],
+                [p[0] + 2., -2.83, p[2]],
+                [q[0] - 2., -2.83, q[2]],
+                [q[0] - 2., -2.05, q[2]],
+                [q[0], -2.05, q[2]],
+                q,
+            ],
+            construction: None,
+            solder_bridge_start: None,
+        };
+        let flat = smooth_height(&input, &Obstacles::new(&[]), wire.clone(), &[]);
+        assert_eq!(intermediate_height_changes(&wire), 2);
+        assert_eq!(intermediate_height_changes(&flat), 0);
+        assert_eq!(flat.points.len(), 4);
+        assert_eq!(flat.points[0], p);
+        assert_eq!(*flat.points.last().unwrap(), q);
+        input.obstacles.push(Box3 {
+            min: [p[0] + 0.7, -3., p[2] - 0.1],
+            max: [p[0] + 1.1, -2.7, p[2] + 0.1],
+        });
+        let blocked = smooth_height(&input, &Obstacles::new(&input.obstacles), wire.clone(), &[]);
+        assert_eq!(blocked.points, wire.points);
     }
     #[test]
     fn routes_from_a_blocked_terminal_via_a_free_pad_bridge() {

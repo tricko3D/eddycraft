@@ -127,6 +127,8 @@ pub struct Stats {
     pub raised_distance: f64,
     #[serde(default)]
     pub raised_segments: usize,
+    #[serde(default)]
+    pub height_changes: usize,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

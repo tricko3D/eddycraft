@@ -8,8 +8,7 @@ import type {PhysicalWire} from '../wiring/model/wire';
 import type {Vec3} from '../domain/geometry';
 
 /** A live, read-only preview using the same net colors and full wire diameter
- * as applied conductors. A depth-independent outline keeps underside wires
- * visible while inspecting from the component side. */
+ * as applied conductors. Normal depth testing hides wires behind the board. */
 function PreviewSegment({from,to,radius,color,metal=false,bridge=false}:{
   from:Vec3;to:Vec3;radius:number;color:string;metal?:boolean;bridge?:boolean;
 }){
@@ -22,22 +21,22 @@ function PreviewSegment({from,to,radius,color,metal=false,bridge=false}:{
       length:delta.length()};
   },[from,to]);
   if(transform.length<1e-5)return null;
-  if(bridge)return <mesh position={transform.position} rotation={[0,-Math.atan2(to[2]-from[2],to[0]-from[0]),0]} raycast={()=>null} renderOrder={301}>
-    <boxGeometry args={[transform.length,.04,radius*2]}/><meshStandardMaterial color="#CBCFD6" metalness={.78} roughness={.25} depthTest={false} depthWrite={false}/>
+  if(bridge)return <mesh position={transform.position} rotation={[0,-Math.atan2(to[2]-from[2],to[0]-from[0]),0]} raycast={()=>null} renderOrder={0}>
+    <boxGeometry args={[transform.length,.04,radius*2]}/><meshStandardMaterial color="#CBCFD6" metalness={.78} roughness={.25} depthTest depthWrite/>
   </mesh>;
   return <group position={transform.position} quaternion={transform.rotation}
-    renderOrder={300} raycast={()=>null}>
-    <mesh raycast={()=>null} renderOrder={300}
+    renderOrder={0} raycast={()=>null}>
+    <mesh raycast={()=>null} renderOrder={0}
       scale={[radius*1.11,transform.length+.016,radius*1.11]}>
       <cylinderGeometry args={[1,1,1,16]}/>
       <meshBasicMaterial color="#15202E" side={THREE.BackSide}
-        depthTest={false} depthWrite={false}/>
+        depthTest depthWrite/>
     </mesh>
-    <mesh raycast={()=>null} renderOrder={301}
+    <mesh raycast={()=>null} renderOrder={0}
       scale={[radius,transform.length,radius]}>
       <cylinderGeometry args={[1,1,1,16]}/>
       <meshStandardMaterial color={color} roughness={metal?.25:.73} metalness={metal?.78:.06}
-        depthTest={false} depthWrite={false}/>
+        depthTest depthWrite/>
     </mesh>
   </group>;
 }
@@ -57,7 +56,7 @@ export function AutoRoutePreview({project,wires}:{
           color={span.exposed?'#D79A60':color}/>)}
       </group>;
     })}
-    <SharedWireTwists wires={withPreview.wires} preview/>
+    <SharedWireTwists wires={withPreview.wires}/>
   </group>;
 }
 
