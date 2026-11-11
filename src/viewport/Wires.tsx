@@ -79,6 +79,16 @@ void main() {
 `;
 
 
+/** Optional longitudinal secondary colour band on insulated wire. */
+const TWO_TONE_FRAGMENT=`
+varying vec2 vHatchUv;
+uniform vec3 uPrimary;
+uniform vec3 uSecondary;
+void main() {
+  gl_FragColor = vec4(vHatchUv.x > 0.73 ? uSecondary : uPrimary, 1.0);
+}
+`;
+
 /** Red/white source mismatch stripe, independent of the normal net colour. */
 const SOURCE_WARNING_FRAGMENT = `
 varying vec2 vHatchUv;
@@ -93,6 +103,7 @@ void main() {
 `;
 
 interface WireSegmentProps {
+  secondaryColor?:string;
   metal?:boolean;
   solderBridge?:boolean;
   start: Vec3;
@@ -113,7 +124,7 @@ interface WireSegmentProps {
 
 /** SolidWorks-style dark silhouettes from a slightly enlarged backface shell. */
 export function WireSegment({
-  start, end, color = '#F66B2F', radius = 0.27,hitRadius=0.52, construction = false,
+  start, end, color = '#F66B2F',secondaryColor, radius = 0.27,hitRadius=0.52, construction = false,
   mismatch = false,solderBridge=false,metal=false,
   displayStyle='shaded', onClick,onDoubleClick,pickTarget,onHover,onMove,
 }: WireSegmentProps) {
@@ -179,7 +190,11 @@ export function WireSegment({
           vertexShader={HATCH_VERTEX} fragmentShader={SOURCE_WARNING_FRAGMENT}
           uniforms={{ uLengthMm: { value: transform.length } }}
           depthTest depthWrite side={THREE.FrontSide}
-        />:<WireSurfaceMaterial displayStyle={displayStyle} color={color} metal={metal||solderBridge}/>}
+        />:secondaryColor&&!metal&&displayStyle!=='wireframe'?<shaderMaterial
+          vertexShader={HATCH_VERTEX} fragmentShader={TWO_TONE_FRAGMENT}
+          uniforms={{uPrimary:{value:new THREE.Color(color)},uSecondary:{value:new THREE.Color(secondaryColor)}}}
+          depthTest depthWrite side={THREE.FrontSide}/>
+        :<WireSurfaceMaterial displayStyle={displayStyle} color={color} metal={metal||solderBridge}/>}
       </mesh>
       {construction && !mismatch && (
         <mesh raycast={()=>null}
@@ -377,6 +392,8 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
               '#CBCFD6':piece.exposed?'#D79A60':color}
           construction={piece.construction ||hoveredSegment===index}
           mismatch={mismatch}
+          secondaryColor={!piece.exposed&&!selected&&!wire.solderBridgeStart&&netId
+            ?project.netSecondaryColors?.[netId]:undefined}
           displayStyle={displayStyle}
           pickTarget={{kind:'wire',id:wire.id,segmentIndex:index}}
           onHover={value=>{

@@ -184,9 +184,9 @@ button svg { flex: 0 0 auto; }
 .net-pin-dot.missing { border-color:#c9944f;background:#f2c47c; }
 /* Net Properties use the same compact CAD inspector treatment. */
 .net-color-heading {font-size:11px;color:#657488;margin:10px 0 5px;}
-.net-color-palette {display:grid;grid-template-columns:repeat(6,26px);
+.net-color-palette {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));
   gap:8px;padding:3px 3px 9px;}
-.net-color-option {width:26px;height:26px;border:1px solid rgba(16,34,52,.28);
+.net-color-option {width:100%;height:26px;min-width:0;border:1px solid rgba(16,34,52,.28);
   border-radius:5px;display:flex;align-items:center;justify-content:center;
   cursor:pointer;padding:0;box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);}
 .net-color-option:hover {transform:scale(1.1);}
@@ -1556,3 +1556,13 @@ button.component-lock-icon:focus-visible {outline:2px solid #3478e8;outline-offs
   padding:10px 11px;margin:7px 10px;border:1px solid #dfc47b;border-radius:5px;
   background:#fff6dd;color:#79581e;font-size:10.5px;line-height:1.6;}
 .route-model-warning svg{flex-shrink:0;margin-top:1px;color:#b47a17;}
+
+.net-color-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;}
+.net-color-heading>span{flex:1;}
+.net-color-lock{display:inline-flex;align-items:center;gap:4px;border:1px solid #cbd5e1;
+  background:#f8fafc;color:#53657c;border-radius:4px;font-size:10px;padding:4px 6px;cursor:pointer;}
+.net-color-lock[aria-pressed="true"]{background:#e7f1fe;color:#1a569a;border-color:#86add9;}
+.net-color-option:disabled{opacity:.46;cursor:default;}
+.net-color-add{position:relative;border-style:dashed;background:#f6f8fb;color:#4b6079;cursor:pointer;}
+.net-color-add input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;}
+.net-color-clear{background:#f7f8fb;color:#68788e;font-size:9px;}
