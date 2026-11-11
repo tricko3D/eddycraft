@@ -273,7 +273,10 @@ fn segment_valid(board:&[Board],obstacles:&[Box3],wires:&[Wire],
                 !(anchor_point(board,start).is_some_and(|p|
                     (p[0]-a[0]).abs()<EPS&&(p[2]-a[2]).abs()<EPS)||
                   anchor_point(board,end).is_some_and(|p|
-                    (p[0]-a[0]).abs()<EPS&&(p[2]-a[2]).abs()<EPS)) {
+                    (p[0]-a[0]).abs()<EPS&&(p[2]-a[2]).abs()<EPS)||
+                  bridge_site.and_then(|site|anchor_point(board,site))
+                    .is_some_and(|p|
+                      (p[0]-a[0]).abs()<EPS&&(p[2]-a[2]).abs()<EPS)) {
                 return false;
             }
         }
@@ -356,15 +359,34 @@ fn full_valid(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],w:&Wire,
     if d(w.points[0],a)>EPS||d(*w.points.last().unwrap(),b)>EPS{return false}
     if end.face!=w.start.face{return false}
     for (i,p) in w.points.windows(2).enumerate(){
-        let bridge=if w.solder_bridge_start.is_some()&&i+2==w.points.len(){
+        // An explicit solder bridge can descend at a drilled intermediate
+        // pad before making its last adjacent-pad surface connection.
+        // Never treat any undeclared mid-wire descent as a terminal.
+        let handoff=w.solder_bridge_start.as_ref().and_then(|site|{
+            let point=anchor_point(boards,site)?;
+            if i+3==w.points.len()&&axis(p[0],p[1])==Some(1)&&
+                d(p[1],point)<EPS{Some(site)}else{None}
+        });
+        let bridge=if i+2==w.points.len(){
             w.solder_bridge_start.as_ref()
-        }else{None};
+        }else{handoff};
         if !segment_valid(boards,obstacles,occupied,&w.start,end,
           w.start.face,w.diameter_mm,clearance,p[0],p[1],
-          i==0||i+2==w.points.len(),bridge){return false}
+          i==0||i+2==w.points.len()||handoff.is_some(),bridge){return false}
         for j in 0..i.saturating_sub(1){
             let q=&w.points[j..j+2];
-            if segment_distance(p[0],p[1],q[0],q[1])<
+            // The incoming raised corridor and outgoing surface solder arm
+            // share only their declared pad collar. Backtracking is forbidden.
+            let legal_handoff=w.solder_bridge_start.as_ref()
+                .and_then(|site|anchor_point(boards,site))
+                .is_some_and(|pad|
+                    i+2==w.points.len()&&j+4==w.points.len()&&
+                    (q[1][0]-pad[0]).abs()<EPS&&
+                    (q[1][2]-pad[2]).abs()<EPS&&
+                    d(p[0],pad)<EPS&&
+                    (q[1][0]-q[0][0])*(p[1][0]-p[0][0])+
+                    (q[1][2]-q[0][2])*(p[1][2]-p[0][2])>=-EPS);
+            if !legal_handoff&&segment_distance(p[0],p[1],q[0],q[1])<
               w.diameter_mm+clearance-EPS{return false}
         }
     }
