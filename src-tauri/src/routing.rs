@@ -138,7 +138,7 @@ pub struct Candidate{
 pub struct ResultSet{
     pub candidates:Vec<Candidate>,pub missing_contacts:Vec<String>,
     pub limited:bool,pub reason:Option<String>,pub attempts:u64,
-    pub expanded_nodes:u64,pub ripup_attempts:u64,pub ripup_successes:u64,
+    pub expanded_nodes:u64,pub route_probes:u64,pub ripup_attempts:u64,pub ripup_successes:u64,
     pub provisional_conflicts:usize,
 }
 #[derive(Debug,Clone,Serialize)]
@@ -146,7 +146,7 @@ pub struct ResultSet{
 pub struct Progress{
     pub phase:&'static str,pub completed_attempts:u64,pub total_attempts:u64,
     pub current_link:usize,pub total_links:usize,pub net_id:Option<String>,
-    pub candidates_found:usize,pub expanded_nodes:u64,
+    pub candidates_found:usize,pub expanded_nodes:u64,pub route_probes:u64,
     pub elapsed_ms:u64,pub budget_ms:u64,
     pub ripup_attempts:u64,pub ripup_successes:u64,
     pub provisional_conflicts:usize,pub flat_stage:bool,
@@ -165,6 +165,7 @@ struct Plan{wires:Vec<Routed>,remaining:usize,score:f64,stats:Stats,signature:St
 #[derive(Clone)]
 struct Shared{
     top:Arc<Mutex<Vec<Plan>>>,attempts:Arc<AtomicU64>,nodes:Arc<AtomicU64>,
+    route_probes:Arc<AtomicU64>,
     ripup_attempts:Arc<AtomicU64>,ripup_successes:Arc<AtomicU64>,
     priorities:Arc<Vec<f64>>,provisional_conflicts:usize,
     provisional_corridors:Arc<Vec<HashSet<CorridorCell>>>,
@@ -190,6 +191,7 @@ impl Shared{
                 total_attempts:0,current_link:link,total_links:self.requested,
                 net_id:net.map(str::to_owned),candidates_found:best,
                 expanded_nodes:self.nodes.load(Ordering::Relaxed),
+                route_probes:self.route_probes.load(Ordering::Relaxed),
                 elapsed_ms:ms,budget_ms:self.budget_ms,
                 ripup_attempts:self.ripup_attempts.load(Ordering::Relaxed),
                 ripup_successes:self.ripup_successes.load(Ordering::Relaxed),
@@ -1122,6 +1124,7 @@ fn connect(input:&Request,seed:u64,shared:&Shared,initial:&[Routed])->Plan{
                     // Different L corners/faces are genuine alternatives.
                     // The expensive maze is bounded to a single pass per pair.
                     for variant in 0..(if quick{4}else{2}){
+                        shared.route_probes.fetch_add(1,Ordering::Relaxed);
                         let direction_seed=seed+added.len() as u64+variant as u64;
                         // Insulated wire, exposed straight wire, solder bridge
                         // and shared cardinal joint are construction primitives
@@ -1239,7 +1242,8 @@ pub fn solve(input:Request,app:Option<AppHandle>,token:Arc<AtomicU64>,run_id:u64
         input.settings.flat_search_effort.clamp(10.,90.)/100.) as u64;
     let shared=Shared{
         top:Arc::new(Mutex::new(Vec::new())),attempts:Arc::new(AtomicU64::new(0)),
-        nodes:Arc::new(AtomicU64::new(0)),last_emit:Arc::new(AtomicU64::new(0)),
+        nodes:Arc::new(AtomicU64::new(0)),route_probes:Arc::new(AtomicU64::new(0)),
+        last_emit:Arc::new(AtomicU64::new(0)),
         ripup_attempts:Arc::new(AtomicU64::new(0)),
         ripup_successes:Arc::new(AtomicU64::new(0)),
         priorities:Arc::new(priorities),provisional_conflicts,flat_budget_ms,
@@ -1252,7 +1256,7 @@ pub fn solve(input:Request,app:Option<AppHandle>,token:Arc<AtomicU64>,run_id:u64
     if requested==0{return ResultSet{
         candidates:vec![],missing_contacts:vec![],limited:false,
         reason:Some("No disconnected physical nets in this routing scope.".to_owned()),attempts:0,
-        expanded_nodes:0,ripup_attempts:0,ripup_successes:0,provisional_conflicts:0
+        expanded_nodes:0,route_probes:0,ripup_attempts:0,ripup_successes:0,provisional_conflicts:0
     }}
     shared.progress("preparing",0,None);
     let threads=std::thread::available_parallelism()
@@ -1292,6 +1296,7 @@ pub fn solve(input:Request,app:Option<AppHandle>,token:Arc<AtomicU64>,run_id:u64
         candidates,missing_contacts:vec![],
         limited:!complete,attempts:shared.attempts.load(Ordering::Relaxed),
         expanded_nodes:shared.nodes.load(Ordering::Relaxed),
+        route_probes:shared.route_probes.load(Ordering::Relaxed),
         ripup_attempts:shared.ripup_attempts.load(Ordering::Relaxed),
         ripup_successes:shared.ripup_successes.load(Ordering::Relaxed),
         provisional_conflicts:shared.provisional_conflicts,
