@@ -1560,11 +1560,9 @@ export function App() {
     setRouteSelectedId(null);
     const key=JSON.stringify([physicalRoutingKey(document),settings]);
     let acceptedCount=0;
-    let rejectedCount=0;
     let firstFailure='';
     const ingest=(incoming:RouteCandidate)=>{
       const review=reviewNativeCandidate(document,settings,incoming,obstacles);
-      rejectedCount+=review.rejected.length;
       if(!firstFailure&&review.rejected.length)
         firstFailure=review.rejected[0].reasons[0]??'Invalid wire';
       const valid=review.accepted;
