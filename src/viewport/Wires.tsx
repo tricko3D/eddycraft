@@ -417,7 +417,7 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
         !isRedundantWireVertex(wire,index)&&
         <WireVertex key={index} wire={wire} index={index}
           selected={selected&&(previewVertexIndices??selectedVertices).includes(index)}
-          color={color}/>)}`
+          color={color}/>)}
       {cutPlane&&<mesh position={cutPlane.point}
         quaternion={cutPlane.rotation} renderOrder={15} raycast={()=>null}>
         <planeGeometry args={[diameter*4.2,diameter*4.2]}/>
