@@ -32,7 +32,8 @@ function RoutingSearchProgress({progress,compact=false}:{
         Link {Math.min(progress.currentLink,progress.totalLinks)} / {progress.totalLinks}
         {progress.netId?' · '+displayKiCadNetName(progress.netId):''}
       </small>}
-      {!compact&&<small>{progress.expandedNodes.toLocaleString()} expanded A* nodes ·
+      {!compact&&<small>{(progress.routeProbes??0).toLocaleString()} physical route probes ·
+        {' '}{progress.expandedNodes.toLocaleString()} expanded A* nodes ·
         {' '}{(progress.elapsedMs/1000).toFixed(1)} / {(progress.budgetMs/1000).toFixed(0)} s search budget
       </small>}
     </>}
