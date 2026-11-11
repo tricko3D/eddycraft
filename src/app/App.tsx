@@ -2621,7 +2621,7 @@ export function App() {
                   onSelect={selectRoute} onDelete={removeRoute}
                   onApply={applySelectedRoute} onGenerate={()=>startRouteGeneration()}
                   onAddBudget={()=>startRouteGeneration(true)}
-                  canAddBudget={Boolean(routeRun?.key===routeKey&&!routeBusy&&
+                  canAddBudget={Boolean(isTauri()&&routeRun?.key===routeKey&&!routeBusy&&
                     !routeApplied&&!rankedRouteCandidates.some(c=>c.stats.unrouted===0))}
                   budgetSeconds={routeSettings.budgetSeconds}
                   busy={routeBusy} reason={routeRun?.reason??null}
