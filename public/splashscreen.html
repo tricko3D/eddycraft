@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ProtoCAD loading</title>
+  <style>
+    :root{color-scheme:dark}
+    *{box-sizing:border-box}
+    html,body{margin:0;width:100%;height:100%;overflow:hidden}
+    body{display:flex;align-items:center;justify-content:center;
+      background:radial-gradient(ellipse at 50% 35%,#354964 0%,#202e42 62%,#192536 100%);
+      color:#f3f6fb;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+      user-select:none;-webkit-user-select:none}
+    main{display:flex;flex-direction:column;align-items:center;text-align:center}
+    .mark{width:64px;height:64px;margin-bottom:20px;border:1px solid #84a7d4;border-radius:15px;
+      display:grid;place-items:center;background:#45699055;box-shadow:0 5px 24px #070e1970}
+    .mark svg{width:37px;height:37px}
+    h1{font-size:30px;letter-spacing:-.6px;font-weight:650;margin:0}
+    .subtitle{font-size:12px;color:#aec0d6;margin:7px 0 33px;letter-spacing:1.4px;text-transform:uppercase}
+    .track{width:220px;height:3px;background:#566c87;border-radius:3px;overflow:hidden}
+    .track:after{content:"";display:block;width:35%;height:100%;background:#a9d1ff;
+      border-radius:3px;animation:load 1.7s ease-in-out infinite}
+    .status{font-size:11px;color:#b0c2d5;margin-top:13px}
+    @keyframes load{from{transform:translateX(-105%)}to{transform:translateX(310%)}}
+    @media (prefers-reduced-motion: reduce){.track:after{animation:none;width:100%}}
+  </style>
+</head>
+<body>
+  <main aria-label="ProtoCAD is loading">
+    <div class="mark" aria-hidden="true">
+      <svg viewBox="0 0 48 48" fill="none" stroke="#d4e9ff" stroke-width="2.4" stroke-linecap="round">
+        <rect x="10" y="10" width="28" height="28" rx="4"/>
+        <path d="M18 10V4M30 10V4M18 44V38M30 44V38M10 18H4M10 30H4M44 18H38M44 30H38"/>
+        <circle cx="18" cy="19" r="3"/><circle cx="30" cy="29" r="3"/>
+        <path d="M21 19h5v10h1"/>
+      </svg>
+    </div>
+    <h1>ProtoCAD</h1><div class="subtitle">Perfboard design studio</div>
+    <div class="track" aria-hidden="true"></div>
+    <div class="status">Preparing workspace</div>
+  </main>
+</body>
+</html>
