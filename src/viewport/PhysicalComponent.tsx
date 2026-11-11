@@ -19,9 +19,9 @@ export function footprintAnchor(footprint: PhysicalFootprint): [number, number] 
 }
 
 function PartMesh({ part, model, preview = false, warning = false, highlight = false,
-  displayStyle = 'shaded' }: {
+  selected = false, displayStyle = 'shaded' }: {
   part: LoadedPart; model: PhysicalModel; preview?: boolean; warning?: boolean;
-  highlight?: boolean; displayStyle?:AssemblyDisplayStyle;
+  highlight?: boolean; selected?:boolean; displayStyle?:AssemblyDisplayStyle;
 }) {
   // Hover must never replace the raycastable GLB: that invalidates the active
   // R3F intersection and creates a pointer-over/out feedback loop.
@@ -31,9 +31,9 @@ function PartMesh({ part, model, preview = false, warning = false, highlight = f
     cloned.traverse(node=>{
       if(!(node instanceof THREE.Mesh))return;
       meshes.push(node);
-      if(displayStyle==='shaded'&&!preview)return;
+      if(displayStyle==='shaded'&&!preview&&!highlight&&!selected)return;
       const make=(source:THREE.Material)=>makeDisplayMaterial(source,displayStyle,{
-        preview,highlight:false,warning,
+        preview,highlight,selected,warning,
       });
       node.material=Array.isArray(node.material)
         ?node.material.map(make):make(node.material);
@@ -46,40 +46,15 @@ function PartMesh({ part, model, preview = false, warning = false, highlight = f
       mesh.add(edges);
     }
     return cloned;
-  },[part.scene,preview,warning,displayStyle]);
-
-  // A separate, purely visual hover overlay preserves the previous highlight
-  // effect without ever becoming a selection or occlusion target.
-  const hoverObject=useMemo(()=>{
-    if(!highlight)return null;
-    const cloned=part.scene.clone(true);
-    cloned.traverse(node=>{
-      if(!(node instanceof THREE.Mesh))return;
-      const make=(source:THREE.Material)=>makeDisplayMaterial(source,displayStyle,{
-        preview:false,highlight:true,warning:false,
-      });
-      node.material=Array.isArray(node.material)
-        ?node.material.map(make):make(node.material);
-      node.raycast=()=>null;
-      node.renderOrder=18;
-    });
-    return cloned;
-  },[part.scene,displayStyle,highlight]);
+  },[part.scene,preview,warning,displayStyle,highlight,selected]);
   useEffect(()=>()=>{
-    if(displayStyle==='shaded'&&!preview)return;
+    if(displayStyle==='shaded'&&!preview&&!highlight&&!selected)return;
     object.traverse(node=>{
       if(!(node instanceof THREE.Mesh))return;
       for(const material of Array.isArray(node.material)?node.material:[node.material])
         material.dispose();
     });
-  },[object,displayStyle,preview]);
-  useEffect(()=>()=>{
-    hoverObject?.traverse(node=>{
-      if(!(node instanceof THREE.Mesh))return;
-      for(const material of Array.isArray(node.material)?node.material:[node.material])
-        material.dispose();
-    });
-  },[hoverObject]);
+  },[object,displayStyle,preview,highlight,selected]);
 
   const scale:[number,number,number]=[
     model.scale[0]*GLTF_METRES_TO_MM,
@@ -89,17 +64,18 @@ function PartMesh({ part, model, preview = false, warning = false, highlight = f
   return <group position={[model.offsetMm[0],model.offsetMm[2],model.offsetMm[1]]}
     rotation={[model.rotationDeg[0]*RAD,-model.rotationDeg[2]*RAD,
       model.rotationDeg[1]*RAD]}>
-    <primitive object={object} scale={scale}/>
-    {highlight&&hoverObject&&<primitive object={hoverObject}
-      scale={[scale[0]*1.001,scale[1]*1.001,scale[2]*1.001]}/>}
+    <primitive object={object} scale={scale}/>}
   </group>;
 }
 
-function PadShape({ pad, preview = false }: { pad: PhysicalPad; preview?: boolean }) {
+function PadShape({ pad, preview = false, selected = false }: {
+  pad: PhysicalPad; preview?: boolean; selected?:boolean;
+}) {
   const through = pad.drillMm !== null;
   const inner = through ? Math.max(0.04, Math.min(pad.drillMm![0], pad.drillMm![1]) / 2) : 0;
   const outer = Math.max(inner + 0.09, Math.min(pad.sizeMm[0], pad.sizeMm[1]) / 2);
-  const padColor = pad.kind === 'np_thru_hole' ? '#73869a' : '#c7984c';
+  const padColor = selected?'#56d88c':
+    pad.kind === 'np_thru_hole' ? '#73869a' : '#c7984c';
   const oval = pad.shape === 'oval';
   const ellipsoidScale: [number, number, number] = [
     pad.sizeMm[0] / (2 * outer), pad.sizeMm[1] / (2 * outer), 1,
@@ -140,13 +116,16 @@ function pointsFor(g: PhysicalGraphic): [number, number, number][] {
   return source.map(p => make(p[0],p[1]));
 }
 
-function FootprintLayer({ footprint, preview = false }: { footprint: PhysicalFootprint; preview?: boolean }) {
+function FootprintLayer({ footprint, preview = false, selected = false }: {
+  footprint: PhysicalFootprint; preview?: boolean; selected?:boolean;
+}) {
   const layers = footprint.graphics.filter(g =>
     ['F.Fab', 'B.Fab', 'F.CrtYd', 'B.CrtYd'].includes(g.layer));
   return (
     <group>
       {footprint.pads.map((pad, index) =>
-        <PadShape key={`${pad.number}:${index}`} pad={pad} preview={preview} />)}
+        <PadShape key={`${pad.number}:${index}`} pad={pad} preview={preview}
+          selected={selected} />)}
       {layers.map((graphic,index) => {
         const points = pointsFor(graphic);
         return points.length >= 2 && <Line key={index} points={points}
@@ -161,7 +140,7 @@ function FootprintLayer({ footprint, preview = false }: { footprint: PhysicalFoo
  * and scales. When models are unavailable, show only actual footprint pads. */
 export function ComponentGeometry({
   footprint, record, showFootprint = false, preview = false, warning = false, highlight = false,
-  displayStyle = 'shaded',
+  selected = false, displayStyle = 'shaded',
 }: {
   footprint?: PhysicalFootprint;
   record?: ModelRecord;
@@ -169,12 +148,13 @@ export function ComponentGeometry({
   preview?: boolean;
   warning?: boolean;
   highlight?: boolean;
+  selected?:boolean;
   displayStyle?:AssemblyDisplayStyle;
 }) {
   if (!footprint) return (
     <mesh rotation={[-Math.PI / 2,0,0]}>
       <ringGeometry args={[1.5,2.2,32]} />
-      <meshBasicMaterial color={warning ? '#f4ad40' : '#b88c56'}
+      <meshBasicMaterial color={warning ? '#f4ad40' : selected?'#56d88c' : '#b88c56'}
         side={THREE.DoubleSide} transparent={preview} opacity={preview ? 0.4 : 1} />
     </mesh>
   );
@@ -185,10 +165,11 @@ export function ComponentGeometry({
         const model = footprint.models[part.index];
         return model && <PartMesh key={`${part.index}:${part.cacheKey}`} part={part} model={model}
           preview={preview} warning={warning} highlight={highlight}
-          displayStyle={displayStyle} />;
+          selected={selected} displayStyle={displayStyle} />;
       })}
       {(showFootprint || available.length === 0) &&
-        <FootprintLayer footprint={footprint} preview={preview} />}
+        <FootprintLayer footprint={footprint} preview={preview}
+          selected={selected} />}
     </group>
   );
 }
@@ -253,54 +234,4 @@ export function ComponentCollisionGlow({footprint,record,phase=0}:{
           <primitive object={glowMaterial} attach="material"/>
         </mesh>}
   </group>;
-}
-
-/** Selected parts use their actual visible GLB feature edges, not a
- * footprint rectangle. The green overlay never steals pointer events. */
-export function ComponentSelectionEdges({footprint,record}:{
-  footprint?:PhysicalFootprint;record?:ModelRecord;
-}) {
-  const lineMaterial=useMemo(()=>new THREE.LineBasicMaterial({
-    color:'#00ef6f',depthTest:true,depthWrite:false,toneMapped:false,
-  }),[]);
-  const outlines=useMemo(()=>{
-    if(!footprint||!record?.parts.length)return null;
-    const group=new THREE.Group();
-    for(const part of record.parts){
-      const model=footprint.models[part.index];
-      if(!model)continue;
-      const parent=new THREE.Group();
-      parent.position.set(model.offsetMm[0],model.offsetMm[2],model.offsetMm[1]);
-      parent.rotation.set(model.rotationDeg[0]*RAD,-model.rotationDeg[2]*RAD,
-        model.rotationDeg[1]*RAD);
-      parent.scale.set(model.scale[0]*GLTF_METRES_TO_MM,
-        model.scale[2]*GLTF_METRES_TO_MM,model.scale[1]*GLTF_METRES_TO_MM);
-      part.scene.updateMatrixWorld(true);
-      part.scene.traverse(object=>{
-        if(!(object instanceof THREE.Mesh)||
-          !(object.geometry instanceof THREE.BufferGeometry))return;
-        const edges=new THREE.LineSegments(featureEdgesFor(object.geometry),
-          lineMaterial);
-        edges.applyMatrix4(object.matrixWorld);
-        edges.renderOrder=32;
-        edges.raycast=()=>null;
-        parent.add(edges);
-      });
-      group.add(parent);
-    }
-    return group.children.length?group:null;
-  },[footprint,record,lineMaterial]);
-  useEffect(()=>()=>lineMaterial.dispose(),[lineMaterial]);
-  if(!outlines)return null;
-  return <primitive object={outlines} dispose={null}/>;
-}
-
-export function SelectionOutline({ footprint }: { footprint?: PhysicalFootprint }) {
-  if (!footprint) return null;
-  const [left,top,right,bottom] = footprint.boundsMm;
-  return (
-    <Line points={[[left,0.3,top],[right,0.3,top],[right,0.3,bottom],
-      [left,0.3,bottom],[left,0.3,top]]}
-      color="#00ef6f" lineWidth={2.4} raycast={()=>null}/>
-  );
 }
