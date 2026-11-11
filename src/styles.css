@@ -1666,3 +1666,13 @@ button.component-lock-icon:focus-visible {outline:2px solid #3478e8;outline-offs
 .asset-setup-embedded .asset-setup-card{width:100%;max-width:none;padding:0;border:0;
   border-radius:0;box-shadow:none;}
 .asset-setup-embedded .asset-setup-brand{display:none;}
+
+/* Live camera-facing board orientation, bottom left of the 3D viewport. */
+.cad-viewport-face-label{
+  position:absolute;left:15px;bottom:13px;z-index:4;
+  pointer-events:none;user-select:none;
+  padding:5px 9px;border:1px solid #d6dee8;border-radius:4px;
+  background:#ffffffdd;color:#52657c;
+  font-size:11px;font-weight:600;letter-spacing:.1px;
+  box-shadow:0 1px 4px #1b2a3b10;
+}

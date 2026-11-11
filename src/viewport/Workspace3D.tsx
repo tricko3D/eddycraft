@@ -30,7 +30,7 @@ import {boardPhysicalSize,boardWorldSize} from '../domain/board-assembly';
 import {componentObstacles} from '../wiring/editor/component-obstacles';
 import {cameraMouseButtons,CAMERA_ORBIT} from './camera-navigation';
 import {cameraGridY,cameraUpY,reflectCameraHeight,toggleCameraViewSide,
-  type CameraViewSide} from './camera-view-side';
+  cameraFacingSide,type CameraViewSide} from './camera-view-side';
 import { useEditor } from '../app/store';
 import type {BoardProjection} from '../domain/placement-validation';
 import {projectRayToBoard} from '../domain/geometry/board-projector';
@@ -317,10 +317,28 @@ function ViewportReady({onReady}:{onReady:()=>void}) {
   return null;
 }
 
+/** Observe the camera after OrbitControls and presets update its pose.
+ * React state is set only when the displayed face changes. */
+function CameraFaceObserver({onFacingChange}:{
+  onFacingChange:(side:CameraViewSide)=>void;
+}){
+  const last=useRef<CameraViewSide>('component');
+  useFrame(({camera,controls})=>{
+    const targetY=(controls as {target?:THREE.Vector3}|null)?.target?.y??0;
+    const next=cameraFacingSide(camera.position.y,targetY,last.current);
+    if(next!==last.current){
+      last.current=next;
+      onFacingChange(next);
+    }
+  });
+  return null;
+}
+
 function Scene({ visibility, displayStyle, projection, cameraCommand, navigationInput, viewSide,
-  onViewportReady, viewportEpoch, onComponentMenu, onProjector,zoomLocked,routePreview }:
+  onViewportReady, viewportEpoch, onComponentMenu, onProjector,zoomLocked,routePreview,onFacingChange }:
   Omit<Workspace3DProps,'onToggleProjection'> & {viewSide:CameraViewSide;
-    onViewportReady:()=>void;viewportEpoch:string;zoomLocked:boolean}) {
+    onViewportReady:()=>void;viewportEpoch:string;zoomLocked:boolean;
+    onFacingChange:(side:CameraViewSide)=>void}) {
   const manipulating = useEditor(state => Boolean(state.placementGesture));
   const wireHandleDragging=useEditor(state=>state.wireHandleDragging);
   const reviewingWireVertices=useEditor(state=>Boolean(state.saveMergeReview));
@@ -352,6 +370,7 @@ function Scene({ visibility, displayStyle, projection, cameraCommand, navigation
         projection={projection} navigationInput={navigationInput}
         enabled={!manipulating && !wireHandleDragging} zoomEnabled={!zoomLocked}/>
       <CameraController command={cameraCommand} />
+      <CameraFaceObserver onFacingChange={onFacingChange}/>
       <FitAssemblyBoards/>
       <BoardProjectionBridge onProjector={onProjector}/>
       <VisibleSceneRayBounds/>
@@ -369,6 +388,7 @@ function Scene({ visibility, displayStyle, projection, cameraCommand, navigation
 export function Workspace3D({ visibility, displayStyle, projection, onToggleProjection,
   cameraCommand, navigationInput, onComponentMenu, onProjector,routePreview }: Workspace3DProps) {
   const [viewSide,setViewSide]=useState<CameraViewSide>('component');
+  const [facingSide,setFacingSide]=useState<CameraViewSide>('component');
   const preferWires=useEditor(state=>state.tool==='wire');
   const preferredWireId=useEditor(state=>state.tool==='wire'
     ?state.activeWireId??state.selectedWireId:null);
@@ -549,12 +569,16 @@ export function Workspace3D({ visibility, displayStyle, projection, onToggleProj
         <Scene visibility={visibility} displayStyle={displayStyle}
           projection={projection}
           cameraCommand={cameraCommand} navigationInput={navigationInput} viewSide={viewSide}
+          onFacingChange={setFacingSide}
           onViewportReady={()=>onViewportReady(viewportEpoch)}
           viewportEpoch={viewportEpoch} zoomLocked={Boolean(overlap)}
           onComponentMenu={onComponentMenu}
           onProjector={handleProjector} routePreview={routePreview} />
       </Canvas>
       </ViewportErrorBoundary>
+      <div className="cad-viewport-face-label" role="status" aria-live="off">
+        {facingSide==='solder'?'Solder Side':'Component Side'}
+      </div>
       {overlap&&<OverlapPicker state={overlap} project={project}
         popupRef={overlapPopupRef} onHover={hoverOverlap}
         onActivate={activateOverlap}/>}
