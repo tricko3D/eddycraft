@@ -15,6 +15,9 @@ export interface NativeRoutingRequest{
     rotationQuarterTurns:number;
   }[];
   nets:AnchorGroup[];
+  /** Every placed KiCad contact, including pads outside this routing scope,
+   * prevents accidental cross-net solder bridges. */
+  pinPads:{boardId:string;hole:{column:number;row:number};netId:string}[];
   existingWires:PhysicalWire[];
   obstacles:Pick<ComponentObstacle,'min'|'max'>[];
   settings:{
@@ -64,6 +67,7 @@ export function buildNativeRequest(document:ProjectDocument,settings:RouteSettin
     if(!root)continue;
     add(net,root,wire.start);
     if(wire.end.kind==='connected')add(net,root,wire.end.anchor);
+    if(wire.solderBridgeStart)add(net,root,wire.solderBridgeStart);
   }
   const nets=[...connected.entries()].map(([id,groups])=>({
     id,groups:[...groups.values()].map(holes=>[...holes.values()]),
@@ -86,7 +90,9 @@ export function buildNativeRequest(document:ProjectDocument,settings:RouteSettin
         rotationQuarterTurns:board.rotationQuarterTurns,
       };
     }),
-    nets,existingWires:document.wires,
+    nets,pinPads:graph.pins.filter(pin=>Boolean(pin.hole)).map(pin=>({
+      boardId:pin.boardId,hole:pin.hole!,netId:pin.netId,
+    })),existingWires:document.wires,
     obstacles:obstacles.map(o=>({min:o.min,max:o.max})),
     settings:{
       side:settings.side,maxLevels:settings.maxLevels,
