@@ -182,13 +182,33 @@ export function reviewNativeCandidate(document:ProjectDocument,
       p[1]-w.points[i][1],p[2]-w.points[i][2]),0),0);
   const bends=kept.reduce((sum,w)=>sum+Math.max(0,w.points.length-2),0);
   const sides=new Set(kept.map(w=>w.start.face)).size;
+  const levelMap=new Map<string,Set<number>>();
+  const terminalFaces=new Map<string,Set<string>>();
+  for(const wire of kept){
+    let heights=levelMap.get(wire.start.face);
+    if(!heights){heights=new Set();levelMap.set(wire.start.face,heights);}
+    for(const point of wire.points.slice(1,-1))
+      heights.add(Math.round(point[1]*100));
+    const anchors=[wire.start,
+      ...(wire.end.kind==='connected'?[wire.end.anchor]:[]),
+      ...(wire.solderBridgeStart?[wire.solderBridgeStart]:[])];
+    for(const anchor of anchors){
+      const address=anchor.boardId+':'+anchor.hole.column+':'+anchor.hole.row;
+      const faces=terminalFaces.get(address)??new Set<string>();
+      faces.add(wire.start.face);terminalFaces.set(address,faces);
+    }
+  }
+  const levels=Math.max(0,...[...levelMap.values()].map(set=>set.size));
+  const transitions=[...terminalFaces.values()].filter(set=>set.size>1).length;
   const stats={...candidate.stats,connected,unrouted:remaining.length,
-    bends,length,sides};
+    bends,length,sides,levels,transitions};
+  const score=Math.max(0,sides-1)*25+bends*(4-settings.detourTolerance/50)+
+    transitions*30+length*.08;
   return {accepted:{
     ...candidate,id:candidate.id+'-safe-subset',
     signature:candidate.signature+'|safe:'+kept.map(w=>w.id).join(','),
     wires:kept,stats,
-    score:candidate.score,
+    score,
     unroutedNets:[...new Set(remaining.map(a=>a.netId))],
     rejectedWireCount:rejected.length,
   },rejected,originalWires};
