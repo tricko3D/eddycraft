@@ -192,6 +192,9 @@ export function RoutingResultsPanel({candidates,selectedId,onSelect,onApply,onGe
           <span className="route-result-secondary">
             {candidate.stats.connected} links connected · {candidate.stats.unrouted} remaining
           </span>
+          {(candidate.rejectedWireCount??0)>0&&<span className="route-result-secondary">
+            {candidate.rejectedWireCount} physically invalid generated wire{candidate.rejectedWireCount===1?'':'s'} excluded
+          </span>}
           {candidate.unroutedNets.length>0&&<span className="route-result-secondary">
             Remaining nets: {candidate.unroutedNets.slice(0,3).map(displayKiCadNetName).join(', ')}
             {candidate.unroutedNets.length>3?' +'+(candidate.unroutedNets.length-3)+' more':''}
