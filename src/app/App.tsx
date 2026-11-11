@@ -10,8 +10,9 @@ import {
   GripVertical, Layers3, Lock, Maximize, Plus,
   MousePointer2, Move3D, PanelLeftClose, PanelLeftOpen,
   PanelRightOpen, Ruler, Save as SaveIcon,
-  Search, Settings2, Trash2, Waypoints, RotateCcw, Scissors, Pencil, ListTree, List, Unplug, X,
+  Search, Settings2, Trash2, Waypoints, RotateCcw, Scissors, ListTree, List, Unplug, X,
 } from 'lucide-react';
+import {createLucideIcon} from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { isDocumentDirty, useEditor } from './store';
 import { RECOVERY_DEBOUNCE_MS, writeRecoverySnapshot, discardRecoverySnapshot,
@@ -77,6 +78,9 @@ import {
   type NavigationInput, type NavigationPreference, type PointingDevices,
 } from './navigation-input';
 
+const BendToolIcon=createLucideIcon('BendTool',[
+  ['path',{d:'M5 19 V5 H18 V12',key:'bend'}],
+]);
 type RibbonTab = 'Circuit' | 'Wiring' | 'Inspect' | 'View' | 'Tools';
 type ManagerTab = 'circuit' | 'routing';
 type CommandId =
@@ -124,8 +128,8 @@ const ribbon: Record<RibbonTab, RibbonGroup[]> = {
       { id: 'delete-wire', label: 'Delete Wire', icon: Trash2, help: 'Remove the selected wire · Delete' },
       { id: 'cut-wire', label: 'Pliers', icon: Scissors,
         help: 'Click once to cut, or Shift-click then click again to remove a span. Floating pieces are discarded.' },
-      { id: 'pencil-wire', label: 'Pencil', icon: Pencil,
-        help: 'Snap a vertex preview to a wire segment, click to insert a straight vertex · Escape exits Pencil' },
+      { id: 'pencil-wire', label: 'Bend Tool', icon: BendToolIcon,
+        help: 'Snap a vertex preview to a wire segment, click to insert a bend · Escape exits Bend Tool' },
     ] },
     { title: 'Wire editing', actions: [
       { id: 'edit-wire', label: 'Edit Segment', icon: Settings2 },
@@ -1449,18 +1453,20 @@ export function App() {
   }).length;
   const [routeSettings,setRouteSettings]=useState<RouteSettings>(() => {
     try {
-      const saved=window.localStorage.getItem('protocad.route.preferences.v1');
+      const saved=window.localStorage.getItem('protocad.route.preferences.v2');
       if(saved){
-        const parsed=JSON.parse(saved) as RouteSettings;
-        if(parsed.weights&&parsed.side&&parsed.maxLevels>0)return parsed;
+        const parsed=JSON.parse(saved) as Partial<RouteSettings>;
+        if(parsed.side&&Number.isFinite(parsed.budgetSeconds)&&
+          Number.isFinite(parsed.flatSearchEffort))return {...DEFAULT_ROUTE_SETTINGS,...parsed};
       }
     }catch{/* Invalid local routing settings fall back to the default. */}
-    return {...DEFAULT_ROUTE_SETTINGS,weights:{...DEFAULT_ROUTE_SETTINGS.weights}};
+    return {...DEFAULT_ROUTE_SETTINGS};
   });
   useEffect(()=>{
-    window.localStorage.setItem('protocad.route.preferences.v1',JSON.stringify(routeSettings));
+    window.localStorage.setItem('protocad.route.preferences.v2',JSON.stringify(routeSettings));
   },[routeSettings]);
-  const routeKey=useMemo(()=>physicalRoutingKey(project),[project]);
+  const routeKey=useMemo(()=>JSON.stringify([physicalRoutingKey(project),routeSettings]),
+    [project,routeSettings]);
   const [routeRun,setRouteRun]=useState<{
     key:string;candidates:RouteCandidate[];reason:string|null;
   }|null>(null);
@@ -2237,7 +2243,7 @@ export function App() {
         const editor=useEditor.getState();
         event.preventDefault();
         if(editor.shortcutOpen){editor.setShortcutOpen(false);return;}
-        // First Escape leaves the currently armed Pliers/Pencil tool.
+        // First Escape leaves the currently armed Pliers/Bend Tool.
         // Second Escape asks to discard a dirty editing session.
         if(editor.tool==='wire'&&editor.wireVertexMode){
           editor.cancelWireVertexMode();

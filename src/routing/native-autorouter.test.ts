@@ -31,14 +31,14 @@ describe('Rust routing input bridge',()=>{
   it('serializes disconnected electrical groups and board geometry',()=>{
     const doc=fixture();
     const {request,missingContacts}=buildNativeRequest(doc,
-      {...DEFAULT_ROUTE_SETTINGS,deepSearch:true,budgetSeconds:300},[],1);
+      {...DEFAULT_ROUTE_SETTINGS,flatSearchEffort:80,budgetSeconds:300},[],1);
     expect(missingContacts).toEqual([]);
     expect(request.requestId).toBe(1);
     expect(request.nets).toHaveLength(1);
     expect(request.nets[0].id).toBe('SIGNAL');
     expect(request.nets[0].groups).toHaveLength(2);
     expect(request.boards[0].rotationQuarterTurns).toBe(0);
-    expect(request.settings.deepSearch).toBe(true);
+    expect(request.settings.flatSearchEffort).toBe(80);
     expect(request.settings.budgetSeconds).toBe(300);
     expect(request.settings.alternatives).toBe(10);
   });

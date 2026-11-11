@@ -1,24 +1,10 @@
 import {useMemo,useState} from 'react';
-import {ChevronDown,ChevronRight,Check,GitBranch,RefreshCw,Route,RotateCcw,SlidersHorizontal,X} from 'lucide-react';
+import {ChevronDown,ChevronRight,Check,GitBranch,RefreshCw,Route,RotateCcw,X} from 'lucide-react';
 import {CadSelect} from '../app/CadSelect';
 import {displayKiCadNetName} from '../domain/kicad-nets';
-import {DEFAULT_ROUTE_SETTINGS,ROUTE_PRESETS,type RouteSettings,type RouteMetric,
-  type RoutePreset,type RouteCandidate,type RouteProgress} from './routing-model';
+import {DEFAULT_ROUTE_SETTINGS,type RouteSettings,
+  type RouteCandidate,type RouteProgress} from './routing-model';
 
-const METRICS:{key:RouteMetric;label:string}[]=[
-  {key:'sides',label:'Fewer board sides'},
-  {key:'levels',label:'Fewer elevation levels'},
-  {key:'bends',label:'Fewer bends'},
-  {key:'transitions',label:'Fewer side transitions'},
-  {key:'congestion',label:'Physical accessibility'},
-  {key:'length',label:'Shorter wires'},
-];
-const STYLES:{id:Exclude<RoutePreset,'custom'>;label:string}[]=[
-  {id:'easy',label:'Easy to Build'},
-  {id:'flat',label:'Flat Wiring'},
-  {id:'single',label:'Single Side'},
-  {id:'compact',label:'Compact'},
-];
 const FIELD_RANGE=(n:number)=>Number.isFinite(n)?n:0;
 function RoutingSearchProgress({progress,compact=false}:{
   progress:RouteProgress|null;compact?:boolean;
@@ -39,14 +25,14 @@ function RoutingSearchProgress({progress,compact=false}:{
           aria-label="Elapsed native routing search budget"/>}
       <div className="route-progress-stats">
         <span>{total>0?'Search '+progress.completedAttempts+' / '+total:
-          progress.completedAttempts.toLocaleString()+' searches explored'}</span>
+          progress.completedAttempts.toLocaleString()+' global searches'}</span>
         <span>{progress.candidatesFound} valid alternative{progress.candidatesFound===1?'':'s'}</span>
       </div>
       {progress.totalLinks>0&&<small>
         Link {Math.min(progress.currentLink,progress.totalLinks)} / {progress.totalLinks}
         {progress.netId?' · '+displayKiCadNetName(progress.netId):''}
       </small>}
-      {!compact&&<small>{progress.expandedNodes.toLocaleString()} search nodes ·
+      {!compact&&<small>{progress.expandedNodes.toLocaleString()} expanded A* nodes ·
         {' '}{(progress.elapsedMs/1000).toFixed(1)} / {(progress.budgetMs/1000).toFixed(0)} s search budget
       </small>}
     </>}
@@ -57,12 +43,9 @@ export function RoutingManagerPanel({settings,onChange,onGenerate,busy,onCancel,
     onGenerate:()=>void;busy:boolean;onCancel:()=>void;
     nets:readonly string[];cacheMessage:string|null;missingModelCount:number;
     progress:RouteProgress|null}){
-  const [advanced,setAdvanced]=useState(false);
   const [constraints,setConstraints]=useState(false);
   const update=<K extends keyof RouteSettings>(key:K,value:RouteSettings[K])=>
     onChange({...settings,[key]:value});
-  const choose=(preset:Exclude<RoutePreset,'custom'>)=>
-    onChange({...settings,preset,weights:{...ROUTE_PRESETS[preset]}});
   return <aside className="browser-panel routing-manager-panel" aria-label="RoutingManager">
     <div className="panel-heading"><span>ROUTING MANAGER</span></div>
     <div className="browser-scroll routing-manager-form">
@@ -78,27 +61,18 @@ export function RoutingManagerPanel({settings,onChange,onGenerate,busy,onCancel,
           onChange={value=>update('selectedNet',value)}/>}
       </section>
       <section className="route-section">
-        <strong>Routing style</strong>
-        <div className="route-presets">
-          {STYLES.map(option=><button type="button" key={option.id}
-            className={settings.preset===option.id?'route-preset active':'route-preset'}
-            aria-pressed={settings.preset===option.id}
-            onClick={()=>choose(option.id)}>{option.label}</button>)}
-        </div>
-        {settings.preset==='custom'&&<small>Custom weighting</small>}
-      </section>
-      <section className="route-section">
-        <button type="button" className="route-disclosure"
-          onClick={()=>setAdvanced(v=>!v)} aria-expanded={advanced}>
-          {advanced?<ChevronDown size={14}/>:<ChevronRight size={14}/>}
-          <SlidersHorizontal size={14}/> Advanced preferences
-        </button>
-        {advanced&&METRICS.map(item=><label key={item.key} className="route-slider">
-          <span>{item.label}<b>{settings.weights[item.key]}%</b></span>
-          <input type="range" min="0" max="100" step="5"
-            value={settings.weights[item.key]}
-            onChange={event=>onChange({...settings,preset:'custom',
-              weights:{...settings.weights,[item.key]:Number(event.target.value)}})}/>
+        <strong>Single routing strategy</strong>
+        <small>Global corridor planning, bounded rip-up and reroute,
+          then exact physical validation.</small>
+        {([
+          ['congestionAvoidance','Congestion avoidance','Pressure to separate competing wire corridors',0,100],
+          ['detourTolerance','Detour tolerance','Willingness to travel farther along the board',0,100],
+          ['flatSearchEffort','Flat-search effort','Percent of search time reserved for level zero',10,90],
+        ] as const).map(([key,label,note,min,max])=><label key={key} className="route-slider">
+          <span>{label}<b>{settings[key]}%</b></span>
+          <input type="range" min={min} max={max} step="5" value={settings[key]}
+            onChange={event=>update(key,Number(event.target.value))}/>
+          <small>{note}</small>
         </label>)}
       </section>
       <section className="route-section">
@@ -136,18 +110,6 @@ export function RoutingManagerPanel({settings,onChange,onGenerate,busy,onCancel,
         </div>}
       </section>
       <section className="route-section">
-        <strong>Search mode</strong>
-        <label className="route-deep-toggle">
-          <input type="checkbox" checked={Boolean(settings.deepSearch)}
-            onChange={event=>onChange({...settings,deepSearch:event.target.checked,
-              alternatives:event.target.checked?10:settings.alternatives})}/>
-          <span><b>Deep Search (Rust)</b>
-            <small>Parallel exploration of routing orders, elevations and alternative
-              paths. Keep only the best 10 solutions, prioritizing completed circuits.</small>
-          </span>
-        </label>
-      </section>
-      <section className="route-section">
         <strong>Search budget</strong>
         <CadSelect ariaLabel="Maximum routing search time" value={String(settings.budgetSeconds??90)}
           options={[20,45,90,180,300,600,1200,1800,3600].map(seconds=>({
@@ -155,16 +117,9 @@ export function RoutingManagerPanel({settings,onChange,onGenerate,busy,onCancel,
             label:seconds<60?seconds+' seconds':seconds/60+' min',
           }))}
           onChange={value=>update('budgetSeconds',Number(value))}/>
-        <small>Rust explores until this budget expires or you cancel. Deep Search
-          spends more effort on each candidate and retains the ten best results.</small>
+        <small>Search runs in Rust and keeps the ten best legal solutions.
+          A complete solution always ranks ahead of a partial one.</small>
       </section>
-      {!settings.deepSearch&&<section className="route-section">
-        <strong>Alternatives</strong>
-        <CadSelect ariaLabel="Number of routing alternatives"
-          value={String(settings.alternatives)}
-          options={[3,5,8,10].map(n=>({value:String(n),label:n+' solutions'}))}
-          onChange={value=>update('alternatives',Number(value))}/>
-      </section>}
       {missingModelCount>0&&<p className="route-cache-note" role="status">
         {missingModelCount} placed component model{missingModelCount===1?' is':'s are'} not fully available.
         Routing will use known geometry, but component clearance cannot be guaranteed
