@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import type {PhysicalWire} from '../model/wire';
-import {exposedSegments,toggleExposedSpan} from './stripping';
+import {exposedSegments,toggleExposedSpan,wireVisualSpans} from './stripping';
 const wire:PhysicalWire={
  id:'a',diameterMm:.54,
  start:{boardId:'b',hole:{column:0,row:0},face:'bottom'},
@@ -37,4 +37,16 @@ describe('partially stripped wire intervals',()=>{
    expect(toggleExposedSpan(wire,4)).toBe(wire);
    expect(toggleExposedSpan(wire,0,0,0)).toBe(wire);
  });
+  it('renders bare copper only within exposed subsegment boundaries',()=>{
+    const partly=toggleExposedSpan(wire,0,.2,.6);
+    const pieces=wireVisualSpans(partly).filter(s=>s.segmentIndex===0);
+    expect(pieces.map(s=>s.exposed)).toEqual([false,true,false]);
+    expect(pieces[0].start[0]).toBe(0);
+    expect(pieces[0].end[0]).toBeCloseTo(.6);
+    expect(pieces[1].start[0]).toBeCloseTo(.6);
+    expect(pieces[1].end[0]).toBeCloseTo(1.8);
+    expect(pieces[2].start[0]).toBeCloseTo(1.8);
+    expect(pieces[2].end[0]).toBe(3);
+  });
+
 });
