@@ -120,7 +120,7 @@ fn assess(input: &Request, grid: &Grid, routes: &[Routed], id: u64) -> Candidate
         })
         .collect::<Vec<_>>();
     shapes.sort();
-    let wires = choose_construction(
+    let mut wires = choose_construction(
         input,
         grid,
         routes
@@ -128,6 +128,7 @@ fn assess(input: &Request, grid: &Grid, routes: &[Routed], id: u64) -> Candidate
             .flat_map(|r| r.wires.iter().cloned())
             .collect(),
     );
+    apply_bare_wire_net_policy(input, routes, &mut wires);
     Candidate {
         id: format!("new-{id}"),
         wires,
@@ -135,6 +136,42 @@ fn assess(input: &Request, grid: &Grid, routes: &[Routed], id: u64) -> Candidate
         score,
         unrouted_nets: missing,
         signature: shapes.join("|"),
+    }
+}
+/// Label-based classification until imported electrical pin types are available.
+/// This only limits bare wire material selection, not the routed geometry.
+fn is_power_ground_net(net_id: &str) -> bool {
+    let normalized = net_id.rsplit('/').next().unwrap_or(net_id).trim().to_ascii_uppercase();
+    let label = normalized.as_str();
+    if ["GND", "AGND", "DGND", "PGND", "SGND", "VSS", "VEE",
+        "VCC", "VDD", "VIN", "VOUT", "VBAT", "VBUS", "VSYS", "VUSB",
+        "VREF", "VCORE", "VMOT", "PWR", "POWER", "SUPPLY"]
+        .iter().any(|prefix| label.starts_with(prefix)) { return true; }
+    if label=="V+" || label=="V-" || label.starts_with("V_") {return true;}
+    let voltage = label.trim_start_matches(|c| c == '+' || c == '-');
+    if let Some(pos) = voltage.find('V') {
+        if pos>0 && voltage[..pos].chars().all(|c| c.is_ascii_digit() || c == '.') {
+            return true;
+        }
+    }
+    label.strip_prefix('V').is_some_and(|rest|
+        rest.chars().next().is_some_and(|c| c.is_ascii_digit()))
+}
+fn allow_bare_wire_on_net(settings: &Settings, net_id: &str) -> bool {
+    settings.allow_bare_wire && if is_power_ground_net(net_id) {
+        settings.bare_wire_power_ground
+    } else {
+        settings.bare_wire_other_nets
+    }
+}
+fn apply_bare_wire_net_policy(input: &Request, routes: &[Routed], wires: &mut [Wire]) {
+    for (wire, net) in wires.iter_mut().zip(routes.iter()
+        .flat_map(|route| std::iter::repeat(route.net).take(route.wires.len()))) {
+        if wire.solder_bridge_start.is_none()
+            && wire.construction.as_deref()==Some("bareWire")
+            && !allow_bare_wire_on_net(&input.settings, &input.nets[net].id) {
+            wire.construction=Some("insulated".into());
+        }
     }
 }
 /// Level expansion is based on the shared wall clock, never on whether a
@@ -462,6 +499,8 @@ mod tests {
                 detour_tolerance: 70.,
                 flat_search_effort: 60.,
                 allow_bare_wire: true,
+                bare_wire_power_ground: true,
+                bare_wire_other_nets: false,
             },
         }
     }
@@ -472,6 +511,55 @@ mod tests {
             face: Face::Bottom,
         }
     }
+    #[test]
+    fn bare_wire_net_policy_preserves_geometry_and_solder_bridges() {
+        let mut input = fixture();
+        input.nets = vec![
+            Net {id:"GND".into(),groups:vec![]},
+            Net {id:"SDA".into(),groups:vec![]},
+        ];
+        let base = Wire {
+            id:"bare".into(),diameter_mm:0.54,start:a(1,1),
+            end:Endpoint::Connected{anchor:a(3,1)},
+            points:vec![[0.,0.,0.],[1.,0.,0.]],
+            construction:Some("bareWire".into()),solder_bridge_start:None,
+        };
+        let mut bridge=base.clone();
+        bridge.id="solder-bridge".into();
+        bridge.solder_bridge_start=Some(a(1,1));
+        let routes=vec![
+            Routed{net:0,a:0,b:0,wires:vec![base.clone()],nodes:vec![]},
+            Routed{net:1,a:0,b:0,wires:vec![base.clone(),bridge.clone()],nodes:vec![]}
+        ];
+        let mut wires=vec![base.clone(),base.clone(),bridge.clone()];
+        apply_bare_wire_net_policy(&input,&routes,&mut wires);
+        assert_eq!(wires[0].construction.as_deref(),Some("bareWire"));
+        assert_eq!(wires[1].construction.as_deref(),Some("insulated"));
+        assert_eq!(wires[2].construction.as_deref(),Some("bareWire"));
+        assert_eq!(wires[1].points,base.points);
+
+        input.settings.bare_wire_other_nets=true;
+        let mut wires=vec![base.clone(),base.clone(),bridge.clone()];
+        apply_bare_wire_net_policy(&input,&routes,&mut wires);
+        assert_eq!(wires[1].construction.as_deref(),Some("bareWire"));
+
+        input.settings.allow_bare_wire=false;
+        let mut wires=vec![base.clone(),base.clone(),bridge.clone()];
+        apply_bare_wire_net_policy(&input,&routes,&mut wires);
+        assert_eq!(wires[0].construction.as_deref(),Some("insulated"));
+        assert_eq!(wires[1].construction.as_deref(),Some("insulated"));
+        assert_eq!(wires[2].construction.as_deref(),Some("bareWire"));
+    }
+    #[test]
+    fn common_voltage_and_ground_net_names_are_recognized() {
+        for label in ["GND","/GND","AGND","VCC","VDD_3V3","+24V","3V3","5V","V_3V3"] {
+            assert!(is_power_ground_net(label),"{label}");
+        }
+        for label in ["SDA","/MOTOR_EN","SIGNAL","Net-(U1-Pad3)"] {
+            assert!(!is_power_ground_net(label),"{label}");
+        }
+    }
+
     #[test]
     fn bare_policy_uses_short_links_and_respects_opt_out_and_crossings() {
         let mut input = fixture();
