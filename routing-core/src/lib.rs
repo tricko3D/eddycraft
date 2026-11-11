@@ -812,6 +812,32 @@ mod tests {
             "The cross-board route must also be legal in the reverse direction");
     }
     #[test]
+    fn trimmed_pin_obstacles_allow_terminal_entry_without_ignoring_bodies() {
+        let mut input=fixture();
+        let start=a(1,4);let end=a(8,4);
+        let p=anchor_point(&input.boards,&start).unwrap();
+        let q=anchor_point(&input.boards,&end).unwrap();
+        let y=-2.05;
+        let wire=Wire{id:"terminal".into(),diameter_mm:0.54,start:start.clone(),
+            end:Endpoint::Connected{anchor:end.clone()},
+            points:vec![p,[p[0],y,p[2]],[q[0],y,q[2]],q],
+            construction:Some("insulated".into()),solder_bridge_start:None};
+        // Same obstacle preparation as the editor: matched tails end halfway
+        // into this 1.6 mm board, not at an arbitrary global board height.
+        let raw=Box3{min:[q[0]-0.3,-3.0,q[2]-0.3],max:[q[0]+0.3,1.0,q[2]+0.3]};
+        input.obstacles=vec![raw.clone()];
+        assert!(valid_wire(&input,&Obstacles::new(&input.obstacles),&wire,&[]).is_err());
+        input.obstacles[0].min[1]=-0.8;
+        assert!(valid_wire(&input,&Obstacles::new(&input.obstacles),&wire,&[]).is_ok());
+        input.nets=vec![Net{id:"SIGNAL".into(),groups:vec![vec![start],vec![end]]}];
+        let result=solve(input.clone(),Arc::new(AtomicU64::new(1)),1,|_|{});
+        let best=result.candidates.first().expect("trimmed terminal route");
+        assert_eq!(best.stats.unrouted,0);
+        assert!(valid_bundle(&input,&Obstacles::new(&input.obstacles),&best.wires,&[]).is_ok());
+        input.obstacles.push(Box3{min:[-1.0,-3.0,p[2]-1.0],max:[1.0,-1.8,p[2]+1.0]});
+        assert!(valid_wire(&input,&Obstacles::new(&input.obstacles),&wire,&[]).is_err());
+    }
+    #[test]
     fn fixed_manual_wire_is_preserved_and_avoided() {
         let mut input = fixture();
         let from = a(4, 2);
@@ -883,3 +909,4 @@ mod tests {
         assert!(valid_wire(&input, &Obstacles::new(&[]), &w, &[]).is_err());
     }
 }
+

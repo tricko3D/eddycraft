@@ -27,13 +27,19 @@ export function componentObstacles(project:ProjectDocument):readonly ComponentOb
     // remains conservatively enclosed by its own world-space bounding box.
     for(const mesh of component.meshes){
       if(mesh.bounds.isEmpty())continue;
-      obstacles.push({
-        componentId:component.id,
-        min:[mesh.bounds.min.x,mesh.bounds.min.y,mesh.bounds.min.z],
-        max:[mesh.bounds.max.x,mesh.bounds.max.y,mesh.bounds.max.z],
-      });
+      // Keep the pin cutouts in a combined body/pin mesh. Replacing these
+      // pieces with one enclosing box would fill the cutouts back in.
+      for(const bounds of mesh.wireBounds??[mesh.bounds]){
+        if(bounds.isEmpty())continue;
+        obstacles.push({
+          componentId:component.id,
+          min:[bounds.min.x,bounds.min.y,bounds.min.z],
+          max:[bounds.max.x,bounds.max.y,bounds.max.z],
+        });
+      }
     }
   }
   previous={project,records,obstacles};
   return obstacles;
 }
+
