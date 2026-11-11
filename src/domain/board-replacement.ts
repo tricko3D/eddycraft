@@ -37,9 +37,7 @@ function remapPlacement(before:BoardInstance,after:BoardInstance,p:ComponentPlac
   ComponentPlacement {
   if(p.freePositionMm)return p;
   const [x,,z]=holePosition(before.definition,p.anchorHole);
-  const [worldX,worldZ]=[
-    ...boardHoleWorld(before,p.anchorHole).filter((_,i)=>i!==1),
-  ];
+  const [worldX,,worldZ]=boardHoleWorld(before,p.anchorHole);
   const hole=holeAtPhysicalPosition(after,worldX,worldZ);
   if(hole)return {...p,anchorHole:hole,freePositionMm:undefined};
   return {...p,anchorHole:clampedHole(after.definition,x,z),
