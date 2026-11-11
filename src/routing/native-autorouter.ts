@@ -104,7 +104,7 @@ export function buildNativeRequest(document:ProjectDocument,settings:RouteSettin
       congestionAvoidance:settings.congestionAvoidance,
       detourTolerance:settings.detourTolerance,
       flatSearchEffort:settings.flatSearchEffort,
-      allowBareWire:settings.allowBareWire??true,
+      allowBareWire:settings.allowBareWire??false,
       bareWirePowerGround:settings.bareWirePowerGround??true,
       bareWireOtherNets:settings.bareWireOtherNets??false,
     },
