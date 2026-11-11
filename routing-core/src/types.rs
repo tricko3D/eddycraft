@@ -174,7 +174,6 @@ pub struct ResultSet {
     pub ripup_attempts: u64,
     pub ripup_successes: u64,
     pub provisional_conflicts: usize,
-    pub diagnostics: serde_json::Value,
 }
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
