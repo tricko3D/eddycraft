@@ -149,8 +149,10 @@ export function reviewNativeCandidate(document:ProjectDocument,
   }
   for(const wire of candidate.wires){
     const reasons:string[]=[];
+    if(wire.end.kind!=='connected'||wire.points.length<2)
+      reasons.push('open-or-degenerate-wire');
     if(seen.has(wire.id))reasons.push('duplicate-wire-id');
-    else {
+    if(!reasons.length){
       const collisions=validateWireProposal(document,wire,occupied,obstacles);
       for(const collision of collisions.slice(0,5)){
         reasons.push(collision.code+' segment '+collision.index+
