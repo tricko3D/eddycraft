@@ -1,4 +1,5 @@
 [package]
+default-run = "protocad"
 name = "protocad"
 version = "0.1.0"
 description = "3D electronics prototyping CAD"
