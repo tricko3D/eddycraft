@@ -38,6 +38,19 @@ fn load_project(path: String) -> Result<String, String> {
     Ok(contents)
 }
 
+/// Show the editor only once React has painted its first frame.
+#[tauri::command]
+fn show_main_window(app: tauri::AppHandle) -> Result<(), String> {
+    use tauri::Manager;
+    let main=app.get_webview_window("main")
+        .ok_or_else(|| "Main window is unavailable".to_string())?;
+    if let Some(splash)=app.get_webview_window("splashscreen") {
+        let _=splash.close();
+    }
+    main.show().map_err(|error|error.to_string())?;
+    main.set_focus().map_err(|error|error.to_string())
+}
+
 #[tauri::command]
 fn app_health() -> &'static str {
     "ProtoCad native backend ready"
@@ -60,6 +73,21 @@ pub fn run() {
         .manage(routing::RoutingRuntime::default())
 .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            {
+                use tauri::Manager;
+                let fallback=app.handle().clone();
+                std::thread::spawn(move||{
+                    std::thread::sleep(std::time::Duration::from_secs(12));
+                    if let Some(main)=fallback.get_webview_window("main") {
+                        if let Ok(false)=main.is_visible() {
+                            if let Some(splash)=fallback.get_webview_window("splashscreen") {
+                                let _=splash.close();
+                            }
+                            let _=main.show();
+                        }
+                    }
+                });
+            }
             if let Err(error) = logging::initialize(app.handle()) {
                 eprintln!("Could not initialize ProtoCad application log: {error}");
             }
@@ -67,6 +95,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_health,
+            show_main_window,
             routing::run_autorouter,
             routing::cancel_autorouter,
             routing::routing_cache_save,

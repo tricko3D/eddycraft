@@ -18,7 +18,26 @@
         "height": 900,
         "minWidth": 900,
         "minHeight": 600,
-        "decorations": false
+        "decorations": false,
+        "visible": false,
+        "backgroundColor": "#f1f3f6"
+      },
+      {
+        "label": "splashscreen",
+        "title": "ProtoCAD",
+        "width": 480,
+        "height": 310,
+        "minWidth": 480,
+        "minHeight": 310,
+        "center": true,
+        "decorations": false,
+        "resizable": false,
+        "maximizable": false,
+        "minimizable": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "url": "splashscreen.html",
+        "backgroundColor": "#202e42"
       }
     ],
     "security": {

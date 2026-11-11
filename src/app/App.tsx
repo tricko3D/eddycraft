@@ -1320,6 +1320,19 @@ function ContextMenu({ menu, onClose, onCommand }: {
 }
 
 export function App() {
+  // The native splash remains visible until the first React frame is ready.
+  useEffect(()=>{
+    if(!isTauri())return;
+    let second=0;
+    const first=requestAnimationFrame(()=>{
+      second=requestAnimationFrame(()=>{
+        void invoke('show_main_window').catch(error=>
+          reportAppEvent('WARN','splash-ready',error));
+      });
+    });
+    return()=>{cancelAnimationFrame(first);if(second)cancelAnimationFrame(second);};
+  },[]);
+
   const lastPointer=useRef({x:window.innerWidth/2,y:window.innerHeight/2});
   const [shortcutPosition,setShortcutPosition]=useState(lastPointer.current);
   useEffect(()=>{
