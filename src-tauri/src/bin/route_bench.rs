@@ -57,6 +57,11 @@ fn run() -> Result<(),String> {
         "budgetSeconds":seconds,
         "elapsedSeconds":elapsed,
         "attempts":result.attempts,
+        "expandedNodes":result.expanded_nodes,
+        "expandedNodesPerSecond":if elapsed>0.{result.expanded_nodes as f64/elapsed}else{0.},
+        "ripupAttempts":result.ripup_attempts,
+        "ripupSuccesses":result.ripup_successes,
+        "provisionalConflicts":result.provisional_conflicts,
         "alternatives":result.candidates.len(),
         "bestConnected":connected,
         "bestUnresolved":unresolved,
@@ -79,6 +84,10 @@ fn run() -> Result<(),String> {
         .map_err(|e|format!("Cannot save {}: {e}",output.display()))?;
     println!("Completed {connected}/{requested}, unresolved {unresolved}, attempts {}, elapsed {:.1} s",
         result.attempts,elapsed);
+    println!("Expanded {} nodes ({:.0}/s), rip-up {}/{}",
+        result.expanded_nodes,
+        if elapsed>0.{result.expanded_nodes as f64/elapsed}else{0.},
+        result.ripup_successes,result.ripup_attempts);
     if requested==43{println!("Change against old 36/43 baseline: {:+}",connected as i64-36);}
     println!("Report saved: {}",output.display());
     Ok(())
