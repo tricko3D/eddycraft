@@ -39,7 +39,8 @@ import { Workspace3D } from '../viewport/Workspace3D';
 import { AssemblyViewControls } from './AssemblyViewControls';
 import { BoardLibraryDialog } from './BoardLibraryDialog';
 import { StartupDialog } from './StartupDialog';
-import {recordRecentProject} from './recent-projects';
+import {recordRecentProject,loadRecentProjects,type RecentProject} from './recent-projects';
+import {RecentProjectsDialog} from './RecentProjectsDialog';
 import { PlaceAllDialog } from './PlaceAllDialog';
 import { CadSelect } from './CadSelect';
 import { DiagnosticsStatusBar } from './DiagnosticsStatusBar';
@@ -406,14 +407,16 @@ function withoutEmptySeparators(items:MenuItem[]):MenuItem[] {
   return results;
 }
 
-function Header({ onCommand, showGrid, browserOpen, inspectorOpen, navigationPreference, navigationInput, startup }: {
+function Header({ onCommand, showGrid, browserOpen, inspectorOpen, navigationPreference, navigationInput, startup,
+  recents,onOpenRecent,onSeeMore }: {
   onCommand: (id: CommandId) => void;
   showGrid: boolean;
   browserOpen: boolean;
   inspectorOpen: boolean;
   navigationPreference: NavigationPreference;
   navigationInput: NavigationInput;
-  startup:boolean;
+  startup:boolean;recents:readonly RecentProject[];
+  onOpenRecent:(path:string)=>void;onSeeMore:()=>void;
 }) {
   const name = useEditor(state => state.document.name);
   const availability=useCommandContext();
@@ -452,6 +455,22 @@ function Header({ onCommand, showGrid, browserOpen, inspectorOpen, navigationPre
               {name}
             </button>
             {opened === name && <div className="cad-menu-dropdown" role="menu" aria-label={name + ' commands'}>
+              {name==='File'&&<div className="recent-file-menu" role="group" aria-label="Recent projects">
+                <div className="recent-file-heading">OPEN RECENT</div>
+                {recents.slice(0,5).map(item=><button className="cad-menu-item" type="button"
+                  role="menuitem" title={item.path} key={item.path}
+                  onClick={()=>{onOpenRecent(item.path);setOpened(null);}}>
+                  <span className="cad-menu-check"></span>
+                  <span className="cad-menu-label">{item.name}</span>
+                </button>)}
+                {!recents.length&&<span className="recent-file-empty">No recent projects</span>}
+                <button className="cad-menu-item" type="button" role="menuitem"
+                  onClick={()=>{onSeeMore();setOpened(null);}}>
+                  <span className="cad-menu-check"></span>
+                  <span className="cad-menu-label">See More…</span>
+                </button>
+                <div className="cad-menu-separator"/>
+              </div>}
               {visibleItems(name).map((item, index) => item.separator ? (
                 <div className="cad-menu-separator" key={'separator-' + index} role="separator" />
               ) : (
@@ -1313,6 +1332,13 @@ export function App() {
   const [startupBusy,setStartupBusy]=useState(false);
   const [startupError,setStartupError]=useState<string|null>(null);
   const [recoveries,setRecoveries]=useState<RecoveryEntry[]>([]);
+  const [recentProjects,setRecentProjects]=useState(loadRecentProjects);
+  const [recentProjectsOpen,setRecentProjectsOpen]=useState(false);
+  useEffect(()=>{
+    const update=()=>setRecentProjects(loadRecentProjects());
+    window.addEventListener('protocad:recent-projects-changed',update);
+    return ()=>window.removeEventListener('protocad:recent-projects-changed',update);
+  },[]);
   useEffect(()=>{
     if(!isTauri()||!startupOpen)return;
     let active=true;
@@ -2003,6 +2029,24 @@ export function App() {
     }finally{setStartupBusy(false);}
   },[startupBusy]);
 
+  const openRecentProject=useCallback(async(path:string)=>{
+    if(startupBusy||documentChangeInProgress.current)return;
+    if(!startupOpen&&!await confirmReplacingModifiedDocument())return;
+    setStartupBusy(true);
+    setStartupError(null);
+    try{
+      if(await openAssembly(path)){
+        setActiveTab('assembly');
+        setStartupOpen(false);
+        setRecentProjectsOpen(false);
+      }
+    }catch(error){
+      reportAppEvent('ERROR','open-recent',error);
+      const detail=error instanceof Error?error.message:String(error);
+      if(startupOpen)setStartupError(detail);else setNotice(detail);
+    }finally{setStartupBusy(false);}
+  },[startupBusy,startupOpen,setNotice]);
+
   const restoreRecovery=useCallback(async(snapshotId:string)=>{
     if(startupBusy||importInProgress.current)return;
     setStartupBusy(true);setStartupError(null);
@@ -2355,6 +2399,10 @@ export function App() {
         }
         return;
       }
+      if (recentProjectsOpen){
+        if(event.key==='Escape'){event.preventDefault();setRecentProjectsOpen(false);}
+        return;
+      }
       if (modelSettingsOpen || modelPreviewId || repairDialogOpen || appLogOpen || boardLibraryOpen || placeAllOpen) {
         if (event.key === 'Escape') {
           if (modelPreviewId) setModelPreviewId(null);
@@ -2465,7 +2513,7 @@ export function App() {
     }
     window.addEventListener('keydown', onKeyboard);
     return () => window.removeEventListener('keydown', onKeyboard);
-  }, [paletteOpen, runCommand, modelSettingsOpen, modelPreviewId,
+  }, [paletteOpen, runCommand, recentProjectsOpen, modelSettingsOpen, modelPreviewId,
     repairDialogOpen, appLogOpen, boardLibraryOpen, placeAllOpen, componentMenu, contextMenu,
     pendingUnplaceId,pendingBulkUnplaceIds,requestUnplace,requestBulkUnplace,
     startupOpen,saveMergeReview,sourceReview,discardDialogOpen,requestDiscardEditSession,
@@ -2482,10 +2530,17 @@ export function App() {
         onNew={()=>{void startNewProject();}}
         onOpen={()=>{void startExistingProject();}}
         onRestore={id=>{void restoreRecovery(id);}}
-        onDiscard={id=>{void discardRecovery(id);}}/>}
+        onDiscard={id=>{void discardRecovery(id);}}
+        recentProjects={recentProjects} onOpenRecent={path=>{void openRecentProject(path);}}
+        onSeeMore={()=>setRecentProjectsOpen(true)}/>}
+      {recentProjectsOpen&&<RecentProjectsDialog projects={recentProjects}
+        onClose={()=>setRecentProjectsOpen(false)}
+        onOpen={path=>{void openRecentProject(path);}}/>}
       <Header onCommand={runCommand} showGrid={showGrid} browserOpen={browserOpen}
         inspectorOpen={inspectorOpen} navigationPreference={navigationPreference}
-        navigationInput={navigationInput} startup={startupOpen} />
+        navigationInput={navigationInput} startup={startupOpen}
+        recents={recentProjects} onOpenRecent={path=>{void openRecentProject(path);}}
+        onSeeMore={()=>setRecentProjectsOpen(true)}/>
       <CommandStrip onCommand={runCommand} />
       <div className="work-area">
         {browserOpen && (
