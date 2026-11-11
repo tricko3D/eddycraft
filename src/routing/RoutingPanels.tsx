@@ -77,6 +77,14 @@ export function RoutingManagerPanel({settings,onChange,onGenerate,busy,onCancel,
         </label>)}
       </section>
       <section className="route-section">
+        <strong>Bare-wire eligibility</strong>
+        <small>Only the nets checked below may use exposed bare wire. Other construction methods are unchanged.</small>
+        <label><input type="checkbox" checked={settings.bareWirePowerGround}
+          onChange={e=>update('bareWirePowerGround',e.target.checked)}/> Power and ground nets</label>
+        <label><input type="checkbox" checked={settings.bareWireOtherNets}
+          onChange={e=>update('bareWireOtherNets',e.target.checked)}/> Other nets</label>
+      </section>
+      <section className="route-section">
         <button type="button" className="route-disclosure" aria-expanded={constraints}
           onClick={()=>setConstraints(v=>!v)}>
           {constraints?<ChevronDown size={14}/>:<ChevronRight size={14}/>}

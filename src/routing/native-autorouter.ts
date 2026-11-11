@@ -25,6 +25,7 @@ export interface NativeRoutingRequest{
     diameterMm:number;clearanceMm:number;alternatives:number;
     budgetSeconds:number;congestionAvoidance:number;
     detourTolerance:number;flatSearchEffort:number;
+    bareWirePowerGround:boolean;bareWireOtherNets:boolean;
   };
 }
 export interface NativeResult{
@@ -102,6 +103,8 @@ export function buildNativeRequest(document:ProjectDocument,settings:RouteSettin
       congestionAvoidance:settings.congestionAvoidance,
       detourTolerance:settings.detourTolerance,
       flatSearchEffort:settings.flatSearchEffort,
+      bareWirePowerGround:settings.bareWirePowerGround,
+      bareWireOtherNets:settings.bareWireOtherNets,
     },
   };
   return {request,missingContacts:[...missingContacts]};
