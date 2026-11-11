@@ -28,9 +28,6 @@ function clampedHole(board:BoardDefinition,x:number,z:number):BoardHole{
       Math.round(z/board.pitchMm+(board.rows-1)/2))),
   };
 }
-function sameHole(a:BoardHole,b:BoardHole):boolean {
-  return a.column===b.column&&a.row===b.row;
-}
 /** Changing a board's drilled grid does not change the physical location of
  * already placed components. Those without a matching hole become free poses. */
 function remapPlacement(before:BoardInstance,after:BoardInstance,p:ComponentPlacement):
@@ -69,9 +66,12 @@ function remapWire(before:ProjectDocument,after:ProjectDocument,wire:PhysicalWir
   // Validate the original endpoints before attempting a physical remap.
   const first=contactPoint(before,wire.start);
   const last=wire.end.kind==='connected'?contactPoint(before,wire.end.anchor):null;
-  if(!first||Math.hypot(...first.map((v,i)=>v-wire.points[0][i]))>CONTACT_TOLERANCE_MM||
-    (last&&Math.hypot(...last.map((v,i)=>v-wire.points[wire.points.length-1][i]))>
-      CONTACT_TOLERANCE_MM))return null;
+  const endpointDistance=(point:readonly number[],expected:readonly number[])=>
+    Math.hypot(point[0]-expected[0],point[1]-expected[1],point[2]-expected[2]);
+  if(!first||endpointDistance(wire.points[0],first)>CONTACT_TOLERANCE_MM||
+    (wire.end.kind==='connected'&&
+      (!last||endpointDistance(wire.points[wire.points.length-1],last)>
+        CONTACT_TOLERANCE_MM)))return null;
 
   const start=remapAnchor(after,wire.start,wire.points[0]);
   if(!start)return null;
