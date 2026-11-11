@@ -55,6 +55,43 @@ describe('Rust routing input bridge',()=>{
     expect(request.settings.bareWirePowerGround).toBe(false);
     expect(request.settings.bareWireOtherNets).toBe(true);
   });
+  it('accepts a real electrical connection between boards of different thickness',async()=>{
+    const {assemblyBoards}=await import('../domain/document');
+    const {boardHoleWorld}=await import('../domain/geometry/board-frames');
+    const doc=fixture();
+    const secondary={id:'secondary',name:'Thin second board',
+      definition:{...doc.board,thicknessMm:1.2},
+      positionMm:[200,0] as [number,number],rotationQuarterTurns:0 as const};
+    doc.boardInstances=[...assemblyBoards(doc),secondary];
+    doc.placements![1].boardId=secondary.id;
+    const request=buildNativeRequest(doc,DEFAULT_ROUTE_SETTINGS,[],12).request;
+    expect(request.boards).toHaveLength(2);
+    expect(request.nets).toHaveLength(1);
+    expect(request.nets[0].groups.map(g=>g[0].boardId).sort())
+      .toEqual(['board-primary','secondary']);
+    const [from,to]=request.nets[0].groups.map(g=>g[0]);
+    const boards=assemblyBoards(doc);
+    const get=(anchor:typeof from)=>{
+      const board=boards.find(b=>b.id===anchor.boardId)!;
+      const [x,,z]=boardHoleWorld(board,anchor.hole);
+      return [x,-board.definition.thicknessMm-.06,z] as [number,number,number];
+    };
+    const p=get(from),q=get(to),y=-Math.max(...boards.map(b=>b.definition.thicknessMm))-.45;
+    const wire={id:'cross-board',diameterMm:.54,
+      start:{...from,face:'bottom' as const},
+      end:{kind:'connected' as const,anchor:{...to,face:'bottom' as const}},
+      points:[p,[p[0],y,p[2]],[q[0],y,p[2]],[q[0],y,q[2]],q] as [number,number,number][],
+      construction:'insulated'};
+    const candidate={id:'cross',wires:[wire],signature:'cross-board',score:5,
+      stats:{sides:1,levels:1,bends:3,transitions:0,congestion:0,
+        length:250,connected:1,unrouted:0},unroutedNets:[]};
+    const accepted=reviewNativeCandidate(doc,DEFAULT_ROUTE_SETTINGS,candidate,[],).accepted;
+    expect(accepted?.stats.connected).toBe(1);
+    expect(accepted?.stats.unrouted).toBe(0);
+    const combined=analyzeElectrical({...doc,wires:[wire]});
+    expect(combined.airwires.filter(a=>a.netId==='SIGNAL')).toHaveLength(0);
+    expect(combined.wireNets[wire.id]).toBe('SIGNAL');
+  });
   it('respects single-net scope without routing unrelated nets',()=>{
     const doc=fixture();
     const {request}=buildNativeRequest(doc,{...DEFAULT_ROUTE_SETTINGS,
