@@ -3,15 +3,16 @@
 use protocad_lib::routing::{solve,Request};
 use serde_json::{json,Value};
 use std::fs;
+use std::io::Read;
 use std::path::PathBuf;
 use std::sync::{atomic::AtomicU64,Arc};
 use std::time::Instant;
 
 fn run() -> Result<(),String> {
     let mut args=std::env::args().skip(1);
-    let path=args.next().ok_or_else(||"Usage: npm run benchmark:route -- <diagnostic.json> [--seconds 90] [--output report.json]".to_string())?;
+    let path=args.next().ok_or_else(||"Usage: npm run benchmark:route -- <diagnostic.json or -> [--seconds 90] [--output report.json]".to_string())?;
     if path=="--help"||path=="-h" {
-        println!("Usage: npm run benchmark:route -- <diagnostic.json> [--seconds 90] [--output report.json]");
+        println!("Usage: npm run benchmark:route -- <diagnostic.json or -> [--seconds 90] [--output report.json]");
         println!("Export a new 'Copy diagnostic report' from ProtoCAD p7 and save its JSON to a file.");
         return Ok(());
     }
@@ -28,8 +29,14 @@ fn run() -> Result<(),String> {
     if !(5..=3600).contains(&seconds){
         return Err("--seconds must be between 5 and 3600".into());
     }
-    let text=fs::read_to_string(&path)
-        .map_err(|e|format!("Cannot open {path}: {e}"))?;
+    let text=if path=="-" {
+        let mut text=String::new();
+        std::io::stdin().read_to_string(&mut text)
+            .map_err(|e|format!("Cannot read benchmark JSON from stdin: {e}"))?;
+        text
+    }else{
+        fs::read_to_string(&path).map_err(|e|format!("Cannot open {path}: {e}"))?
+    };
     let json:Value=serde_json::from_str(&text)
         .map_err(|e|format!("Invalid JSON: {e}"))?;
     let source=json.get("benchmarkRequest").unwrap_or(&json);
