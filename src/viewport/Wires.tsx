@@ -25,6 +25,7 @@ import {redundantWireVertices,isRedundantWireVertex} from '../wiring/engine/redu
 import {componentObstacles} from '../wiring/editor/component-obstacles';
 import {snapSingleWireCut,type SingleWireCut} from '../wiring/engine/single-cut';
 import {snapWireCut} from '../wiring/engine/cut-snap';
+import {wireVisualSpans} from '../wiring/engine/stripping';
 
 
 
@@ -274,6 +275,28 @@ function WireVertex({wire,index,selected,color}:{
   </group>;
 }
 
+
+/** Copper appears as a real visible metal sleeve. It cannot steal pointer
+ * events from the underlying canonical segment or imply an electrical tap. */
+function ExposedCopperSpan({start,end,radius,displayStyle}:{
+  start:Vec3;end:Vec3;radius:number;displayStyle:AssemblyDisplayStyle;
+}){
+  const transform=useMemo(()=>{
+    const a=new THREE.Vector3(...start),b=new THREE.Vector3(...end);
+    const delta=b.clone().sub(a);
+    const length=delta.length();
+    return {length,center:a.add(b).multiplyScalar(.5),
+      rotation:new THREE.Quaternion().setFromUnitVectors(
+        new THREE.Vector3(0,1,0),delta.normalize())};
+  },[start[0],start[1],start[2],end[0],end[1],end[2]]);
+  if(transform.length<1e-5)return null;
+  return <mesh position={transform.center} quaternion={transform.rotation}
+    raycast={()=>null} scale={[radius,transform.length,radius]}>
+    <cylinderGeometry args={[1,1,1,14]}/>
+    <WireSurfaceMaterial displayStyle={displayStyle} color="#C7894B" metal/>
+  </mesh>;
+}
+
 function WireMesh({ wire, originalWire, selected, editing, project, displayStyle, netId, traced,showSolder,previewVertexIndices,mismatch }: {
   wire: WirePath;
   originalWire?: WirePath;
@@ -296,6 +319,9 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
   const tool=useEditor(s=>s.tool);
   const cutMode=useEditor(s=>s.wireCutMode);
   const pencilMode=useEditor(s=>s.wireVertexMode);
+  const stripMode=useEditor(s=>s.wireStripMode);
+  const bridgeMode=useEditor(s=>s.wireBridgeMode);
+  const stripWireAt=useEditor(s=>s.stripWireAt);
   const stageHoveredWireVertex=useEditor(s=>s.stageHoveredWireVertex);
   const addWireCutAt=useEditor(s=>s.addWireCutAt);
   const setHoveredWireInsertion=useEditor(s=>s.setHoveredWireInsertion);
@@ -357,7 +383,11 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
               [event.point.x,event.point.y,event.point.z]);
           }:undefined}
           onClick={event=>{
-            if(cutMode){
+            if(stripMode){
+              stripWireAt(wire.id,index,
+                [event.point.x,event.point.y,event.point.z],
+                event.nativeEvent.shiftKey);
+            }else if(cutMode){
               addWireCutAt(wire.id,index,
                 [event.point.x,event.point.y,event.point.z],
                 event.nativeEvent.clientX,event.nativeEvent.clientY,
@@ -377,7 +407,12 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
             else selectWire(wire.id,index);
           }} />
       ))}
-      {tool==='wire'&&!cutMode&&!pencilMode&&wire.points.map((_,index)=>
+      {wireVisualSpans(wire).filter(span=>span.exposed&&!wire.solderBridgeStart)
+        .map(span=><ExposedCopperSpan
+          key={span.segmentIndex+':'+span.spanIndex}
+          start={span.start} end={span.end}
+          radius={diameter/2+.013} displayStyle={displayStyle}/>)}
+      {tool==='wire'&&!cutMode&&!pencilMode&&!stripMode&&!bridgeMode&&wire.points.map((_,index)=>
         !isRedundantWireVertex(wire,index)&&
         <WireVertex key={index} wire={wire} index={index}
           selected={selected&&(previewVertexIndices??selectedVertices).includes(index)}
@@ -683,6 +718,8 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
   const editableWire=selectedWire;
   const cutMode=useEditor(state=>state.wireCutMode);
   const pencilMode=useEditor(state=>state.wireVertexMode);
+  const stripMode=useEditor(state=>state.wireStripMode);
+  const bridgeMode=useEditor(state=>state.wireBridgeMode);
   const hoveredWireInsertion=useEditor(state=>state.hoveredWireInsertion);
   const firstCut=useEditor(state=>state.wireCutFirst);
   const electrical=useMemo(()=>electricalForProject(project),[project]);
@@ -768,7 +805,7 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
         <sphereGeometry args={[.47,12,10]}/>
         <meshBasicMaterial color="#f9b83a" depthTest={false}/>
       </mesh>}
-      {!cutMode&&tool==='wire'&&editableWire&&
+      {!cutMode&&!stripMode&&!bridgeMode&&tool==='wire'&&editableWire&&
         (() => {
           const current=editableWire;
           const movable=selectedWholeWire
@@ -790,7 +827,7 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
                 setSegmentPreviewDelta(delta??null);
               }} onGesture={setWireHandleDragging}/>;
         })()}
-      {!cutMode&&active && !selectedWholeWire&&selectedSegmentIndex===null &&
+      {!cutMode&&!stripMode&&!bridgeMode&&active && !selectedWholeWire&&selectedSegmentIndex===null &&
         selectedVertexIndices.length===1&&
         selectedVertexIndices[0]===active.points.length-1 && (
         <group key={active.id}>
