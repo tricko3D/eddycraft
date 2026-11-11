@@ -1605,7 +1605,9 @@ export function App() {
     void invoke<unknown>('diagnose_autorouter',{
       input:request,candidate,documentName:document.name,progress:routeProgress,
     }).then(report=>{
-      const contents=JSON.stringify(report,null,2);
+      // Bundle the exact request, including board dimensions, obstacles,
+      // fixed manual wires and solver settings, for repeatable Rust CLI runs.
+      const contents=JSON.stringify({...report,benchmarkRequest:request},null,2);
       const fallbackDownload=()=>{
         const blob=new Blob([contents],{type:'application/json'});
         const url=URL.createObjectURL(blob);
