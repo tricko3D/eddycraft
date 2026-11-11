@@ -26,12 +26,13 @@ export const FEATURE_EDGE_MATERIAL=new THREE.LineBasicMaterial({
 export function makeDisplayMaterial(
   source:THREE.Material,
   style:AssemblyDisplayStyle,
-  options?:{preview?:boolean;highlight?:boolean;warning?:boolean},
+  options?:{preview?:boolean;highlight?:boolean;selected?:boolean;warning?:boolean},
 ):THREE.Material {
   const preview=options?.preview??false;
   const highlighted=options?.highlight??false;
+  const selected=options?.selected??false;
   const warning=options?.warning??false;
-  if(style==='shaded' && !preview && !highlighted) return source;
+  if(style==='shaded' && !preview && !highlighted && !selected) return source;
   let material:THREE.Material;
   if(style==='unshaded' || style==='wireframe') {
     const original=source as THREE.MeshStandardMaterial;
@@ -63,13 +64,15 @@ export function makeDisplayMaterial(
     material.depthWrite=false;
   }
   const colorMaterial=material as THREE.MeshStandardMaterial;
-  if(colorMaterial.color && (preview||highlighted)) {
+  if(colorMaterial.color && (preview||highlighted||selected)) {
     colorMaterial.color.lerp(
-      new THREE.Color(warning?'#f7af46':'#7bc6ff'),highlighted?0.29:0.22,
+      new THREE.Color(warning?'#f7af46':selected?'#54df93':'#7bc6ff'),
+      selected?0.42:highlighted?0.29:0.22,
     );
   }
-  if(highlighted && 'emissive' in colorMaterial && colorMaterial.emissive) {
-    colorMaterial.emissive.lerp(new THREE.Color('#83cfff'),0.6);
+  if((highlighted||selected) && 'emissive' in colorMaterial && colorMaterial.emissive) {
+    colorMaterial.emissive.lerp(
+      new THREE.Color(selected?'#37d87d':'#83cfff'),0.6);
     colorMaterial.emissiveIntensity=0.27;
   }
   return material;
