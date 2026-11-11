@@ -56,11 +56,18 @@ pub struct Anchor{pub board_id:String,pub hole:Hole,pub face:Face}
 pub enum Endpoint{Open,Connected{anchor:Anchor}}
 #[derive(Debug,Clone,Serialize,Deserialize)]
 #[serde(rename_all="camelCase")]
-pub struct Wire{pub id:String,pub diameter_mm:f64,pub start:Anchor,pub end:Endpoint,pub points:Vec<P>}
+pub struct Wire{
+    pub id:String,pub diameter_mm:f64,pub start:Anchor,pub end:Endpoint,pub points:Vec<P>,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    pub construction:Option<String>,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    pub solder_bridge_start:Option<Anchor>,
+}
 impl Wire{
     fn anchors(&self)->Vec<Anchor>{
         let mut a=vec![self.start.clone()];
         if let Endpoint::Connected{anchor}= &self.end{a.push(anchor.clone())}
+        if let Some(anchor)=&self.solder_bridge_start{a.push(anchor.clone())}
         a
     }
 }
@@ -95,6 +102,9 @@ pub struct Box3{pub min:P,pub max:P}
 pub struct Net{pub id:String,pub groups:Vec<Vec<Anchor>>}
 #[derive(Debug,Clone,Serialize,Deserialize)]
 #[serde(rename_all="camelCase")]
+pub struct NetPad{pub board_id:String,pub hole:Hole,pub net_id:String}
+#[derive(Debug,Clone,Serialize,Deserialize)]
+#[serde(rename_all="camelCase")]
 pub struct Settings{
     pub side:String,pub max_levels:usize,pub maximum_height_mm:f64,
     pub diameter_mm:f64,pub clearance_mm:f64,pub alternatives:usize,
@@ -109,6 +119,7 @@ fn default_flat_search_effort()->f64{60.}
 pub struct Request{
     pub request_id:u64,pub boards:Vec<Board>,pub nets:Vec<Net>,
     pub existing_wires:Vec<Wire>,pub obstacles:Vec<Box3>,pub settings:Settings,
+    #[serde(default)]pub pin_pads:Vec<NetPad>,
 }
 #[derive(Debug,Clone,Serialize,Deserialize)]
 #[serde(rename_all="camelCase")]
@@ -195,6 +206,45 @@ fn anchor_point(boards:&[Board],a:&Anchor)->Option<P>{
     let [x,z]=b.xz(&a.hole);
     Some([x,if a.face==Face::Top{0.06}else{-b.thickness_mm-0.06},z])
 }
+/** The bridge is a genuine solder-only surface segment between neighbouring pads. */
+fn valid_bridge(boards:&[Board],w:&Wire)->bool{
+    let Some(from)=&w.solder_bridge_start else{return true};
+    let Endpoint::Connected{anchor:to}=&w.end else{return false};
+    if from.board_id!=to.board_id||from.face!=to.face{return false}
+    if (from.hole.column as isize-to.hole.column as isize).abs()+
+       (from.hole.row as isize-to.hole.row as isize).abs()!=1{return false}
+    let Some(a)=anchor_point(boards,from)else{return false};
+    let Some(b)=anchor_point(boards,to)else{return false};
+    if w.points.len()<2{return false}
+    d(w.points[w.points.len()-2],a)<EPS && d(*w.points.last().unwrap(),b)<EPS
+}
+fn approach(w:&Wire,at:&Anchor)->Option<usize>{
+    let reverse=if anchor_eq(&w.start,at){false}
+      else if matches!(&w.end,Endpoint::Connected{anchor} if anchor_eq(anchor,at)){true}
+      else{return None};
+    let pts=if reverse {w.points.iter().rev().copied().collect::<Vec<_>>()}
+      else{w.points.clone()};
+    for pair in pts.windows(2){
+        let dx=pair[1][0]-pair[0][0];let dz=pair[1][2]-pair[0][2];
+        if dx.abs()>EPS&&dz.abs()>EPS{return None}
+        if dx.abs()>EPS{return Some(if dx>0.{0}else{1})}
+        if dz.abs()>EPS{return Some(if dz>0.{2}else{3})}
+    }
+    None
+}
+fn joint_capacity_ok(occupied:&[Wire],w:&Wire)->bool{
+    for anchor in std::iter::once(&w.start).chain(
+        match &w.end{Endpoint::Connected{anchor}=>Some(anchor),_=>None}){
+        let others=occupied.iter().filter(|o|
+            o.anchors().iter().any(|a|anchor_eq(a,anchor))).collect::<Vec<_>>();
+        if others.is_empty(){continue}
+        let Some(direction)=approach(w,anchor)else{return false};
+        if others.len()>=4||others.iter().any(|o|approach(o,anchor)==Some(direction)){
+            return false
+        }
+    }
+    true
+}
 fn edge_box(a:P,b:P,min:P,max:P,pad:f64)->bool{
     (0..3).all(|i|a[i].min(b[i])<=max[i]+pad&&a[i].max(b[i])>=min[i]-pad)
 }
@@ -215,10 +265,11 @@ fn segment_box(a:P,b:P,min:P,max:P,pad:f64)->bool{
 }
 fn segment_valid(board:&[Board],obstacles:&[Box3],wires:&[Wire],
     start:&Anchor,end:&Anchor,face:Face,diam:f64,clearance:f64,
-    a:P,b:P,terminal:bool)->bool{
+    a:P,b:P,terminal:bool,bridge_site:Option<&Anchor>)->bool{
     if d(a,b)<EPS||axis(a,b).is_none(){return false}
     let radius=diam/2.+clearance;
     for substrate in board{
+        if bridge_site.is_some_and(|v|v.board_id==substrate.id) && axis(a,b)!=Some(1){continue}
         let bounds=substrate.bounds();
         if segment_box(a,b,[bounds[0],-substrate.thickness_mm,bounds[2]],
             [bounds[1],0.,bounds[3]],radius){
@@ -255,16 +306,44 @@ fn segment_valid(board:&[Board],obstacles:&[Box3],wires:&[Wire],
         let pad=(diam+other.diameter_mm)/2.+clearance;
         if other.points.len()<2{continue}
         let shared=other.anchors().iter().any(|v|
-            anchor_eq(v,start)||anchor_eq(v,end));
+            anchor_eq(v,start)||anchor_eq(v,end)||
+            bridge_site.is_some_and(|site|anchor_eq(v,site)));
+
         for (j,w) in other.points.windows(2).enumerate(){
             if !edge_box(a,b,
                 [w[0][0].min(w[1][0]),w[0][1].min(w[1][1]),w[0][2].min(w[1][2])],
                 [w[0][0].max(w[1][0]),w[0][1].max(w[1][1]),w[0][2].max(w[1][2])],
                 pad){continue}
+            // Cardinal bridge arms may meet at the same solder pad.
+            // Capacity and directional uniqueness are verified by full_valid.
+            if shared&&bridge_site.is_some()&&other.solder_bridge_start.is_some()&&
+               j+2==other.points.len()&&
+               [a,b].iter().any(|p|w.iter().any(|q|d(*p,*q)<EPS)){
+                continue
+            }
+            if shared&&bridge_site.is_some()&&axis(a,b)!=Some(1)&&
+               axis(w[0],w[1])==Some(1)&&terminal&&
+               [a,b].iter().any(|p| (p[0]-w[0][0]).abs()<EPS&&
+                 (p[2]-w[0][2]).abs()<EPS)&&
+               (j==0||matches!(&other.end,Endpoint::Connected{..})&&
+                  j+2==other.points.len()){
+                continue
+            }
             if shared&&terminal&&axis(a,b)==Some(1)&&axis(w[0],w[1])==Some(1)
                &&(j==0||matches!(&other.end,Endpoint::Connected{..})&&j+2==other.points.len()){
                 continue
             }
+            // A physical solder joint can accommodate different wires on
+            // distinct cardinal approaches. The allowance is local to the
+            // solder-pad collar and never permits arbitrary wire crossings.
+            let site=other.anchors().into_iter().find(|site|
+                anchor_eq(site,start)||anchor_eq(site,end)||
+                bridge_site.is_some_and(|b|anchor_eq(site,b)));
+            if site.as_ref().and_then(|site|anchor_point(board,site)).is_some_and(|p|{
+                let near=|v:P|(v[0]-p[0]).abs()<EPS&&
+                    (v[2]-p[2]).abs()<EPS&&(v[1]-p[1]).abs()<2.5;
+                [a,b].iter().any(|v|near(*v))&&w.iter().any(|v|near(*v))
+            }){continue}
             if segment_distance(a,b,w[0],w[1])<pad-EPS{return false}
         }
     }
@@ -273,7 +352,7 @@ fn segment_valid(board:&[Board],obstacles:&[Box3],wires:&[Wire],
 }
 fn full_valid(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],w:&Wire,
   clearance:f64)->bool{
-    if w.points.len()<2{return false}
+    if w.points.len()<2||!valid_bridge(boards,w)||!joint_capacity_ok(occupied,w){return false}
     let Some(a)=anchor_point(boards,&w.start)else{return false};
     let end=match &w.end{
         Endpoint::Connected{anchor}=>anchor,
@@ -283,9 +362,12 @@ fn full_valid(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],w:&Wire,
     if d(w.points[0],a)>EPS||d(*w.points.last().unwrap(),b)>EPS{return false}
     if end.face!=w.start.face{return false}
     for (i,p) in w.points.windows(2).enumerate(){
+        let bridge=if w.solder_bridge_start.is_some()&&i+2==w.points.len(){
+            w.solder_bridge_start.as_ref()
+        }else{None};
         if !segment_valid(boards,obstacles,occupied,&w.start,end,
           w.start.face,w.diameter_mm,clearance,p[0],p[1],
-          i==0||i+2==w.points.len()){return false}
+          i==0||i+2==w.points.len(),bridge){return false}
         for j in 0..i.saturating_sub(1){
             let q=&w.points[j..j+2];
             if segment_distance(p[0],p[1],q[0],q[1])<
@@ -295,10 +377,14 @@ fn full_valid(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],w:&Wire,
     true
 }
 fn max_y(boards:&[Board],face:Face,level:usize,settings:&Settings)->f64{
+    // Level zero hugs the substrate without intersecting its expanded
+    // clearance envelope. Higher levels are genuine obstacle clearances,
+    // not a permanent choice for the whole length of the conductor.
+    let baseline=settings.diameter_mm/2.+settings.clearance_mm;
     let step=(settings.diameter_mm+2.*settings.clearance_mm).max(0.78);
-    if face==Face::Top{0.06+step*(level as f64+1.)}
-    else{-boards.iter().map(|b|b.thickness_mm).fold(0.,f64::max)-0.06-
-        step*(level as f64+1.)}
+    let height=baseline+step*level as f64;
+    if face==Face::Top{0.06+height}
+    else{-boards.iter().map(|b|b.thickness_mm).fold(0.,f64::max)-0.06-height}
 }
 fn wire(boards:&[Board],from:&Anchor,to:&Anchor,face:Face,
     mut points:Vec<P>,id:&str,diam:f64)->Option<Wire>{
@@ -307,7 +393,8 @@ fn wire(boards:&[Board],from:&Anchor,to:&Anchor,face:Face,
     let start=anchor_point(boards,&a)?;let end=anchor_point(boards,&b)?;
     points.insert(0,start);points.push(end);
     Some(Wire{id:id.to_owned(),diameter_mm:diam,start:a,
-        end:Endpoint::Connected{anchor:b},points:simplify(points)})
+        end:Endpoint::Connected{anchor:b},points:simplify(points),
+         construction:None,solder_bridge_start:None})
 }
 fn available_levels(settings:&Settings)->usize{
     let step=(settings.diameter_mm+2.*settings.clearance_mm).max(0.78);
@@ -488,7 +575,7 @@ fn maze(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
                     level:nl as usize,dir};
                 let a=coord(s);let b=coord(next);
                 if !segment_valid(boards,obstacles,occupied,from,to,face,
-                  settings.diameter_mm,settings.clearance_mm,a,b,false){continue}
+                  settings.diameter_mm,settings.clearance_mm,a,b,false,None){continue}
                 let delta=d(a,b);
                 let extra=if s.dir!=dir{bend}else{0.}+
                     if dir==2{elevation}else{0.};
@@ -1291,7 +1378,7 @@ mod tests{
             id:"b".into(),columns:12,rows:12,pitch_mm:2.54,
             thickness_mm:1.6,hole_radius_mm:0.5,width_mm:35.,depth_mm:35.,
             position_mm:[0.,0.],rotation_quarter_turns:0,
-        }],nets:vec![Net{id:"SIG".into(),groups:vec![
+        }],pin_pads:vec![],nets:vec![Net{id:"SIG".into(),groups:vec![
             vec![anchor(1,1)],vec![anchor(8,9)],vec![anchor(5,2)]]}],
         existing_wires:vec![],obstacles:vec![],
         settings:Settings{
@@ -1394,7 +1481,7 @@ mod tests{
             [r.boards[0].xz(&Hole{column:5,row:1})[0],-2.44,
               r.boards[0].xz(&Hole{column:5,row:1})[1]],
             [r.boards[0].xz(&Hole{column:5,row:4})[0],-2.44,
-              r.boards[0].xz(&Hole{column:5,row:4})[1]],false)==false);
+              r.boards[0].xz(&Hole{column:5,row:4})[1]],false,None)==false);
     }
 
     #[test] fn budget_plateau_is_not_a_proof_that_flat_routing_is_impossible(){
