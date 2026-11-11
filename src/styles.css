@@ -1532,14 +1532,6 @@ button.component-lock-icon:focus-visible {outline:2px solid #3478e8;outline-offs
 .route-results-warning {display:block;color:#91631f;font-size:10px;
   line-height:1.5;padding:5px 0 7px;}
 
-/* Diagnostic export is an analysis tool, not a command that changes wiring. */
-.route-diagnostics-action {display:flex;align-items:center;justify-content:center;
-  width:100%;min-height:30px;padding:6px 9px;border:1px solid #a8b9cf;
-  border-radius:4px;background:#fff;color:#355d8b;font-weight:650;
-  font-size:10px;cursor:pointer;}
-.route-diagnostics-action:hover:not(:disabled){background:#edf4fc;}
-.route-diagnostics-action:disabled{opacity:.5;cursor:not-allowed;}
-
 /* Native Rust deep-search controls. The solver can run millions of attempts;
    only the ten highest ranked electrically verified plans enter Results. */
 .route-deep-toggle {display:flex;align-items:flex-start;gap:9px;font-size:11px;
