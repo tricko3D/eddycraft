@@ -9,6 +9,7 @@ import {candidateValid,type RouteCandidate,
 type AnchorGroup={id:string;groups:WireAnchor[][]};
 export interface NativeRoutingRequest{
   requestId:number;
+  iterationOffset?:number;
   boards:{
     id:string;columns:number;rows:number;pitchMm:number;thicknessMm:number;
     holeRadiusMm:number;widthMm:number;depthMm:number;positionMm:[number,number];
@@ -79,7 +80,7 @@ export function buildNativeRequest(document:ProjectDocument,settings:RouteSettin
     if(!nets.some(candidate=>candidate.id===net))missingContacts.add(net);
 
   const request:NativeRoutingRequest={
-    requestId,
+    requestId,iterationOffset:0,
     boards:assemblyBoards(document).map(board=>{
       const [widthMm,depthMm]=boardPhysicalSize(board.definition);
       return {

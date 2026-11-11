@@ -1478,6 +1478,15 @@ button.component-lock-icon:focus-visible {outline:2px solid #3478e8;outline-offs
 .route-primary:disabled {opacity:.55;cursor:not-allowed;}
 .route-cache-note {padding:9px 11px;margin:7px 10px;border:1px solid #d8e3ee;
   background:#f4f8fc;color:#546f88;border-radius:4px;font-size:10px;line-height:1.5;}
+.route-results-heading {gap:5px;}
+.route-results-heading > span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.route-results-heading-actions {display:flex;align-items:center;gap:4px;flex-shrink:0;}
+.route-add-budget {width:111px;min-width:111px;height:23px;padding:0 5px;
+  border:1px solid #b6c9e1;background:#edf4fc;color:#315e94;
+  border-radius:3px;font-size:10px;font-weight:650;letter-spacing:0;white-space:nowrap;
+  cursor:pointer;}
+.route-add-budget:hover:not(:disabled) {background:#e0edfd;border-color:#8daed6;}
+.route-add-budget:disabled {opacity:.45;cursor:default;}
 .routing-results-scroll {padding:9px 9px 12px;}
 .route-empty {display:flex;flex-direction:column;align-items:flex-start;gap:7px;
   padding:18px 8px;color:#728197;font-size:11px;}

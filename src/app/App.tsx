@@ -1488,7 +1488,7 @@ export function App() {
   },[routeSettings]);
   const routeKey=useMemo(()=>JSON.stringify([physicalRoutingKey(project),routeSettings]),
     [project,routeSettings]);
-  type RouteRun={key:string;candidates:RouteCandidate[];reason:string|null};
+  type RouteRun={key:string;candidates:RouteCandidate[];reason:string|null;attempts:number};
   const [routeRun,setRouteRun]=useState<RouteRun|null>(null);
   const [routeBusy,setRouteBusy]=useState(false);
   const [routeProgress,setRouteProgress]=useState<RouteProgress|null>(null);
@@ -1532,13 +1532,17 @@ export function App() {
   // competing alternative on top until the user confirms replacement.
   const routePreviewWires=routeApplied?undefined:routePreview?.wires;
 
-  const startRouteGeneration=useCallback(()=>{
+  const startRouteGeneration=useCallback((extendBudget=false)=>{
+    if(routeBusy)return;
+    const continuing=extendBudget&&routeRun?.key===routeKey&&
+      !routeApplied&&!routeRun.candidates.some(c=>c.stats.unrouted===0);
+    if(extendBudget&&!continuing)return;
     if(useEditor.getState().editSession){
       setNotice('Accept or discard the active edit mode before autorouting.');
       return;
     }
     if(!isTauri()){
-      setRouteRun({key:routeKey,candidates:[],
+      setRouteRun({key:routeKey,candidates:[],attempts:0,
         reason:'Automatic routing requires the Rust desktop backend.'});
       return;
     }
@@ -1552,12 +1556,19 @@ export function App() {
     const obstacles=componentObstacles(document);
     const settings=routeSettings;
     const {request,missingContacts}=buildNativeRequest(document,settings,obstacles,generation);
-    setRouteRun(null);
+    const priorAttempts=continuing?(routeRun?.attempts??0):0;
+    request.iterationOffset=priorAttempts;
+    if(continuing){
+      setRouteRun(previous=>previous?.key===routeKey
+        ?{...previous,reason:null}:previous);
+    }else{
+      setRouteRun(null);
+      setRouteApplied(null);
+      setRouteSelectedId(null);
+    }
     setRouteOnDisk(false);
-    setRouteApplied(null);
     setRouteBusy(true);
     setRouteProgress(null);
-    setRouteSelectedId(null);
     const key=JSON.stringify([physicalRoutingKey(document),settings]);
     let acceptedCount=0;
     let firstFailure='';
@@ -1574,7 +1585,7 @@ export function App() {
         for(const candidate of entries)
           if(!unique.has(candidate.signature))unique.set(candidate.signature,candidate);
         return {key,candidates:[...unique.values()].sort(compareRouteCandidates).slice(0,10),
-          reason:null};
+          reason:null,attempts:previous?.key===key?previous.attempts:priorAttempts};
       });
       return true;
     };
@@ -1612,20 +1623,22 @@ export function App() {
             :null);
         setRouteRun(previous=>({
           key,candidates:previous?.key===key?previous.candidates:[],
-          reason,
+          reason,attempts:priorAttempts+Math.max(1,output.attempts),
         }));
       }catch(error){
         if(generation===routeGenerationRef.current){
           reportAppEvent('ERROR','rust-autorouting',error);
-          setRouteRun({key,candidates:[],reason:'Native Rust autorouter error: '+
-            (error instanceof Error?error.message:String(error))});
+          setRouteRun(previous=>({key,candidates:continuing&&previous?.key===key
+            ?previous.candidates:[],attempts:priorAttempts,
+            reason:'Native Rust autorouter error: '+
+              (error instanceof Error?error.message:String(error))}));
         }
       }finally{
         for(const release of unlisten)release();
         if(generation===routeGenerationRef.current)setRouteBusy(false);
       }
     })();
-  },[routeSettings,routeKey,setNotice]);
+  },[routeSettings,routeKey,routeRun,routeBusy,routeApplied,setNotice]);
 
   const cancelRouteGeneration=useCallback(()=>{
     ++routeGenerationRef.current;
@@ -1644,7 +1657,8 @@ export function App() {
     routeCacheSaving.current=routeCacheSaving.current.then(async()=>{
       if(epoch!==routeCacheEpoch.current)return;
       await invoke('routing_cache_save',{key:current.key,
-        candidates:current.candidates.slice(0,10),reason:current.reason});
+        candidates:current.candidates.slice(0,10),reason:current.reason,
+        attempts:current.attempts});
       if(epoch!==routeCacheEpoch.current)return;
       setRouteOnDisk(true);
       setRouteRun(existing=>existing===current?null:existing);
@@ -2461,7 +2475,7 @@ export function App() {
                   setContextMenu(null);
                   setComponentMenu({ kind: 'component', id, x, y, source: 'browser' });
                 }} />:<RoutingManagerPanel settings={routeSettings} onChange={setRouteSettings}
-                  onGenerate={startRouteGeneration} busy={routeBusy}
+                  onGenerate={()=>startRouteGeneration()} busy={routeBusy}
                   progress={routeProgress} onCancel={cancelRouteGeneration}
                   nets={netsForBrowser(project).filter(n=>n.kind==='net').map(n=>n.id)}
                   missingModelCount={missingRouteModels}/>}
@@ -2605,7 +2619,11 @@ export function App() {
                 }}/>:<RoutingResultsPanel candidates={rankedRouteCandidates}
                   selectedId={routeSelectedId} appliedId={routeApplied?.candidateId??null}
                   onSelect={selectRoute} onDelete={removeRoute}
-                  onApply={applySelectedRoute} onGenerate={startRouteGeneration}
+                  onApply={applySelectedRoute} onGenerate={()=>startRouteGeneration()}
+                  onAddBudget={()=>startRouteGeneration(true)}
+                  canAddBudget={Boolean(routeRun?.key===routeKey&&!routeBusy&&
+                    !routeApplied&&!rankedRouteCandidates.some(c=>c.stats.unrouted===0))}
+                  budgetSeconds={routeSettings.budgetSeconds}
                   busy={routeBusy} reason={routeRun?.reason??null}
                   progress={routeProgress}/>}
             </div>
