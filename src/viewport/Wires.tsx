@@ -278,8 +278,9 @@ function WireVertex({wire,index,selected,color}:{
 
 /** Copper appears as a real visible metal sleeve. It cannot steal pointer
  * events from the underlying canonical segment or imply an electrical tap. */
-function ExposedCopperSpan({start,end,radius,displayStyle}:{
+function ExposedCopperSpan({start,end,radius,displayStyle,color='#C7894B'}:{
   start:Vec3;end:Vec3;radius:number;displayStyle:AssemblyDisplayStyle;
+  color?:string;
 }){
   const transform=useMemo(()=>{
     const a=new THREE.Vector3(...start),b=new THREE.Vector3(...end);
@@ -293,7 +294,7 @@ function ExposedCopperSpan({start,end,radius,displayStyle}:{
   return <mesh position={transform.center} quaternion={transform.rotation}
     raycast={()=>null} scale={[radius,transform.length,radius]}>
     <cylinderGeometry args={[1,1,1,14]}/>
-    <WireSurfaceMaterial displayStyle={displayStyle} color="#C7894B" metal/>
+    <WireSurfaceMaterial displayStyle={displayStyle} color={color} metal/>
   </mesh>;
 }
 
@@ -720,6 +721,20 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
   const pencilMode=useEditor(state=>state.wireVertexMode);
   const stripMode=useEditor(state=>state.wireStripMode);
   const bridgeMode=useEditor(state=>state.wireBridgeMode);
+  const bridgeFirst=useEditor(state=>state.bridgeFirst);
+  const hoveredHole=useEditor(state=>state.hoveredHole);
+  const bridgePreview=useMemo(()=>{
+    if(!bridgeMode||!bridgeFirst||!hoveredHole)return null;
+    const board=assemblyBoards(project).find(item=>item.id===bridgeFirst.boardId);
+    if(!board||(hoveredHole.boardId??assemblyBoards(project)[0]?.id)!==board.id||
+      (hoveredHole.side??'top')!==bridgeFirst.face||
+      Math.abs(bridgeFirst.hole.column-hoveredHole.column)+
+        Math.abs(bridgeFirst.hole.row-hoveredHole.row)!==1)return null;
+    const a=boardHoleWorld(board,bridgeFirst.hole);
+    const b=boardHoleWorld(board,hoveredHole);
+    const y=bridgeFirst.face==='top'?.06:-board.definition.thicknessMm-.06;
+    return {start:[a[0],y,a[2]] as Vec3,end:[b[0],y,b[2]] as Vec3};
+  },[bridgeMode,bridgeFirst,hoveredHole,project]);
   const hoveredWireInsertion=useEditor(state=>state.hoveredWireInsertion);
   const firstCut=useEditor(state=>state.wireCutFirst);
   const electrical=useMemo(()=>electricalForProject(project),[project]);
@@ -758,6 +773,9 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
 
   return (
     <>
+      {bridgePreview&&<ExposedCopperSpan start={bridgePreview.start}
+        end={bridgePreview.end} radius={.31} displayStyle={displayStyle}
+        color="#E5BE76"/>}
       {/* Persistent cubes must be visible as soon as S inserts a point,
           including while the editor is still in Wiring mode. */}
       {!saveMergeReview&&redundant.map(item=>
