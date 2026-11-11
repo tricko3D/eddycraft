@@ -81,7 +81,7 @@ describe('Rust routing input bridge',()=>{
       start:{...from,face:'bottom' as const},
       end:{kind:'connected' as const,anchor:{...to,face:'bottom' as const}},
       points:[p,[p[0],y,p[2]],[q[0],y,p[2]],[q[0],y,q[2]],q] as [number,number,number][],
-      construction:'insulated'};
+      construction:'insulated' as const};
     const candidate={id:'cross',wires:[wire],signature:'cross-board',score:5,
       stats:{sides:1,levels:1,bends:3,transitions:0,congestion:0,
         length:250,connected:1,unrouted:0},unroutedNets:[]};
