@@ -111,7 +111,7 @@ The user provided `manual.protocad`, an **unfinished manual routing** save, and 
 Grounded observations from the saved JSON:
 
 - One 35-column × 55-row, 2.54 mm pitch, 1.6 mm-thick perfboard, 11 component placements, **16 connected physical wires**, no open wire endpoints, no explicit junction objects.
-- Most wires are short, board-hugging, point-to-point connections around adjacent connector leads: eight are approximately 9.7 mm physical length; one is 188.7 mm and goes around a wide portion of the board perimeter.
+- Most wires are short, board-hugging, point-to-point connections around adjacent connector leads: nine are approximately 9.7 mm physical length; one is 188.7 mm and goes around a wide portion of the board perimeter.
 - The long manual perimeter path, wire ID prefix `275de43f`, runs from hole **(32,44)** to hole **(2,4)**. It uses 187.96 mm of horizontal travel, versus 177.8 mm Manhattan distance, only ~6% extra despite navigating around the circuit. Its intermediate Y coordinate is **−2.05 mm**.
 - The other 15 manually routed wires use **−2.686 mm** for their normal horizontal spans. Their endpoints are at **−1.66 mm**. This elevation discrepancy merits checking against the manual editor's snapping/level model, but **does not by itself establish invalid geometry**.
 - All 16 saved wires have declared connected hole endpoints. Thus the screenshot alone cannot establish whether an apparently floating/clipped conductor is a persisted open endpoint, a preview/rendering occlusion problem, a camera/board layer visibility problem, or transient in-editor state. Investigate with the original project and viewport state, not a guessed visual diagnosis.
