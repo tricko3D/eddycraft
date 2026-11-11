@@ -1,0 +1,547 @@
+//! Standalone physical routing engine. No desktop, renderer or JavaScript search.
+mod geometry;
+mod search;
+mod types;
+use geometry::*;
+use search::*;
+use serde_json::json;
+use std::{
+    cmp::Ordering,
+    collections::HashSet,
+    sync::{
+        atomic::{AtomicU64, AtomicUsize, Ordering as AO},
+        Arc, Mutex,
+    },
+    time::{Duration, Instant},
+};
+pub use types::*;
+pub const ENGINE_VERSION: &str = "p7-rebuild-1";
+#[derive(Clone)]
+pub enum Event {
+    Progress(Progress),
+    Candidate(Candidate),
+}
+
+fn requested(input: &Request) -> usize {
+    input
+        .nets
+        .iter()
+        .map(|n| n.groups.len().saturating_sub(1))
+        .sum()
+}
+pub fn compare_candidates(a: &Candidate, b: &Candidate) -> Ordering {
+    a.stats
+        .unrouted
+        .cmp(&b.stats.unrouted)
+        .then(a.stats.peak_level.cmp(&b.stats.peak_level))
+        .then(a.stats.raised_distance.total_cmp(&b.stats.raised_distance))
+        .then(a.stats.raised_segments.cmp(&b.stats.raised_segments))
+        .then(a.score.total_cmp(&b.score))
+}
+fn assess(input: &Request, grid: &Grid, routes: &[Routed], id: u64) -> Candidate {
+    let mut stats = Stats::default();
+    let mut missing = Vec::new();
+    for (net, n) in input.nets.iter().enumerate() {
+        let mut parent = (0..n.groups.len()).collect::<Vec<_>>();
+        for r in routes.iter().filter(|r| r.net == net) {
+            let a = root(&parent, r.a);
+            let b = root(&parent, r.b);
+            parent[b] = a;
+        }
+        let left = (0..parent.len())
+            .map(|i| root(&parent, i))
+            .collect::<HashSet<_>>()
+            .len()
+            .saturating_sub(1);
+        stats.unrouted += left;
+        if left > 0 {
+            missing.push(n.id.clone())
+        }
+    }
+    stats.connected = requested(input) - stats.unrouted;
+    let mut sides = HashSet::new();
+    let thickness = input
+        .boards
+        .iter()
+        .map(|b| b.thickness_mm)
+        .fold(0., f64::max);
+    for r in routes {
+        let w = &r.wire;
+        sides.insert(w.start.face);
+        stats.bends += w.points.len().saturating_sub(2);
+        for p in w.points.windows(2) {
+            let length = distance(p[0], p[1]);
+            stats.length += length;
+            if w.solder_bridge_start.is_some() {
+                continue;
+            }
+            let height = if w.start.face == Face::Top {
+                p[0][1].max(p[1][1]) - 0.06
+            } else {
+                -p[0][1].min(p[1][1]) - thickness - 0.06
+            };
+            let level = ((height - grid.base) / grid.step).round().max(0.) as usize;
+            stats.peak_level = stats.peak_level.max(level);
+            if level > 0 {
+                stats.raised_distance += length;
+                stats.raised_segments += 1;
+            }
+        }
+    }
+    stats.sides = sides.len();
+    stats.levels = if routes.is_empty() {
+        0
+    } else {
+        stats.peak_level + 1
+    };
+    // A through-hole shared by wires on opposite faces is an explicit joint.
+    let mut sites = std::collections::HashMap::<(String, Hole), HashSet<Face>>::new();
+    for r in routes {
+        for a in r.wire.anchors() {
+            sites
+                .entry((a.board_id.clone(), a.hole.clone()))
+                .or_default()
+                .insert(a.face);
+        }
+    }
+    stats.transitions = sites.values().filter(|s| s.len() > 1).count();
+    let score = stats.length
+        + stats.bends as f64 * 2.
+        + stats.transitions as f64 * 8.
+        + stats.sides.saturating_sub(1) as f64 * 4.;
+    let mut shapes = routes
+        .iter()
+        .map(|r| format!("{}:{:?}:{:?}", r.net, r.wire.start.face, r.wire.points))
+        .collect::<Vec<_>>();
+    shapes.sort();
+    Candidate {
+        id: format!("new-{id}"),
+        wires: routes.iter().map(|r| r.wire.clone()).collect(),
+        stats,
+        score,
+        unrouted_nets: missing,
+        signature: shapes.join("|"),
+    }
+}
+/// Level expansion is based on the shared wall clock, never on whether a
+/// particularly slow topology attempt happens to finish.
+fn stage(elapsed: f64, budget: f64, flat: f64, max: usize) -> (usize, f64) {
+    let flat_end = budget * flat.clamp(10., 90.) / 100.;
+    if max <= 1 {
+        return (1, budget);
+    }
+    if elapsed < flat_end {
+        return (1, flat_end);
+    }
+    let slice = (budget - flat_end) / (max - 1) as f64;
+    let step = ((elapsed - flat_end) / slice).floor() as usize;
+    (
+        (step + 2).min(max),
+        (flat_end + slice * (step + 1) as f64).min(budget),
+    )
+}
+fn invalid(input: &Request) -> Option<String> {
+    let s = &input.settings;
+    if input.boards.is_empty() {
+        return Some("No boards.".into());
+    }
+    if ![
+        s.diameter_mm,
+        s.clearance_mm,
+        s.maximum_height_mm,
+        s.flat_search_effort,
+        s.congestion_avoidance,
+        s.detour_tolerance,
+    ]
+    .iter()
+    .all(|n| n.is_finite())
+        || s.diameter_mm <= 0.
+        || s.clearance_mm < 0.
+        || s.max_levels == 0
+        || s.maximum_height_mm <= 0.
+    {
+        return Some("Invalid physical routing settings.".into());
+    }
+    for b in &input.boards {
+        if b.columns == 0
+            || b.rows == 0
+            || b.columns > 2000
+            || b.rows > 2000
+            || ![
+                b.pitch_mm,
+                b.thickness_mm,
+                b.hole_radius_mm,
+                b.width_mm,
+                b.depth_mm,
+                b.position_mm[0],
+                b.position_mm[1],
+            ]
+            .iter()
+            .all(|n| n.is_finite())
+            || b.pitch_mm <= 0.
+            || b.thickness_mm <= 0.
+            || b.width_mm <= 0.
+            || b.depth_mm <= 0.
+        {
+            return Some("Invalid board geometry.".into());
+        }
+    }
+    if input.obstacles.iter().any(|b| {
+        (0..3).any(|k| {
+            !b.min[k].is_finite()
+                || !b.max[k].is_finite()
+                || b.min[k] > b.max[k]
+                || b.max[k] - b.min[k] > 10000.
+        })
+    }) {
+        return Some("Invalid component obstacle.".into());
+    }
+    None
+}
+fn empty(reason: String) -> ResultSet {
+    ResultSet {
+        candidates: vec![],
+        missing_contacts: vec![],
+        limited: true,
+        reason: Some(reason),
+        attempts: 0,
+        expanded_nodes: 0,
+        route_probes: 0,
+        ripup_attempts: 0,
+        ripup_successes: 0,
+        provisional_conflicts: 0,
+        diagnostics: json!({"engineVersion":ENGINE_VERSION}),
+    }
+}
+
+pub fn solve(
+    input: Request,
+    token: Arc<AtomicU64>,
+    run_id: u64,
+    emit: impl Fn(Event) + Sync,
+) -> ResultSet {
+    if let Some(reason) = invalid(&input) {
+        return empty(reason);
+    }
+    if requested(&input) == 0 {
+        return empty("No disconnected physical groups in scope.".into());
+    }
+    let start = Instant::now();
+    let budget = input.settings.budget_seconds.clamp(1, 3600) as f64;
+    let deadline = start + Duration::from_secs_f64(budget);
+    let obstacles = Obstacles::new(&input.obstacles);
+    let top = Mutex::new(Vec::<Candidate>::new());
+    let traces = Mutex::new(Vec::new());
+    let nodes = Arc::new(AtomicU64::new(0));
+    let probes = Arc::new(AtomicU64::new(0));
+    let passes = AtomicU64::new(0);
+    let ripups = AtomicU64::new(0);
+    let repairs = AtomicU64::new(0);
+    let conflict_count = AtomicUsize::new(0);
+    let finished = AtomicUsize::new(0);
+    let workers = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(1)
+        .min(4);
+    let grid = match Grid::new(&input) {
+        Ok(g) => g,
+        Err(e) => return empty(e),
+    };
+    let max_levels = grid.layers.iter().map(|l| l.1 + 1).max().unwrap_or(1);
+    let grid_points = grid.len();
+    drop(grid);
+    std::thread::scope(|scope| {
+        for worker in 0..workers {
+            let input = &input;
+            let obstacles = &obstacles;
+            let top = &top;
+            let traces = &traces;
+            let finished = &finished;
+            let passes = &passes;
+            let ripups = &ripups;
+            let repairs = &repairs;
+            let conflict_count = &conflict_count;
+            let token = token.clone();
+            let nodes = nodes.clone();
+            let probes = probes.clone();
+            scope.spawn(move||{
+                let mut grid=Grid::new(input).unwrap();let mut memory=SearchMemory::new(&grid);
+                let mut history=vec![0.;grid.len()];let mut routes=Vec::<Routed>::new();let mut iteration=0u64;
+                let mut last_level=0;let mut rejected=Vec::new();let mut stage_log=Vec::new();
+                while token.load(AO::Relaxed)==run_id&&Instant::now()<deadline {
+                    let elapsed=start.elapsed().as_secs_f64();let(levels,end)=stage(elapsed,budget,input.settings.flat_search_effort,max_levels);
+                    if levels!=last_level {stage_log.push(json!({"levels":levels,"elapsedSeconds":elapsed}));last_level=levels;}
+                    // Diversified restarts revisit flat arrangements after expansion.
+                    let allowed=if iteration>0&&iteration%5==4 {1}else{levels};
+                    let stage_deadline=start+Duration::from_secs_f64(end);
+                    if iteration%7==0||allowed<levels {routes.clear();history.iter_mut().for_each(|v|*v*=0.35);}
+                    let mut order=(0..input.nets.len()).collect::<Vec<_>>();
+                    order.sort_by_key(|&n|{
+                        let count=input.nets[n].groups.len();
+                        if (iteration+worker as u64)%2==0{usize::MAX-count}else{count}
+                    });
+                    let count=order.len();order.rotate_left((worker*7+iteration as usize*3)%count.max(1));
+                    let pressure=1.+input.settings.congestion_avoidance.clamp(0.,100.)*0.08+iteration.min(15) as f64*1.2;
+                    for net in order {
+                        if Instant::now()>=stage_deadline||token.load(AO::Relaxed)!=run_id{break}
+                        let old=routes.iter().filter(|r|r.net==net).count();
+                        if old>0{ripups.fetch_add(old as u64,AO::Relaxed);}
+                        routes.retain(|r|r.net!=net);
+                        // Fair per-net slices: difficult early nets cannot consume
+                        // the entire stage before later nets receive a search.
+                        let slice=(budget/input.nets.len().max(1) as f64/4.).clamp(0.08,0.8);
+                        let control=SearchControl{token:token.clone(),run_id,deadline:stage_deadline.min(Instant::now()+Duration::from_secs_f64(slice)),nodes:nodes.clone(),probes:probes.clone()};
+                        let seed=iteration*workers as u64+worker as u64;
+                        let added=route_net(input,obstacles,&mut grid,&mut memory,net,&routes,&history,pressure,allowed,seed,&control,false);
+                        if old>0&&!added.is_empty(){repairs.fetch_add(1,AO::Relaxed);}
+                        routes.extend(added);
+                    }
+                    // Negotiate only real physical conflicts, not intended shared
+                    // solder pads. Provisional overlaps never reach the UI.
+                    let mut conflicts=vec![0usize;routes.len()];
+                    for a in 0..routes.len(){for b in a+1..routes.len(){
+                        if wires_conflict(&input.boards,&routes[a].wire,&routes[b].wire,input.settings.clearance_mm){
+                            conflicts[a]+=1;conflicts[b]+=1;
+                            let common=routes[a].nodes.iter().filter(|v|routes[b].nodes.binary_search(v).is_ok()).copied().collect::<Vec<_>>();
+                            if common.is_empty(){for &v in routes[a].nodes.iter().chain(routes[b].nodes.iter()){history[v]=(history[v]+0.5).min(200.);}}
+                            else{for v in common{history[v]=(history[v]+2.+input.settings.congestion_avoidance*0.03).min(200.);}}
+                        }
+                    }}
+                    conflict_count.store(conflicts.iter().sum::<usize>()/2,AO::Relaxed);
+                    let mut order=(0..routes.len()).collect::<Vec<_>>();order.sort_by_key(|&i|conflicts[i]);
+                    let mut legal=Vec::<Routed>::new();let mut occupied=input.existing_wires.clone();
+                    for i in order {
+                        match valid_wire(input,obstacles,&routes[i].wire,&occupied) {
+                            Ok(())=>{occupied.push(routes[i].wire.clone());legal.push(routes[i].clone());},
+                            Err(reason)=>{if rejected.len()<200{rejected.push(json!({"net":input.nets[routes[i].net].id,"wireId":routes[i].wire.id,"reason":reason}));}}
+                        }
+                    }
+                    // Fill legal holes with hard occupancy, preserving the full
+                    // exploratory plan for the next negotiated pass.
+                    if Instant::now()<stage_deadline {
+                        for net in 0..input.nets.len(){
+                            if Instant::now()>=stage_deadline{break}
+                            let control=SearchControl{token:token.clone(),run_id,deadline:stage_deadline.min(Instant::now()+Duration::from_millis(60)),nodes:nodes.clone(),probes:probes.clone()};
+                            let added=route_net(input,obstacles,&mut grid,&mut memory,net,&legal,&history,pressure,allowed,1_000_000+iteration*workers as u64+worker as u64,&control,true);
+                            legal.extend(added);
+                        }
+                    }
+                    let candidate=assess(input,&grid,&legal,(iteration*workers as u64)+worker as u64);
+                    if candidate.stats.connected>0 {
+                        let mut list=top.lock().unwrap();
+                        if !list.iter().any(|c|c.signature==candidate.signature){list.push(candidate);list.sort_by(compare_candidates);list.truncate(input.settings.alternatives.clamp(1,10));}
+                    }
+                    passes.fetch_add(1,AO::Relaxed);iteration+=1;
+                }
+                traces.lock().unwrap().push(json!({"worker":worker,"passes":iteration,"stages":stage_log,"rejectionSamples":rejected}));
+                finished.fetch_add(1,AO::Release);
+            });
+        }
+        let mut sent = HashSet::new();
+        while finished.load(AO::Acquire) < workers {
+            let candidates = top.lock().unwrap().clone();
+            if let Some(c) = candidates.first() {
+                if sent.insert(c.signature.clone()) {
+                    emit(Event::Candidate(c.clone()));
+                }
+            }
+            let (levels, _) = stage(
+                start.elapsed().as_secs_f64(),
+                budget,
+                input.settings.flat_search_effort,
+                max_levels,
+            );
+            emit(Event::Progress(Progress {
+                phase: "searching",
+                completed_attempts: passes.load(AO::Relaxed),
+                total_attempts: 0,
+                current_link: candidates.first().map(|c| c.stats.connected).unwrap_or(0),
+                total_links: requested(&input),
+                net_id: None,
+                candidates_found: candidates.len(),
+                expanded_nodes: nodes.load(AO::Relaxed),
+                route_probes: probes.load(AO::Relaxed),
+                elapsed_ms: start.elapsed().as_millis() as u64,
+                budget_ms: (budget * 1000.) as u64,
+                stage_levels: levels,
+                provisional_conflicts: conflict_count.load(AO::Relaxed),
+            }));
+            std::thread::sleep(Duration::from_millis(250));
+        }
+    });
+    let candidates = top.into_inner().unwrap();
+    let complete = candidates.first().is_some_and(|c| c.stats.unrouted == 0);
+    let cancelled = token.load(AO::Relaxed) != run_id;
+    let reason = if cancelled {
+        Some("Search cancelled; retained verified partial results.".into())
+    } else if complete {
+        None
+    } else {
+        Some("Time budget ended with unresolved physical connections.".into())
+    };
+    ResultSet {
+        candidates,
+        missing_contacts: vec![],
+        limited: !complete,
+        reason,
+        attempts: passes.load(AO::Relaxed),
+        expanded_nodes: nodes.load(AO::Relaxed),
+        route_probes: probes.load(AO::Relaxed),
+        ripup_attempts: ripups.load(AO::Relaxed),
+        ripup_successes: repairs.load(AO::Relaxed),
+        provisional_conflicts: conflict_count.load(AO::Relaxed),
+        diagnostics: json!({"engineVersion":ENGINE_VERSION,"elapsedSeconds":start.elapsed().as_secs_f64(),"workers":workers,"gridPoints":grid_points,"cancelled":cancelled,"workerReports":traces.into_inner().unwrap(),"scope":"native geometry checks; editor independently validates candidates"}),
+    }
+}
+
+pub fn diagnose(input: &Request, candidate: &Candidate) -> serde_json::Value {
+    let obstacles = Obstacles::new(&input.obstacles);
+    let mut occupied = input.existing_wires.clone();
+    let mut issues = Vec::new();
+    for w in &candidate.wires {
+        match valid_wire(input, &obstacles, w, &occupied) {
+            Ok(()) => occupied.push(w.clone()),
+            Err(reason) => issues.push(json!({"wireId":w.id,"reason":reason})),
+        }
+    }
+    json!({"engineVersion":ENGINE_VERSION,"candidate":candidate,"nativeValidationFailures":issues})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn fixture() -> Request {
+        Request {
+            request_id: 1,
+            boards: vec![Board {
+                id: "b".into(),
+                columns: 10,
+                rows: 10,
+                pitch_mm: 2.54,
+                thickness_mm: 1.6,
+                hole_radius_mm: 0.5,
+                width_mm: 28.,
+                depth_mm: 28.,
+                position_mm: [0., 0.],
+                rotation_quarter_turns: 0,
+            }],
+            nets: vec![],
+            existing_wires: vec![],
+            obstacles: vec![],
+            pin_pads: vec![],
+            settings: Settings {
+                side: "bottom".into(),
+                max_levels: 2,
+                maximum_height_mm: 5.,
+                diameter_mm: 0.54,
+                clearance_mm: 0.12,
+                alternatives: 10,
+                budget_seconds: 1,
+                congestion_avoidance: 70.,
+                detour_tolerance: 70.,
+                flat_search_effort: 60.,
+            },
+        }
+    }
+    fn a(x: usize, z: usize) -> Anchor {
+        Anchor {
+            board_id: "b".into(),
+            hole: Hole { column: x, row: z },
+            face: Face::Bottom,
+        }
+    }
+    #[test]
+    fn three_parallel_low_routes_are_complete_and_physically_valid() {
+        let mut input = fixture();
+        input.settings.max_levels = 1;
+        for i in 0..3 {
+            input.nets.push(Net {
+                id: format!("n{i}"),
+                groups: vec![vec![a(1, i + 2)], vec![a(8, i + 2)]],
+            });
+        }
+        let before = serde_json::to_string(&input).unwrap();
+        let result = solve(input.clone(), Arc::new(AtomicU64::new(1)), 1, |_| {});
+        let best = &result.candidates[0];
+        assert_eq!(best.stats.connected, 3);
+        assert_eq!(best.stats.unrouted, 0);
+        assert_eq!(best.stats.peak_level, 0);
+        assert_eq!(
+            diagnose(&input, best)["nativeValidationFailures"]
+                .as_array()
+                .unwrap()
+                .len(),
+            0
+        );
+        assert_eq!(before, serde_json::to_string(&input).unwrap());
+    }
+    #[test]
+    fn fixed_manual_wire_is_preserved_and_avoided() {
+        let mut input = fixture();
+        let from = a(4, 2);
+        let to = a(4, 7);
+        let p = anchor_point(&input.boards, &from).unwrap();
+        let q = anchor_point(&input.boards, &to).unwrap();
+        let manual = Wire {
+            id: "manual".into(),
+            diameter_mm: 0.54,
+            start: from,
+            end: Endpoint::Connected { anchor: to },
+            points: vec![p, [p[0], -2.05, p[2]], [q[0], -2.05, q[2]], q],
+            construction: None,
+            solder_bridge_start: None,
+        };
+        input.existing_wires.push(manual);
+        input.nets.push(Net {
+            id: "signal".into(),
+            groups: vec![vec![a(1, 4)], vec![a(8, 4)]],
+        });
+        let result = solve(input.clone(), Arc::new(AtomicU64::new(1)), 1, |_| {});
+        let best = &result.candidates[0];
+        assert_eq!(best.stats.connected, 1);
+        assert!(best.wires.iter().all(|w| w.id != "manual"));
+        assert!(diagnose(&input, best)["nativeValidationFailures"]
+            .as_array()
+            .unwrap()
+            .is_empty());
+    }
+    #[test]
+    fn clock_opens_one_level_at_a_time() {
+        assert_eq!(stage(0., 90., 60., 4).0, 1);
+        assert_eq!(stage(54., 90., 60., 4).0, 2);
+        assert_eq!(stage(66., 90., 60., 4).0, 3);
+        assert_eq!(stage(78., 90., 60., 4).0, 4);
+    }
+    #[test]
+    fn already_cancelled_run_returns_without_search() {
+        let mut input = fixture();
+        input.nets.push(Net {
+            id: "n".into(),
+            groups: vec![vec![a(1, 1)], vec![a(8, 8)]],
+        });
+        let result = solve(input, Arc::new(AtomicU64::new(2)), 1, |_| {});
+        assert_eq!(result.expanded_nodes, 0);
+        assert!(result.candidates.is_empty());
+        assert_eq!(result.diagnostics["cancelled"], true);
+    }
+    #[test]
+    fn diagonal_or_undeclared_board_contacts_are_rejected() {
+        let input = fixture();
+        let start = a(1, 1);
+        let end = a(8, 8);
+        let p = anchor_point(&input.boards, &start).unwrap();
+        let q = anchor_point(&input.boards, &end).unwrap();
+        let mut w = Wire {
+            id: "bad".into(),
+            diameter_mm: 0.54,
+            start,
+            end: Endpoint::Connected { anchor: end },
+            points: vec![p, q],
+            construction: None,
+            solder_bridge_start: None,
+        };
+        assert!(valid_wire(&input, &Obstacles::new(&[]), &w, &[]).is_err());
+        w.points = vec![p, [p[0], 0., p[2]], [q[0], 0., p[2]], [q[0], 0., q[2]], q];
+        assert!(valid_wire(&input, &Obstacles::new(&[]), &w, &[]).is_err());
+    }
+}

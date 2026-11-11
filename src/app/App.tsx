@@ -45,10 +45,11 @@ import { DiagnosticsStatusBar } from './DiagnosticsStatusBar';
 import {ElectricalInspector} from './ElectricalInspector';
 import {RoutingManagerPanel,RoutingResultsPanel} from '../routing/RoutingPanels';
 import {DEFAULT_ROUTE_SETTINGS,physicalRoutingKey,
-  candidateValid,type RouteCandidate,type RouteSettings,
+  candidateValid,compareRouteCandidates,type RouteCandidate,type RouteSettings,
   type RouteProgress} from '../routing/routing-model';
-import {buildNativeRequest,reviewNativeCandidate,type NativeResult} from '../routing/native-autorouter';
+import {buildNativeRequest,reviewNativeCandidate,type NativeResult,type NativeCandidateReview} from '../routing/native-autorouter';
 import {componentObstacles} from '../wiring/editor/component-obstacles';
+import {captureRoutingRun,sessionReport,type RoutingTestRun} from '../routing/test-session';
 import {SaveMergeReviewDialog} from './SaveMergeReviewDialog';
 import {DiscardChangesDialog} from './DiscardChangesDialog';
 import {requiresDiscardConfirmation} from './discard-confirmation';
@@ -1490,15 +1491,21 @@ export function App() {
   const [routeSelectedId,setRouteSelectedId]=useState<string|null>(null);
   const [routeCommandConfirm,setRouteCommandConfirm]=useState<CommandId|'contextual-w'|null>(null);
   const routeGenerationRef=useRef(0);
+  const routeTestRuns=useRef<RoutingTestRun[]>([]);
+  const [routeTestNotes,setRouteTestNotes]=useState('');
+  const [routeExportBusy,setRouteExportBusy]=useState(false);
   const [routeDiagnosticsBusy,setRouteDiagnosticsBusy]=useState(false);
   useEffect(()=>()=>{
     if(isTauri())void invoke('cancel_autorouter').catch(()=>undefined);
   },[]);
   const bypassRouteConfirmationRef=useRef(false);
   const rankedRouteCandidates=useMemo(
-    ()=>[...(routeRun?.candidates??[])].sort((a,b)=>
-      a.stats.unrouted-b.stats.unrouted||a.score-b.score),
+    ()=>[...(routeRun?.candidates??[])].sort(compareRouteCandidates),
     [routeRun]);
+  useEffect(()=>{
+    setRouteSelectedId(current=>rankedRouteCandidates.some(c=>c.id===current)
+      ?current:rankedRouteCandidates[0]?.id??null);
+  },[rankedRouteCandidates]);
   const activeRoute=routeRun?.key===routeKey
     ?rankedRouteCandidates.find(c=>c.id===routeSelectedId)??null:null;
   const routePreviewValid=useMemo(()=>Boolean(activeRoute&&
@@ -1520,15 +1527,32 @@ export function App() {
     const settings=routeSettings;
     const generation=++routeGenerationRef.current;
     const {request,missingContacts}=buildNativeRequest(document,settings,obstacles,generation);
+    const modelReadiness=(document.placements??[]).map(placement=>{
+      const component=document.kicad?.components.find(c=>c.id===placement.componentId);
+      const record=component?useModelAssets.getState().records[component.footprint]:undefined;
+      return {componentId:placement.componentId,reference:component?.reference,
+        footprint:component?.footprint,status:record?.status??'unavailable',
+        parts:record?.parts.map(p=>({index:p.index,cacheKey:p.cacheKey}))??[],
+        errors:record?.errors??[]};
+    });
+    const testRun=captureRoutingRun(document,settings,request,missingContacts,modelReadiness);
+    routeTestRuns.current.push(testRun);
+    void invoke('routing_build_info').then(info=>{testRun.buildInfo=info;}).catch(()=>undefined);
+    setRouteRun(null);
     setRouteBusy(true);
     setRouteProgress(null);
     setRouteSelectedId(null);
-    const key=physicalRoutingKey(document);
+    const key=JSON.stringify([physicalRoutingKey(document),settings]);
     const reviewedSignatures=new Set<string>();
+    const candidateReviews=new Map<string,NativeCandidateReview>();
     let rejectedCount=0;
     const rejectedExamples:string[]=[];
     const ingest=(incoming:RouteCandidate)=>{
-      const review=reviewNativeCandidate(document,settings,incoming,obstacles);
+      const review=candidateReviews.get(incoming.signature)??
+        reviewNativeCandidate(document,settings,incoming,obstacles);
+      candidateReviews.set(incoming.signature,review);
+      if(!testRun.candidates.some(c=>c.native.signature===incoming.signature))
+        testRun.candidates.push({native:incoming,review});
       if(!reviewedSignatures.has(incoming.signature)){
         reviewedSignatures.add(incoming.signature);
         rejectedCount+=review.rejected.length;
@@ -1545,7 +1569,7 @@ export function App() {
         for(const candidate of entries)
           if(!unique.has(candidate.signature))unique.set(candidate.signature,candidate);
         const candidates=[...unique.values()]
-          .sort((a,b)=>a.stats.unrouted-b.stats.unrouted||a.score-b.score)
+          .sort(compareRouteCandidates)
           .slice(0,10);
         return {key,candidates,reason:null};
       });
@@ -1559,6 +1583,7 @@ export function App() {
           'routing:native-progress',event=>{
             if(generation!==routeGenerationRef.current||
               event.payload.requestId!==generation)return;
+            testRun.progress.push(event.payload.progress);
             setRouteProgress(event.payload.progress);
           });
         unlisten.push(offProgress);
@@ -1571,8 +1596,18 @@ export function App() {
         unlisten.push(offCandidate);
         if(generation!==routeGenerationRef.current)return;
         const output=await invoke<NativeResult>('run_autorouter',{input:request});
+        testRun.nativeResult=output;
+        testRun.finishedAt=new Date().toISOString();
+        if(testRun.status==='running')testRun.status='completed';
         if(generation!==routeGenerationRef.current)return;
-        const accepted=output.candidates.map(ingest).filter(Boolean);
+        const accepted:RouteCandidate[]=[];
+        for(const candidate of output.candidates){
+          if(generation!==routeGenerationRef.current)break;
+          const valid=ingest(candidate);
+          if(valid)accepted.push(valid);
+          await new Promise<void>(resolve=>window.requestAnimationFrame(()=>resolve()));
+        }
+        if(generation!==routeGenerationRef.current)return;
         const safetyReason=output.candidates.length&&!accepted.length
           ?'Rust produced '+output.candidates.length+' plans, but none provided a validated electrical improvement.'+
             (rejectedExamples.length?' First failure: '+rejectedExamples[0]:'')
@@ -1592,6 +1627,8 @@ export function App() {
             ' failed editor validation. Invalid wires were excluded. See routing results.');
         }
       }catch(error){
+        testRun.error=error instanceof Error?error.message:String(error);
+        testRun.status='failed';testRun.finishedAt=new Date().toISOString();
         if(generation===routeGenerationRef.current){
           reportAppEvent('ERROR','rust-autorouting',error);
           setRouteRun({key,candidates:[],
@@ -1605,11 +1642,39 @@ export function App() {
     })();
   },[routeSettings,routeKey,setNotice]);
   const cancelRouteGeneration=useCallback(()=>{
+    const run=routeTestRuns.current.find(r=>r.id===routeGenerationRef.current);
+    if(run){run.status='cancelled';run.finishedAt=new Date().toISOString();}
     ++routeGenerationRef.current;
     if(isTauri())void invoke('cancel_autorouter').catch(error=>
       reportAppEvent('ERROR','rust-autorouting-cancel',error));
     setRouteBusy(false);
   },[]);
+  const exportRoutingSession=useCallback(()=>{
+    setRouteExportBusy(true);
+    void (async()=>{
+      try{
+        const current=useEditor.getState().document;
+        const report=sessionReport(routeTestRuns.current,routeTestNotes,current,routeSelectedId);
+        // Export also works before a run, after failure and with zero candidates.
+        const {request,missingContacts}=buildNativeRequest(current,routeSettings,
+          componentObstacles(current),routeGenerationRef.current);
+        const contents=JSON.stringify({...report,currentInput:{benchmarkRequest:request,missingContacts}},null,2);
+        const filename='protocad-routing-session-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json';
+        if(isTauri()){
+          const path=await save({title:'Export routing test session',defaultPath:filename,
+            filters:[{name:'Routing test session',extensions:['json']}]});
+          if(!path)return;
+          await invoke('save_routing_session',{path,contents});
+        }else{
+          const url=URL.createObjectURL(new Blob([contents],{type:'application/json'}));
+          const link=window.document.createElement('a');link.href=url;link.download=filename;
+          link.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+        }
+        setNotice('Test session exported. Attach the JSON file with your feedback.');
+      }catch(error){setNotice('Session export failed: '+String(error));}
+      finally{setRouteExportBusy(false);}
+    })();
+  },[routeTestNotes,routeSelectedId,routeSettings,setNotice]);
   const copyRoutingBenchmarkInput=useCallback(()=>{
     const current=useEditor.getState().document;
     const {request,missingContacts}=buildNativeRequest(current,routeSettings,
@@ -2456,6 +2521,8 @@ export function App() {
                   setComponentMenu({ kind: 'component', id, x, y, source: 'browser' });
                 }} />:<RoutingManagerPanel settings={routeSettings} onChange={setRouteSettings}
                   onGenerate={startRouteGeneration} onBenchmarkInput={copyRoutingBenchmarkInput}
+                  onExportSession={exportRoutingSession} exportBusy={routeExportBusy}
+                  testNotes={routeTestNotes} onTestNotes={setRouteTestNotes}
                    busy={routeBusy}
                   progress={routeProgress} onCancel={cancelRouteGeneration}
                   nets={netsForBrowser(project).filter(n=>n.kind==='net').map(n=>n.id)}
@@ -2790,3 +2857,4 @@ export function App() {
     </div>
   );
 }
+

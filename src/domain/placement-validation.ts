@@ -197,7 +197,7 @@ export function validatePlacement(
       if (!nearest) {
         warnings.push(`Pad ${label} lies outside drilled board holes`);
       } else if (!attachment) {
-        warnings.push(`Pad ${label} does not align to a hole (lead bend exceeds ${MAX_LEAD_BEND_MM} mm or drill is too large)`);
+        warnings.push(`Pad ${label} does not align to a hole (lead bend exceeds ${MAX_LEAD_BEND_MM} mm along a board axis or drill is too large)`);
       } else {
         if (attachment.offsetMm>STRAIGHT_LEAD_TOLERANCE_MM)
           warnings.push(`Pad ${label} needs a ${attachment.offsetMm.toFixed(2)} mm bent lead to reach its hole`);
@@ -239,3 +239,4 @@ export function validatePlacement(
   }
   return { errors:[...new Set(errors)], warnings:[...new Set(warnings)], canPlace:errors.length===0 };
 }
+

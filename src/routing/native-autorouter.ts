@@ -33,6 +33,7 @@ export interface NativeResult{
   limited:boolean;
   reason?:string|null;
   attempts:number;
+  diagnostics?:unknown;
 }
 const address=(a:WireAnchor)=>a.boardId+':'+a.hole.column+':'+a.hole.row;
 function pushAnchor(group:Map<string,WireAnchor>,anchor:WireAnchor){
@@ -141,7 +142,7 @@ export function reviewNativeCandidate(document:ProjectDocument,
   if(candidateValid(document,candidate,obstacles)){
     const resulting=analyzeElectrical({...document,wires:occupied.concat(candidate.wires)});
     const remaining=resulting.airwires.filter(a=>selected(a.netId));
-    if(remaining.length>original)return {accepted:null,rejected,originalWires};
+    if(remaining.length>=original)return {accepted:null,rejected,originalWires};
     return {accepted:{...candidate,stats:{...candidate.stats,
       connected:original-remaining.length,unrouted:remaining.length},
       unroutedNets:[...new Set(remaining.map(a=>a.netId))]},
@@ -154,7 +155,7 @@ export function reviewNativeCandidate(document:ProjectDocument,
     if(seen.has(wire.id))reasons.push('duplicate-wire-id');
     if(!reasons.length){
       const collisions=validateWireProposal(document,wire,occupied,obstacles);
-      for(const collision of collisions.slice(0,5)){
+      for(const collision of collisions){
         reasons.push(collision.code+' segment '+collision.index+
           (collision.otherWireId?' vs '+collision.otherWireId:'')+
           (collision.componentId?' vs component '+collision.componentId:''));
@@ -184,13 +185,20 @@ export function reviewNativeCandidate(document:ProjectDocument,
       p[1]-w.points[i][1],p[2]-w.points[i][2]),0),0);
   const bends=kept.reduce((sum,w)=>sum+Math.max(0,w.points.length-2),0);
   const sides=new Set(kept.map(w=>w.start.face)).size;
-  const levelMap=new Map<string,Set<number>>();
+  let peakLevel=0,raisedDistance=0,raisedSegments=0;
+  const thickness=Math.max(0,...assemblyBoards(document).map(b=>b.definition.thicknessMm));
+  const clearance=Math.max(.1,settings.clearanceMm);
   const terminalFaces=new Map<string,Set<string>>();
   for(const wire of kept){
-    let heights=levelMap.get(wire.start.face);
-    if(!heights){heights=new Set();levelMap.set(wire.start.face,heights);}
-    for(const point of wire.points.slice(1,-1))
-      heights.add(Math.round(point[1]*100));
+    if(!wire.solderBridgeStart)for(let i=1;i<wire.points.length;i++){
+      const a=wire.points[i-1],b=wire.points[i];
+      const height=wire.start.face==='top'?Math.max(a[1],b[1])-.06:
+        -Math.min(a[1],b[1])-thickness-.06;
+      const level=Math.max(0,Math.round((height-wire.diameterMm/2-clearance)/
+        (wire.diameterMm+2*clearance)));
+      peakLevel=Math.max(peakLevel,level);
+      if(level>0){raisedDistance+=Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2]);raisedSegments++;}
+    }
     const anchors=[wire.start,
       ...(wire.end.kind==='connected'?[wire.end.anchor]:[]),
       ...(wire.solderBridgeStart?[wire.solderBridgeStart]:[])];
@@ -200,12 +208,11 @@ export function reviewNativeCandidate(document:ProjectDocument,
       faces.add(wire.start.face);terminalFaces.set(address,faces);
     }
   }
-  const levels=Math.max(0,...[...levelMap.values()].map(set=>set.size));
+  const levels=kept.length?peakLevel+1:0;
   const transitions=[...terminalFaces.values()].filter(set=>set.size>1).length;
   const stats={...candidate.stats,connected,unrouted:remaining.length,
-    bends,length,sides,levels,transitions};
-  const score=Math.max(0,sides-1)*25+bends*(4-settings.detourTolerance/50)+
-    transitions*30+length*.08;
+    bends,length,sides,levels,transitions,peakLevel,raisedDistance,raisedSegments};
+  const score=length+bends*2+transitions*8+Math.max(0,sides-1)*4;
   return {accepted:{
     ...candidate,id:candidate.id+'-safe-subset',
     signature:candidate.signature+'|safe:'+kept.map(w=>w.id).join(','),
@@ -222,3 +229,4 @@ export function acceptNativeCandidate(document:ProjectDocument,
   obstacles:readonly ComponentObstacle[]):RouteCandidate|null{
   return reviewNativeCandidate(document,settings,candidate,obstacles).accepted;
 }
+

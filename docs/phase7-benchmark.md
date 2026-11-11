@@ -1,42 +1,34 @@
 # Reproducible Phase 7 routing benchmark
 
-Runs the **same Rust `solve` implementation** used by the desktop app, without a Tauri window. The captured input includes exact board transforms, KiCad routing groups and pad reservations, existing/manual wires, component obstacles, physical constraints and tuning settings. It does not modify the assembly.
+The unchanged owner-provided board is in `benchmarks/botty-fisher/board.protocad`.
+The current input includes 45 missing connections after the bent-lead mapping
+fix. Its original 44-link adapter baseline is recorded in the fixture README.
+Historical 36/43 results are a different input and are not directly comparable.
 
-## Quickest run (macOS)
+**Export test session** in Routing Manager is the preferred capture. It includes
+exact per-run boards, nets, pins, manual wires, component obstacles, settings,
+raw native outputs, independent editor reviews and model readiness. It works
+with zero candidates, cancelled runs and failures. It avoids clipboard limits.
 
-In ProtoCAD on branch `p7`, open the target Botty Fisher project, switch to **Routing Manager**, select **All unrouted nets**, configure the physical constraints, and click **Copy benchmark input**. This works *before* starting any routing search.
+Replay a captured session with the standalone Rust core:
 
-From a terminal at the repository root:
-
-```bash
-pbpaste | npm run benchmark:route -- - --seconds 90
+```sh
+npm run benchmark:route -- session.json --run 1 --seconds 90 --output .verification/replay.json
 ```
 
-You can also save the input for repeating exactly the same test without opening ProtoCAD again:
+The run index is one-based; omit it to use the last run. A pre-run export uses
+its current input. Older `benchmarkRequest` JSON exports are also accepted.
+Compilation is separate from the printed search duration. The CLI requires
+Rust, but no Tauri, window, WebView, KiCad installation or 3D model files.
 
-```bash
-mkdir -p .verification && pbpaste > .verification/route-input.json
-npm run benchmark:route -- .verification/route-input.json --seconds 90
-```
+Output contains the retained alternatives and native diagnostics, including
+actual expanded nodes, global passes, physical rejection samples, worker count,
+height-stage times and elapsed time. Native replay does not run the editor's
+TypeScript checks. The desktop test-session export records those separately.
 
-On Windows PowerShell, after clicking **Copy benchmark input**:
+Use the same input, constraints, code revision and comparable hardware when
+assessing performance. Parallel search is timing-dependent. Keep full-circuit
+remaining airwires separate from the subset of physically routable groups.
 
-```powershell
-Get-Clipboard | npm run benchmark:route -- - --seconds 90
-```
-
-Alternatively, **Copy diagnostic report** after an interactive run now embeds the same `benchmarkRequest` data. Both captured-file formats are supported.
-
-The benchmark prints connected and unresolved links, native alternative/attempt counts, expanded A* nodes and nodes per second, generated-wire rip-up attempts/successes, and elapsed time. Results are written to:
-
-```text
-.verification/routing-benchmark-result.json
-```
-
-Use `--output path/to/file.json` to change the report path. Use `--seconds 300` for a longer run.
-
-If the requested link count equals 43, the report prints the improvement or regression against the original **36/43** reference. This is a **numerical comparison only**: different constraints, existing wires, contacts, or board revisions invalidate an apples-to-apples benchmark.
-
-The CLI reports **Rust route-search metrics** and does not have access to the independent TypeScript candidate validator. Route safety, export and final applicability still need to be verified in the desktop app. Multi-threaded searches may vary between runs. The first invocation compiles a release Rust binary, so compilation time is separate from the printed solver duration.
-
-The benchmark runner and UI input export were added on `p7`, but they have **not been compiled or tested in this remote GitHub session**.
+See [the testing instructions](phase7-testing.md) for the desktop workflow and
+how to send build failures and complete sessions back for diagnosis.

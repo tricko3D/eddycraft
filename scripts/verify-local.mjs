@@ -58,6 +58,8 @@ const commands=[
   ['Frontend bundle','npm',['run','build']],
 ];
 if(!options.frontendOnly)commands.push([
+  'Routing core tests','cargo',['test','--manifest-path','routing-core/Cargo.toml'],
+], [
   'Rust unit tests','cargo',['test','--manifest-path','src-tauri/Cargo.toml'],
 ]);
 if(options.nativeBundle){
@@ -133,3 +135,4 @@ log('\n'+markdown+'\n');
 log('Send .verification/report.md and, if anything failed, .verification/last-run.log.\n');
 await new Promise(resolve=>stream.end(resolve));
 process.exitCode=success?0:1;
+

@@ -1,0 +1,718 @@
+use crate::{geometry::*, types::*};
+use std::{
+    cmp::Ordering,
+    collections::{BinaryHeap, HashSet},
+    sync::{
+        atomic::{AtomicU64, Ordering as AtomicOrdering},
+        Arc,
+    },
+    time::Instant,
+};
+
+#[derive(Clone)]
+pub struct Routed {
+    pub net: usize,
+    pub a: usize,
+    pub b: usize,
+    pub wire: Wire,
+    pub nodes: Vec<usize>,
+}
+pub struct Grid {
+    pub xs: Vec<f64>,
+    pub zs: Vec<f64>,
+    pub ys: Vec<f64>,
+    pub layers: Vec<(Face, usize)>,
+    pub edge_cache: Vec<u8>,
+    pub base: f64,
+    pub step: f64,
+}
+impl Grid {
+    pub fn new(input: &Request) -> Result<Self, String> {
+        let clearance = input.settings.clearance_mm.max(0.1);
+        let spacing = input.settings.diameter_mm + clearance + 0.025;
+        let mut xs = Vec::new();
+        let mut zs = Vec::new();
+        for b in &input.boards {
+            let divisions = (b.pitch_mm / spacing).floor().clamp(1., 4.) as usize;
+            for col in 0..b.columns {
+                for row in 0..b.rows {
+                    // Coordinates are independently collected; do not materialize a
+                    // quadratic number of duplicate points for every board hole.
+                    if row > 0 && col > 0 {
+                        continue;
+                    }
+                    let [x, z] = b.xz(&Hole { column: col, row });
+                    xs.push(x);
+                    zs.push(z);
+                    for part in 1..divisions {
+                        let offset = part as f64 * b.pitch_mm / divisions as f64;
+                        if b.rotation_quarter_turns % 2 == 0 {
+                            if col + 1 < b.columns {
+                                xs.push(
+                                    x + if b.rotation_quarter_turns == 0 {
+                                        offset
+                                    } else {
+                                        -offset
+                                    },
+                                );
+                            }
+                            if row + 1 < b.rows {
+                                zs.push(
+                                    z + if b.rotation_quarter_turns == 0 {
+                                        offset
+                                    } else {
+                                        -offset
+                                    },
+                                );
+                            }
+                        } else {
+                            if col + 1 < b.columns {
+                                zs.push(
+                                    z + if b.rotation_quarter_turns == 1 {
+                                        -offset
+                                    } else {
+                                        offset
+                                    },
+                                );
+                            }
+                            if row + 1 < b.rows {
+                                xs.push(
+                                    x + if b.rotation_quarter_turns == 1 {
+                                        offset
+                                    } else {
+                                        -offset
+                                    },
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+            let bb = b.bounds();
+            let margin = input.settings.diameter_mm / 2. + clearance + 0.06;
+            xs.extend([bb.min[0] + margin, bb.max[0] - margin]);
+            zs.extend([bb.min[2] + margin, bb.max[2] - margin]);
+        }
+        for v in [&mut xs, &mut zs] {
+            v.sort_by(f64::total_cmp);
+            v.dedup_by(|a, b| (*a - *b).abs() < EPS);
+        }
+        let base = input.settings.diameter_mm / 2. + clearance;
+        let step = input.settings.diameter_mm + 2. * clearance;
+        let thickness = input
+            .boards
+            .iter()
+            .map(|b| b.thickness_mm)
+            .fold(0., f64::max);
+        let mut ys = Vec::new();
+        let mut layers = Vec::new();
+        for face in [Face::Bottom, Face::Top] {
+            if input.settings.side == "top" && face == Face::Bottom
+                || input.settings.side == "bottom" && face == Face::Top
+            {
+                continue;
+            }
+            for level in 0..input.settings.max_levels.min(12) {
+                let height = 0.06 + base + step * level as f64;
+                if height > input.settings.maximum_height_mm + EPS {
+                    break;
+                }
+                layers.push((face, level));
+                ys.push(if face == Face::Top {
+                    height
+                } else {
+                    -thickness - height
+                });
+            }
+        }
+        let size = xs.len() * zs.len() * ys.len();
+        if size == 0 {
+            return Err("No legal routing height or empty board.".into());
+        }
+        if size > 1_500_000 {
+            return Err("Routing lattice exceeds 1.5 million points; reduce maximum levels or route a smaller assembly.".into());
+        }
+        Ok(Self {
+            xs,
+            zs,
+            ys,
+            layers,
+            edge_cache: vec![0; size * 3],
+            base,
+            step,
+        })
+    }
+    pub fn len(&self) -> usize {
+        self.xs.len() * self.zs.len() * self.ys.len()
+    }
+    pub fn id(&self, x: usize, z: usize, l: usize) -> usize {
+        (l * self.zs.len() + z) * self.xs.len() + x
+    }
+    pub fn indices(&self, id: usize) -> (usize, usize, usize) {
+        let x = id % self.xs.len();
+        let rest = id / self.xs.len();
+        (x, rest % self.zs.len(), rest / self.zs.len())
+    }
+    pub fn point(&self, id: usize) -> Point {
+        let (x, z, l) = self.indices(id);
+        [self.xs[x], self.ys[l], self.zs[z]]
+    }
+    pub fn at(&self, p: Point, layer: usize) -> Option<usize> {
+        Some(self.id(
+            self.xs.iter().position(|x| (*x - p[0]).abs() < EPS)?,
+            self.zs.iter().position(|z| (*z - p[2]).abs() < EPS)?,
+            layer,
+        ))
+    }
+    fn neighbours(&self, id: usize, levels: usize) -> Vec<(usize, usize)> {
+        let (x, z, l) = self.indices(id);
+        let mut out = Vec::with_capacity(6);
+        if x > 0 {
+            out.push((self.id(x - 1, z, l), 0))
+        }
+        if x + 1 < self.xs.len() {
+            out.push((self.id(x + 1, z, l), 1))
+        }
+        if z > 0 {
+            out.push((self.id(x, z - 1, l), 2))
+        }
+        if z + 1 < self.zs.len() {
+            out.push((self.id(x, z + 1, l), 3))
+        }
+        for next in [l.checked_sub(1), Some(l + 1)].into_iter().flatten() {
+            if next < self.layers.len()
+                && self.layers[next].0 == self.layers[l].0
+                && self.layers[next].1 < levels
+            {
+                out.push((self.id(x, z, next), if next < l { 4 } else { 5 }));
+            }
+        }
+        out
+    }
+    fn fixed_edge(
+        &mut self,
+        input: &Request,
+        obstacles: &Obstacles,
+        a: usize,
+        b: usize,
+        dir: usize,
+    ) -> bool {
+        let key = a.min(b) * 3 + dir / 2;
+        if self.edge_cache[key] == 0 {
+            let p = self.point(a);
+            let q = self.point(b);
+            let r = input.settings.diameter_mm / 2. + input.settings.clearance_mm.max(0.1);
+            let blocked = obstacles.blocked(p, q, r)
+                || input
+                    .boards
+                    .iter()
+                    .any(|board| segment_box(p, q, &board.bounds(), r));
+            self.edge_cache[key] = if blocked { 2 } else { 1 };
+        }
+        self.edge_cache[key] == 1
+    }
+    pub fn resources(&self, path: &[usize], radius: f64) -> Vec<usize> {
+        let mut all = HashSet::new();
+        for &id in path {
+            all.insert(id);
+            let (x, z, l) = self.indices(id);
+            let p = self.point(id);
+            // Include nearby tracks for closely spaced coordinates on rotated
+            // or independently positioned boards, not only exact node overlap.
+            for xx in x.saturating_sub(1)..=(x + 1).min(self.xs.len() - 1) {
+                for zz in z.saturating_sub(1)..=(z + 1).min(self.zs.len() - 1) {
+                    for ll in l.saturating_sub(1)..=(l + 1).min(self.ys.len() - 1) {
+                        let v = self.id(xx, zz, ll);
+                        if distance(p, self.point(v)) < radius - EPS {
+                            all.insert(v);
+                        }
+                    }
+                }
+            }
+        }
+        let mut out = all.into_iter().collect::<Vec<_>>();
+        out.sort_unstable();
+        out
+    }
+}
+#[derive(Clone, Copy)]
+struct Entry {
+    cost: f64,
+    g: f64,
+    state: usize,
+}
+impl PartialEq for Entry {
+    fn eq(&self, b: &Self) -> bool {
+        self.cost == b.cost && self.state == b.state
+    }
+}
+impl Eq for Entry {}
+impl Ord for Entry {
+    fn cmp(&self, b: &Self) -> Ordering {
+        b.cost
+            .total_cmp(&self.cost)
+            .then_with(|| b.g.total_cmp(&self.g))
+            .then_with(|| self.state.cmp(&b.state))
+    }
+}
+impl PartialOrd for Entry {
+    fn partial_cmp(&self, b: &Self) -> Option<Ordering> {
+        Some(self.cmp(b))
+    }
+}
+pub struct SearchMemory {
+    distance: Vec<f64>,
+    previous: Vec<usize>,
+    stamp: Vec<u32>,
+    epoch: u32,
+}
+impl SearchMemory {
+    pub fn new(grid: &Grid) -> Self {
+        let n = grid.len() * 7;
+        Self {
+            distance: vec![0.; n],
+            previous: vec![usize::MAX; n],
+            stamp: vec![0; n],
+            epoch: 0,
+        }
+    }
+    fn reset(&mut self) {
+        self.epoch = self.epoch.wrapping_add(1);
+        if self.epoch == 0 {
+            self.stamp.fill(0);
+            self.epoch = 1;
+        }
+    }
+    fn get(&self, s: usize) -> f64 {
+        if self.stamp[s] == self.epoch {
+            self.distance[s]
+        } else {
+            f64::INFINITY
+        }
+    }
+    fn set(&mut self, s: usize, g: f64, prev: usize) {
+        self.stamp[s] = self.epoch;
+        self.distance[s] = g;
+        self.previous[s] = prev;
+    }
+}
+pub struct SearchControl {
+    pub token: Arc<AtomicU64>,
+    pub run_id: u64,
+    pub deadline: Instant,
+    pub nodes: Arc<AtomicU64>,
+    pub probes: Arc<AtomicU64>,
+}
+impl SearchControl {
+    pub fn active(&self) -> bool {
+        Instant::now() < self.deadline && self.token.load(AtomicOrdering::Relaxed) == self.run_id
+    }
+}
+fn terminal_clear(input: &Request, obs: &Obstacles, anchor: &Anchor, raised: Point) -> bool {
+    let Some(p) = anchor_point(&input.boards, anchor) else {
+        return false;
+    };
+    let b = input
+        .boards
+        .iter()
+        .find(|b| b.id == anchor.board_id)
+        .unwrap();
+    if input.settings.diameter_mm > b.hole_radius_mm * 2. - 0.04 {
+        return false;
+    }
+    let length = distance(p, raised);
+    let collar = input.settings.diameter_mm + 2. * input.settings.clearance_mm.max(0.08);
+    if length <= collar {
+        return true;
+    }
+    let cut = [p[0], p[1] + (raised[1] - p[1]) * collar / length, p[2]];
+    !obs.blocked(
+        cut,
+        raised,
+        input.settings.diameter_mm / 2. + input.settings.clearance_mm.max(0.1),
+    )
+}
+fn occupied_edge(
+    input: &Request,
+    occupied: &[Wire],
+    a: Point,
+    b: Point,
+    from: &Anchor,
+    to: &Anchor,
+) -> bool {
+    for w in occupied {
+        let r = (w.diameter_mm + input.settings.diameter_mm) / 2.
+            + input.settings.clearance_mm.max(0.1);
+        for p in w.points.windows(2) {
+            if segment_distance(a, b, p[0], p[1]) >= r - EPS {
+                continue;
+            }
+            let shared = [from, to].iter().any(|site| {
+                w.anchors().iter().any(|x| same_hole(site, x))
+                    && anchor_point(&input.boards, site).is_some_and(|pad| {
+                        let near = |v: Point| {
+                            (v[0] - pad[0]).abs() < EPS
+                                && (v[2] - pad[2]).abs() < EPS
+                                && (v[1] - pad[1]).abs() < 2.5
+                        };
+                        [a, b].iter().any(|&v| near(v)) && p.iter().any(|&v| near(v))
+                    })
+            });
+            if !shared {
+                return true;
+            }
+        }
+    }
+    false
+}
+pub struct RouteQuery<'a> {
+    pub input: &'a Request,
+    pub obstacles: &'a Obstacles,
+    pub occupied: &'a [Wire],
+    pub occupancy: &'a [u16],
+    pub history: &'a [f64],
+    pub pressure: f64,
+    pub from: &'a Anchor,
+    pub to: &'a Anchor,
+    pub id: &'a str,
+    pub levels: usize,
+    pub control: &'a SearchControl,
+}
+pub fn route(
+    grid: &mut Grid,
+    memory: &mut SearchMemory,
+    q: RouteQuery<'_>,
+) -> Option<(Wire, Vec<usize>)> {
+    q.control.probes.fetch_add(1, AtomicOrdering::Relaxed);
+    let input = q.input;
+    let diameter = input.settings.diameter_mm;
+    let mut targets = vec![false; grid.len()];
+    let mut starts = Vec::new();
+    let mut endpoints = Vec::new();
+    for l in 0..grid.layers.len() {
+        let (face, level) = grid.layers[l];
+        if level >= q.levels {
+            continue;
+        }
+        let from = Anchor {
+            face,
+            ..q.from.clone()
+        };
+        let to = Anchor {
+            face,
+            ..q.to.clone()
+        };
+        let (Some(a), Some(b)) = (
+            anchor_point(&input.boards, &from),
+            anchor_point(&input.boards, &to),
+        ) else {
+            continue;
+        };
+        let (Some(s), Some(t)) = (grid.at(a, l), grid.at(b, l)) else {
+            continue;
+        };
+        if terminal_clear(input, q.obstacles, &from, grid.point(s)) {
+            starts.push((s, distance(a, grid.point(s)) + level as f64 * 12.));
+        }
+        if terminal_clear(input, q.obstacles, &to, grid.point(t)) {
+            targets[t] = true;
+            endpoints.push(grid.point(t));
+        }
+    }
+    if starts.is_empty() || endpoints.is_empty() {
+        return None;
+    }
+    memory.reset();
+    let mut heap = BinaryHeap::new();
+    let heuristic = |p: Point| {
+        endpoints
+            .iter()
+            .map(|t| (p[0] - t[0]).abs() + (p[2] - t[2]).abs())
+            .fold(f64::INFINITY, f64::min)
+    };
+    for (s, g) in starts {
+        let state = s * 7 + 6;
+        memory.set(state, g, usize::MAX);
+        heap.push(Entry {
+            cost: g + heuristic(grid.point(s)),
+            g,
+            state,
+        });
+    }
+    let bend = 0.3 + (100. - input.settings.detour_tolerance).clamp(0., 100.) * 0.025;
+    let mut popped = 0;
+    while let Some(Entry { g, state, .. }) = heap.pop() {
+        if popped % 128 == 0 && !q.control.active() {
+            return None;
+        }
+        popped += 1;
+        if g > memory.get(state) + EPS {
+            continue;
+        }
+        q.control.nodes.fetch_add(1, AtomicOrdering::Relaxed);
+        let node = state / 7;
+        let dir = state % 7;
+        let (_, _, l) = grid.indices(node);
+        let face = grid.layers[l].0;
+        let from = Anchor {
+            face,
+            ..q.from.clone()
+        };
+        let to = Anchor {
+            face,
+            ..q.to.clone()
+        };
+        if targets[node] {
+            let mut path = vec![node];
+            let mut prev = memory.previous[state];
+            while prev != usize::MAX {
+                path.push(prev / 7);
+                prev = memory.previous[prev];
+            }
+            path.reverse();
+            let mut points = vec![anchor_point(&input.boards, &from)?];
+            points.extend(path.iter().map(|&v| grid.point(v)));
+            points.push(anchor_point(&input.boards, &to)?);
+            let w = Wire {
+                id: q.id.into(),
+                diameter_mm: diameter,
+                start: from.clone(),
+                end: Endpoint::Connected { anchor: to.clone() },
+                points: simplify(points),
+                construction: None,
+                solder_bridge_start: None,
+            };
+            if valid_wire(input, q.obstacles, &w, q.occupied).is_ok() {
+                // Elevated terminal legs occupy the lower crossing tracks too.
+                for terminal in [*path.first().unwrap(), *path.last().unwrap()] {
+                    let (x, z, ll) = grid.indices(terminal);
+                    for k in 0..grid.layers.len() {
+                        if grid.layers[k].0 == face && grid.layers[k].1 < grid.layers[ll].1 {
+                            path.push(grid.id(x, z, k));
+                        }
+                    }
+                }
+                return Some((
+                    w,
+                    grid.resources(&path, diameter + input.settings.clearance_mm.max(0.1)),
+                ));
+            }
+            continue;
+        }
+        for (next, next_dir) in grid.neighbours(node, q.levels) {
+            if dir < 6 && next_dir == (dir ^ 1) {
+                continue;
+            }
+            if !grid.fixed_edge(input, q.obstacles, node, next, next_dir) {
+                continue;
+            }
+            // Reserve distinct cardinal approaches at shared solder pads.
+            // Enforce this during search, not only after reaching the target.
+            if next_dir < 4 {
+                let p = grid.point(node);
+                let qpoint = grid.point(next);
+                let outgoing = (if next_dir < 2 { 0 } else { 2 }, next_dir % 2 == 1);
+                let incoming = (outgoing.0, !outgoing.1);
+                let at = |v: Point, anchor: &Anchor| {
+                    anchor_point(&input.boards, anchor).is_some_and(|pad| {
+                        (pad[0] - v[0]).abs() < EPS && (pad[2] - v[2]).abs() < EPS
+                    })
+                };
+                if q.occupied.iter().any(|w| {
+                    at(p, &from)
+                        && w.anchors()
+                            .iter()
+                            .any(|a| same_hole(a, &from) && a.face == face)
+                        && approach(w, &from) == Some(outgoing)
+                        || at(qpoint, &to)
+                            && w.anchors()
+                                .iter()
+                                .any(|a| same_hole(a, &to) && a.face == face)
+                            && approach(w, &to) == Some(incoming)
+                }) {
+                    continue;
+                }
+            }
+            let a = grid.point(node);
+            let b = grid.point(next);
+            if occupied_edge(input, q.occupied, a, b, &from, &to) {
+                continue;
+            }
+            let count = q.occupancy[next] as f64;
+            let layer = grid.layers[grid.indices(next).2].1;
+            let congestion = count * q.pressure + q.history[next];
+            let ng = g
+                + distance(a, b) * (1. + layer as f64 * 0.12)
+                + congestion
+                + if dir != 6 && dir / 2 != next_dir / 2 {
+                    bend
+                } else {
+                    0.
+                }
+                + if next_dir >= 4 { 8. } else { 0. };
+            let ns = next * 7 + next_dir;
+            if ng + EPS >= memory.get(ns) {
+                continue;
+            }
+            memory.set(ns, ng, state);
+            heap.push(Entry {
+                cost: ng + heuristic(b),
+                g: ng,
+                state: ns,
+            });
+        }
+    }
+    None
+}
+pub fn root(parent: &[usize], mut i: usize) -> usize {
+    while parent[i] != i {
+        i = parent[i]
+    }
+    i
+}
+pub fn route_net(
+    input: &Request,
+    obstacles: &Obstacles,
+    grid: &mut Grid,
+    memory: &mut SearchMemory,
+    net: usize,
+    routes: &[Routed],
+    history: &[f64],
+    pressure: f64,
+    levels: usize,
+    seed: u64,
+    control: &SearchControl,
+    hard: bool,
+) -> Vec<Routed> {
+    let groups = &input.nets[net].groups;
+    let mut parent = (0..groups.len()).collect::<Vec<_>>();
+    let mut occupied = input.existing_wires.clone();
+    let mut occupancy = vec![0u16; grid.len()];
+    for r in routes {
+        for &v in &r.nodes {
+            occupancy[v] = occupancy[v].saturating_add(1)
+        }
+        if r.net == net {
+            let a = root(&parent, r.a);
+            let b = root(&parent, r.b);
+            parent[b] = a;
+        }
+        if hard || r.net == net {
+            occupied.push(r.wire.clone());
+        }
+    }
+    let mut added = Vec::new();
+    let mut failed = HashSet::new();
+    while control.active() {
+        let mut pairs = Vec::new();
+        for a in 0..groups.len() {
+            for b in a + 1..groups.len() {
+                if root(&parent, a) == root(&parent, b) || failed.contains(&(a, b)) {
+                    continue;
+                }
+                for from in &groups[a] {
+                    for to in &groups[b] {
+                        if let (Some(p), Some(q)) = (
+                            anchor_point(&input.boards, from),
+                            anchor_point(&input.boards, to),
+                        ) {
+                            let jitter =
+                                1. + ((a * 31 + b * 17 + seed as usize) % 7) as f64 * 0.035;
+                            pairs.push((distance(p, q) * jitter, a, b, from, to));
+                        }
+                    }
+                }
+            }
+        }
+        pairs.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut success = false;
+        for (_, a, b, from, to) in pairs {
+            if !control.active() {
+                break;
+            }
+            let id = format!("route-{seed}-{net}-{}", routes.len() + added.len());
+            // A direct adjacent solder bridge is an explicit fabrication option.
+            // It may never claim a foreign pad or arbitrary surface contact.
+            let mut found = None;
+            if from.board_id == to.board_id
+                && from.hole.column.abs_diff(to.hole.column) + from.hole.row.abs_diff(to.hole.row)
+                    == 1
+            {
+                for face in [Face::Bottom, Face::Top] {
+                    let start = Anchor {
+                        face,
+                        ..from.clone()
+                    };
+                    let end = Anchor { face, ..to.clone() };
+                    if let (Some(p), Some(q)) = (
+                        anchor_point(&input.boards, &start),
+                        anchor_point(&input.boards, &end),
+                    ) {
+                        let w = Wire {
+                            id: id.clone(),
+                            diameter_mm: input.settings.diameter_mm,
+                            start: start.clone(),
+                            end: Endpoint::Connected { anchor: end },
+                            points: vec![p, q],
+                            construction: Some("bareWire".into()),
+                            solder_bridge_start: Some(start),
+                        };
+                        if valid_wire(input, obstacles, &w, &occupied).is_ok() {
+                            // Reserve projected low tracks for congestion accounting.
+                            let mut nodes: Vec<usize> = (0..grid.layers.len())
+                                .filter(|&l| grid.layers[l] == (face, 0))
+                                .flat_map(|l| [grid.at(p, l), grid.at(q, l)].into_iter().flatten())
+                                .collect();
+                            nodes.sort_unstable();
+                            nodes.dedup();
+                            found = Some((w, nodes));
+                            break;
+                        }
+                    }
+                }
+            }
+            if found.is_none() {
+                found = route(
+                    grid,
+                    memory,
+                    RouteQuery {
+                        input,
+                        obstacles,
+                        occupied: &occupied,
+                        occupancy: &occupancy,
+                        history,
+                        pressure,
+                        from,
+                        to,
+                        id: &id,
+                        levels,
+                        control,
+                    },
+                );
+            }
+            if let Some((wire, nodes)) = found {
+                let ra = root(&parent, a);
+                let rb = root(&parent, b);
+                parent[rb] = ra;
+                for &v in &nodes {
+                    occupancy[v] = occupancy[v].saturating_add(1)
+                }
+                occupied.push(wire.clone());
+                added.push(Routed {
+                    net,
+                    a,
+                    b,
+                    wire,
+                    nodes,
+                });
+                success = true;
+                break;
+            }
+            failed.insert((a, b));
+        }
+        if !success {
+            break;
+        }
+    }
+    added
+}
