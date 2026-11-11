@@ -536,64 +536,9 @@ pub fn route(
     memory: &mut SearchMemory,
     q: RouteQuery<'_>,
 ) -> Option<(Vec<Wire>, Vec<usize>)> {
-    // Give the preferred bare construction its own search, retaining time for
-    // insulated fallback when exposed metal cannot clear unrelated pins.
-    let now = Instant::now();
-    let remaining = q.control.deadline.saturating_duration_since(now);
-    let control = SearchControl {
-        token: q.control.token.clone(),
-        run_id: q.control.run_id,
-        deadline: now + remaining.mul_f64(0.65),
-        nodes: q.control.nodes.clone(),
-        probes: q.control.probes.clone(),
-    };
-    let bare = route_material(
-        grid,
-        memory,
-        RouteQuery {
-            control: &control,
-            ..q
-        },
-        true,
-    );
-    if bare.is_some() {
-        return bare;
-    }
-    route_material(grid, memory, q, false)
-}
-fn route_material(
-    grid: &mut Grid,
-    memory: &mut SearchMemory,
-    q: RouteQuery<'_>,
-    bare: bool,
-) -> Option<(Vec<Wire>, Vec<usize>)> {
     q.control.probes.fetch_add(1, AtomicOrdering::Relaxed);
     let input = q.input;
     let diameter = input.settings.diameter_mm;
-    let pin_boxes = if bare {
-        input
-            .pin_pads
-            .iter()
-            .filter_map(|p| {
-                if [&q.from, &q.to]
-                    .iter()
-                    .any(|a| a.board_id == p.board_id && a.hole == p.hole)
-                {
-                    return None;
-                }
-                let board = input.boards.iter().find(|b| b.id == p.board_id)?;
-                let [x, z] = board.xz(&p.hole);
-                let r = board.hole_radius_mm;
-                Some(Box3 {
-                    min: [x - r, -board.thickness_mm - 0.06, z - r],
-                    max: [x + r, 0.06, z + r],
-                })
-            })
-            .collect::<Vec<_>>()
-    } else {
-        Vec::new()
-    };
-    let bare_contacts = Obstacles::new(&pin_boxes);
     let mut targets = HashMap::<usize, Port>::new();
     let mut origins = HashMap::<usize, Port>::new();
     let mut starts = Vec::new();
@@ -718,7 +663,7 @@ fn route_material(
                     anchor: target.anchor.clone(),
                 },
                 points: simplify(points),
-                construction: Some(if bare { "bareWire" } else { "insulated" }.into()),
+                construction: Some("insulated".into()),
                 solder_bridge_start: None,
             };
             let mut local = q.occupied.to_vec();
@@ -810,11 +755,6 @@ fn route_material(
             }
             let a = grid.point(node);
             let b = grid.point(next);
-            if bare
-                && bare_contacts.blocked(a, b, diameter / 2. + input.settings.clearance_mm.max(0.1))
-            {
-                continue;
-            }
             if occupied_edge(input, q.occupied, a, b, &from, &to) {
                 continue;
             }
@@ -1016,4 +956,77 @@ pub fn route_net(
         }
     }
     added
+}
+
+/// Material selection is a construction policy, not a search objective. Evaluate
+/// the complete layout so later wires cannot leave an earlier bare link crossing.
+pub fn choose_construction(input: &Request, grid: &Grid, wires: Vec<Wire>) -> Vec<Wire> {
+    let obstacles = Obstacles::new(&input.obstacles);
+    wires.iter().map(|wire| {
+        if wire.solder_bridge_start.is_some() { return wire.clone(); }
+        let mut selected = wire.clone();
+        selected.construction = Some("insulated".into());
+        if !input.settings.allow_bare_wire { return selected; }
+        let Some(board) = input.boards.iter().find(|b| b.id == wire.start.board_id) else { return selected; };
+        if !matches!(&wire.end, Endpoint::Connected {anchor} if anchor.board_id == board.id && anchor.face == wire.start.face) { return selected; }
+        let horizontal: Vec<_> = wire.points.windows(2).filter(|p| axis(p[0],p[1]).is_some_and(|a| a != 1)).collect();
+        // Initial, deliberately conservative support heuristic, not a standard.
+        // Long distribution rails require explicit support/tap planning.
+        let span: f64 = horizontal.iter().map(|p| distance(p[0],p[1])).sum();
+        if horizontal.is_empty() || horizontal.len() > 2 || span > 3. * board.pitch_mm + EPS
+            || intermediate_height_changes(wire) > 0 { return selected; }
+        let low = if wire.start.face == Face::Top { 0.06 + grid.base } else { -board.thickness_mm - 0.06 - grid.base };
+        if horizontal.iter().any(|p| (p[0][1]-low).abs()>EPS) { return selected; }
+        let others: Vec<_> = input.existing_wires.iter().chain(wires.iter()).filter(|w| w.id != wire.id).cloned().collect();
+        if others.iter().any(|other| other.start.face == wire.start.face && projected_crossing(input, wire, other)) { return selected; }
+        selected.construction = Some("bareWire".into());
+        if valid_wire(input, &obstacles, &selected, &others).is_err() {
+            selected.construction = Some("insulated".into());
+        }
+        selected
+    }).collect()
+}
+
+fn projected_crossing(input: &Request, wire: &Wire, other: &Wire) -> bool {
+    let project = |p: Point| [p[0], 0., p[2]];
+    for p in wire.points.windows(2) {
+        let (a, b) = (project(p[0]), project(p[1]));
+        for q in other.points.windows(2) {
+            let (c, d) = (project(q[0]), project(q[1]));
+            if segment_distance(a, b, c, d) > EPS {
+                continue;
+            }
+            // A shared soldered endpoint is joinery, not a crossing. Allow
+            // divergent approaches but never overlapping collinear runs.
+            let shared = wire.anchors().iter().any(|wa| {
+                other.anchors().iter().any(|oa| {
+                    if !same_hole(wa, oa) || wa.face != oa.face {
+                        return false;
+                    }
+                    let Some(at) = anchor_point(&input.boards, wa).map(project) else {
+                        return false;
+                    };
+                    let away = |x: Point, y: Point| {
+                        if distance(x, at) < EPS {
+                            Some(y)
+                        } else if distance(y, at) < EPS {
+                            Some(x)
+                        } else {
+                            None
+                        }
+                    };
+                    match (away(a, b), away(c, d)) {
+                        (Some(u), Some(v)) => {
+                            (u[0] - at[0]) * (v[0] - at[0]) + (u[2] - at[2]) * (v[2] - at[2]) <= EPS
+                        }
+                        _ => false,
+                    }
+                })
+            });
+            if !shared {
+                return true;
+            }
+        }
+    }
+    false
 }

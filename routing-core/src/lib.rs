@@ -15,7 +15,7 @@ use std::{
     time::{Duration, Instant},
 };
 pub use types::*;
-pub const ENGINE_VERSION: &str = "p7-rebuild-6";
+pub const ENGINE_VERSION: &str = "p7-rebuild-7";
 #[derive(Clone)]
 pub enum Event {
     Progress(Progress),
@@ -36,18 +36,6 @@ pub fn compare_candidates(a: &Candidate, b: &Candidate) -> Ordering {
         .then(a.stats.peak_level.cmp(&b.stats.peak_level))
         .then(a.stats.sides.cmp(&b.stats.sides))
         .then(a.stats.height_changes.cmp(&b.stats.height_changes))
-        .then_with(|| {
-            let insulated = |c: &Candidate| {
-                c.wires
-                    .iter()
-                    .filter(|w| {
-                        w.solder_bridge_start.is_none()
-                            && w.construction.as_deref() != Some("bareWire")
-                    })
-                    .count()
-            };
-            insulated(a).cmp(&insulated(b))
-        })
         .then(a.stats.raised_distance.total_cmp(&b.stats.raised_distance))
         .then(a.stats.raised_segments.cmp(&b.stats.raised_segments))
         .then(a.score.total_cmp(&b.score))
@@ -132,12 +120,17 @@ fn assess(input: &Request, grid: &Grid, routes: &[Routed], id: u64) -> Candidate
         })
         .collect::<Vec<_>>();
     shapes.sort();
-    Candidate {
-        id: format!("new-{id}"),
-        wires: routes
+    let wires = choose_construction(
+        input,
+        grid,
+        routes
             .iter()
             .flat_map(|r| r.wires.iter().cloned())
             .collect(),
+    );
+    Candidate {
+        id: format!("new-{id}"),
+        wires,
         stats,
         score,
         unrouted_nets: missing,
@@ -468,6 +461,7 @@ mod tests {
                 congestion_avoidance: 70.,
                 detour_tolerance: 70.,
                 flat_search_effort: 60.,
+                allow_bare_wire: true,
             },
         }
     }
@@ -478,6 +472,47 @@ mod tests {
             face: Face::Bottom,
         }
     }
+    #[test]
+    fn bare_policy_uses_short_links_and_respects_opt_out_and_crossings() {
+        let mut input = fixture();
+        let grid = Grid::new(&input).unwrap();
+        let link = |id: &str, from: Anchor, to: Anchor, lift: f64| {
+            let a = anchor_point(&input.boards, &from).unwrap();
+            let b = anchor_point(&input.boards, &to).unwrap();
+            let y = a[1] - grid.base - lift;
+            Wire {
+                id: id.into(),
+                diameter_mm: 0.54,
+                start: from,
+                end: Endpoint::Connected { anchor: to },
+                points: vec![a, [a[0], y, a[2]], [b[0], y, b[2]], b],
+                construction: Some("insulated".into()),
+                solder_bridge_start: None,
+            }
+        };
+        let short = link("short", a(2, 3), a(4, 3), 0.);
+        let long = link("long", a(1, 6), a(8, 6), 0.);
+        let raised = link("raised", a(2, 8), a(4, 8), grid.step);
+        let crossing = link("crossing", a(3, 2), a(3, 4), grid.step);
+        let result = choose_construction(&input, &grid, vec![short.clone(), long, raised]);
+        assert_eq!(result[0].construction.as_deref(), Some("bareWire"));
+        assert!(result[1..]
+            .iter()
+            .all(|w| w.construction.as_deref() == Some("insulated")));
+        let result = choose_construction(&input, &grid, vec![short.clone(), crossing]);
+        assert!(result
+            .iter()
+            .all(|w| w.construction.as_deref() == Some("insulated")));
+        let mut bridge = short.clone();
+        bridge.id = "bridge".into();
+        bridge.solder_bridge_start = Some(bridge.start.clone());
+        bridge.construction = Some("bareWire".into());
+        input.settings.allow_bare_wire = false;
+        let result = choose_construction(&input, &grid, vec![short, bridge]);
+        assert_eq!(result[0].construction.as_deref(), Some("insulated"));
+        assert_eq!(result[1].construction.as_deref(), Some("bareWire"));
+    }
+
     #[test]
     fn insulated_fallback_does_not_expose_metal_over_foreign_pins() {
         let mut input = fixture();
@@ -646,7 +681,7 @@ mod tests {
             .wires
             .iter()
             .any(|w| w.solder_bridge_start.is_none()
-                && w.construction.as_deref() == Some("bareWire")));
+                && w.construction.as_deref() == Some("insulated")));
         assert_eq!(
             diagnose(&input, best)["nativeValidationFailures"]
                 .as_array()

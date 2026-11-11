@@ -94,6 +94,11 @@ pub struct Settings {
     pub detour_tolerance: f64,
     #[serde(default = "flat_default")]
     pub flat_search_effort: f64,
+    #[serde(default = "bare_default")]
+    pub allow_bare_wire: bool,
+}
+fn bare_default() -> bool {
+    true
 }
 fn flat_default() -> f64 {
     60.

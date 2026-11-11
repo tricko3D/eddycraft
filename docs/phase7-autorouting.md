@@ -73,3 +73,19 @@ ready to merge solely on the basis of these local checks.
 ### November 11 search correction
 
 Candidate ordering now compares completion, peak routing level, number of faces, raised distance, raised segments, then construction score. Both-side requests include dedicated single-face workers. Terminal ports include free adjacent pads reached by actual solder bridges. Each logical connection retains its bridge/wire pieces atomically during conflict removal and connectivity scoring; output contains ordinary editable wires and bridges. Reserved pads prevent cross-net borrowing during negotiated passes. The current escape covers at most one bridge at each terminal.
+
+### Material suitability, engine 7
+
+Supersedes engine 6's blanket bare-first preference. Search uses insulated
+ordinary wires, then selects bare construction only for short, low, simple,
+non-crossing links in the completed layout. Full pin/contact validation still
+applies. Route ranking does not reward removing insulation. The routing setting
+`allowBareWire` defaults true for old requests and can disable all new ordinary
+bare runs without disabling solder bridges or exposed joint ends. Existing
+manual wiring is unchanged. Explicit supported ground-rail generation remains
+future work; net names alone do not justify turning long wires bare.
+
+This policy follows the distinction between deliberate rails, suitable bare
+connections and insulated signals illustrated in M. J. Bauer's Nano Waveform
+Generator build (https://www.mjbauer.biz/Nano%20Wave%20Generator%20article.pdf).
+The three-pitch length limit is a ProtoCAD heuristic, not a rule from that source.

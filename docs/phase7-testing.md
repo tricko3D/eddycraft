@@ -140,3 +140,28 @@ Ordinary generated wire runs remain insulated. Bare construction is currently ge
 Ordinary bare-wire runs are now generated, not just solder bridges. Construction attempts prefer adjacent solder bridges, then reuse of existing solder joints (shown as twisted bundles), then bare-wire search. Insulated search remains a fallback. Bare runs must clear unrelated populated pin contacts as well as the ordinary wire, board and component checks. The independent editor validator applies the same additional pin-contact rule. At otherwise equal routing quality, fewer insulated runs is preferred.
 
 Each routing result now lists bridge, bare-wire and insulated-wire counts. Engine `p7-rebuild-6` supersedes the earlier limitation to bare solder bridges. Re-run on the unrouted benchmark, inspect the copper runs and export the session for comparison.
+
+## Construction suitability update (p7-rebuild-7)
+
+Routing Manager now exposes **Allow bare wire**, enabled by default and saved
+with routing preferences. Disable it for insulated ordinary autoroutes. Solder
+bridges and stripped/twisted joint ends remain available. Existing manual wires
+are preserved; reroute old generated wiring to compare the new policy.
+
+Bare wire no longer gets a separate preferred search or a candidate-ranking
+reward. The complete candidate is classified after geometric routing: ordinary
+bare links must be on one board/face, at the lowest level, at most three pad
+pitches long, with at most one horizontal bend and no intermediate height
+changes. Projected crossings on the same face and contact with unrelated pins
+keep a link insulated. Shared soldered endpoints are not treated as crossings.
+The three-pitch rule is an initial construction heuristic, not an electronics
+standard. Long runs stay insulated, including ordinary GND connections.
+
+Deliberate ground-rail generation with planned supports/taps is not implemented
+in this update. Manually designed bare rails are preserved. Conductor diameter
+and insulated outside diameter are still represented by one conservative routing
+envelope; this update does not change wire-clearance dimensions.
+
+For comparison, generate with the option enabled and then disabled. The disabled
+run should have zero ordinary bare wires, although its bridge count may remain
+nonzero. Export the routing session with notes and both runs for review.
