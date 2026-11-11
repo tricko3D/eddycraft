@@ -32,6 +32,18 @@ describe('Phase 4 board changes and automatic placement',()=>{
     expect(useEditor.getState().selectedBoardId).toBe(assemblyBoards(doc)[0].id);
   });
 
+  it('allows board type changes while the selected board is in Board edit mode',()=>{
+    const editor=useEditor.getState();
+    editor.selectBoard();
+    expect(useEditor.getState().editSession?.kind).toBe('board-join');
+    const target=PERFBOARD_PRESETS[1];
+    expect(useEditor.getState().setBoardType(assemblyBoards(editor.document)[0].id,target))
+      .toBe(true);
+    expect(useEditor.getState().document.board).toEqual(target);
+    useEditor.getState().acceptEditSession();
+    useEditor.getState().undo();
+    expect(useEditor.getState().document.board.id).toBe('perfboard-10x15');
+  });
   it('changes board in one undoable edit and saves its edge-tab setting',()=>{
     const target={...PERFBOARD_PRESETS[1],edgeTabs:true};
     expect(useEditor.getState().changeBoard(target)).toBe(true);
