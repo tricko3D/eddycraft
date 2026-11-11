@@ -32,8 +32,8 @@ export interface RouteProgress {
   elapsedMs:number;budgetMs:number;stageLevels?:number;provisionalConflicts?:number;
 }
 export const DEFAULT_ROUTE_SETTINGS:RouteSettings={
-  allowBareWire:true,bareWirePowerGround:true,bareWireOtherNets:false,side:'both',maxLevels:4,maximumHeightMm:8,diameterMm:.54,clearanceMm:.12,
-  budgetSeconds:90,congestionAvoidance:70,detourTolerance:70,
+  allowBareWire:false,bareWirePowerGround:true,bareWireOtherNets:false,side:'both',maxLevels:4,maximumHeightMm:8,diameterMm:.54,clearanceMm:.12,
+  budgetSeconds:60,congestionAvoidance:70,detourTolerance:70,
   flatSearchEffort:60,scope:'all',selectedNet:null,
 };
 
