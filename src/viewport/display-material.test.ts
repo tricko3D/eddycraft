@@ -17,6 +17,21 @@ describe('CAD-style 3D material modes',()=>{
     expect((base.color).getHexString()).toBe('e05a37');
     preview.dispose();base.dispose();
   });
+  it('highlights selected models by tinting existing materials, not geometry',()=>{
+    const base=new THREE.MeshStandardMaterial({color:'#64748b',roughness:0.7});
+    const selected=makeDisplayMaterial(base,'shaded',{selected:true})
+      as THREE.MeshStandardMaterial;
+    expect(selected).not.toBe(base);
+    expect(selected.color.getHexString()).not.toBe(base.color.getHexString());
+    expect(selected.emissive.getHex()).not.toBe(base.emissive.getHex());
+    expect(base.color.getHexString()).toBe('64748b');
+    expect(base.emissive.getHex()).toBe(0);
+    const moving=makeDisplayMaterial(base,'shaded',{selected:true,preview:true})
+      as THREE.MeshStandardMaterial;
+    expect(moving.transparent).toBe(true);
+    expect(moving.color.getHexString()).not.toBe(base.color.getHexString());
+    moving.dispose();selected.dispose();base.dispose();
+  });
   it('uses flat lighting-independent surfaces for Unshaded',()=>{
     const source=new THREE.MeshStandardMaterial({color:'#429565'});
     const flat=makeDisplayMaterial(source,'unshaded');
