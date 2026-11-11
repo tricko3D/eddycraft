@@ -92,6 +92,7 @@ void main() {
 `;
 
 interface WireSegmentProps {
+  solderBridge?:boolean;
   start: Vec3;
   end: Vec3;
   color?: string;
@@ -111,7 +112,7 @@ interface WireSegmentProps {
 /** SolidWorks-style dark silhouettes from a slightly enlarged backface shell. */
 export function WireSegment({
   start, end, color = '#F66B2F', radius = 0.27,hitRadius=0.52, construction = false,
-  mismatch = false,
+  mismatch = false,solderBridge=false,
   displayStyle='shaded', onClick,onDoubleClick,pickTarget,onHover,onMove,
 }: WireSegmentProps) {
   const transform = useMemo(() => {
@@ -128,6 +129,20 @@ export function WireSegment({
   }, [start, end]);
 
   if (transform.length < 1e-6) return null;
+  if(solderBridge)return (
+    <group position={transform.center} rotation={[0,-Math.atan2(end[2]-start[2],end[0]-start[0]),0]}
+      userData={pickTarget?{cadPick:pickTarget}:{}}
+      onClick={onClick?event=>{event.stopPropagation();onClick(event);}:undefined}
+      onDoubleClick={onDoubleClick?event=>{event.stopPropagation();onDoubleClick(event);}:undefined}
+      onPointerMove={onMove?event=>{event.stopPropagation();onMove(event);}:undefined}
+      onPointerOver={onHover?event=>{event.stopPropagation();onHover(true);}:undefined}
+      onPointerOut={onHover?event=>{event.stopPropagation();onHover(false);}:undefined}>
+      <mesh><boxGeometry args={[transform.length,.04,radius*2]}/>
+        <WireSurfaceMaterial displayStyle={displayStyle} color={color}/></mesh>
+      <mesh><boxGeometry args={[transform.length,hitRadius*2,hitRadius*2]}/>
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} colorWrite={false}/></mesh>
+    </group>
+  );
 
   return (
     <group position={transform.center} quaternion={transform.quaternion}
@@ -350,6 +365,7 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
            JSON.stringify(originalWire.points[index+1])!==JSON.stringify(to))),
       })).map((piece,index)=>(
         <WireSegment key={index} start={piece.from} end={piece.to}
+          solderBridge={Boolean(wire.solderBridgeStart&&index===wire.points.length-2)}
           hitRadius={Math.max(0.52,diameter/2+0.24)}
           radius={diameter / 2 + (selected&&(selectedWhole||
             selectedSegments.includes(index)||selectedSegment===index)
@@ -868,3 +884,4 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
     </>
   );
 }
+

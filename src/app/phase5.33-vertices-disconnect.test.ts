@@ -116,7 +116,7 @@ describe('finished wire entry and hole-based branching',()=>{
     expect(state.selectedWireSegmentIndex).toBeGreaterThanOrEqual(1);
     expect(state.selectedWireSegmentIndices).toContain(state.selectedWireSegmentIndex);
   });
-  it('allows one wire on each face of a shared drilled hole, not two on either face',()=>{
+  it('offers a choice at an occupied hole and starts immediately on its unused face',()=>{
     const original=twoEndedWire();
     useEditor.getState().requestWireAtHole({...hole(5,5),side:'top'});
     expect(useEditor.getState().pendingDisconnectHole).not.toBeNull();
@@ -135,11 +135,11 @@ describe('finished wire entry and hole-based branching',()=>{
     expect(useEditor.getState().document.wires).toHaveLength(2);
     expect(useEditor.getState().pendingDisconnectHole).toBeNull();
   });
-  it('will not finish another top wire at an already occupied top hole',()=>{
+  it('finishes another top wire at an occupied hole from a distinct approach',()=>{
     twoEndedWire();
     useEditor.getState().startWire({...hole(5,7),side:'top'});
-    expect(useEditor.getState().connectActiveWire({...hole(5,5),side:'top'})).toBe(false);
-    expect(useEditor.getState().document.wires.at(-1)?.end.kind).toBe('open');
+    expect(useEditor.getState().connectActiveWire({...hole(5,5),side:'top'})).toBe(true);
+    expect(useEditor.getState().document.wires.at(-1)?.end.kind).toBe('connected');
   });
   it('offers an endpoint disconnect target inside an active wire edit',()=>{
     const wire=twoEndedWire();
@@ -150,3 +150,4 @@ describe('finished wire entry and hole-based branching',()=>{
     });
   });
 });
+

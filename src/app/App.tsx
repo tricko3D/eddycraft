@@ -388,7 +388,7 @@ const toolsGroups: { title: string; actions: RibbonAction[] }[] = [
   { title: 'Selection and tools', actions: allActions.filter(action =>
     ['select','wire','move-component'].includes(action.id)) },
   { title: 'Wiring', actions: allActions.filter(action =>
-    ['finish-wire', 'delete-wire', 'cut-wire', 'pencil-wire'].includes(action.id)) },
+    ['finish-wire', 'delete-wire', 'cut-wire', 'pencil-wire', 'strip-wire', 'bridge-wire'].includes(action.id)) },
   { title: 'Edit wire', actions: allActions.filter(action =>
     ['edit-wire', 'bend-wire', 'junction'].includes(action.id)) },
   { title: 'Inspect', actions: allActions.filter(action =>
@@ -2607,6 +2607,11 @@ export function App() {
                     disconnectCandidate.id)}>
                   <Unplug size={16}/>
                   <span>Disconnect</span>
+                </button>
+                <button type="button" title="Add a wire using a free cardinal approach, up to four per face"
+                  onPointerDown={event=>event.stopPropagation()}
+                  onClick={()=>useEditor.getState().startWire(pendingDisconnectHole,true)}>
+                  <Cable size={16}/><span>Add wire</span>
                 </button>
               </div>}
             {activeTab==='assembly'&&!startupOpen&&<LoadingStatus/>}

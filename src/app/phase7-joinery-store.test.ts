@@ -65,3 +65,21 @@ describe('Phase 7 V2 manual joinery transactions',()=>{
     expect(isProjectDocument(JSON.parse(JSON.stringify(useEditor.getState().document)))).toBe(true);
   });
 });
+
+
+describe('Manual shared solder holes',()=>{
+  it('adds four cardinal wires through the normal editor and refuses a fifth',()=>{
+    useEditor.getState().setDocument(createDocument());
+    useEditor.getState().setTool('wire');
+    const hole=(column:number,row:number)=>({column,row,side:'bottom' as const});
+    for(const [column,row] of [[3,5],[7,5],[5,3],[5,7]]){
+      useEditor.getState().startWire(hole(5,5),true);
+      expect(useEditor.getState().activeWireId).not.toBeNull();
+      expect(useEditor.getState().connectActiveWire(hole(column,row))).toBe(true);
+    }
+    expect(useEditor.getState().document.wires).toHaveLength(4);
+    useEditor.getState().startWire(hole(5,5),true);
+    expect(useEditor.getState().document.wires).toHaveLength(4);
+    expect(useEditor.getState().notice).toContain('four wires');
+  });
+});

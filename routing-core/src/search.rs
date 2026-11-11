@@ -343,7 +343,20 @@ fn occupied_edge(
     for w in occupied {
         let r = (w.diameter_mm + input.settings.diameter_mm) / 2.
             + input.settings.clearance_mm.max(0.1);
-        for p in w.points.windows(2) {
+        for (i, p) in w.points.windows(2).enumerate() {
+            if separated_above_bridge(
+                a,
+                b,
+                input.settings.diameter_mm / 2.,
+                false,
+                p[0],
+                p[1],
+                w.diameter_mm / 2.,
+                w.solder_bridge_start.is_some() && i + 2 == w.points.len(),
+                input.settings.clearance_mm.max(0.1),
+            ) {
+                continue;
+            }
             if segment_distance(a, b, p[0], p[1]) >= r - EPS {
                 continue;
             }
