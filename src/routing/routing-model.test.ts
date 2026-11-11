@@ -11,7 +11,8 @@ const candidate=(id:string):RouteCandidate=>({
 });
 describe('Rust routing UI contract and independent editor validation',()=>{
   it('exposes one solver with flat-search and congestion controls',()=>{
-    expect(DEFAULT_ROUTE_SETTINGS.budgetSeconds).toBe(90);
+    expect(DEFAULT_ROUTE_SETTINGS.budgetSeconds).toBe(60);
+    expect(DEFAULT_ROUTE_SETTINGS.allowBareWire).toBe(false);
     expect(DEFAULT_ROUTE_SETTINGS.congestionAvoidance).toBeGreaterThan(0);
     expect(DEFAULT_ROUTE_SETTINGS.detourTolerance).toBeGreaterThan(0);
     expect(DEFAULT_ROUTE_SETTINGS.flatSearchEffort).toBeGreaterThan(0);
