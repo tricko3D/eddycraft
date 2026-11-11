@@ -96,6 +96,10 @@ pub struct Settings {
     pub flat_search_effort: f64,
     #[serde(default = "bare_default")]
     pub allow_bare_wire: bool,
+    #[serde(default = "bare_default")]
+    pub bare_wire_power_ground: bool,
+    #[serde(default)]
+    pub bare_wire_other_nets: bool,
 }
 fn bare_default() -> bool {
     true
