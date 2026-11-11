@@ -1726,4 +1726,20 @@ mod tests{
         assert_eq!(plan.remaining,0);
     }
 
+    #[test] fn solder_pad_handoff_must_not_backtrack_over_incoming_wire(){
+        let req=request();
+        let first=anchor(1,1);let intermediary=anchor(4,1);let end=anchor(3,1);
+        let a=anchor_point(&req.boards,&first).unwrap();
+        let mid=anchor_point(&req.boards,&intermediary).unwrap();
+        let y=max_y(&req.boards,Face::Bottom,0,&req.settings);
+        let mut bridge=wire(&req.boards,&first,&intermediary,Face::Bottom,
+            vec![[a[0],y,a[2]],[mid[0],y,mid[2]]],"backtrack",0.54).unwrap();
+        bridge.points.push(anchor_point(&req.boards,&end).unwrap());
+        bridge.end=Endpoint::Connected{anchor:end};
+        bridge.solder_bridge_start=Some(intermediary);
+        assert!(valid_bridge(&req.boards,&bridge));
+        assert!(!full_valid(&req.boards,&[],&[],&bridge,req.settings.clearance_mm),
+            "a solder joint cannot excuse a conductor doubling back through its own corridor");
+    }
+
 }
