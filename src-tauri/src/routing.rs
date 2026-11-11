@@ -358,12 +358,9 @@ fn dogleg_at_level(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
         let sb=anchor_point(boards,&Anchor{face,..to.clone()})?;
         let y=max_y(boards,face,level,settings);
         let s=[sa[0],y,sa[2]];let t=[sb[0],y,sb[2]];
-        let direct=(sa[0]-sb[0]).abs()+(sa[2]-sb[2]).abs();
         let pitch=boards.iter().map(|b|b.pitch_mm)
             .fold(f64::INFINITY,f64::min).max(0.5);
-        // A local bend is useful, but crossing half the board just to avoid
-        // one extra elevation isn't automatically an easier construction.
-        let max_length=direct*1.8+pitch*6.;
+        // Flat detours are not rejected by an arbitrary local length ratio.
         let mut routes:Vec<Vec<P>>=Vec::new();
         for step in 1..=5{
             let offset=step as f64*pitch;
@@ -382,7 +379,6 @@ fn dogleg_at_level(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
             let Some(w)=wire(boards,from,to,face,points,id,settings.diameter_mm)
                 else{continue};
             let length=wire_length(&w);
-            if length>max_length+2.*(s[1]-sa[1]).abs(){continue}
             if !full_valid(boards,obstacles,occupied,&w,settings.clearance_mm){
                 continue
             }
@@ -563,9 +559,10 @@ fn assess(input:&Request,wires:&[Routed])->Plan{
             .map(|p|((p[1]-first_level).abs()/step).round() as usize)
             .max().unwrap_or(0);
         peak_level=peak_level.max(max_extra);
-        for segment in w.points.windows(2){
-            // Endpoint leads are necessary and do not count as an elevation
-            // penalty. Only travel above the first legal plane does.
+        for (i,segment) in w.points.windows(2).enumerate(){
+            // Ignore legal vertical endpoint leads, even when the first route
+            // plane is below the solder surface.
+            if i==0||i+2==w.points.len(){continue}
             let above=|p:P|(p[1]-first_level).abs()>step*0.5;
             if above(segment[0])||above(segment[1]){
                 raised_distance+=d(segment[0],segment[1]);
@@ -938,6 +935,10 @@ fn offer(shared:&Shared,p:Plan,seed:u64){
     let _=shared.app.emit("routing:native-candidate",
         CandidateEvent{request_id:shared.request_id,candidate:c});
 }
+fn flat_stage(elapsed_ms:u64,budget_ms:u64,effort:f64,seed:u64)->bool{
+    let reserved=(budget_ms as f64*effort.clamp(10.,90.)/100.) as u64;
+    elapsed_ms<reserved||seed%7==0
+}
 pub fn solve(input:Request,app:AppHandle,token:Arc<AtomicU64>,run_id:u64)->ResultSet{
     let start=Instant::now();
     let budget_ms=input.settings.budget_seconds.clamp(5,3600)*1000;
@@ -971,7 +972,8 @@ pub fn solve(input:Request,app:AppHandle,token:Arc<AtomicU64>,run_id:u64)->Resul
                     let elapsed=shared.start.elapsed().as_millis() as u64;
                     // A bounded budget plateau, not a claim of planar impossibility.
                     // Keep revisiting the flat plane after higher levels open.
-                    let flat=elapsed<shared.flat_budget_ms||seed%7==0;
+                    let flat=flat_stage(elapsed,shared.budget_ms,
+                        request.settings.flat_search_effort,seed);
                     let mut local=request.clone();
                     if flat{local.settings.max_levels=1;}
                     let inherited=if !flat&&seed%4==3{
@@ -1063,6 +1065,7 @@ fn native_diagnostics(input:&Request,candidate:&Candidate,
                 let mut valid_face:Option<String>=None;
                 let mut valid_level:Option<usize>=None;
                 let mut contact_found=false;
+                let mut blocking_wire_ids=HashSet::<String>::new();
                 let limit=available_levels(&input.settings);
                 for from in net.groups[i].iter().take(8){
                     for to in net.groups[j].iter().take(8){
@@ -1082,6 +1085,27 @@ fn native_diagnostics(input:&Request,candidate:&Candidate,
                                 with=true;
                                 valid_face=Some(input.settings.side.clone());
                                 valid_level=Some(level+1);
+                            }
+                        }
+                    }
+                }
+                if without&&!with {
+                    for from in net.groups[i].iter().take(3){
+                        for to in net.groups[j].iter().take(3){
+                            for level in 0..limit {
+                                let Some(simple)=direct_at_level(&input.boards,
+                                    &input.obstacles,&input.existing_wires,
+                                    &input.settings,from,to,0,"blocker-check",level)
+                                else {continue};
+                                for generated in &candidate.wires {
+                                    let mut occupied=input.existing_wires.clone();
+                                    occupied.push(generated.clone());
+                                    if !full_valid(&input.boards,&input.obstacles,&occupied,
+                                        &simple,input.settings.clearance_mm){
+                                        blocking_wire_ids.insert(generated.id.clone());
+                                    }
+                                }
+                                break
                             }
                         }
                     }
@@ -1108,6 +1132,7 @@ fn native_diagnostics(input:&Request,candidate:&Candidate,
                         "validFace":valid_face,"validLevel":valid_level,
                     },
                     "finding":finding,
+                    "potentialBlockingGeneratedWireIds":blocking_wire_ids.into_iter().collect::<Vec<_>>(),
                 }));
             }
         }
@@ -1272,4 +1297,48 @@ mod tests{
             [r.boards[0].xz(&Hole{column:5,row:4})[0],-2.44,
               r.boards[0].xz(&Hole{column:5,row:4})[1]],false)==false);
     }
+
+    #[test] fn budget_plateau_is_not_a_proof_that_flat_routing_is_impossible(){
+        assert!(flat_stage(0,90_000,60.,1));
+        assert!(flat_stage(53_999,90_000,60.,1));
+        assert!(!flat_stage(54_000,90_000,60.,1));
+        assert!(flat_stage(80_000,90_000,60.,7),
+            "lower-level searches must continue after higher levels open");
+    }
+    #[test] fn complete_plan_beats_incomplete_and_flat_beats_raised(){
+        let mut req=request();
+        req.nets[0].groups=vec![
+            vec![anchor(1,1)],vec![anchor(9,1)],vec![anchor(9,8)]];
+        let a=&req.nets[0].groups[0][0];
+        let b=&req.nets[0].groups[1][0];
+        let c=&req.nets[0].groups[2][0];
+        let low=direct_at_level(&req.boards,&[],&[],&req.settings,
+            a,b,0,"low",0).expect("low direct");
+        let raised=direct_at_level(&req.boards,&[],&[],&req.settings,
+            a,b,0,"raised",1).expect("high direct");
+        let flat=assess(&req,&[Routed{net:0,wire:low.clone()}]);
+        let elevated=assess(&req,&[Routed{net:0,wire:raised}]);
+        assert_eq!(flat.remaining,elevated.remaining);
+        assert_eq!(plan_order(&flat,&elevated),Cmp::Less);
+        let second=direct_at_level(&req.boards,&[],&[low.clone()],
+            &req.settings,b,c,0,"second",0).expect("second link");
+        let complete=assess(&req,&[
+            Routed{net:0,wire:low},Routed{net:0,wire:second}]);
+        assert_eq!(complete.remaining,0);
+        assert_eq!(plan_order(&complete,&flat),Cmp::Less);
+    }
+    #[test] fn nonterminal_descent_to_the_substrate_is_not_a_solder_joint(){
+        let req=request();
+        let a=anchor(1,1);let b=anchor(9,1);
+        let pa=anchor_point(&req.boards,&a).unwrap();
+        let pb=anchor_point(&req.boards,&b).unwrap();
+        let y=max_y(&req.boards,Face::Bottom,0,&req.settings);
+        let middle=[(pa[0]+pb[0])/2.,y,pa[2]];
+        let illegal=[middle[0],-req.boards[0].thickness_mm,middle[2]];
+        let w=wire(&req.boards,&a,&b,Face::Bottom,
+            vec![[pa[0],y,pa[2]],middle,illegal,middle,[pb[0],y,pb[2]]],
+            "phantom",req.settings.diameter_mm).unwrap();
+        assert!(!full_valid(&req.boards,&[],&[],&w,req.settings.clearance_mm));
+    }
+
 }
