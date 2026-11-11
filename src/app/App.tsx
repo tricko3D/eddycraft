@@ -47,7 +47,7 @@ import {RoutingManagerPanel,RoutingResultsPanel} from '../routing/RoutingPanels'
 import {DEFAULT_ROUTE_SETTINGS,physicalRoutingKey,
   candidateValid,type RouteCandidate,type RouteSettings,
   type RouteProgress} from '../routing/routing-model';
-import {buildNativeRequest,acceptNativeCandidate,type NativeResult} from '../routing/native-autorouter';
+import {buildNativeRequest,reviewNativeCandidate,type NativeResult} from '../routing/native-autorouter';
 import {componentObstacles} from '../wiring/editor/component-obstacles';
 import {SaveMergeReviewDialog} from './SaveMergeReviewDialog';
 import {DiscardChangesDialog} from './DiscardChangesDialog';
@@ -1524,8 +1524,20 @@ export function App() {
     setRouteProgress(null);
     setRouteSelectedId(null);
     const key=physicalRoutingKey(document);
+    const reviewedSignatures=new Set<string>();
+    let rejectedCount=0;
+    const rejectedExamples:string[]=[];
     const ingest=(incoming:RouteCandidate)=>{
-      const valid=acceptNativeCandidate(document,settings,incoming,obstacles);
+      const review=reviewNativeCandidate(document,settings,incoming,obstacles);
+      if(!reviewedSignatures.has(incoming.signature)){
+        reviewedSignatures.add(incoming.signature);
+        rejectedCount+=review.rejected.length;
+        for(const item of review.rejected.slice(0,2)){
+          if(rejectedExamples.length<5)
+            rejectedExamples.push(item.wireId+': '+item.reasons.join('; '));
+        }
+      }
+      const valid=review.accepted;
       if(!valid)return null;
       setRouteRun(previous=>{
         const entries=previous?.key===key?[...previous.candidates,valid]:[valid];
@@ -1561,14 +1573,24 @@ export function App() {
         const output=await invoke<NativeResult>('run_autorouter',{input:request});
         if(generation!==routeGenerationRef.current)return;
         const accepted=output.candidates.map(ingest).filter(Boolean);
+        const safetyReason=output.candidates.length&&!accepted.length
+          ?'Rust produced '+output.candidates.length+' plans, but the editor rejected all wires.'+
+            (rejectedExamples.length?' First failure: '+rejectedExamples[0]:'')
+          :null;
         setRouteRun(previous=>({
           key,candidates:previous?.key===key?previous.candidates:accepted as RouteCandidate[],
-          reason:output.reason??(missingContacts.length
+          reason:safetyReason??output.reason??(missingContacts.length
             ?'Some nets have missing through-hole contacts: '+missingContacts.join(', ')
             :null),
         }));
-        if(accepted.length===0&&output.candidates.length>0)
-          setNotice('The native routes did not pass ProtoCAD physical validation. Use a new search or inspect logs.');
+        if(rejectedCount>0){
+          reportAppEvent('WARN','rust-routing-validation',
+            new Error(JSON.stringify({nativeCandidates:output.candidates.length,
+              rejectedGeneratedWires:rejectedCount,
+              samples:rejectedExamples})));
+          setNotice(rejectedCount+' generated wire'+(rejectedCount===1?'':'s')+
+            ' failed editor validation. Invalid wires were excluded. See routing results.');
+        }
       }catch(error){
         if(generation===routeGenerationRef.current){
           reportAppEvent('ERROR','rust-autorouting',error);
