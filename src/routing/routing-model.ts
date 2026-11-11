@@ -50,6 +50,10 @@ export function candidateValid(document:ProjectDocument,candidate:RouteCandidate
   if(candidate.wires.some(w=>document.wires.some(existing=>existing.id===w.id)))return false;
   const occupied=[...document.wires];
   for(const wire of candidate.wires){
+    // Physical collision checks do not establish that a route has two actual
+    // soldered terminals. Open/degenerate paths are not valid candidates.
+    if(wire.end.kind!=='connected'||wire.points.length<2)return false;
+    if(occupied.some(existing=>existing.id===wire.id))return false;
     if(validateWireProposal(document,wire,occupied,obstacles).length)return false;
     occupied.push(wire);
   }
