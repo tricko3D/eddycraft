@@ -54,6 +54,7 @@ import {DiscardChangesDialog} from './DiscardChangesDialog';
 import {requiresDiscardConfirmation} from './discard-confirmation';
 import {wireEndIsSoldered,projectNetColor,electricalForProject,electricalNetColor} from '../domain/electrical';
 import {NET_COLOR_SWATCHES} from './net-color-palette';
+import {CustomTooltipLayer} from './CustomTooltip';
 import {isRoutableKiCadNet,displayKiCadNetName} from '../domain/kicad-nets';
 import {netsForBrowser} from '../domain/net-browser';
 import type { Diagnostic } from '../domain/diagnostics';
@@ -956,7 +957,7 @@ function Inspector({onChangeBoard,onRotateBoard}:{
                     value:item.id,label:`${item.name} · ${item.definition.label}`,
                   }))}/>
               </label>
-              {placement&&<p className="property-note">Unplace this component to change its board.</p>}
+
             </PropertySection>
             {placement && <PropertySection title="Physical placement">
               {placement.freePositionMm
@@ -1032,9 +1033,9 @@ function Inspector({onChangeBoard,onRotateBoard}:{
             </PropertySection>
             <PropertySection title="Connectivity">
               <PropertyRow label="KiCad pins" value={String(netDetails.pins.length)} mono/>
-              <PropertyRow label="Physical pads resolved"
+              <PropertyRow label="Physical pads mapped"
                 value={String(netDetails.pins.length-netDetails.missingPins)} mono/>
-              <PropertyRow label="Unresolved pads" value={String(netDetails.missingPins)} mono/>
+              <PropertyRow label="Unmapped pads" value={String(netDetails.missingPins)} mono/>
               <PropertyRow label="Missing physical links" value={String(netDetails.missingLinks)} mono/>
               <PropertyRow label="Connected wires" value={String(netPhysicalWires)} mono/>
               <PropertyRow label="Short circuit warnings" value={String(netFaults)} mono/>
@@ -1044,7 +1045,7 @@ function Inspector({onChangeBoard,onRotateBoard}:{
                 key={pin.componentId+':'+pin.number}>
                 <span>{pin.reference} · {pin.number}</span>
                 <span className={pin.physical?'resolved':'unresolved'}>
-                  {pin.physical?'Pad resolved':'Pad unresolved'}</span>
+                  {pin.physical?'Pad mapped':'Pad unmapped'}</span>
               </div>)}
             </PropertySection>
           </>
@@ -2421,6 +2422,7 @@ export function App() {
 
   return (
     <div className={startupOpen?"cad-app startup-active":"cad-app"}>
+      <CustomTooltipLayer/>
       {startupOpen && <StartupDialog
         busy={startupBusy} error={startupError} recoveries={recoveries}
         onNew={()=>{void startNewProject();}}

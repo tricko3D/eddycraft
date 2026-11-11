@@ -115,7 +115,7 @@ export function BoardLibraryDialog({current,onClose,onApply,mode='add'}:{
             <label>Drill Ø (mm) <input type="number" min=".1" step=".05" value={holeDiameter} onChange={e=>setHoleDiameter(Number(e.target.value))}/></label>
             <label>Pad Ø (mm) <input type="number" min=".1" step=".05" value={padDiameter} onChange={e=>setPadDiameter(Number(e.target.value))}/></label>
           </div>}
-          <p className="board-library-note">The 7 × 9 cm profile uses a documented 806-hole layout. Other board outlines are nominal, so verify dimensions against your supplier.</p>
+
           {mode==='change'&&<p className="board-library-note">
             Existing components stay in place. Wires that cannot connect to valid holes on the new board are removed. The change can be undone.
           </p>}

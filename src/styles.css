@@ -1543,3 +1543,16 @@ button.component-lock-icon:focus-visible {outline:2px solid #3478e8;outline-offs
 .route-results-warning {display:block;color:#91631f;font-size:10px;
   line-height:1.5;padding:5px 0 7px;}
 
+
+/* One tooltip system for both legacy title strings and explicit info hints. */
+.custom-tooltip{position:fixed;z-index:6000;pointer-events:none;transform:translateX(-50%);
+  max-width:min(320px,calc(100vw - 24px));padding:7px 10px;border-radius:5px;
+  background:#253448;color:white;font-size:11px;line-height:1.5;font-weight:400;
+  white-space:normal;overflow-wrap:anywhere;box-shadow:0 6px 18px #0003;}
+.cad-info-hint{display:inline-flex;align-items:center;justify-content:center;
+  margin-left:5px;vertical-align:middle;color:#7d8c9e;cursor:help;flex-shrink:0;}
+.cad-info-hint:hover,.cad-info-hint:focus-visible{color:#2b67b0;outline:none;}
+.route-model-warning{display:flex;align-items:flex-start;gap:8px;
+  padding:10px 11px;margin:7px 10px;border:1px solid #dfc47b;border-radius:5px;
+  background:#fff6dd;color:#79581e;font-size:10.5px;line-height:1.6;}
+.route-model-warning svg{flex-shrink:0;margin-top:1px;color:#b47a17;}

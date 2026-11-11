@@ -1,6 +1,8 @@
 import {useMemo,useState} from 'react';
 import {ChevronDown,ChevronRight,Check,GitBranch,RefreshCw,Route,RotateCcw,Trash2,X} from 'lucide-react';
 import {CadSelect} from '../app/CadSelect';
+import {InfoHint} from '../app/CustomTooltip';
+import {AlertTriangle} from 'lucide-react';
 import {displayKiCadNetName} from '../domain/kicad-nets';
 import {DEFAULT_ROUTE_SETTINGS,type RouteSettings,
   type RouteCandidate,type RouteProgress} from './routing-model';
@@ -63,7 +65,8 @@ export function RoutingManagerPanel({settings,onChange,onGenerate,busy,onCancel,
         </button>
         {preferences&&<div className="route-preferences">
           <label><input type="checkbox" checked={settings.allowBareWire??false}
-            onChange={e=>update('allowBareWire',e.target.checked)}/> Allow bare wire</label>
+            onChange={e=>update('allowBareWire',e.target.checked)}/> Allow bare wire
+            <InfoHint text="Bare-wire routing is experimental. It works best for suitable shared power or ground connections; manual routing may produce better results."/></label>
           <div className={'route-bare-net-options'+
               (!(settings.allowBareWire??false)?' disabled':'')}
             role="group" aria-label="Nets eligible for bare wire"
@@ -76,17 +79,16 @@ export function RoutingManagerPanel({settings,onChange,onGenerate,busy,onCancel,
               disabled={!(settings.allowBareWire??false)}
               onChange={e=>update('bareWireOtherNets',e.target.checked)}/> Other nets</label>
           </div>
-          <small>Bare-wire routing is in beta and may not produce the best results. We recommend routing bare-wire connections manually before generating the remaining routes.</small>
-          <small>Wiring construction and solder bridges are otherwise unchanged.</small>
+
           {([
             ['congestionAvoidance','Congestion avoidance','Pressure to separate competing wire corridors',0,100],
             ['detourTolerance','Detour tolerance','Willingness to travel farther along the board',0,100],
             ['flatSearchEffort','Flat-search effort','Percent of search time reserved for level zero',10,90],
           ] as const).map(([key,label,note,min,max])=><label key={key} className="route-slider">
-            <span>{label}<b>{settings[key]}%</b></span>
+            <span>{label} <InfoHint text={note}/><b>{settings[key]}%</b></span>
             <input type="range" min={min} max={max} step="5" value={settings[key]}
               onChange={event=>update(key,Number(event.target.value))}/>
-            <small>{note}</small>
+
           </label>)}
         </div>}
       </section>
@@ -132,14 +134,13 @@ export function RoutingManagerPanel({settings,onChange,onGenerate,busy,onCancel,
             label:seconds<60?seconds+' seconds':seconds/60+' min',
           }))}
           onChange={value=>update('budgetSeconds',Number(value))}/>
-        <small>Search runs in Rust and keeps the ten best legal solutions.
-          A complete solution always ranks ahead of a partial one.</small>
+
       </section>
-      {missingModelCount>0&&<p className="route-cache-note" role="status">
+      {missingModelCount>0&&<p className="route-model-warning" role="alert"><AlertTriangle size={15}/><span>
         {missingModelCount} placed component model{missingModelCount===1?' is':'s are'} not fully available.
         Routing will use known geometry, but component clearance cannot be guaranteed
         until the models finish loading.
-      </p>}
+      </span></p>}
       <div className="route-manager-actions">
         {busy&&<RoutingSearchProgress progress={progress} compact/>}
         {busy?<button type="button" className="route-primary" onClick={onCancel}>
