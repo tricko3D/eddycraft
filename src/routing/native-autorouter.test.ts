@@ -42,8 +42,18 @@ describe('Rust routing input bridge',()=>{
     expect(request.boards[0].rotationQuarterTurns).toBe(0);
     expect(request.settings.flatSearchEffort).toBe(80);
     expect(request.settings.allowBareWire).toBe(false);
+    expect(request.settings.bareWirePowerGround).toBe(true);
+    expect(request.settings.bareWireOtherNets).toBe(false);
     expect(request.settings.budgetSeconds).toBe(300);
     expect(request.settings.alternatives).toBe(10);
+  });
+  it('passes non-power bare-wire opt-in independently from master switch',()=>{
+    const {request}=buildNativeRequest(fixture(),{
+      ...DEFAULT_ROUTE_SETTINGS,bareWirePowerGround:false,bareWireOtherNets:true
+    },[],3);
+    expect(request.settings.allowBareWire).toBe(true);
+    expect(request.settings.bareWirePowerGround).toBe(false);
+    expect(request.settings.bareWireOtherNets).toBe(true);
   });
   it('respects single-net scope without routing unrelated nets',()=>{
     const doc=fixture();
