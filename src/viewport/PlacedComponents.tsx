@@ -1,3 +1,4 @@
+import {trimmedComponentRecord} from './model-pin-trimming';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useEditor, type ActiveTool } from '../app/store';
 import { componentAcceptsPointer } from './component-interaction';
@@ -62,6 +63,7 @@ function PlacedModel({ component, footprint, placement, board, solderedSites, to
   },[interactive]);
   const model = useModelAssets(state => state.records[component.footprint]);
   const resolvedFootprint = footprint ?? model?.footprint;
+  const assembledModel=trimmedComponentRecord(model,resolvedFootprint,board,placement);
   const frame = componentFrame(board,placement,resolvedFootprint);
   const selectPart=(additive:boolean,event?:MouseEvent)=>{
     if(event&&pick){
@@ -112,13 +114,13 @@ function PlacedModel({ component, footprint, placement, board, solderedSites, to
           {/* A moving placement remains an opaque, selected component.
               The preview flag still disables picking and committed solder,
               but must not turn the GLB into a translucent ghost. */}
-          <ComponentGeometry footprint={resolvedFootprint} record={model}
+          <ComponentGeometry footprint={resolvedFootprint} record={assembledModel}
             preview={false} warning={warning}
             highlight={!preview && hovered && !selected}
             selected={selected||preview} displayStyle={displayStyle}/>
           {collisionPhase!==undefined &&
             <ComponentCollisionGlow footprint={resolvedFootprint}
-              record={model} phase={collisionPhase}/>}
+              record={assembledModel} phase={collisionPhase}/>}
         </group>
       </group>
     </group>}
@@ -305,3 +307,4 @@ export function PlacedComponents({ onComponentMenu, showComponents = true,showSo
     })}
   </group>;
 }
+

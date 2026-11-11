@@ -7,6 +7,28 @@ for the new autorouter, not an already routed reference solution.
 
 SHA-256: `f79dbe4bacf2ff1d88c50a3b0ca2f950e9a72126cbde3b680f15a796819284a6`
 
+## Compact 7 x 9 cm layout
+
+[`compact-unrouted.protocad`](compact-unrouted.protocad) is the owner's compact
+layout from `auto-partial(2).protocad` (11 November 2026), with **all wires
+removed**. Board definitions, all 11 placements, assignments and the KiCad import
+are unchanged. It has one 90 x 70 mm board, 31 x 26 holes and 45 missing links,
+with no missing contacts in the native request.
+
+Open it in ProtoCAD and select **2 levels** in Autorouting for a quick compact
+layout check. Models must finish loading to include their collision geometry.
+The file is an unrouted starting point, not a claim of full two-level completion.
+
+`compact-terminal-case.json` separately preserves the owner's manual wiring
+and unfinished `/R_B2` wire for regression testing. It is deliberately separate
+from the wire-free benchmark. The test rebuilds a protruding J2 pin model,
+checks termination at pin 4 and validates the same path on level two. This
+synthetic model is not a copy of the owner's installed GLB.
+
+```sh
+npx vitest run src/routing/compact-benchmark.test.ts src/viewport/model-pin-trimming.test.ts
+```
+
 ## Current rebuild result
 
 The per-axis bent-lead mapping now recognizes both C1 and C2 without changing
@@ -92,3 +114,4 @@ are proposals for achieving and verifying that behaviour, not prescribed UI:
 The approved product behaviour is in
 [`docs/phase7-requirements.md`](../../docs/phase7-requirements.md). Earlier
 algorithm proposals do not constrain the from-scratch implementation.
+

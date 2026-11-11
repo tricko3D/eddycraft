@@ -1,34 +1,43 @@
-# Reproducible Phase 7 routing benchmark
+# Reproducible Phase 7 routing benchmarks
 
-The unchanged owner-provided board is in `benchmarks/botty-fisher/board.protocad`.
-The current input includes 45 missing connections after the bent-lead mapping
-fix. Its original 44-link adapter baseline is recorded in the fixture README.
-Historical 36/43 results are a different input and are not directly comparable.
+| Fixture | Board | Starting state |
+| --- | --- | --- |
+| [Original Botty Fisher](../benchmarks/botty-fisher/board.protocad) | 100 x 150 mm, 35 x 55 holes | Original unmodified owner save |
+| [Compact Botty Fisher](../benchmarks/botty-fisher/compact-unrouted.protocad) | 90 x 70 mm, 31 x 26 holes | All wires removed, 11 original placements preserved |
 
-**Export test session** in Routing Manager is the preferred capture. It includes
-exact per-run boards, nets, pins, manual wires, component obstacles, settings,
-raw native outputs, independent editor reviews and model readiness. It works
-with zero candidates, cancelled runs and failures. It avoids clipboard limits.
+Both fixtures expose 45 missing links after the bent-lead attachment fix.
+The [fixture README](../benchmarks/botty-fisher/README.md) records their provenance
+and limits. Open the compact fixture directly in ProtoCAD for a quick test and
+select **2 levels**. Wait for placed models to load so obstacles are included.
+Full two-level completion is a benchmark goal, not an asserted result.
 
-Replay a captured session with the standalone Rust core:
+Compare runs using the same fixture, settings, loaded models and hardware.
+A native count is not sufficient: the editor independently validates physical
+geometry and actual electrical connectivity before applying a result.
+
+## Automated regressions
 
 ```sh
-npm run benchmark:route -- session.json --run 1 --seconds 90 --output .verification/replay.json
+npx vitest run src/routing/compact-benchmark.test.ts src/viewport/model-pin-trimming.test.ts
+cargo test --manifest-path routing-core/Cargo.toml
 ```
 
-The run index is one-based; omit it to use the last run. A pre-run export uses
-its current input. Older `benchmarkRequest` JSON exports are also accepted.
-Compilation is separate from the printed search duration. The CLI requires
-Rust, but no Tauri, window, WebView, KiCad installation or 3D model files.
+The compact regression verifies the wire-free fixture's contacts and reproduces
+the manual R_B2-to-J2-pin-4 terminal case using a synthetic protruding-pin model.
+It verifies that matched pin trimming allows the connection, preserves unrelated
+body obstacles, and passes the same prepared obstacles to the native router.
+The visual geometry tests cover combined body/pin meshes, material attributes,
+source asset preservation, off-board/SMD/NPTH exclusions, and flipped placements
+on a rotated secondary board of different thickness.
 
-Output contains the retained alternatives and native diagnostics, including
-actual expanded nodes, global passes, physical rejection samples, worker count,
-height-stage times and elapsed time. Native replay does not run the editor's
-TypeScript checks. The desktop test-session export records those separately.
+## Matched pin tails
 
-Use the same input, constraints, code revision and comparable hardware when
-assessing performance. Parallel search is timing-dependent. Keep full-circuit
-remaining airwires separate from the subset of physically routable groups.
+Assembly pin tails matched to real through-hole attachments are trimmed halfway
+into their owning substrate. Rendering, wire obstacle preparation and native
+request generation share this geometry policy. Source GLBs and standalone model
+previews are unchanged. Only local pin columns are removed; this is not an
+exemption for an entire mesh or component. Box subtraction happens before wire
+clearance inflation, preserving obstacles beside each cutout.
 
-See [the testing instructions](phase7-testing.md) for the desktop workflow and
-how to send build failures and complete sessions back for diagnosis.
+The earlier export-session UI and `benchmark:route` command were removed from
+p7-new. Historical references to those commands are not current test instructions.

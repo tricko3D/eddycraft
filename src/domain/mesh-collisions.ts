@@ -1,3 +1,4 @@
+import {trimmedComponentRecord,pinTrimObstacleBounds,modelPartMatrix} from '../viewport/model-pin-trimming';
 import * as THREE from 'three';
 import {MeshBVH} from 'three-mesh-bvh';
 import {assemblyBoards,type ComponentPlacement,type PhysicalFootprint,
@@ -5,8 +6,6 @@ import {assemblyBoards,type ComponentPlacement,type PhysicalFootprint,
 import {componentFrame} from './physical-placement';
 import type {ModelRecord} from '../viewport/model-assets';
 
-const RAD=Math.PI/180;
-const GLTF_METRES_TO_MM=1000;
 const meshTrees=new WeakMap<THREE.BufferGeometry,MeshBVH>();
 const geometryBounds=new WeakMap<THREE.BufferGeometry,THREE.Box3>();
 
@@ -14,6 +13,7 @@ interface WorldMesh {
   geometry:THREE.BufferGeometry;
   matrix:THREE.Matrix4;
   bounds:THREE.Box3;
+  wireBounds?:THREE.Box3[];
 }
 interface WorldComponent {
   id:string;
@@ -44,19 +44,6 @@ function localBounds(geometry:THREE.BufferGeometry):THREE.Box3 {
   }
   return bounds;
 }
-function partMatrix(
-  model:{offsetMm:[number,number,number];rotationDeg:[number,number,number];
-    scale:[number,number,number]},
-):THREE.Matrix4 {
-  const [rx,ry,rz]=model.rotationDeg;
-  return new THREE.Matrix4().compose(
-    new THREE.Vector3(model.offsetMm[0],model.offsetMm[2],model.offsetMm[1]),
-    new THREE.Quaternion().setFromEuler(new THREE.Euler(rx*RAD,-rz*RAD,ry*RAD)),
-    new THREE.Vector3(model.scale[0]*GLTF_METRES_TO_MM,
-      model.scale[2]*GLTF_METRES_TO_MM,model.scale[1]*GLTF_METRES_TO_MM),
-  );
-}
-
 /** Match exactly the transform hierarchy in PlacedComponents / PartMesh:
  * board position and 90° rotation, component anchor/rotation, flipped
  * underside, KiCad model transforms, and glTF internal node transforms.
@@ -87,10 +74,11 @@ export function componentWorldMeshes(
 
   const meshes:WorldMesh[]=[];
   const bounds=new THREE.Box3();
-  for(const part of record.parts){
+  const assembled=trimmedComponentRecord(record,footprint,owner.definition,placement)!;
+  for(const part of assembled.parts){
     const model=footprint.models[part.index];
     if(!model)continue;
-    const modelTransform=root.clone().multiply(partMatrix(model));
+    const modelTransform=root.clone().multiply(modelPartMatrix(model));
     // This is the cached, detached original GLB scene. It is not the
     // rendered clone. updateMatrixWorld resolves its own child transforms.
     part.scene.updateMatrixWorld(true);
@@ -102,7 +90,10 @@ export function componentWorldMeshes(
       const matrix=modelTransform.clone().multiply(object.matrixWorld);
       const box=localBounds(geometry).clone().applyMatrix4(matrix);
       if(box.isEmpty())return;
-      meshes.push({geometry,matrix,bounds:box});
+      const fragments=pinTrimObstacleBounds(geometry);
+      const wireBounds=fragments?.map(piece=>new THREE.Box3(
+        new THREE.Vector3(...piece.min),new THREE.Vector3(...piece.max)).applyMatrix4(root));
+      meshes.push({geometry,matrix,bounds:box,wireBounds});
       bounds.union(box);
     });
   }
@@ -151,3 +142,4 @@ export function modelCollisionPairs(
   }
   return result;
 }
+
