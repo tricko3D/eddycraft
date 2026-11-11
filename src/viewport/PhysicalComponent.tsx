@@ -64,7 +64,7 @@ function PartMesh({ part, model, preview = false, warning = false, highlight = f
   return <group position={[model.offsetMm[0],model.offsetMm[2],model.offsetMm[1]]}
     rotation={[model.rotationDeg[0]*RAD,-model.rotationDeg[2]*RAD,
       model.rotationDeg[1]*RAD]}>
-    <primitive object={object} scale={scale}/>}
+    <primitive object={object} scale={scale}/>
   </group>;
 }
 
