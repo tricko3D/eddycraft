@@ -500,7 +500,7 @@ mod tests {
         let mut request = fixture();
         request.iteration_offset = 17;
         let encoded = serde_json::to_value(&request).unwrap();
-        assert_eq!(encoded["iterationOffset"], 17);
+        assert_eq!(encoded["iterationOffset"].as_u64(), Some(17));
         let decoded: Request = serde_json::from_value(encoded).unwrap();
         assert_eq!(decoded.iteration_offset, 17);
     }
