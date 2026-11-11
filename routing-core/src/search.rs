@@ -454,7 +454,7 @@ fn ports(
             out.push(Port {
                 anchor: pad,
                 bridge: Some(bridge),
-                cost: board.pitch_mm + 3.,
+                cost: board.pitch_mm,
             });
         }
     }
@@ -532,7 +532,7 @@ pub fn route(
                 }
             }
         }
-        for port in ports(
+        for mut port in ports(
             input,
             q.obstacles,
             q.occupied,
@@ -544,7 +544,8 @@ pub fn route(
             let b = anchor_point(&input.boards, &port.anchor)?;
             if let Some(t) = grid.at(b, l) {
                 if terminal_clear(input, q.obstacles, &port.anchor, grid.point(t)) {
-                    endpoints.push(grid.point(t));
+                    port.cost += distance(b, grid.point(t)) + level as f64 * 12.;
+                    endpoints.push((grid.point(t), port.cost));
                     targets.insert(t, port);
                 }
             }
@@ -558,7 +559,7 @@ pub fn route(
     let heuristic = |p: Point| {
         endpoints
             .iter()
-            .map(|t| (p[0] - t[0]).abs() + (p[2] - t[2]).abs())
+            .map(|(t, cost)| (p[0] - t[0]).abs() + (p[2] - t[2]).abs() + cost)
             .fold(f64::INFINITY, f64::min)
     };
     for (s, g) in starts {
@@ -572,9 +573,14 @@ pub fn route(
     }
     let bend = 0.3 + (100. - input.settings.detour_tolerance).clamp(0., 100.) * 0.025;
     let mut popped = 0;
-    while let Some(Entry { g, state, .. }) = heap.pop() {
+    let mut best = None;
+    let mut best_cost = f64::INFINITY;
+    while let Some(Entry { g, state, cost }) = heap.pop() {
+        if cost >= best_cost - EPS {
+            return best;
+        }
         if popped % 128 == 0 && !q.control.active() {
-            return None;
+            return best;
         }
         popped += 1;
         if g > memory.get(state) + EPS {
@@ -636,10 +642,14 @@ pub fn route(
                         }
                     }
                 }
-                return Some((
-                    wires,
-                    grid.resources(&path, diameter + input.settings.clearance_mm.max(0.1)),
-                ));
+                let cost = g + target.cost;
+                if cost < best_cost {
+                    best_cost = cost;
+                    best = Some((
+                        wires,
+                        grid.resources(&path, diameter + input.settings.clearance_mm.max(0.1)),
+                    ));
+                }
             }
             continue;
         }
@@ -708,7 +718,7 @@ pub fn route(
             });
         }
     }
-    None
+    best
 }
 pub fn root(parent: &[usize], mut i: usize) -> usize {
     while parent[i] != i {

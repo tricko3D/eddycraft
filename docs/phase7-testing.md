@@ -118,3 +118,11 @@ Both sides now runs dedicated solder-only and component-only searches alongside 
 The search can now use a free adjacent pad at either end of a connection: a real pad-plane solder bridge plus an ordinary wire. These pieces are validated and retained as one connected proposal, then exported as independently editable conductors. Pin pads, occupied pads and pads reserved by other generated connections cannot be borrowed. This introduces one-pitch terminal escapes, not arbitrary multi-pad bridge-chain search.
 
 A focused replay of the supplied generated board found the troublesome connection on the solder side at the first wire level with the other 44 wires fixed; independent editor validation accepted it. Full-board desktop quality still needs comparison. Re-run **Both sides**, inspect the best candidate, then export the test session as before.
+
+## Wire appearance and deletion
+
+Bare conductors and stripped spans render as thinner copper metal with the insulation geometry removed. All ordinary wire ends show a short exposed section; this is display-only and does not alter saved stripping intervals or connectivity. Solder bridges remain flat silver. Shared holes with multiple wire ends show a small decorative twisted bundle, independent of the number of wires. Routing previews use the same material distinction.
+
+In Wiring mode, **Delete Tool** removes a whole clicked wire or bridge and stays active for the next click. Ctrl+Z undoes deletions; Escape leaves the tool. Opening RoutingManager or starting generation on a fully connected board offers **Delete some wires**, **Delete all and reroute**, and **Cancel**. Clearing all includes manually drawn wires and solder bridges, and is one undoable operation.
+
+The next search revision also removes the extra terminal-bridge penalty and accounts for destination bridge/landing cost symmetrically with the source. It compares complete terminal costs rather than accepting the first destination reached. Compare the reported rise-and-drop case again and export the session if it remains worse.

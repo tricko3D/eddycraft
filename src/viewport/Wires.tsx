@@ -25,7 +25,8 @@ import {redundantWireVertices,isRedundantWireVertex} from '../wiring/engine/redu
 import {componentObstacles} from '../wiring/editor/component-obstacles';
 import {snapSingleWireCut,type SingleWireCut} from '../wiring/engine/single-cut';
 import {snapWireCut} from '../wiring/engine/cut-snap';
-import {wireVisualSpans} from '../wiring/engine/stripping';
+import {conductorSpans} from './wire-appearance';
+import {SharedWireTwists} from './SharedWireTwists';
 
 
 
@@ -92,6 +93,7 @@ void main() {
 `;
 
 interface WireSegmentProps {
+  metal?:boolean;
   solderBridge?:boolean;
   start: Vec3;
   end: Vec3;
@@ -112,7 +114,7 @@ interface WireSegmentProps {
 /** SolidWorks-style dark silhouettes from a slightly enlarged backface shell. */
 export function WireSegment({
   start, end, color = '#F66B2F', radius = 0.27,hitRadius=0.52, construction = false,
-  mismatch = false,solderBridge=false,
+  mismatch = false,solderBridge=false,metal=false,
   displayStyle='shaded', onClick,onDoubleClick,pickTarget,onHover,onMove,
 }: WireSegmentProps) {
   const transform = useMemo(() => {
@@ -138,7 +140,7 @@ export function WireSegment({
       onPointerOver={onHover?event=>{event.stopPropagation();onHover(true);}:undefined}
       onPointerOut={onHover?event=>{event.stopPropagation();onHover(false);}:undefined}>
       <mesh><boxGeometry args={[transform.length,.04,radius*2]}/>
-        <WireSurfaceMaterial displayStyle={displayStyle} color={color}/></mesh>
+        <WireSurfaceMaterial displayStyle={displayStyle} color={color} metal={metal||solderBridge}/></mesh>
       <mesh><boxGeometry args={[transform.length,hitRadius*2,hitRadius*2]}/>
         <meshBasicMaterial transparent opacity={0} depthWrite={false} colorWrite={false}/></mesh>
     </group>
@@ -177,7 +179,7 @@ export function WireSegment({
           vertexShader={HATCH_VERTEX} fragmentShader={SOURCE_WARNING_FRAGMENT}
           uniforms={{ uLengthMm: { value: transform.length } }}
           depthTest depthWrite side={THREE.FrontSide}
-        />:<WireSurfaceMaterial displayStyle={displayStyle} color={color}/>}
+        />:<WireSurfaceMaterial displayStyle={displayStyle} color={color} metal={metal||solderBridge}/>}
       </mesh>
       {construction && !mismatch && (
         <mesh raycast={()=>null}
@@ -337,6 +339,7 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
   const pencilMode=useEditor(s=>s.wireVertexMode);
   const stripMode=useEditor(s=>s.wireStripMode);
   const bridgeMode=useEditor(s=>s.wireBridgeMode);
+  const deleteMode=useEditor(s=>s.wireDeleteMode);
   const stripWireAt=useEditor(s=>s.stripWireAt);
   const stageHoveredWireVertex=useEditor(s=>s.stageHoveredWireVertex);
   const addWireCutAt=useEditor(s=>s.addWireCutAt);
@@ -358,21 +361,20 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
   const color = netId?projectNetColor(project,netId):'#FE7439';
   return (
     <group>
-      {wire.points.slice(1).map((to,index)=>({
-        from:wire.points[index],to,
-        construction:Boolean(originalWire&&
-          (index>=originalWire.points.length-1||
-           JSON.stringify(originalWire.points[index+1])!==JSON.stringify(to))),
-      })).map((piece,index)=>(
-        <WireSegment key={index} start={piece.from} end={piece.to}
+      {conductorSpans(wire).map(span=>({
+        ...span,from:span.start,to:span.end,
+        construction:Boolean(originalWire&&JSON.stringify(originalWire.points)!==JSON.stringify(wire.points)),
+      })).map(piece=>{const index=piece.segmentIndex;return (
+        <WireSegment key={index+':'+piece.spanIndex} start={piece.from} end={piece.to}
+          metal={piece.exposed}
           solderBridge={Boolean(wire.solderBridgeStart&&index===wire.points.length-2)}
           hitRadius={Math.max(0.52,diameter/2+0.24)}
-          radius={diameter / 2 + (selected&&(selectedWhole||
+          radius={diameter / 2 * (piece.exposed&&!wire.solderBridgeStart?0.64:1) + (selected&&(selectedWhole||
             selectedSegments.includes(index)||selectedSegment===index)
             ?0.09:traced?0.025:0)}
           color={selected&&(selectedWhole||selectedSegments.includes(index)||
             selectedSegment===index)?'#3cbcff':wire.solderBridgeStart&&index===wire.points.length-2?
-              '#CBCFD6':wire.construction==='bareWire'?'#C7894B':color}
+              '#CBCFD6':piece.exposed?'#D79A60':color}
           construction={piece.construction ||hoveredSegment===index}
           mismatch={mismatch}
           displayStyle={displayStyle}
@@ -400,6 +402,7 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
               [event.point.x,event.point.y,event.point.z]);
           }:undefined}
           onClick={event=>{
+            if(deleteMode){useEditor.getState().deleteWire(wire.id);return;}
             if(stripMode){
               stripWireAt(wire.id,index,
                 [event.point.x,event.point.y,event.point.z],
@@ -423,13 +426,8 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
               event.nativeEvent,event.nativeEvent.ctrlKey||event.nativeEvent.metaKey);
             else selectWire(wire.id,index);
           }} />
-      ))}
-      {wireVisualSpans(wire).filter(span=>span.exposed&&!wire.solderBridgeStart)
-        .map(span=><ExposedCopperSpan
-          key={span.segmentIndex+':'+span.spanIndex}
-          start={span.start} end={span.end}
-          radius={diameter/2+.013} displayStyle={displayStyle}/>)}
-      {tool==='wire'&&!cutMode&&!pencilMode&&!stripMode&&!bridgeMode&&wire.points.map((_,index)=>
+      );})}
+      {tool==='wire'&&!deleteMode&&!cutMode&&!pencilMode&&!stripMode&&!bridgeMode&&wire.points.map((_,index)=>
         !isRedundantWireVertex(wire,index)&&
         <WireVertex key={index} wire={wire} index={index}
           selected={selected&&(previewVertexIndices??selectedVertices).includes(index)}
@@ -450,8 +448,8 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
             if(pick)pick({kind:'wire',id:wire.id},event.nativeEvent);
             else selectWire(wire.id);
           }}>
-          <sphereGeometry args={[diameter * 0.64, 16, 12]} />
-          <WireSurfaceMaterial displayStyle={displayStyle} color={color}/>
+          <sphereGeometry args={[diameter * 0.32, 16, 12]} />
+          <WireSurfaceMaterial displayStyle={displayStyle} color="#D79A60" metal/>
         </mesh>
       )}
     </group>
@@ -737,6 +735,7 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
   const pencilMode=useEditor(state=>state.wireVertexMode);
   const stripMode=useEditor(state=>state.wireStripMode);
   const bridgeMode=useEditor(state=>state.wireBridgeMode);
+  const deleteMode=useEditor(state=>state.wireDeleteMode);
   const bridgeFirst=useEditor(state=>state.bridgeFirst);
   const hoveredHole=useEditor(state=>state.hoveredHole);
   const bridgePreview=useMemo(()=>{
@@ -829,6 +828,7 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
           traced={tracedGroups.has(electrical.groups['wire:'+wire.id])}
           displayStyle={displayStyle} showSolder={showSolder}/>;
       })}
+      <SharedWireTwists wires={wires} displayStyle={displayStyle}/>
       {showSolder&&(project.junctions??[]).filter(j=>j.kind==='solderedTap').map(j=>
         <mesh key={j.id} position={j.kind==='solderedTap'?j.pointMm:[0,0,0]}
           raycast={()=>null}>
@@ -839,7 +839,7 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
         <sphereGeometry args={[.47,12,10]}/>
         <meshBasicMaterial color="#f9b83a" depthTest={false}/>
       </mesh>}
-      {!cutMode&&!stripMode&&!bridgeMode&&tool==='wire'&&editableWire&&
+      {!deleteMode&&!cutMode&&!stripMode&&!bridgeMode&&tool==='wire'&&editableWire&&
         (() => {
           const current=editableWire;
           const movable=selectedWholeWire

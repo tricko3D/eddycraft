@@ -91,7 +91,7 @@ type RibbonTab = 'Circuit' | 'Wiring' | 'Inspect' | 'View' | 'Tools';
 type ManagerTab = 'circuit' | 'routing';
 type CommandId =
   | 'select' | 'wire' | 'finish-wire' | 'delete-wire' | 'cut-wire' | 'pencil-wire'
-  | 'strip-wire' | 'bridge-wire' | 'unplace-component'
+  | 'strip-wire' | 'bridge-wire' | 'delete-wire-tool' | 'unplace-component'
   | 'open' | 'save' | 'new' | 'undo' | 'redo' | 'open-palette'
   | 'view-isometric' | 'view-top' | 'view-bottom' | 'view-front' | 'view-left' | 'view-right'
   | 'toggle-grid' | 'toggle-browser' | 'toggle-inspector'
@@ -137,6 +137,7 @@ const ribbon: Record<RibbonTab, RibbonGroup[]> = {
         help: 'Click once to cut, or Shift-click then click again to remove a span. Floating pieces are discarded.' },
       { id: 'pencil-wire', label: 'Bend Tool', icon: BendToolIcon,
         help: 'Snap a vertex preview to a wire segment, click to insert a bend · Escape exits Bend Tool' },
+      { id: 'delete-wire-tool', label: 'Delete Tool', icon: Trash2, help: 'Click wires to delete them; stays active until Escape. Undo with Ctrl+Z.' },
       { id: 'strip-wire', label: 'Strip Tool', icon: StripToolIcon,
         help: 'Click a wire segment to toggle insulation, or Shift-click twice to strip a bounded span' },
       { id: 'bridge-wire', label: 'Bridge Tool', icon: GitMerge,
@@ -388,7 +389,7 @@ const toolsGroups: { title: string; actions: RibbonAction[] }[] = [
   { title: 'Selection and tools', actions: allActions.filter(action =>
     ['select','wire','move-component'].includes(action.id)) },
   { title: 'Wiring', actions: allActions.filter(action =>
-    ['finish-wire', 'delete-wire', 'cut-wire', 'pencil-wire', 'strip-wire', 'bridge-wire'].includes(action.id)) },
+    ['finish-wire', 'delete-wire', 'cut-wire', 'pencil-wire', 'strip-wire', 'bridge-wire', 'delete-wire-tool'].includes(action.id)) },
   { title: 'Edit wire', actions: allActions.filter(action =>
     ['edit-wire', 'bend-wire', 'junction'].includes(action.id)) },
   { title: 'Inspect', actions: allActions.filter(action =>
@@ -480,12 +481,13 @@ function CommandStrip({ onCommand }: { onCommand: (id: CommandId) => void }) {
   const wireVertexMode=useEditor(state=>state.wireVertexMode);
   const wireStripMode=useEditor(state=>state.wireStripMode);
   const wireBridgeMode=useEditor(state=>state.wireBridgeMode);
+  const wireDeleteMode=useEditor(state=>state.wireDeleteMode);
   const inWiringMode=useEditor(state=>state.editSession?.kind==='wire');
   const availability=useCommandContext();
   const visibleGroups=toolsGroups.map(group=>({
     ...group,actions:group.actions.filter(action=>
       !action.disabled &&
-      (!['cut-wire','pencil-wire','strip-wire','bridge-wire'].includes(action.id)||inWiringMode) &&
+      (!['cut-wire','pencil-wire','strip-wire','bridge-wire','delete-wire-tool'].includes(action.id)||inWiringMode) &&
       commandAvailable(action.id,availability)),
   })).filter(group=>group.actions.length>0);
   return (
@@ -494,11 +496,12 @@ function CommandStrip({ onCommand }: { onCommand: (id: CommandId) => void }) {
         {group.actions.map(({ id, label, icon: Icon, help }) => {
           const active=(id==='select' && tool==='select' && !pendingMoveTarget)
             || (id==='wire' && tool==='wire' && !wireCutMode&&!wireVertexMode&&
-              !wireStripMode&&!wireBridgeMode)
+              !wireStripMode&&!wireBridgeMode&&!wireDeleteMode)
             || (id==='pencil-wire' && wireVertexMode)
             || (id==='move-component' && (tool==='move'||pendingMoveTarget))
             || (id==='cut-wire' && wireCutMode)
             || (id==='strip-wire' && wireStripMode)
+            || (id==='delete-wire-tool' && wireDeleteMode)
             || (id==='bridge-wire' && wireBridgeMode);
           return <button key={id} className={active ? 'command-tool active' : 'command-tool'}
             aria-pressed={active} title={help||label}
@@ -1264,8 +1267,11 @@ export function App() {
   },[startupOpen]);
   const [browserOpen, setBrowserOpen] = useState(() => window.innerWidth >= 780);
   const [inspectorOpen, setInspectorOpen] = useState(() => window.innerWidth >= 1150);
+  const [reroutePrompt,setReroutePrompt]=useState(false);
   const [managerTab, setManagerTab] = useState<ManagerTab>('circuit');
   const switchManager = useCallback((next:ManagerTab) => {
+    if(next==='routing'){const doc=useEditor.getState().document;
+      if(doc.wires.length&&!electricalForProject(doc).airwires.length)setReroutePrompt(true);}
     setManagerTab(next);
     setBrowserOpen(true);
     setInspectorOpen(true);
@@ -1523,6 +1529,7 @@ export function App() {
       return;
     }
     const document=useEditor.getState().document;
+    if(document.wires.length&&!electricalForProject(document).airwires.length){setReroutePrompt(true);return;}
     const obstacles=componentObstacles(document);
     const settings=routeSettings;
     const generation=++routeGenerationRef.current;
@@ -2114,7 +2121,7 @@ export function App() {
 
   const runCommand = useCallback((command: CommandId) => {
     const state = useEditor.getState();
-    const editingCommand=['wire','cut-wire','pencil-wire','strip-wire','bridge-wire',
+    const editingCommand=['wire','cut-wire','pencil-wire','strip-wire','bridge-wire','delete-wire-tool',
       'move-component',
       'edit-wire','bend-wire','delete-wire','unplace-component'] as CommandId[];
     if(routePreview&&!bypassRouteConfirmationRef.current&&editingCommand.includes(command)){
@@ -2129,6 +2136,7 @@ export function App() {
       case 'wire': state.setTool('wire'); break;
       case 'cut-wire': state.toggleWireCutMode();setActiveTab('assembly');break;
       case 'pencil-wire': state.toggleWireVertexMode();setActiveTab('assembly');break;
+      case 'delete-wire-tool': state.toggleWireDeleteMode();setActiveTab('assembly');break;
       case 'strip-wire': state.toggleWireStripMode();setActiveTab('assembly');break;
       case 'bridge-wire': state.toggleWireBridgeMode();setActiveTab('assembly');break;
       case 'move-component':
@@ -2382,6 +2390,7 @@ export function App() {
         if(editor.shortcutOpen){editor.setShortcutOpen(false);return;}
         // First Escape leaves the currently armed Pliers/Bend/Strip/Bridge tool.
         // Second Escape asks to discard a dirty editing session.
+        if(editor.tool==='wire'&&editor.wireDeleteMode){editor.toggleWireDeleteMode();return;}
         if(editor.tool==='wire'&&editor.wireVertexMode){
           editor.cancelWireVertexMode();
           return;
@@ -2681,6 +2690,21 @@ export function App() {
           title="Expand properties inspector" aria-label="Expand properties inspector"
           onClick={() => setInspectorOpen(true)}><PanelRightOpen size={18} /></button>}
       </div>
+      {reroutePrompt&&<div className="route-confirm-backdrop" role="presentation"
+        onPointerDown={event=>event.stopPropagation()}>
+        <section role="dialog" aria-modal="true" aria-labelledby="reroute-title" className="route-confirm-card">
+          <h3 id="reroute-title">All connections are routed</h3>
+          <p>Delete some wires manually, or clear every wire and solder bridge to start again. Deletion can be undone.</p>
+          <div className="route-confirm-actions">
+            <button onClick={()=>setReroutePrompt(false)}>Cancel</button>
+            <button onClick={()=>{setReroutePrompt(false);setRouteRun(null);setRouteSelectedId(null);setManagerTab('circuit');
+              setActiveTab('assembly');if(!useEditor.getState().wireDeleteMode)useEditor.getState().toggleWireDeleteMode();}}>Delete some wires</button>
+            <button onClick={()=>{if(useEditor.getState().clearAllWires()){
+              setReroutePrompt(false);setRouteSelectedId(null);startRouteGeneration();
+            }else setNotice('Accept or discard the active edit mode before clearing all wires.');}}>Delete all and reroute</button>
+          </div>
+        </section>
+      </div>}
       {routeCommandConfirm&&routePreview&&<div className="route-confirm-backdrop"
         role="presentation" onPointerDown={event=>event.stopPropagation()}>
         <section role="dialog" aria-modal="true" aria-labelledby="route-confirm-title"
