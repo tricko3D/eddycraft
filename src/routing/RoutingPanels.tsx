@@ -24,18 +24,11 @@ function RoutingSearchProgress({progress,compact=false}:{
           value={Math.min(progress.elapsedMs,progress.budgetMs)}
           aria-label="Elapsed native routing search budget"/>}
       <div className="route-progress-stats">
-        <span>{total>0?'Search '+progress.completedAttempts+' / '+total:
-          progress.completedAttempts.toLocaleString()+' global searches'}</span>
-        <span>{progress.candidatesFound} alternative{progress.candidatesFound===1?'':'s'}</span>
+        <span>{(progress.elapsedMs/1000).toFixed(0)} / {(progress.budgetMs/1000).toFixed(0)} seconds</span>
+        <span>{progress.candidatesFound} alternative{progress.candidatesFound===1?'':'s'} found</span>
       </div>
       {progress.totalLinks>0&&<small>
         Connected {Math.min(progress.currentLink,progress.totalLinks)} / {progress.totalLinks}
-        {progress.netId?' · '+displayKiCadNetName(progress.netId):''}
-      </small>}
-      {progress.stageLevels&&<small>Searching up to {progress.stageLevels} height level{progress.stageLevels===1?'':'s'}</small>}
-      {!compact&&<small>{(progress.routeProbes??0).toLocaleString()} route searches ·
-        {' '}{progress.expandedNodes.toLocaleString()} expanded A* nodes ·
-        {' '}{(progress.elapsedMs/1000).toFixed(1)} / {(progress.budgetMs/1000).toFixed(0)} s search budget
       </small>}
     </>}
   </div>;
