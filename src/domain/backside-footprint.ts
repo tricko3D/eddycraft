@@ -101,7 +101,9 @@ function outlineFromGraphic(graphic:PhysicalGraphic):LegendStroke|null {
 function pinNet(component:KiCadComponent,number:string):string|null {
   const net=component.pins[number]?.trim();
   if(!net || /^unconnected[-_(]|^not connected$|^no net$/i.test(net)) return null;
-  return net.length>MAX_NET_LABEL?net.slice(0,MAX_NET_LABEL-1)+'…':net;
+  const displayed=net.replace(/^\\/+/, '');
+  return displayed.length>MAX_NET_LABEL
+    ?displayed.slice(0,MAX_NET_LABEL-1)+'…':displayed;
 }
 function textWidth(text:string,fontMm:number):number {
   // Conservative Arial/sans-serif estimate for crop bounds.
