@@ -4,25 +4,13 @@ import {analyzeElectrical} from '../domain/electrical';
 import {validateWireProposal,type ComponentObstacle} from '../wiring/engine/collisions';
 import type {PhysicalWire} from '../wiring/model/wire';
 
-/** TypeScript contains routing UI contracts only. All path search, diagnostics
- * and candidate scoring belong exclusively to the Rust Tauri backend. */
-export type RouteSide = 'both'|'top'|'bottom';
-export type RouteMetric = 'sides'|'levels'|'bends'|'transitions'|'congestion'|'length';
-export type RouteWeights = Record<RouteMetric,number>;
-export type RoutePreset = 'easy'|'flat'|'single'|'compact'|'custom';
+/** TypeScript contains no routing search. All paths and scores come from Rust. */
+export type RouteSide='both'|'top'|'bottom';
 export interface RouteSettings {
-  preset:RoutePreset;
-  weights:RouteWeights;
-  side:RouteSide;
-  maxLevels:number;
-  maximumHeightMm:number;
-  diameterMm:number;
-  clearanceMm:number;
-  alternatives:number;
-  budgetSeconds:number;
-  deepSearch:boolean;
-  scope:'all'|'selected';
-  selectedNet:string|null;
+  side:RouteSide;maxLevels:number;maximumHeightMm:number;
+  diameterMm:number;clearanceMm:number;budgetSeconds:number;
+  congestionAvoidance:number;detourTolerance:number;flatSearchEffort:number;
+  scope:'all'|'selected';selectedNet:string|null;
 }
 export interface RouteStatistics {
   sides:number;levels:number;bends:number;transitions:number;
@@ -34,41 +22,26 @@ export interface RouteCandidate {
 }
 export interface RouteProgress {
   phase:'preparing'|'searching'|'validating';
-  completedAttempts:number;
-  totalAttempts:number;
-  currentLink:number;
-  totalLinks:number;
-  netId:string|null;
-  candidatesFound:number;
-  expandedNodes:number;
-  elapsedMs:number;
-  budgetMs:number;
+  completedAttempts:number;totalAttempts:number;
+  currentLink:number;totalLinks:number;netId:string|null;
+  candidatesFound:number;expandedNodes:number;elapsedMs:number;budgetMs:number;
 }
-export const ROUTE_PRESETS:Record<Exclude<RoutePreset,'custom'>,RouteWeights>={
-  easy:{sides:85,levels:80,bends:90,transitions:75,congestion:65,length:15},
-  flat:{sides:40,levels:100,bends:80,transitions:50,congestion:65,length:25},
-  single:{sides:100,levels:45,bends:65,transitions:100,congestion:60,length:15},
-  compact:{sides:25,levels:35,bends:45,transitions:30,congestion:35,length:100},
-};
 export const DEFAULT_ROUTE_SETTINGS:RouteSettings={
-  preset:'easy',weights:{...ROUTE_PRESETS.easy},side:'both',maxLevels:4,
-  maximumHeightMm:8,diameterMm:.54,clearanceMm:.12,alternatives:5,
-  budgetSeconds:90,deepSearch:false,scope:'all',selectedNet:null,
+  side:'both',maxLevels:4,maximumHeightMm:8,diameterMm:.54,clearanceMm:.12,
+  budgetSeconds:90,congestionAvoidance:70,detourTolerance:70,
+  flatSearchEffort:60,scope:'all',selectedNet:null,
 };
 
-/** The geometry cache key does not change on an ordinary wire edit, but every
- * cached solution is revalidated before preview and before application. */
+/** Cache version changes whenever the Rust solver's semantics change.
+ * Candidate safety must still be checked against existing manual wiring. */
 export function physicalRoutingKey(document:ProjectDocument):string{
   return JSON.stringify({
-    solverVersion:'p7-rust-only-v3',
-    id:document.id,boards:assemblyBoards(document),placements:document.placements,
+    solverVersion:'p7-v2-global-v1',id:document.id,
+    boards:assemblyBoards(document),placements:document.placements,
     components:document.kicad?.components.map(c=>[c.id,c.pins,c.footprint]),
     footprints:document.kicad?.footprints,
   });
 }
-
-/** Existing manual-editor safety validation, not a path search algorithm.
- * Rust proposals are never accepted if they fail current editor invariants. */
 export function candidateValid(document:ProjectDocument,candidate:RouteCandidate,
   obstacles:readonly ComponentObstacle[]=[]):boolean{
   if(candidate.wires.some(w=>document.wires.some(existing=>existing.id===w.id)))return false;

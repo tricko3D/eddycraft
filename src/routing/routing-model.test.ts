@@ -1,6 +1,6 @@
 import {describe,expect,it} from 'vitest';
 import {createDocument} from '../domain/document';
-import {DEFAULT_ROUTE_SETTINGS,ROUTE_PRESETS,candidateValid,
+import {DEFAULT_ROUTE_SETTINGS,candidateValid,
   physicalRoutingKey} from './routing-model';
 import type {RouteCandidate} from './routing-model';
 
@@ -10,11 +10,11 @@ const candidate=(id:string):RouteCandidate=>({
     length:10,connected:1,unrouted:0},wires:[],
 });
 describe('Rust routing UI contract and independent editor validation',()=>{
-  it('enables native-only deep search and preserves the build-ease defaults',()=>{
-    expect(DEFAULT_ROUTE_SETTINGS.deepSearch).toBe(false);
-    expect(DEFAULT_ROUTE_SETTINGS.budgetSeconds).toBeGreaterThan(0);
-    expect(ROUTE_PRESETS.easy.bends).toBeGreaterThan(ROUTE_PRESETS.easy.length);
-    expect(ROUTE_PRESETS.easy.levels).toBeGreaterThan(ROUTE_PRESETS.easy.length);
+  it('exposes one solver with flat-search and congestion controls',()=>{
+    expect(DEFAULT_ROUTE_SETTINGS.budgetSeconds).toBe(90);
+    expect(DEFAULT_ROUTE_SETTINGS.congestionAvoidance).toBeGreaterThan(0);
+    expect(DEFAULT_ROUTE_SETTINGS.detourTolerance).toBeGreaterThan(0);
+    expect(DEFAULT_ROUTE_SETTINGS.flatSearchEffort).toBeGreaterThan(0);
   });
   it('does not invalidate cached solutions just because manual wires change',()=>{
     const document=createDocument(),key=physicalRoutingKey(document);

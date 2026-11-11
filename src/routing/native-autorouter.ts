@@ -20,7 +20,8 @@ export interface NativeRoutingRequest{
   settings:{
     side:RouteSettings['side'];maxLevels:number;maximumHeightMm:number;
     diameterMm:number;clearanceMm:number;alternatives:number;
-    budgetSeconds:number;deepSearch:boolean;weights:RouteSettings['weights'];
+    budgetSeconds:number;congestionAvoidance:number;
+    detourTolerance:number;flatSearchEffort:number;
   };
 }
 export interface NativeResult{
@@ -90,9 +91,11 @@ export function buildNativeRequest(document:ProjectDocument,settings:RouteSettin
     settings:{
       side:settings.side,maxLevels:settings.maxLevels,
       maximumHeightMm:settings.maximumHeightMm,diameterMm:settings.diameterMm,
-      clearanceMm:settings.clearanceMm,alternatives:settings.deepSearch?10:settings.alternatives,
-      budgetSeconds:settings.budgetSeconds??90,
-      deepSearch:Boolean(settings.deepSearch),weights:settings.weights,
+      clearanceMm:settings.clearanceMm,alternatives:10,
+      budgetSeconds:settings.budgetSeconds,
+      congestionAvoidance:settings.congestionAvoidance,
+      detourTolerance:settings.detourTolerance,
+      flatSearchEffort:settings.flatSearchEffort,
     },
   };
   return {request,missingContacts:[...missingContacts]};
