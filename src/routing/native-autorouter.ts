@@ -138,7 +138,7 @@ export function reviewNativeCandidate(document:ProjectDocument,
   const original=baseline.airwires.filter(a=>selected(a.netId)).length;
   const baselineShorts=new Set(baseline.faults
     .filter(f=>f.code==='short').map(f=>f.message));
-  const kept:PhysicalWire[]=[];
+  let kept:PhysicalWire[]=[];
   const occupied=[...document.wires];
   const seen=new Set(occupied.map(w=>w.id));
   let graph=baseline;
@@ -147,7 +147,11 @@ export function reviewNativeCandidate(document:ProjectDocument,
     const resulting=analyzeElectrical({...document,wires:occupied.concat(candidate.wires)});
     const remaining=resulting.airwires.filter(a=>selected(a.netId));
     if(remaining.length>=original)return {accepted:null,rejected,originalWires};
-    return {accepted:{...candidate,stats:{...candidate.stats,
+    // Even physically valid geometry may include isolated exploratory
+    // conductors. Such wires have no KiCad net and must never appear orange
+    // in an otherwise applicable route.
+    if(candidate.wires.every(w=>resulting.wireNets[w.id]!=null))
+      return {accepted:{...candidate,stats:{...candidate.stats,
       connected:original-remaining.length,unrouted:remaining.length},
       unroutedNets:[...new Set(remaining.map(a=>a.netId))]},
       rejected,originalWires};
@@ -178,6 +182,17 @@ export function reviewNativeCandidate(document:ProjectDocument,
     }
     seen.add(wire.id);kept.push(wire);occupied.push(wire);
     graph=nextGraph!;
+  }
+  // A rejected cross-board wire can leave valid but unconnected helper
+  // geometry behind. Remove wire fragments that belong to no electrical net.
+  graph=analyzeElectrical({...document,wires:[...document.wires,...kept]});
+  const unassigned=kept.filter(w=>graph.wireNets[w.id]==null);
+  if(unassigned.length){
+    for(const wire of unassigned)rejected.push({
+      wireId:wire.id,reasons:['not connected to an electrical net'],
+    });
+    kept=kept.filter(w=>graph.wireNets[w.id]!=null);
+    graph=analyzeElectrical({...document,wires:[...document.wires,...kept]});
   }
   const remaining=graph.airwires.filter(a=>selected(a.netId));
   const connected=original-remaining.length;
