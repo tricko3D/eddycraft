@@ -34,7 +34,6 @@ export interface NativeResult{
   limited:boolean;
   reason?:string|null;
   attempts:number;
-  diagnostics?:unknown;
 }
 const address=(a:WireAnchor)=>a.boardId+':'+a.hole.column+':'+a.hole.row;
 function pushAnchor(group:Map<string,WireAnchor>,anchor:WireAnchor){
