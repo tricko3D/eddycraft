@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { MouseEvent } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { Copy, Minus, Square, X } from 'lucide-react';
+import { CircuitBoard, Copy, Minus, Square, X } from 'lucide-react';
 import { isDocumentDirty, useEditor } from './store';
 
 /**
@@ -14,6 +14,8 @@ export function WindowChrome({ projectName, showDocument=true,nativeMac=false }:
 }) {
   const [maximized, setMaximized] = useState(false);
   const modified = useEditor(isDocumentDirty);
+  const projectPath=useEditor(state=>state.projectPath);
+  const nativeFilename=projectPath?.split(/[\\/]/).pop()??projectName+'.protocad';
   const appWindow = useMemo(() => isTauri() ? getCurrentWindow() : null, []);
 
   useEffect(() => {
@@ -55,12 +57,16 @@ export function WindowChrome({ projectName, showDocument=true,nativeMac=false }:
         aria-label="Window title: drag to move, double-click to maximize"
         title="Drag to move window · Double-click to maximize"
       >
-        {nativeMac&&<span className="macos-title-logo">ProtoCAD</span>}
-        {showDocument && <span className={nativeMac?'document-name macos-document-name':'document-name'}
-          title={modified ? `${projectName} (unsaved changes)` : projectName}>
-          {projectName}{modified && <span title="Unsaved changes"> *</span>}
-          <span className="doc-extension">.protocad</span>
-        </span>}
+        {nativeMac&&<span className="macos-title-logo"><CircuitBoard size={15}/> ProtoCAD</span>}
+        {showDocument && (nativeMac
+          ?<span className="document-name macos-document-name" title={nativeFilename}>
+            {nativeFilename}{modified&&' *'}
+          </span>
+          :<span className="document-name"
+            title={modified ? `${projectName} (unsaved changes)` : projectName}>
+            {projectName}{modified&&<span title="Unsaved changes"> *</span>}
+            <span className="doc-extension">.protocad</span>
+          </span>)}
       </div>
       {!nativeMac&&<div className="window-controls" aria-label="Window controls">
         <button
