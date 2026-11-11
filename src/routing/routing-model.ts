@@ -11,6 +11,7 @@ export interface RouteSettings {
   diameterMm:number;clearanceMm:number;budgetSeconds:number;
   congestionAvoidance:number;detourTolerance:number;flatSearchEffort:number;
   scope:'all'|'selected';selectedNet:string|null;
+  bareWirePowerGround:boolean;bareWireOtherNets:boolean;
 }
 export interface RouteStatistics {
   sides:number;levels:number;bends:number;transitions:number;
@@ -33,6 +34,7 @@ export const DEFAULT_ROUTE_SETTINGS:RouteSettings={
   side:'both',maxLevels:4,maximumHeightMm:8,diameterMm:.54,clearanceMm:.12,
   budgetSeconds:90,congestionAvoidance:70,detourTolerance:70,
   flatSearchEffort:60,scope:'all',selectedNet:null,
+  bareWirePowerGround:true,bareWireOtherNets:false,
 };
 
 /** Cache version changes whenever the Rust solver's semantics change.
