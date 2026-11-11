@@ -67,6 +67,12 @@ export function RoutingManagerPanel({settings,onChange,onGenerate,busy,onCancel,
         <strong>Single routing strategy</strong>
         <label><input type="checkbox" checked={settings.allowBareWire??true}
           onChange={e=>update('allowBareWire',e.target.checked)}/> Allow bare wire</label>
+        {(settings.allowBareWire??true)&&<>
+          <label><input type="checkbox" checked={settings.bareWirePowerGround??true}
+            onChange={e=>update('bareWirePowerGround',e.target.checked)}/> Power and ground nets</label>
+          <label><input type="checkbox" checked={settings.bareWireOtherNets??false}
+            onChange={e=>update('bareWireOtherNets',e.target.checked)}/> Other nets</label>
+        </>}
         <small>Short, low, non-crossing links only. Switch off to use insulated wires; solder bridges and stripped joint ends remain available.</small>
         <small>Find connected, buildable wiring while preferring lower, simpler routes.</small>
         {([
