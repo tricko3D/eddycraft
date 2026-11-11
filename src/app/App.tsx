@@ -1611,9 +1611,9 @@ export function App() {
       const fallbackDownload=()=>{
         const blob=new Blob([contents],{type:'application/json'});
         const url=URL.createObjectURL(blob);
-        const link=document.createElement('a');
+        const link=window.document.createElement('a');
         link.href=url;link.download='protocad-p7-rust-route-diagnostics.json';
-        document.body.appendChild(link);link.click();link.remove();
+        window.document.body.appendChild(link);link.click();link.remove();
         window.setTimeout(()=>URL.revokeObjectURL(url),10000);
         setNotice('Rust routing diagnostic saved as JSON.');
       };
