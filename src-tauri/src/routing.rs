@@ -80,6 +80,9 @@ pub fn routing_cache_save(runtime:tauri::State<'_,RoutingRuntime>,
     let result=(||{
         let output=fs::File::create(&temporary).map_err(|e|e.to_string())?;
         serde_json::to_writer(output,&data).map_err(|e|e.to_string())?;
+        // Windows does not replace an existing file with fs::rename.
+        // This is a disposable session cache, so removing the old version is safe.
+        if file.exists(){fs::remove_file(&file).map_err(|e|e.to_string())?;}
         fs::rename(&temporary,&file).map_err(|e|e.to_string())
     })();
     if result.is_err(){let _=fs::remove_file(temporary);}
