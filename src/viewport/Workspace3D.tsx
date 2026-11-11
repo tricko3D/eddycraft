@@ -334,7 +334,7 @@ function Scene({ visibility, displayStyle, projection, cameraCommand, navigation
       <directionalLight position={[-25, 18, -15]} intensity={0.8} />
       {visibility.grid && <gridHelper args={[250, 100, '#d5d9e1', '#e0e4ea']}
         position={[0,cameraGridY(viewSide),0]} />}
-      {visibility.board && <BoardsScene displayStyle={displayStyle} showCopper={visibility.copper}/>}
+      {visibility.board && <BoardsScene displayStyle={displayStyle} showCopper={visibility.copper} showHoles={visibility.holes}/>}
       {(visibility.wires||reviewingWireVertices) &&
         <Wires displayStyle={displayStyle} showSolder={visibility.solder}/>}
       <ElectricalOverlay showAirwires={visibility.airwires} previewWires={routePreview}/>
