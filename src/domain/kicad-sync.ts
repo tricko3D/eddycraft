@@ -185,7 +185,8 @@ export function applyKiCadSource(
   if(unplaceForConflicts.some(id=>!proposal.conflicts.some(c=>c.id===id))){
     throw new Error('The physical conflict resolution is outdated. Check KiCad again.');
   }
-  if(!proposal.changes.length)return project;
+  if(!proposal.changes.length)return project.kicad.sourcePath===refreshed.sourcePath
+    ?project:{...project,kicad:refreshed};
   const unplaceIds=new Set(proposal.conflicts.flatMap(c=>c.affectedComponentIds??[]));
   const assignments=Object.fromEntries(Object.entries(
     project.componentBoardAssignments??{}).filter(([id])=>!unplaceIds.has(id)));

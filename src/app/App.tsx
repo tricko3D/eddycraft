@@ -22,7 +22,8 @@ import type { KiCadImport, ProjectDocument, WirePath } from '../domain/document'
 import {compareKiCadSources,type KiCadSourceDiff} from '../domain/kicad-sync';
 import {KiCadSourceReviewDialog} from './KiCadSourceReviewDialog';
 import { SchematicViewer, type SchematicFocusRequest } from './SchematicViewer';
-import { KiCadAssetSetup } from './KiCadAssetSetup';
+import {SettingsDialog} from './SettingsDialog';
+import {loadKiCadAutoSync,saveKiCadAutoSync} from './settings-preferences';
 import { ModelPreviewModal } from './ModelPreviewModal';
 import { ApplicationLogDialog } from './ApplicationLogDialog';
 import { ComponentContextMenu, MultiComponentContextMenu, type ComponentMenuAction, type ComponentMenuTarget } from './ComponentActions';
@@ -1536,6 +1537,9 @@ export function App() {
   },[saveMergeReview]);
   const [schematicFocus, setSchematicFocus] = useState<SchematicFocusRequest | null>(null);
   const [modelSettingsOpen, setModelSettingsOpen] = useState(false);
+  const [settingsInitialPage,setSettingsInitialPage]=useState<'navigation'|'kicad'|'models'>('navigation');
+  const [autoSyncKiCad,setAutoSyncKiCad]=useState(loadKiCadAutoSync);
+  useEffect(()=>saveKiCadAutoSync(autoSyncKiCad),[autoSyncKiCad]);
   const [appLogOpen, setAppLogOpen] = useState(false);
   const [modelPreviewId, setModelPreviewId] = useState<string | null>(null);
   const [modelPreviewInitialTab,setModelPreviewInitialTab]=useState<'model'|'footprint'>('model');
@@ -2137,7 +2141,7 @@ export function App() {
   refreshKiCadRef.current=refreshKiCad;
 
   useEffect(()=>{
-    if(!isTauri()||startupOpen||!kicad?.sourcePath)return;
+    if(!isTauri()||startupOpen||!kicad?.sourcePath||!autoSyncKiCad)return;
     const sourcePath=kicad.sourcePath;
     let disposed=false;
     const listener=listen<{sourcePath:string}>('kicad-source-changed',event=>{
@@ -2154,7 +2158,44 @@ export function App() {
       void started.then(lease=>invoke<void>('stop_kicad_watch',{lease}))
         .catch(error=>reportAppEvent('WARN','kicad-watch-stop',error));
     };
-  },[project.id,kicad?.sourcePath,startupOpen]);
+  },[project.id,kicad?.sourcePath,startupOpen,autoSyncKiCad]);
+
+  const locateKiCadSource=useCallback(async()=>{
+    const state=useEditor.getState();
+    const baseline=state.document;
+    if(state.editSession||state.placementGesture||state.wireHandleDragging){
+      setNotice('Finish the active edit before relinking KiCad.');
+      return;
+    }
+    if(!baseline.kicad||sourceReview||importInProgress.current)return;
+    if(!isTauri())return;
+    importInProgress.current=true;
+    try{
+      const path=await open({title:'Locate KiCad project',
+        multiple:false,directory:false,
+        defaultPath:baseline.kicad.sourcePath,
+        filters:[{name:'KiCad Project',extensions:['kicad_pro']}]});
+      if(typeof path!=='string'||path===baseline.kicad.sourcePath)return;
+      const loading=beginLoading('Checking linked KiCad source',{priority:25,blocking:true});
+      try{
+        const refreshed=await invoke<KiCadImport>('import_kicad_project',{path});
+        if(useEditor.getState().document!==baseline){
+          setNotice('Circuit changed while relinking KiCad. Try again.');
+          return;
+        }
+        const diff=compareKiCadSources(baseline.kicad,refreshed,baseline);
+        if(diff.changes.length){
+          setSourceReview({baseline,refreshed,diff});
+          setModelSettingsOpen(false);
+        }else if(useEditor.getState().applyKiCadRefresh(refreshed)){
+          setNotice('KiCad source relocated. Physical circuit preserved.');
+        }
+      }finally{loading.finish();}
+    }catch(error){
+      reportAppEvent('ERROR','kicad-relink',error);
+      setNotice('Unable to locate KiCad source: '+String(error));
+    }finally{importInProgress.current=false;}
+  },[setNotice,sourceReview]);
 
   const acceptKiCadChanges=useCallback((resolvedConflictIds:string[])=>{
     if(!sourceReview)return;
@@ -2242,7 +2283,10 @@ export function App() {
         else setNotice('There are no unresolved footprints in this circuit.');
         break;
       case 'application-log': setAppLogOpen(true); break;
-      case 'manage-models': setModelSettingsOpen(true); break;
+      case 'manage-models':
+        setSettingsInitialPage('models');setModelSettingsOpen(true);break;
+      case 'settings':
+        setSettingsInitialPage('navigation');setModelSettingsOpen(true);break;
       case 'navigation-auto': setNavigationPreference('auto'); break;
       case 'navigation-mouse': setNavigationPreference('mouse'); break;
       case 'navigation-trackpad': setNavigationPreference('trackpad'); break;
@@ -2881,9 +2925,14 @@ export function App() {
             setPendingUnplaceId(null);
           }}/>;
       })()}
-      {modelSettingsOpen && <KiCadAssetSetup
-        onClose={() => setModelSettingsOpen(false)}
-        onCacheCleared={() => clearModelResources()} />}
+      {modelSettingsOpen && <SettingsDialog
+        initialPage={settingsInitialPage}
+        onClose={()=>setModelSettingsOpen(false)}
+        navigation={navigationPreference} onSetNavigation={setNavigationPreference}
+        sourcePath={kicad?.sourcePath??null} autoSync={autoSyncKiCad}
+        onSetAutoSync={setAutoSyncKiCad} onLocateSource={()=>void locateKiCadSource()}
+        onSyncKiCad={()=>void refreshKiCad()}
+        onCacheCleared={()=>clearModelResources()} />}
       {repairDialogOpen && kicad && (kicad.missingFootprints?.length ?? 0) > 0 &&
         <MissingFootprintDialog source={kicad}
           onRepair={(result: FootprintRepairResult) => {
