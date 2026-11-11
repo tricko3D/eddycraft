@@ -26,7 +26,8 @@ export interface RouteProgress {
   phase:'preparing'|'searching'|'validating';
   completedAttempts:number;totalAttempts:number;
   currentLink:number;totalLinks:number;netId:string|null;
-  candidatesFound:number;expandedNodes:number;elapsedMs:number;budgetMs:number;
+  candidatesFound:number;expandedNodes:number;routeProbes?:number;
+  elapsedMs:number;budgetMs:number;
 }
 export const DEFAULT_ROUTE_SETTINGS:RouteSettings={
   side:'both',maxLevels:4,maximumHeightMm:8,diameterMm:.54,clearanceMm:.12,
