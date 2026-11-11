@@ -142,9 +142,14 @@ export function validateBoardGeometry(
   if(owner){
     const surface=wire.start.face==='top'?.06:
       -owner.definition.thicknessMm-.06;
-    if(wire.points.some(p=>wire.start.face==='top'
-      ?p[1]<surface-EPS:p[1]>surface+EPS))
-      errors.push({code:'substrate',index:0});
+    const crossBoard=wire.end.kind==='connected'&&
+      wire.end.anchor.boardId!==wire.start.boardId;
+    if(wire.points.some((p,index)=>{
+      // The final terminal belongs to the other board, which may have
+      // a different physical thickness and therefore a different surface.
+      if(crossBoard&&index===wire.points.length-1)return false;
+      return wire.start.face==='top'?p[1]<surface-EPS:p[1]>surface+EPS;
+    })) errors.push({code:'substrate',index:0});
   }
   for(let i=0;i<wire.points.length-1;i++){
     const a=wire.points[i],b=wire.points[i+1];
