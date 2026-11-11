@@ -169,7 +169,7 @@ struct Shared{
     history:Arc<Mutex<HashMap<CorridorCell,u16>>>,
     flat_budget_ms:u64,
     last_emit:Arc<AtomicU64>,deadline:Instant,start:Instant,
-    token:Arc<AtomicU64>,run_id:u64,app:AppHandle,request_id:u64,
+    token:Arc<AtomicU64>,run_id:u64,app:Option<AppHandle>,request_id:u64,
     budget_ms:u64,requested:usize,limit:usize,
 }
 impl Shared{
@@ -182,7 +182,7 @@ impl Shared{
         if phase=="searching"&&ms.saturating_sub(last)<250{return}
         self.last_emit.store(ms,Ordering::Relaxed);
         let best=self.top.lock().map(|g|g.len()).unwrap_or_default();
-        let _=self.app.emit("routing:native-progress",ProgressEvent{
+        if let Some(app)=&self.app{let _=app.emit("routing:native-progress",ProgressEvent{
             request_id:self.request_id,progress:Progress{
                 phase,completed_attempts:self.attempts.load(Ordering::Relaxed),
                 total_attempts:0,current_link:link,total_links:self.requested,
@@ -194,7 +194,7 @@ impl Shared{
                 provisional_conflicts:self.provisional_conflicts,
                 flat_stage:ms<self.flat_budget_ms,
             },
-        });
+        });}
     }
 }
 fn anchor_eq(a:&Anchor,b:&Anchor)->bool{
@@ -1196,14 +1196,14 @@ fn offer(shared:&Shared,p:Plan,seed:u64){
     top.sort_by(plan_order);
     top.truncate(shared.limit);
     drop(top);
-    let _=shared.app.emit("routing:native-candidate",
-        CandidateEvent{request_id:shared.request_id,candidate:c});
+    if let Some(app)=&shared.app{let _=app.emit("routing:native-candidate",
+        CandidateEvent{request_id:shared.request_id,candidate:c});}
 }
 fn flat_stage(elapsed_ms:u64,budget_ms:u64,effort:f64,seed:u64)->bool{
     let reserved=(budget_ms as f64*effort.clamp(10.,90.)/100.) as u64;
     elapsed_ms<reserved||seed%7==0
 }
-pub fn solve(input:Request,app:AppHandle,token:Arc<AtomicU64>,run_id:u64)->ResultSet{
+pub fn solve(input:Request,app:Option<AppHandle>,token:Arc<AtomicU64>,run_id:u64)->ResultSet{
     let start=Instant::now();
     let budget_ms=input.settings.budget_seconds.clamp(5,3600)*1000;
     let requested=input.nets.iter().map(|n|n.groups.len().saturating_sub(1)).sum();
@@ -1281,7 +1281,7 @@ pub async fn run_autorouter(app:AppHandle,runtime:tauri::State<'_,RoutingRuntime
     let token=runtime.generation.clone();
     let run_id=token.fetch_add(1,Ordering::SeqCst)+1;
     tauri::async_runtime::spawn_blocking(move||
-        solve(input,app,token,run_id))
+        solve(input,Some(app),token,run_id))
         .await.map_err(|e|format!("Native routing worker failed: {e}"))
 }
 #[tauri::command]
