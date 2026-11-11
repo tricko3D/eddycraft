@@ -1632,7 +1632,7 @@ export function App() {
       componentObstacles(document),routeGenerationRef.current);
     const candidate=routePreview;
     setRouteDiagnosticsBusy(true);
-    void invoke<unknown>('diagnose_autorouter',{
+    void invoke<Record<string,unknown>>('diagnose_autorouter',{
       input:request,candidate,documentName:document.name,progress:routeProgress,
     }).then(report=>{
       // Bundle the exact request, including board dimensions, obstacles,
