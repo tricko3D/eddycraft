@@ -90,7 +90,7 @@ export function AutoRoutePreview({project,wires}:{
       const color=net?projectNetColor(project,net):'#FE7439';
       for(const span of conductorSpans(wire)){
         const item={from:span.start,to:span.end,
-          radius:wire.diameterMm/2*(span.exposed&&!wire.solderBridgeStart?.64:1),
+          radius:wire.diameterMm/2*(span.exposed && !wire.solderBridgeStart ? 0.64 : 1),
           color:span.exposed?'#D79A60':color};
         if(Math.hypot(item.from[0]-item.to[0],
           item.from[1]-item.to[1],item.from[2]-item.to[2])<1e-5)continue;
