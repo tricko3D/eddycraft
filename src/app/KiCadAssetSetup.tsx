@@ -43,8 +43,8 @@ function timeHuman(s: number | null): string {
 
 /** Optional bulk model preparation, opened only from Settings.
  * The editor and KiCad schematic import never wait for this screen. */
-export function KiCadAssetSetup({ onClose, onCacheCleared }: {
-  onClose: () => void; onCacheCleared?: () => void;
+export function KiCadAssetSetup({ onClose, onCacheCleared, embedded=false }: {
+  onClose: () => void; onCacheCleared?: () => void;embedded?:boolean;
 }) {
   const [phase, setPhase] = useState<'checking' | 'missing' | 'ready' | 'running' | 'cancelling' | 'cancelled' | 'complete' | 'error'>('checking');
   const [details, setDetails] = useState<AssetInspection | null>(null);
@@ -178,7 +178,8 @@ export function KiCadAssetSetup({ onClose, onCacheCleared }: {
   const pct = total ? Math.min(100, Math.round(done / total * 100)) : 0;
 
   return (
-    <div className="asset-setup-screen" role="dialog" aria-modal="true" aria-label="3D model settings">
+    <div className={embedded?"asset-setup-screen asset-setup-embedded":"asset-setup-screen"}
+      role={embedded?undefined:"dialog"} aria-modal={embedded?undefined:true} aria-label="3D model settings">
       <div className="asset-setup-card">
         <div className="asset-setup-brand">
           <div><strong>3D Models</strong><small>SETTINGS</small></div>
