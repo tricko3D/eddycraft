@@ -39,6 +39,7 @@ import { Workspace3D } from '../viewport/Workspace3D';
 import { AssemblyViewControls } from './AssemblyViewControls';
 import { BoardLibraryDialog } from './BoardLibraryDialog';
 import { StartupDialog } from './StartupDialog';
+import {recordRecentProject} from './recent-projects';
 import { PlaceAllDialog } from './PlaceAllDialog';
 import { CadSelect } from './CadSelect';
 import { DiagnosticsStatusBar } from './DiagnosticsStatusBar';
@@ -253,6 +254,7 @@ async function saveAssembly(forceSaveAs=false): Promise<boolean> {
     return false;
   }
   useEditor.getState().markSaved(document,path);
+  recordRecentProject(path,document.name);
   useEditor.getState().setNotice('Project saved.');
   // Manual saves also create a private restore point. Failure cannot undo
   // a successful Save: it only means this optional recovery copy is missing.
@@ -261,9 +263,9 @@ async function saveAssembly(forceSaveAs=false): Promise<boolean> {
   return true;
 }
 
-async function openAssembly(): Promise<boolean> {
+async function openAssembly(recentPath?:string): Promise<boolean> {
   if (!isTauri()) throw new Error('Opening files requires the ProtoCad desktop application.');
-  const path = await open({
+  const path = recentPath??await open({
     title: 'Open ProtoCad circuit',
     multiple: false,
     directory: false,
@@ -285,6 +287,7 @@ async function openAssembly(): Promise<boolean> {
     loading.setLabel('Preparing project geometry');
     await allowLoadingPaint();
     useEditor.getState().setDocument(value,path);
+    recordRecentProject(path,value.name);
     handOffProjectLoad(useEditor.getState().document,loading);
     transferred=true;
     return true;
