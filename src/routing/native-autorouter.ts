@@ -2,7 +2,7 @@ import {assemblyBoards,type ProjectDocument} from '../domain/document';
 import {boardPhysicalSize} from '../domain/board-assembly';
 import {analyzeElectrical,electricalForProject} from '../domain/electrical';
 import type {PhysicalWire,WireAnchor} from '../wiring/model/wire';
-import type {ComponentObstacle} from '../wiring/engine/collisions';
+import {validateWireProposal,type ComponentObstacle} from '../wiring/engine/collisions';
 import {candidateValid,type RouteCandidate,
   type RouteSettings} from './routing-model';
 
@@ -107,27 +107,96 @@ export function buildNativeRequest(document:ProjectDocument,settings:RouteSettin
   return {request,missingContacts:[...missingContacts]};
 }
 
-/** Rust is the sole route generator. This is a safety boundary: a candidate
- * cannot be presented or applied unless the existing editor's native wire
- * semantics and electrical constraints also accept it. */
+/** Why the editor refused a generated Rust wire. These failures are
+ * diagnostics, never permission to bypass physical or electrical rules. */
+export interface NativeWireRejection{
+  wireId:string;reasons:string[];
+}
+export interface NativeCandidateReview{
+  accepted:RouteCandidate|null;
+  rejected:NativeWireRejection[];
+  originalWires:number;
+}
+
+/** Check every native result against the *editor's* physical model.
+ * A single bad generated wire must not erase independent valid routes:
+ * retain an electrically safe subset, and report exactly what was removed.
+ * No routing search or replacement geometry happens in TypeScript. */
+export function reviewNativeCandidate(document:ProjectDocument,
+  settings:RouteSettings,candidate:RouteCandidate,
+  obstacles:readonly ComponentObstacle[]):NativeCandidateReview{
+  const originalWires=candidate?.wires?.length??0;
+  const rejected:NativeWireRejection[]=[];
+  if(!originalWires)return {accepted:null,rejected,originalWires};
+  const baseline=analyzeElectrical(document);
+  const selected=(netId:string)=>settings.scope==='all'||netId===settings.selectedNet;
+  const original=baseline.airwires.filter(a=>selected(a.netId)).length;
+  const baselineShorts=new Set(baseline.faults
+    .filter(f=>f.code==='short').map(f=>f.message));
+  const kept:PhysicalWire[]=[];
+  const occupied=[...document.wires];
+  const seen=new Set(occupied.map(w=>w.id));
+  let graph=baseline;
+  // The native plan is usually valid. Keep the fast path unchanged.
+  if(candidateValid(document,candidate,obstacles)){
+    const resulting=analyzeElectrical({...document,wires:occupied.concat(candidate.wires)});
+    const remaining=resulting.airwires.filter(a=>selected(a.netId));
+    if(remaining.length>original)return {accepted:null,rejected,originalWires};
+    return {accepted:{...candidate,stats:{...candidate.stats,
+      connected:original-remaining.length,unrouted:remaining.length},
+      unroutedNets:[...new Set(remaining.map(a=>a.netId))]},
+      rejected,originalWires};
+  }
+  for(const wire of candidate.wires){
+    const reasons:string[]=[];
+    if(seen.has(wire.id))reasons.push('duplicate-wire-id');
+    else {
+      const collisions=validateWireProposal(document,wire,occupied,obstacles);
+      for(const collision of collisions.slice(0,5)){
+        reasons.push(collision.code+' segment '+collision.index+
+          (collision.otherWireId?' vs '+collision.otherWireId:'')+
+          (collision.componentId?' vs component '+collision.componentId:''));
+      }
+    }
+    let nextGraph:ReturnType<typeof analyzeElectrical>|null=null;
+    if(!reasons.length){
+      nextGraph=analyzeElectrical({...document,wires:occupied.concat(wire)});
+      const addedShorts=nextGraph.faults.filter(f=>f.code==='short'&&
+        !baselineShorts.has(f.message));
+      if(addedShorts.length)reasons.push(...addedShorts.slice(0,2).map(f=>f.message));
+    }
+    if(reasons.length){
+      rejected.push({wireId:wire.id,reasons});
+      continue;
+    }
+    seen.add(wire.id);kept.push(wire);occupied.push(wire);
+    graph=nextGraph!;
+  }
+  const remaining=graph.airwires.filter(a=>selected(a.netId));
+  const connected=original-remaining.length;
+  // Don't present isolated stubs as a routing solution.
+  if(!kept.length||connected<=0||remaining.length>original)
+    return {accepted:null,rejected,originalWires};
+  const length=kept.reduce((sum,w)=>sum+w.points.slice(1).reduce(
+    (subtotal,p,i)=>subtotal+Math.hypot(p[0]-w.points[i][0],
+      p[1]-w.points[i][1],p[2]-w.points[i][2]),0),0);
+  const bends=kept.reduce((sum,w)=>sum+Math.max(0,w.points.length-2),0);
+  const sides=new Set(kept.map(w=>w.start.face)).size;
+  const stats={...candidate.stats,connected,unrouted:remaining.length,
+    bends,length,sides};
+  return {accepted:{
+    ...candidate,id:candidate.id+'-safe-subset',
+    signature:candidate.signature+'|safe:'+kept.map(w=>w.id).join(','),
+    wires:kept,stats,
+    score:candidate.score,
+    unroutedNets:[...new Set(remaining.map(a=>a.netId))],
+    rejectedWireCount:rejected.length,
+  },rejected,originalWires};
+}
+
+/** Compatibility adapter: downstream clients only ever receive a safe route. */
 export function acceptNativeCandidate(document:ProjectDocument,
   settings:RouteSettings,candidate:RouteCandidate,
   obstacles:readonly ComponentObstacle[]):RouteCandidate|null{
-  if(!candidate?.wires?.length||
-    !candidateValid(document,candidate,obstacles))return null;
-  const baseline=analyzeElectrical(document);
-  const resulting=analyzeElectrical({...document,
-    wires:[...document.wires,...candidate.wires]});
-  const selected=(netId:string)=>settings.scope==='all'||netId===settings.selectedNet;
-  const original=baseline.airwires.filter(a=>selected(a.netId)).length;
-  const remaining=resulting.airwires.filter(a=>selected(a.netId));
-  // Never trust approximate Rust stats as the source of truth for completion.
-  // The same electrical graph used for the viewport decides completeness.
-  const unrouted=remaining.length;
-  if(unrouted>original)return null;
-  const stats={...candidate.stats,connected:original-unrouted,unrouted};
-  return {
-    ...candidate,stats,score:candidate.score,
-    unroutedNets:[...new Set(remaining.map(a=>a.netId))],
-  };
+  return reviewNativeCandidate(document,settings,candidate,obstacles).accepted;
 }
