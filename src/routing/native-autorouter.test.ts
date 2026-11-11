@@ -2,7 +2,7 @@ import {describe,expect,it} from 'vitest';
 import {createDocument,type PhysicalFootprint} from '../domain/document';
 import {analyzeElectrical} from '../domain/electrical';
 import {DEFAULT_ROUTE_SETTINGS} from './routing-model';
-import {acceptNativeCandidate,buildNativeRequest} from './native-autorouter';
+import {acceptNativeCandidate,buildNativeRequest,reviewNativeCandidate} from './native-autorouter';
 
 function fixture(){
   const doc=createDocument();
@@ -80,5 +80,24 @@ describe('Rust routing input bridge',()=>{
     },[]);
     expect(safe?.stats.unrouted).toBe(0);
     expect(safe?.stats.connected).toBe(1);
+    const bad={...wire,id:'invalid-wire',points:[
+      wire.points[0],[wire.points[2][0],wire.points[4][1],wire.points[4][2]],
+    ] as [number,number,number][]};
+    const reviewed=reviewNativeCandidate(doc,DEFAULT_ROUTE_SETTINGS,{
+      id:'mixed',wires:[wire,bad],signature:'mixed',score:0,
+      stats:{sides:1,levels:1,bends:3,transitions:0,congestion:0,
+        length:20,connected:2,unrouted:0},unroutedNets:[],
+    },[]);
+    expect(reviewed.accepted?.wires).toHaveLength(1);
+    expect(reviewed.accepted?.rejectedWireCount).toBe(1);
+    expect(reviewed.accepted?.stats.connected).toBe(1);
+    expect(reviewed.rejected[0]?.reasons.join(' ')).toContain('diagonal');
+    const onlyInvalid=reviewNativeCandidate(doc,DEFAULT_ROUTE_SETTINGS,{
+      id:'invalid',wires:[bad],signature:'invalid',score:0,
+      stats:{sides:1,levels:1,bends:0,transitions:0,congestion:0,
+        length:10,connected:1,unrouted:0},unroutedNets:[],
+    },[]);
+    expect(onlyInvalid.accepted).toBeNull();
+    expect(onlyInvalid.rejected).toHaveLength(1);
   });
 });
