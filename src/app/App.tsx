@@ -1588,6 +1588,36 @@ export function App() {
       reportAppEvent('ERROR','rust-autorouting-cancel',error));
     setRouteBusy(false);
   },[]);
+  const copyRoutingBenchmarkInput=useCallback(()=>{
+    const current=useEditor.getState().document;
+    const {request,missingContacts}=buildNativeRequest(current,routeSettings,
+      componentObstacles(current),0);
+    if(!request.nets.length){
+      setNotice('No disconnected physical nets to benchmark.');
+      return;
+    }
+    const contents=JSON.stringify({
+      format:'protocad-routing-benchmark-input-v1',
+      documentName:current.name,
+      missingContacts,
+      benchmarkRequest:request,
+    },null,2);
+    const fallbackDownload=()=>{
+      const blob=new Blob([contents],{type:'application/json'});
+      const url=URL.createObjectURL(blob);
+      const link=window.document.createElement('a');
+      link.href=url;link.download='protocad-routing-benchmark-input.json';
+      window.document.body.appendChild(link);
+      link.click();link.remove();
+      window.setTimeout(()=>URL.revokeObjectURL(url),10000);
+      setNotice('Benchmark input saved as JSON.');
+    };
+    if(navigator.clipboard?.writeText){
+      void navigator.clipboard.writeText(contents)
+        .then(()=>setNotice('Benchmark input copied as JSON.'))
+        .catch(fallbackDownload);
+    }else fallbackDownload();
+  },[routeSettings,setNotice]);
   const copyRoutingDiagnostics=useCallback(()=>{
     if(!routePreview){
       setNotice('Select a valid routing alternative before exporting diagnostics.');
@@ -2403,7 +2433,8 @@ export function App() {
                   setContextMenu(null);
                   setComponentMenu({ kind: 'component', id, x, y, source: 'browser' });
                 }} />:<RoutingManagerPanel settings={routeSettings} onChange={setRouteSettings}
-                  onGenerate={startRouteGeneration} busy={routeBusy}
+                  onGenerate={startRouteGeneration} onBenchmarkInput={copyRoutingBenchmarkInput}
+                   busy={routeBusy}
                   progress={routeProgress} onCancel={cancelRouteGeneration}
                   nets={netsForBrowser(project).filter(n=>n.kind==='net').map(n=>n.id)}
                   missingModelCount={missingRouteModels}
