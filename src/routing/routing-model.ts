@@ -59,8 +59,9 @@ export function candidateValid(document:ProjectDocument,candidate:RouteCandidate
     if(validateWireProposal(document,wire,occupied,obstacles).length)return false;
     occupied.push(wire);
   }
-  return !analyzeElectrical({...document,wires:occupied})
-    .faults.some(f=>f.code==='short');
+  const result=analyzeElectrical({...document,wires:occupied});
+  return !result.faults.some(f=>f.code==='short') &&
+    candidate.wires.every(w=>result.wireNets[w.id]!=null);
 }
 
 
