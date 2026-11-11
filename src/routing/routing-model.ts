@@ -19,6 +19,8 @@ export interface RouteStatistics {
 export interface RouteCandidate {
   id:string;wires:PhysicalWire[];stats:RouteStatistics;score:number;
   unroutedNets:string[];signature:string;
+  /** Wires from Rust that the independent editor validator removed. */
+  rejectedWireCount?:number;
 }
 export interface RouteProgress {
   phase:'preparing'|'searching'|'validating';
