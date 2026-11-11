@@ -49,7 +49,7 @@ export function BoardLibraryDialog({current,onClose,onApply,mode='add'}:{
   const distance=Math.max(...(size??[60,60]))*.95+10;
   function apply(){
     if(!preview){setError('Enter valid board dimensions before continuing.');return;}
-    if(!onApply(preview)){setError('This board contains incompatible placed components or wiring. Resolve these before changing it.');return;}
+    if(!onApply(preview)){setError('Unable to change this board. Finish any active edit and separate joined boards first.');return;}
     onClose();
   }
   return <div className="board-library-backdrop" onMouseDown={event=>{
