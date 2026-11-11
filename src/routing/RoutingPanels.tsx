@@ -64,12 +64,16 @@ export function RoutingManagerPanel({settings,onChange,onGenerate,busy,onCancel,
         {preferences&&<div className="route-preferences">
           <label><input type="checkbox" checked={settings.allowBareWire??false}
             onChange={e=>update('allowBareWire',e.target.checked)}/> Allow bare wire</label>
-          <div className="route-bare-net-options" role="group"
-            aria-label="Nets eligible for bare wire">
+          <div className={'route-bare-net-options'+
+              (!(settings.allowBareWire??false)?' disabled':'')}
+            role="group" aria-label="Nets eligible for bare wire"
+            aria-disabled={!(settings.allowBareWire??false)}>
             <small>Allow bare wire on:</small>
             <label><input type="checkbox" checked={settings.bareWirePowerGround??true}
+              disabled={!(settings.allowBareWire??false)}
               onChange={e=>update('bareWirePowerGround',e.target.checked)}/> Power and ground nets</label>
             <label><input type="checkbox" checked={settings.bareWireOtherNets??false}
+              disabled={!(settings.allowBareWire??false)}
               onChange={e=>update('bareWireOtherNets',e.target.checked)}/> Other nets</label>
           </div>
           <small>Bare-wire routing is in beta and may not produce the best results. We recommend routing bare-wire connections manually before generating the remaining routes.</small>
