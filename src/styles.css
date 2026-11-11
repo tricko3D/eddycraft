@@ -1532,12 +1532,3 @@ button.component-lock-icon:focus-visible {outline:2px solid #3478e8;outline-offs
 .route-results-warning {display:block;color:#91631f;font-size:10px;
   line-height:1.5;padding:5px 0 7px;}
 
-/* Native Rust deep-search controls. The solver can run millions of attempts;
-   only the ten highest ranked electrically verified plans enter Results. */
-.route-deep-toggle {display:flex;align-items:flex-start;gap:9px;font-size:11px;
-  line-height:1.5;cursor:pointer;color:#40546c;}
-.route-deep-toggle input {margin-top:3px;accent-color:#386fae;}
-.route-deep-toggle span {display:flex;flex-direction:column;gap:4px;}
-.route-deep-toggle b {font-size:11px;color:#334969;}
-.route-deep-toggle small {display:block;color:#697d93;font-size:10px;
-  font-weight:normal;line-height:1.45;}
