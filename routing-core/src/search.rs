@@ -1,7 +1,7 @@
 use crate::{geometry::*, types::*};
 use std::{
     cmp::Ordering,
-    collections::{BinaryHeap, HashSet},
+    collections::{BinaryHeap, HashMap, HashSet},
     sync::{
         atomic::{AtomicU64, Ordering as AtomicOrdering},
         Arc,
@@ -14,7 +14,7 @@ pub struct Routed {
     pub net: usize,
     pub a: usize,
     pub b: usize,
-    pub wire: Wire,
+    pub wires: Vec<Wire>,
     pub nodes: Vec<usize>,
 }
 pub struct Grid {
@@ -378,10 +378,106 @@ fn occupied_edge(
     }
     false
 }
+#[derive(Clone)]
+struct Port {
+    anchor: Anchor,
+    bridge: Option<Wire>,
+    cost: f64,
+}
+// A port is either the terminal itself or one unused adjacent pad reached by
+// a real solder bridge. Never borrow a pin, a foreign net, or an occupied pad.
+fn ports(
+    input: &Request,
+    obstacles: &Obstacles,
+    occupied: &[Wire],
+    terminal: &Anchor,
+    reserved: &[Anchor],
+    id: &str,
+    label: &str,
+) -> Vec<Port> {
+    let mut out = vec![Port {
+        anchor: terminal.clone(),
+        bridge: None,
+        cost: 0.,
+    }];
+    let Some(board) = input.boards.iter().find(|b| b.id == terminal.board_id) else {
+        return out;
+    };
+    for (dx, dz) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+        let x = terminal.hole.column as i32 + dx;
+        let z = terminal.hole.row as i32 + dz;
+        if x < 0 || z < 0 || x >= board.columns as i32 || z >= board.rows as i32 {
+            continue;
+        }
+        let pad = Anchor {
+            hole: Hole {
+                column: x as usize,
+                row: z as usize,
+            },
+            ..terminal.clone()
+        };
+        if reserved.iter().any(|a| same_hole(a, &pad))
+            || input
+                .pin_pads
+                .iter()
+                .any(|p| p.board_id == pad.board_id && p.hole == pad.hole)
+            || input
+                .nets
+                .iter()
+                .flat_map(|n| n.groups.iter().flatten())
+                .any(|a| same_hole(a, &pad))
+            || occupied
+                .iter()
+                .flat_map(|w| w.anchors())
+                .any(|a| same_hole(a, &pad))
+        {
+            continue;
+        }
+        let (Some(a), Some(b)) = (
+            anchor_point(&input.boards, terminal),
+            anchor_point(&input.boards, &pad),
+        ) else {
+            continue;
+        };
+        let bridge = Wire {
+            id: format!("{id}-{label}-bridge-{x}-{z}-{:?}", pad.face),
+            diameter_mm: input.settings.diameter_mm,
+            start: terminal.clone(),
+            end: Endpoint::Connected {
+                anchor: pad.clone(),
+            },
+            points: vec![a, b],
+            construction: Some("bareWire".into()),
+            solder_bridge_start: Some(terminal.clone()),
+        };
+        if valid_wire(input, obstacles, &bridge, occupied).is_ok() {
+            out.push(Port {
+                anchor: pad,
+                bridge: Some(bridge),
+                cost: board.pitch_mm + 3.,
+            });
+        }
+    }
+    out
+}
+pub fn valid_bundle(
+    input: &Request,
+    obstacles: &Obstacles,
+    wires: &[Wire],
+    occupied: &[Wire],
+) -> Result<(), String> {
+    let mut all = occupied.to_vec();
+    for wire in wires {
+        valid_wire(input, obstacles, wire, &all)?;
+        all.push(wire.clone());
+    }
+    Ok(())
+}
 pub struct RouteQuery<'a> {
     pub input: &'a Request,
     pub obstacles: &'a Obstacles,
     pub occupied: &'a [Wire],
+    pub reserved_pads: &'a [Anchor],
     pub occupancy: &'a [u16],
     pub history: &'a [f64],
     pub pressure: f64,
@@ -395,11 +491,12 @@ pub fn route(
     grid: &mut Grid,
     memory: &mut SearchMemory,
     q: RouteQuery<'_>,
-) -> Option<(Wire, Vec<usize>)> {
+) -> Option<(Vec<Wire>, Vec<usize>)> {
     q.control.probes.fetch_add(1, AtomicOrdering::Relaxed);
     let input = q.input;
     let diameter = input.settings.diameter_mm;
-    let mut targets = vec![false; grid.len()];
+    let mut targets = HashMap::<usize, Port>::new();
+    let mut origins = HashMap::<usize, Port>::new();
     let mut starts = Vec::new();
     let mut endpoints = Vec::new();
     for l in 0..grid.layers.len() {
@@ -415,21 +512,42 @@ pub fn route(
             face,
             ..q.to.clone()
         };
-        let (Some(a), Some(b)) = (
-            anchor_point(&input.boards, &from),
-            anchor_point(&input.boards, &to),
-        ) else {
-            continue;
-        };
-        let (Some(s), Some(t)) = (grid.at(a, l), grid.at(b, l)) else {
-            continue;
-        };
-        if terminal_clear(input, q.obstacles, &from, grid.point(s)) {
-            starts.push((s, distance(a, grid.point(s)) + level as f64 * 12.));
+        for port in ports(
+            input,
+            q.obstacles,
+            q.occupied,
+            &from,
+            q.reserved_pads,
+            q.id,
+            "source",
+        ) {
+            let a = anchor_point(&input.boards, &port.anchor)?;
+            if let Some(s) = grid.at(a, l) {
+                if terminal_clear(input, q.obstacles, &port.anchor, grid.point(s)) {
+                    starts.push((
+                        s,
+                        distance(a, grid.point(s)) + level as f64 * 12. + port.cost,
+                    ));
+                    origins.insert(s, port);
+                }
+            }
         }
-        if terminal_clear(input, q.obstacles, &to, grid.point(t)) {
-            targets[t] = true;
-            endpoints.push(grid.point(t));
+        for port in ports(
+            input,
+            q.obstacles,
+            q.occupied,
+            &to,
+            q.reserved_pads,
+            q.id,
+            "target",
+        ) {
+            let b = anchor_point(&input.boards, &port.anchor)?;
+            if let Some(t) = grid.at(b, l) {
+                if terminal_clear(input, q.obstacles, &port.anchor, grid.point(t)) {
+                    endpoints.push(grid.point(t));
+                    targets.insert(t, port);
+                }
+            }
         }
     }
     if starts.is_empty() || endpoints.is_empty() {
@@ -475,7 +593,7 @@ pub fn route(
             face,
             ..q.to.clone()
         };
-        if targets[node] {
+        if let Some(target) = targets.get(&node) {
             let mut path = vec![node];
             let mut prev = memory.previous[state];
             while prev != usize::MAX {
@@ -483,19 +601,32 @@ pub fn route(
                 prev = memory.previous[prev];
             }
             path.reverse();
-            let mut points = vec![anchor_point(&input.boards, &from)?];
+            let source = origins.get(path.first()?)?;
+            let mut points = vec![anchor_point(&input.boards, &source.anchor)?];
             points.extend(path.iter().map(|&v| grid.point(v)));
-            points.push(anchor_point(&input.boards, &to)?);
+            points.push(anchor_point(&input.boards, &target.anchor)?);
             let w = Wire {
                 id: q.id.into(),
                 diameter_mm: diameter,
-                start: from.clone(),
-                end: Endpoint::Connected { anchor: to.clone() },
+                start: source.anchor.clone(),
+                end: Endpoint::Connected {
+                    anchor: target.anchor.clone(),
+                },
                 points: simplify(points),
                 construction: None,
                 solder_bridge_start: None,
             };
-            if valid_wire(input, q.obstacles, &w, q.occupied).is_ok() {
+            let mut wires = Vec::new();
+            if let Some(bridge) = &source.bridge {
+                wires.push(bridge.clone());
+            }
+            if !same_hole(&source.anchor, &target.anchor) {
+                wires.push(w);
+            }
+            if let Some(bridge) = &target.bridge {
+                wires.push(bridge.clone());
+            }
+            if valid_bundle(input, q.obstacles, &wires, q.occupied).is_ok() {
                 // Elevated terminal legs occupy the lower crossing tracks too.
                 for terminal in [*path.first().unwrap(), *path.last().unwrap()] {
                     let (x, z, ll) = grid.indices(terminal);
@@ -506,7 +637,7 @@ pub fn route(
                     }
                 }
                 return Some((
-                    w,
+                    wires,
                     grid.resources(&path, diameter + input.settings.clearance_mm.max(0.1)),
                 ));
             }
@@ -531,6 +662,8 @@ pub fn route(
                         (pad[0] - v[0]).abs() < EPS && (pad[2] - v[2]).abs() < EPS
                     })
                 };
+                let from = origins.get(&node).map(|port| &port.anchor).unwrap_or(&from);
+                let to = targets.get(&next).map(|port| &port.anchor).unwrap_or(&to);
                 if q.occupied.iter().any(|w| {
                     at(p, &from)
                         && w.anchors()
@@ -611,9 +744,14 @@ pub fn route_net(
             parent[b] = a;
         }
         if hard || r.net == net {
-            occupied.push(r.wire.clone());
+            occupied.extend(r.wires.iter().cloned());
         }
     }
+    let reserved_pads = routes
+        .iter()
+        .flat_map(|r| &r.wires)
+        .flat_map(|w| w.anchors().into_iter().cloned())
+        .collect::<Vec<_>>();
     let mut added = Vec::new();
     let mut failed = HashSet::new();
     while control.active() {
@@ -678,7 +816,7 @@ pub fn route_net(
                                 .collect();
                             nodes.sort_unstable();
                             nodes.dedup();
-                            found = Some((w, nodes));
+                            found = Some((vec![w], nodes));
                             break;
                         }
                     }
@@ -692,6 +830,7 @@ pub fn route_net(
                         input,
                         obstacles,
                         occupied: &occupied,
+                        reserved_pads: &reserved_pads,
                         occupancy: &occupancy,
                         history,
                         pressure,
@@ -703,19 +842,19 @@ pub fn route_net(
                     },
                 );
             }
-            if let Some((wire, nodes)) = found {
+            if let Some((wires, nodes)) = found {
                 let ra = root(&parent, a);
                 let rb = root(&parent, b);
                 parent[rb] = ra;
                 for &v in &nodes {
                     occupancy[v] = occupancy[v].saturating_add(1)
                 }
-                occupied.push(wire.clone());
+                occupied.extend(wires.iter().cloned());
                 added.push(Routed {
                     net,
                     a,
                     b,
-                    wire,
+                    wires,
                     nodes,
                 });
                 success = true;
