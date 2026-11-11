@@ -4,7 +4,6 @@ mod search;
 mod types;
 use geometry::*;
 use search::*;
-use serde_json::json;
 use std::{
     cmp::Ordering,
     collections::HashSet,
@@ -261,7 +260,6 @@ fn empty(reason: String) -> ResultSet {
         ripup_attempts: 0,
         ripup_successes: 0,
         provisional_conflicts: 0,
-        diagnostics: json!({"engineVersion":ENGINE_VERSION}),
     }
 }
 
@@ -282,7 +280,6 @@ pub fn solve(
     let deadline = start + Duration::from_secs_f64(budget);
     let obstacles = Obstacles::new(&input.obstacles);
     let top = Mutex::new(Vec::<Candidate>::new());
-    let traces = Mutex::new(Vec::new());
     let nodes = Arc::new(AtomicU64::new(0));
     let probes = Arc::new(AtomicU64::new(0));
     let passes = AtomicU64::new(0);
@@ -300,14 +297,12 @@ pub fn solve(
         Err(e) => return empty(e),
     };
     let max_levels = grid.layers.iter().map(|l| l.1 + 1).max().unwrap_or(1);
-    let grid_points = grid.len();
     drop(grid);
     std::thread::scope(|scope| {
         for worker in 0..workers {
             let input = &input;
             let obstacles = &obstacles;
             let top = &top;
-            let traces = &traces;
             let finished = &finished;
             let passes = &passes;
             let ripups = &ripups;
@@ -325,10 +320,8 @@ pub fn solve(
                 let input=&worker_input;
                 let mut grid=Grid::new(input).unwrap();let mut memory=SearchMemory::new(&grid);
                 let mut history=vec![0.;grid.len()];let mut routes=Vec::<Routed>::new();let mut iteration=0u64;
-                let mut last_level=0;let mut rejected=Vec::new();let mut stage_log=Vec::new();
                 while token.load(AO::Relaxed)==run_id&&Instant::now()<deadline {
                     let elapsed=start.elapsed().as_secs_f64();let(levels,end)=stage(elapsed,budget,input.settings.flat_search_effort,max_levels);
-                    if levels!=last_level {stage_log.push(json!({"levels":levels,"elapsedSeconds":elapsed}));last_level=levels;}
                     // Diversified restarts revisit flat arrangements after expansion.
                     let allowed=if iteration>0&&iteration%5==4 {1}else{levels};
                     let stage_deadline=start+Duration::from_secs_f64(end);
@@ -371,7 +364,7 @@ pub fn solve(
                     for i in order {
                         match valid_bundle(input,obstacles,&routes[i].wires,&occupied) {
                             Ok(())=>{occupied.extend(routes[i].wires.iter().cloned());legal.push(routes[i].clone());},
-                            Err(reason)=>{if rejected.len()<200{rejected.push(json!({"net":input.nets[routes[i].net].id,"wireIds":routes[i].wires.iter().map(|w|&w.id).collect::<Vec<_>>(),"reason":reason}));}}
+                            Err(_reason)=>{}
                         }
                     }
                     // Fill legal holes with hard occupancy, preserving the full
@@ -391,16 +384,18 @@ pub fn solve(
                     }
                     passes.fetch_add(1,AO::Relaxed);iteration+=1;
                 }
-                traces.lock().unwrap().push(json!({"worker":worker,"sideStrategy":input.settings.side,"passes":iteration,"stages":stage_log,"rejectionSamples":rejected}));
                 finished.fetch_add(1,AO::Release);
             });
         }
-        let mut sent = HashSet::new();
+        let mut last_sent:Option<String>=None;
         while finished.load(AO::Acquire) < workers {
-            let candidates = top.lock().unwrap().clone();
-            if let Some(c) = candidates.first() {
-                if sent.insert(c.signature.clone()) {
-                    emit(Event::Candidate(c.clone()));
+            // Copy only the current leader, not ten full wire trees every tick.
+            let (leader,found)={let ranked=top.lock().unwrap();
+                (ranked.first().cloned(),ranked.len())};
+            if let Some(c)=leader {
+                if last_sent.as_deref()!=Some(c.signature.as_str()){
+                    last_sent=Some(c.signature.clone());
+                    emit(Event::Candidate(c));
                 }
             }
             let (levels, _) = stage(
@@ -413,10 +408,10 @@ pub fn solve(
                 phase: "searching",
                 completed_attempts: passes.load(AO::Relaxed),
                 total_attempts: 0,
-                current_link: candidates.first().map(|c| c.stats.connected).unwrap_or(0),
+                current_link: found,
                 total_links: requested(&input),
                 net_id: None,
-                candidates_found: candidates.len(),
+                candidates_found: found,
                 expanded_nodes: nodes.load(AO::Relaxed),
                 route_probes: probes.load(AO::Relaxed),
                 elapsed_ms: start.elapsed().as_millis() as u64,
@@ -448,21 +443,7 @@ pub fn solve(
         ripup_attempts: ripups.load(AO::Relaxed),
         ripup_successes: repairs.load(AO::Relaxed),
         provisional_conflicts: conflict_count.load(AO::Relaxed),
-        diagnostics: json!({"engineVersion":ENGINE_VERSION,"elapsedSeconds":start.elapsed().as_secs_f64(),"workers":workers,"gridPoints":grid_points,"cancelled":cancelled,"workerReports":traces.into_inner().unwrap(),"scope":"native geometry checks; editor independently validates candidates"}),
     }
-}
-
-pub fn diagnose(input: &Request, candidate: &Candidate) -> serde_json::Value {
-    let obstacles = Obstacles::new(&input.obstacles);
-    let mut occupied = input.existing_wires.clone();
-    let mut issues = Vec::new();
-    for w in &candidate.wires {
-        match valid_wire(input, &obstacles, w, &occupied) {
-            Ok(()) => occupied.push(w.clone()),
-            Err(reason) => issues.push(json!({"wireId":w.id,"reason":reason})),
-        }
-    }
-    json!({"engineVersion":ENGINE_VERSION,"candidate":candidate,"nativeValidationFailures":issues})
 }
 
 #[cfg(test)]
@@ -770,13 +751,12 @@ mod tests {
             .iter()
             .any(|w| w.solder_bridge_start.is_none()
                 && w.construction.as_deref() == Some("insulated")));
-        assert_eq!(
-            diagnose(&input, best)["nativeValidationFailures"]
-                .as_array()
-                .unwrap()
-                .len(),
-            0
-        );
+        let obstacles = Obstacles::new(&input.obstacles);
+        let mut occupied=input.existing_wires.clone();
+        for wire in &best.wires{
+            assert!(valid_wire(&input,&obstacles,wire,&occupied).is_ok());
+            occupied.push(wire.clone());
+        }
         assert_eq!(before, serde_json::to_string(&input).unwrap());
     }
     #[test]
@@ -804,10 +784,12 @@ mod tests {
         let best = &result.candidates[0];
         assert_eq!(best.stats.connected, 1);
         assert!(best.wires.iter().all(|w| w.id != "manual"));
-        assert!(diagnose(&input, best)["nativeValidationFailures"]
-            .as_array()
-            .unwrap()
-            .is_empty());
+        let obstacles=Obstacles::new(&input.obstacles);
+        let mut occupied=input.existing_wires.clone();
+        for wire in &best.wires{
+            assert!(valid_wire(&input,&obstacles,wire,&occupied).is_ok());
+            occupied.push(wire.clone());
+        }
     }
     #[test]
     fn clock_opens_one_level_at_a_time() {
