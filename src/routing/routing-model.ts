@@ -7,7 +7,8 @@ import type {PhysicalWire} from '../wiring/model/wire';
 /** TypeScript contains no routing search. All paths and scores come from Rust. */
 export type RouteSide='both'|'top'|'bottom';
 export interface RouteSettings {
-  allowBareWire:boolean;side:RouteSide;maxLevels:number;maximumHeightMm:number;
+  allowBareWire:boolean;bareWirePowerGround:boolean;bareWireOtherNets:boolean;
+  side:RouteSide;maxLevels:number;maximumHeightMm:number;
   diameterMm:number;clearanceMm:number;budgetSeconds:number;
   congestionAvoidance:number;detourTolerance:number;flatSearchEffort:number;
   scope:'all'|'selected';selectedNet:string|null;
@@ -31,7 +32,7 @@ export interface RouteProgress {
   elapsedMs:number;budgetMs:number;stageLevels?:number;provisionalConflicts?:number;
 }
 export const DEFAULT_ROUTE_SETTINGS:RouteSettings={
-  allowBareWire:true,side:'both',maxLevels:4,maximumHeightMm:8,diameterMm:.54,clearanceMm:.12,
+  allowBareWire:true,bareWirePowerGround:true,bareWireOtherNets:false,side:'both',maxLevels:4,maximumHeightMm:8,diameterMm:.54,clearanceMm:.12,
   budgetSeconds:90,congestionAvoidance:70,detourTolerance:70,
   flatSearchEffort:60,scope:'all',selectedNet:null,
 };
