@@ -93,7 +93,7 @@ type ManagerTab = 'circuit' | 'routing';
 type CommandId =
   | 'select' | 'wire' | 'finish-wire' | 'delete-wire' | 'cut-wire' | 'pencil-wire'
   | 'strip-wire' | 'bridge-wire' | 'delete-wire-tool' | 'unplace-component'
-  | 'open' | 'save' | 'new' | 'undo' | 'redo' | 'open-palette'
+  | 'open' | 'save' | 'save-as' | 'settings' | 'about' | 'new' | 'undo' | 'redo' | 'open-palette'
   | 'view-isometric' | 'view-top' | 'view-bottom' | 'view-front' | 'view-left' | 'view-right'
   | 'toggle-grid' | 'toggle-browser' | 'toggle-inspector'
   | 'navigation-auto' | 'navigation-mouse' | 'navigation-trackpad'
@@ -230,19 +230,19 @@ function closeSaveMergeReview(confirmed:boolean):void {
 /** Manual project Save writes the working document without simplifying wires.
  * The Wire edit checkmark independently reviews redundant vertices.
  */
-async function saveAssembly(): Promise<boolean> {
+async function saveAssembly(forceSaveAs=false): Promise<boolean> {
   if (!isTauri()) throw new Error('Saving requires the ProtoCad desktop application.');
   const initial = useEditor.getState();
   if(initial.wireHandleDragging||initial.placementGesture){
     initial.setNotice('Finish the active drag before saving.');
     return false;
   }
-  let path = initial.projectPath;
+  let path = forceSaveAs?null:initial.projectPath;
   if (!path) {
     path = await save({
       title: 'Save ProtoCad circuit',
       filters: [{ name: 'ProtoCad circuit', extensions: ['protocad'] }],
-      defaultPath: `${initial.document.name}.protocad`,
+      defaultPath: forceSaveAs&&initial.projectPath?initial.projectPath:`${initial.document.name}.protocad`,
     });
   }
   if (!path) return false;
@@ -331,14 +331,18 @@ function Brand() {
 }
 
 
-type MenuName = 'File' | 'Edit' | 'View' | 'Tools' | 'Settings' | 'Help';
-const menuNames: MenuName[] = ['File', 'Edit', 'View', 'Tools', 'Settings', 'Help'];
-interface MenuItem { title?: string; id?: CommandId; shortcut?: string; separator?: boolean; planned?: boolean }
+type MenuName = 'File' | 'Edit' | 'View' | 'Tools' | 'Help';
+const menuNames: MenuName[] = ['File', 'Edit', 'View', 'Tools', 'Help'];
+interface MenuItem { title?: string; id?: CommandId; shortcut?: string; separator?: boolean; planned?: boolean; disabled?:boolean }
 const menus: Record<MenuName, MenuItem[]> = {
   File: [
     { title: 'New circuit', id: 'new', shortcut: 'Ctrl+N' },
     { title: 'Open…', id: 'open', shortcut: 'Ctrl+O' },
     { title: 'Save', id: 'save', shortcut: 'Ctrl+S' },
+    { title: 'Save As…', id: 'save-as', shortcut: 'Ctrl+Shift+S' },
+    { separator: true },
+    { title: 'Sync KiCad', id: 'refresh-kicad' },
+    { title: 'Settings…', id: 'settings' },
     { separator: true },
     { title: 'Resolve missing footprints…', id: 'resolve-footprints' },
     { title: 'Export GLB…', id: 'export-glb', planned: true },
@@ -369,21 +373,13 @@ const menus: Record<MenuName, MenuItem[]> = {
     { title: 'Measure', id: 'measure', planned: true },
     { title: 'Solder junction', id: 'junction' },
     { separator: true },
-    { title: 'Check KiCad Changes', id: 'refresh-kicad' },
-    { separator: true },
-    { title: 'Command palette', id: 'open-palette', shortcut: 'Ctrl+K' },
-  ],
-  Settings: [
-    { title: 'Automatic navigation', id: 'navigation-auto' },
-    { title: 'Mouse navigation', id: 'navigation-mouse' },
-    { title: 'Trackpad navigation', id: 'navigation-trackpad' },
-    { separator: true },
-    { title: '3D models…', id: 'manage-models' },
+
   ],
   Help: [
     { title: 'Controls and shortcuts', id: 'help' },
+    { title: 'Documentation', disabled:true },
     { separator: true },
-    { title: 'Application log…', id: 'application-log' },
+    { title: 'About ProtoCAD', id: 'about' },
   ],
 };
 const toolsGroups: { title: string; actions: RibbonAction[] }[] = [
@@ -457,6 +453,7 @@ function Header({ onCommand, showGrid, browserOpen, inspectorOpen, navigationPre
                 <div className="cad-menu-separator" key={'separator-' + index} role="separator" />
               ) : (
                 <button className="cad-menu-item" role="menuitem" key={item.id + '-' + index}
+                  disabled={item.disabled}
                   onClick={() => {
                     if (item.id) onCommand(item.id);
                     setOpened(null);
@@ -493,6 +490,10 @@ function CommandStrip({ onCommand }: { onCommand: (id: CommandId) => void }) {
   })).filter(group=>group.actions.length>0);
   return (
     <div className="command-strip" role="toolbar" aria-label="CAD tools">
+      {!visibleGroups.length&&<div className="protocad-mascot-track" aria-hidden="true">
+        <div className="protocad-mascot-snake"><span className="mascot-head"><CircuitBoard size={19}/></span>
+          <i/><i/><i/><i/><i/></div>
+      </div>}
       {visibleGroups.map(group => <div className="command-group" key={group.title} aria-label={group.title}>
         {group.actions.map(({ id, label, icon: Icon, help }) => {
           const active=(id==='select' && tool==='select' && !pendingMoveTarget)
@@ -1479,6 +1480,7 @@ export function App() {
   },[]);
   useEffect(()=>()=>{browserDragRef.current?.cancel();},[]);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [aboutOpen,setAboutOpen]=useState(false);
   const [activeTab, setActiveTab] = useState<'assembly' | 'schematic'>('assembly');
   const pendingDisconnectHole=useEditor(state=>state.pendingDisconnectHole);
   const disconnectCandidate=useEditor(state=>{
@@ -2182,6 +2184,7 @@ export function App() {
         break;
       case 'open': void requestDocumentAction('open'); break;
       case 'save': void runNative(saveAssembly); break;
+      case 'save-as': void runNative(()=>saveAssembly(true)); break;
       case 'refresh-kicad': void refreshKiCad(); break;
       case 'new': void requestDocumentAction('new'); break;
       case 'board-library': setBoardLibraryTargetId(null);setBoardLibraryOpen(true); break;
@@ -2216,6 +2219,7 @@ export function App() {
       case 'toggle-inspector': setInspectorOpen((value) => !value); break;
       case 'open-palette': setPaletteQuery(''); setPaletteOpen(true); break;
       case 'help': setHelpOpen((value) => !value); break;
+      case 'about': setAboutOpen(true); break;
       default: break; // Planned commands remain disabled in the UI.
     }
     state.setShortcutOpen(false);
@@ -2362,12 +2366,7 @@ export function App() {
       const input = event.target instanceof HTMLElement &&
         (event.target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName));
       const key = event.key.toLowerCase();
-      if ((event.ctrlKey || event.metaKey) && key === 'k') {
-        event.preventDefault();
-        setPaletteOpen((value) => !value);
-        setPaletteQuery('');
-        return;
-      }
+
       if (event.key === 'Escape') {
         if (useEditor.getState().placementGesture) {
           browserDragRef.current=null;
@@ -2873,6 +2872,18 @@ export function App() {
           placed={placed} locked={locked} staged={staged} hasSchematicLocation={mapped}
           onAction={componentAction} onClose={() => setComponentMenu(null)} />;
       })()}
+      {aboutOpen&&<div className="about-protocad-backdrop" role="presentation"
+        onPointerDown={event=>{if(event.target===event.currentTarget)setAboutOpen(false);}}>
+        <section className="about-protocad-dialog" role="dialog" aria-modal="true"
+          aria-label="About ProtoCAD">
+          <button type="button" className="tiny-icon" title="Close"
+            onClick={()=>setAboutOpen(false)}><X size={18}/></button>
+          <CircuitBoard size={35}/>
+          <h2>ProtoCAD</h2>
+          <p>Version 0.1.0</p>
+          <small>3D-first perfboard design</small>
+        </section>
+      </div>}
       {helpOpen && <div className="help-overlay" onMouseDown={(event) => {
         if (event.target === event.currentTarget) setHelpOpen(false);
       }}>
