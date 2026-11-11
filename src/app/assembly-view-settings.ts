@@ -1,6 +1,6 @@
 /** Per-device viewport display preferences, deliberately not embedded in the
  * KiCad/ProtoCad project document. Hidden objects remain part of the design. */
-export type AssemblyLayer = 'footprintComponentSide'|'footprintSolderSide'|'components'|'wires'|'airwires'|'board'|'copper'|'solder'|'grid';
+export type AssemblyLayer = 'footprintComponentSide'|'footprintSolderSide'|'components'|'wires'|'airwires'|'board'|'copper'|'solder'|'grid'|'holes';
 import type {CameraProjection} from '../viewport/camera-projection';
 
 export type AssemblyDisplayStyle = 'shaded'|'unshaded'|'wireframe'|'transparent-edges';
@@ -22,12 +22,13 @@ export const DEFAULT_ASSEMBLY_VIEW:AssemblyViewSettings={
     copper:true,
     solder:true,
     grid:true,
+    holes:true,
   },
   style:'shaded',
   projection:'perspective',
 };
 export const ASSEMBLY_LAYERS:readonly AssemblyLayer[]=[
-  'footprintComponentSide','footprintSolderSide','components','wires','airwires','board','copper','solder','grid',
+  'footprintComponentSide','footprintSolderSide','components','wires','airwires','board','copper','solder','grid','holes',
 ];
 export const DISPLAY_STYLES:readonly AssemblyDisplayStyle[]=[
   'shaded','unshaded','wireframe','transparent-edges',
