@@ -390,8 +390,9 @@ pub fn solve(
         let mut last_sent:Option<String>=None;
         while finished.load(AO::Acquire) < workers {
             // Copy only the current leader, not ten full wire trees every tick.
-            let (leader,found)={let ranked=top.lock().unwrap();
-                (ranked.first().cloned(),ranked.len())};
+            let (leader,found,linked)={let ranked=top.lock().unwrap();
+                (ranked.first().cloned(),ranked.len(),
+                    ranked.first().map(|c|c.stats.connected).unwrap_or(0))};
             if let Some(c)=leader {
                 if last_sent.as_deref()!=Some(c.signature.as_str()){
                     last_sent=Some(c.signature.clone());
@@ -408,7 +409,7 @@ pub fn solve(
                 phase: "searching",
                 completed_attempts: passes.load(AO::Relaxed),
                 total_attempts: 0,
-                current_link: found,
+                current_link: linked,
                 total_links: requested(&input),
                 net_id: None,
                 candidates_found: found,
