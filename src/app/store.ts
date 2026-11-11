@@ -112,6 +112,9 @@ interface EditorState {
   stageHoveredWireVertex:()=>boolean;
   wireCutMode:boolean;
   wireVertexMode:boolean;
+  wireDeleteMode:boolean;
+  toggleWireDeleteMode:()=>void;
+  clearAllWires:()=>boolean;
   wireStripMode:boolean;
   wireBridgeMode:boolean;
   stripFirst:{wireId:string;segmentIndex:number;t:number}|null;
@@ -318,7 +321,7 @@ function exitEditMode() {
     selectedWireVertexIndex:null,selectedWholeWire:false,
     hoveredWireInsertion:null,pendingWireVertex:null,
     wireCutMode:false,wireVertexMode:false,wireCutFirst:null,
-    wireStripMode:false,wireBridgeMode:false,stripFirst:null,bridgeFirst:null,
+    wireDeleteMode:false,wireStripMode:false,wireBridgeMode:false,stripFirst:null,bridgeFirst:null,
     saveMergeReview:null,
     selectedHole:null,pendingDisconnectHole:null,hoveredHole:null,
     shortcutOpen:false, notice:null,
@@ -413,6 +416,27 @@ export const useEditor = create<EditorState>((set, get) => ({
   activeWireId: null,
   wireHandleDragging: false,
   setWireHandleDragging: (dragging) => set({wireHandleDragging: dragging}),
+  toggleWireDeleteMode:()=>set(state=>{
+    const decision=editorDecision(state,'enter-wire');
+    if(decision.kind==='reject')return {notice:decision.reason};
+    if(state.wireHandleDragging)return {};
+    return {tool:'wire' as const,editSession:state.editSession??newEditSession(state,'wire'),
+      wireDeleteMode:!state.wireDeleteMode,wireStripMode:false,wireBridgeMode:false,
+      wireCutMode:false,wireVertexMode:false,activeWireId:null,
+      selectedWireVertexIndex:null,selectedWireVertexIndices:[],
+      pendingDisconnectHole:null,hoveredWireInsertion:null,wireCutFirst:null,
+      stripFirst:null,bridgeFirst:null,notice:null};
+  }),
+  clearAllWires:()=>{
+    const state=get();
+    if(state.editSession||state.wireHandleDragging||state.placementGesture)return false;
+    if(!state.document.wires.length)return true;
+    set({...pushDocument(state,{...state.document,wires:[],junctions:[]}),
+      selectedWireId:null,activeWireId:null,selectedWireSegmentIndex:null,
+      selectedWireSegmentIndices:[],selectedWireVertexIndex:null,selectedWireVertexIndices:[],
+      selectedWholeWire:false,pendingDisconnectHole:null,
+      notice:'All wires deleted. Undo with Ctrl+Z.'});return true;
+  },
   toggleWireStripMode:()=>set(state=>{
     const decision=editorDecision(state,'enter-wire');
     if(decision.kind==='reject')return {notice:decision.reason};
@@ -420,7 +444,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       return {notice:'Finish the current wire before stripping insulation.'};
     return {tool:'wire' as const,
       editSession:state.editSession??newEditSession(state,'wire'),
-      wireStripMode:!state.wireStripMode,wireBridgeMode:false,
+      wireDeleteMode:false,wireStripMode:!state.wireStripMode,wireBridgeMode:false,
       wireCutMode:false,wireVertexMode:false,wireCutFirst:null,
       hoveredWireInsertion:null,stripFirst:null,bridgeFirst:null,notice:null};
   }),
@@ -431,7 +455,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       return {notice:'Finish the current wire before creating solder bridges.'};
     return {tool:'wire' as const,
       editSession:state.editSession??newEditSession(state,'wire'),
-      wireBridgeMode:!state.wireBridgeMode,wireStripMode:false,
+      wireBridgeMode:!state.wireBridgeMode,wireDeleteMode:false,wireStripMode:false,
       wireCutMode:false,wireVertexMode:false,wireCutFirst:null,
       hoveredWireInsertion:null,stripFirst:null,bridgeFirst:null,notice:null};
   }),
@@ -472,7 +496,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       selectedWireVertexIndices:resume?[resume.points.length-1]:[],
       selectedWireVertexIndex:resume?resume.points.length-1:null,
       wireCutMode:!ready.wireCutMode,wireVertexMode:false,
-      wireStripMode:false,wireBridgeMode:false,stripFirst:null,bridgeFirst:null,
+      wireDeleteMode:false,wireStripMode:false,wireBridgeMode:false,stripFirst:null,bridgeFirst:null,
       hoveredWireInsertion:null,wireCutFirst:null,
       notice:null});
   },
@@ -492,7 +516,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     const resume=enabled?undefined:
       state.document.wires.find(w=>w.id===state.selectedWireId&&w.end.kind==='open');
     set({wireVertexMode:enabled,wireCutMode:false,wireCutFirst:null,
-      wireStripMode:false,wireBridgeMode:false,stripFirst:null,bridgeFirst:null,
+      wireDeleteMode:false,wireStripMode:false,wireBridgeMode:false,stripFirst:null,bridgeFirst:null,
       hoveredWireInsertion:null,pendingWireVertex:null,
       activeWireId:resume?.id??null,
       selectedWireSegmentIndices:[],selectedWireSegmentIndex:null,
@@ -615,7 +639,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   selectedWireVertexIndex:null,selectedWholeWire:false,
   hoveredWireInsertion:null,pendingWireVertex:null,
   wireCutMode:false,wireVertexMode:false,wireCutFirst:null,
-  wireStripMode:false,wireBridgeMode:false,stripFirst:null,bridgeFirst:null,
+  wireDeleteMode:false,wireStripMode:false,wireBridgeMode:false,stripFirst:null,bridgeFirst:null,
   selectedComponentId: null,
   selectedComponentIds:[],
   selectedComponentOrigin:null,
@@ -663,7 +687,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       // the same single edit session the direct-selection path already uses.
       editSession:desired&&!state.editSession?newEditSession(state,desired):state.editSession,
       wireCutMode:false,wireVertexMode:false,wireCutFirst:null,
-      wireStripMode:false,wireBridgeMode:false,stripFirst:null,bridgeFirst:null,
+      wireDeleteMode:false,wireStripMode:false,wireBridgeMode:false,stripFirst:null,bridgeFirst:null,
       pendingDisconnectHole:null,
       activeWireId:resumable?.id??null,
       selectedWireVertexIndices:resumable?[resumable.points.length-1]:[],
@@ -1493,6 +1517,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     shortcutOpen,...(shortcutOpen?{}:{hoveredWireInsertion:null}),
   }),
   startWire: (hole, shareHole=false) => {
+    if(get().wireDeleteMode)return;
     if(get().wireBridgeMode){
       set(state=>{
         const to=anchorForHole(state.document,hole);
@@ -2164,7 +2189,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     boardSelectionActive:false,pendingEdgeJoin:null,
     editSession:null,shortcutOpen:false,tool:'select',pendingMoveTarget:false,
     wireCutMode:false,wireVertexMode:false,wireCutFirst:null,
-    wireStripMode:false,wireBridgeMode:false,stripFirst:null,bridgeFirst:null,
+    wireDeleteMode:false,wireStripMode:false,wireBridgeMode:false,stripFirst:null,bridgeFirst:null,
     notice:null,
     });
   },

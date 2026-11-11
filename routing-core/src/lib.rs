@@ -15,7 +15,7 @@ use std::{
     time::{Duration, Instant},
 };
 pub use types::*;
-pub const ENGINE_VERSION: &str = "p7-rebuild-3";
+pub const ENGINE_VERSION: &str = "p7-rebuild-4";
 #[derive(Clone)]
 pub enum Event {
     Progress(Progress),
