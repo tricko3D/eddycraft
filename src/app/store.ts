@@ -98,6 +98,8 @@ interface EditorState {
   selectedNetId: string | null;
   selectNet: (id:string)=>void;
   setNetColor:(netId:string,color:string|null)=>boolean;
+  setNetSecondaryColor:(netId:string,color:string|null)=>boolean;
+  setNetColorLocked:(netId:string,locked:boolean)=>boolean;
   pinLocator:{componentId:string;padNumber:string;revision:number}|null;
   locatePin:(componentId:string,padNumber:string)=>void;
   selectedWireSegmentIndex: number | null;
@@ -832,6 +834,28 @@ export const useEditor = create<EditorState>((set, get) => ({
     if(JSON.stringify(next)===JSON.stringify(previous))return true;
     set({...pushDocument(state,{...state.document,netColors:
       Object.keys(next).length?next:undefined}),notice:null});
+    return true;
+  },
+  setNetSecondaryColor:(netId,color)=>{
+    const state=get();
+    if(!isRoutableKiCadNet(netId)||
+      !state.document.kicad?.components.some(c=>Object.values(c.pins).includes(netId))||
+      (color!==null&&!/^#[0-9a-f]{6}$/i.test(color)))return false;
+    const next={...state.document.netSecondaryColors};
+    if(color===null)delete next[netId];else next[netId]=color.toLowerCase();
+    if(JSON.stringify(next)===JSON.stringify(state.document.netSecondaryColors??{}))return true;
+    set({...pushDocument(state,{...state.document,
+      netSecondaryColors:Object.keys(next).length?next:undefined}),notice:null});
+    return true;
+  },
+  setNetColorLocked:(netId,locked)=>{
+    const state=get();
+    if(!isRoutableKiCadNet(netId))return false;
+    const next={...state.document.netColorLocks};
+    if(locked)next[netId]=true;else delete next[netId];
+    if(JSON.stringify(next)===JSON.stringify(state.document.netColorLocks??{}))return true;
+    set({...pushDocument(state,{...state.document,
+      netColorLocks:Object.keys(next).length?next:undefined}),notice:null});
     return true;
   },
   locatePin:(componentId,padNumber)=>{
