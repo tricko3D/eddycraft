@@ -206,7 +206,7 @@ interface EditorState {
   detachBoard:(targetId:string)=>void;
   cancelBoardJoin:()=>void;
   deleteWire: (id: string) => void;
-  applyRoutingCandidate:(candidate:RouteCandidate)=>boolean;
+  applyRoutingCandidate:(candidate:RouteCandidate,replaceWireIds?:readonly string[])=>boolean;
   renameProject: (name: string) => void;
   renameBoard:(boardId:string,name:string)=>void;
   finishWire: () => void;
@@ -2089,7 +2089,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       notice: 'Wire deleted. Undo with Ctrl+Z.',
     };
   }),
-  applyRoutingCandidate:(candidate)=>{
+  applyRoutingCandidate:(candidate,replaceWireIds=[])=>{
     const state=get();
     if(state.editSession||state.placementGesture||state.wireHandleDragging){
       set({notice:'Accept or discard the active editing mode before applying autorouting.'});
@@ -2098,19 +2098,26 @@ export const useEditor = create<EditorState>((set, get) => ({
     if(!candidate.wires.length){
       set({notice:'This solution contains no new wires.'});return false;
     }
-    if(!candidateValid(state.document,candidate,componentObstacles(state.document))){
+    // Remove only the wires belonging to the previously applied automatic
+    // solution. Independently placed or edited manual wires are retained.
+    const replaced=new Set(replaceWireIds);
+    const baseline={...state.document,
+      wires:state.document.wires.filter(w=>!replaced.has(w.id)),
+      junctions:state.document.junctions?.filter(j=>
+        j.wireIds.every(id=>!replaced.has(id)))};
+    if(!candidateValid(baseline,candidate,componentObstacles(baseline))){
       set({notice:'This routing alternative conflicts with the current circuit. Generate new solutions.'});
       return false;
     }
     const wires=candidate.wires.map(w=>({...w,id:crypto.randomUUID()}));
-    // One atomic undo checkpoint. No implicit changes to existing manual wires.
-    set({...pushDocument(state,{...state.document,
-      wires:[...state.document.wires,...wires],
+    set({...pushDocument(state,{...baseline,
+      wires:[...baseline.wires,...wires],
     }),tool:'select',activeWireId:null,selectedWireId:null,
       selectedWireSegmentIndex:null,selectedWireSegmentIndices:[],
       selectedWireVertexIndices:[],selectedWireVertexIndex:null,
       selectedWholeWire:false,pendingMoveTarget:false,
-      notice:'Routing applied. Undo restores the previous circuit.'});
+      notice:replaced.size?'Routing solution replaced. Undo restores the previous route.':
+        'Routing applied. Undo restores the previous circuit.'});
     return true;
   },
   renameProject: (name) => set((state) => {
