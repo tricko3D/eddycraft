@@ -15,6 +15,7 @@ export interface RouteSettings {
 export interface RouteStatistics {
   sides:number;levels:number;bends:number;transitions:number;
   congestion:number;length:number;connected:number;unrouted:number;
+  peakLevel?:number;raisedDistance?:number;raisedSegments?:number;
 }
 export interface RouteCandidate {
   id:string;wires:PhysicalWire[];stats:RouteStatistics;score:number;
@@ -27,7 +28,7 @@ export interface RouteProgress {
   completedAttempts:number;totalAttempts:number;
   currentLink:number;totalLinks:number;netId:string|null;
   candidatesFound:number;expandedNodes:number;routeProbes?:number;
-  elapsedMs:number;budgetMs:number;
+  elapsedMs:number;budgetMs:number;stageLevels?:number;provisionalConflicts?:number;
 }
 export const DEFAULT_ROUTE_SETTINGS:RouteSettings={
   side:'both',maxLevels:4,maximumHeightMm:8,diameterMm:.54,clearanceMm:.12,
@@ -39,7 +40,7 @@ export const DEFAULT_ROUTE_SETTINGS:RouteSettings={
  * Candidate safety must still be checked against existing manual wiring. */
 export function physicalRoutingKey(document:ProjectDocument):string{
   return JSON.stringify({
-    solverVersion:'p7-v2-global-v1',id:document.id,
+    solverVersion:'p7-rebuild-1',id:document.id,
     boards:assemblyBoards(document),placements:document.placements,
     components:document.kicad?.components.map(c=>[c.id,c.pins,c.footprint]),
     footprints:document.kicad?.footprints,
@@ -59,4 +60,12 @@ export function candidateValid(document:ProjectDocument,candidate:RouteCandidate
   }
   return !analyzeElectrical({...document,wires:occupied})
     .faults.some(f=>f.code==='short');
+}
+
+
+export function compareRouteCandidates(a:RouteCandidate,b:RouteCandidate):number {
+  return a.stats.unrouted-b.stats.unrouted ||
+    (a.stats.peakLevel??a.stats.levels)-(b.stats.peakLevel??b.stats.levels) ||
+    (a.stats.raisedDistance??0)-(b.stats.raisedDistance??0) ||
+    (a.stats.raisedSegments??0)-(b.stats.raisedSegments??0) || a.score-b.score;
 }

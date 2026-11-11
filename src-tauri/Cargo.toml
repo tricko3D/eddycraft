@@ -14,6 +14,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+protocad-routing = { path = "../routing-core" }
 # Local prototype builds expose web inspector when the OS WebView supports it.
 # Before App Store distribution, remove this feature (private macOS API).
 tauri = { version = "2", features = ["devtools"] }
@@ -24,3 +25,8 @@ serde_json = "1"
 roxmltree = "0.20"
 
 sha2 = "0.10"
+
+
+# Keep interactive routing representative even under tauri dev.
+[profile.dev.package.protocad-routing]
+opt-level = 3

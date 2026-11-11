@@ -6,7 +6,7 @@ import {buildNativeRequest} from './native-autorouter';
 import {DEFAULT_ROUTE_SETTINGS} from './routing-model';
 
 describe('owner-supplied Botty Fisher benchmark input',()=>{
-  it('accounts for the whole circuit, including the contact excluded from routing',()=>{
+  it('accounts for the whole circuit, including the intended bent capacitor leads',()=>{
     const document=JSON.parse(boardText) as ProjectDocument;
     const before=JSON.stringify(document);
     const graph=analyzeElectrical(document);
@@ -18,12 +18,12 @@ describe('owner-supplied Botty Fisher benchmark input',()=>{
     expect(graph.airwires).toHaveLength(45);
     expect(request.nets).toHaveLength(25);
     const routable=request.nets.reduce((n,net)=>n+net.groups.length-1,0);
-    expect(routable).toBe(44);
-    expect(missingContacts).toEqual(['GND']);
+    expect(routable).toBe(45);
+    expect(missingContacts).toEqual([]);
     expect(graph.pins.filter(pin=>!pin.hole).map(pin=>({
       reference:pin.reference,pad:pin.padNumber,net:pin.netId,
-    }))).toEqual([{reference:'C1',pad:'2',net:'GND'}]);
-    expect(graph.faults.filter(fault=>fault.code==='unsoldered-pin')).toHaveLength(1);
+    }))).toEqual([]);
+    expect(graph.faults.filter(fault=>fault.code==='unsoldered-pin')).toHaveLength(0);
     // Never silently move a part or invent a contact to improve the benchmark.
     expect(JSON.stringify(document)).toBe(before);
   });

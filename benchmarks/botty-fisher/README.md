@@ -7,7 +7,15 @@ for the new autorouter, not an already routed reference solution.
 
 SHA-256: `f79dbe4bacf2ff1d88c50a3b0ca2f950e9a72126cbde3b680f15a796819284a6`
 
-## Measured input baseline
+## Current rebuild result
+
+The per-axis bent-lead mapping now recognizes both C1 and C2 without changing
+the save. The request adapter passes all **45** missing connections to routing,
+with no missing contacts. The fixture regression asserts this corrected result.
+Desktop routing quality and model completeness remain for owner testing. Use
+[Export test session](../../docs/phase7-testing.md) to capture exact geometry.
+
+## Original measured input baseline (before the attachment fix)
 
 Measured with the existing electrical graph and request adapter at `28fd09c`.
 No autorouter was run to obtain these counts.
@@ -34,7 +42,7 @@ Preserve the fixture and represent the intended bent lead consistently instead
 of silently moving the part or omitting its connection from the completion goal.
 
 `src/routing/benchmark-fixture.test.ts` exercises the real electrical graph and
-native input adapter to retain this distinction. Run:
+native input adapter to verify the corrected 45-link result. Run:
 
 ```sh
 npm test -- src/routing/benchmark-fixture.test.ts

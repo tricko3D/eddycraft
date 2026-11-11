@@ -6,8 +6,9 @@ import { padWorldPositionForPad } from './physical-placement';
 import { drilledHoleAtLocalXZ } from './geometry/board-frames';
 
 /** A small bend in a compliant through-hole lead is physically plausible.
- * This is deliberately below half a perfboard pitch, so an attachment cannot
- * bridge over to a neighbouring column or silently invent a long lead. */
+ * The limit applies independently along each board axis and stays below
+ * half a pitch. A short diagonal bend may have a larger Euclidean length
+ * while still reaching one unambiguous nearest hole. */
 export const MAX_LEAD_BEND_MM = 1.15;
 export const STRAIGHT_LEAD_TOLERANCE_MM = 0.20;
 
@@ -47,7 +48,8 @@ export function componentLeadAttachments(
     const holeWorld=holePosition(board,nearest);
     const offsetMm=Math.hypot(
       padWorld[0]-holeWorld[0],padWorld[2]-holeWorld[2]);
-    if (offsetMm>maximumBend+1e-6) continue;
+    if (Math.abs(padWorld[0]-holeWorld[0])>maximumBend+1e-6 ||
+      Math.abs(padWorld[2]-holeWorld[2])>maximumBend+1e-6) continue;
 
     // A footprint drill larger than the real perfboard opening cannot be
     // declared to fit just by drawing a piece of silver metal.
@@ -66,3 +68,4 @@ export function componentLeadAttachments(
   }
   return attachments;
 }
+

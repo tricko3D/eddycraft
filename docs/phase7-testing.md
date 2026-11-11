@@ -1,0 +1,101 @@
+# Testing the rebuilt Phase 7 router
+
+The replacement is on `p7-new`, in draft PR #28. It is a new standalone Rust
+routing core, not a patch to the previous search. Desktop acceptance and route
+quality are for owner testing. Do not merge merely because compilation succeeds.
+
+## Open this version on Windows
+
+From your existing ProtoCAD folder in PowerShell:
+
+```powershell
+git fetch origin
+git switch p7-new
+git pull --ff-only
+npm install
+npm run tauri:dev
+```
+
+If Git reports local changes that prevent switching, keep those changes and
+resolve that before continuing; these commands do not discard them. The new
+Rust dependency is local to this repository and needs no separate installation.
+The routing core is optimized even when running through `tauri:dev`.
+
+Open `benchmarks/botty-fisher/board.protocad` from this branch, or your original
+unchanged upload. Let the placed component models finish loading. If custom
+models cannot be found, use the app's existing model repair workflow. You can
+still export a session with missing models; their status is recorded explicitly.
+
+## First test session
+
+1. In Routing Manager, restore defaults, select **All unrouted nets**, and use a
+   **90-second** budget. Choose **Solder side only** if you want the first run to
+   stay underneath the board. Generate solutions. The source fixture should now
+   provide **45** connections, including the bent C1 lead.
+2. Inspect the best alternative and a few others. Check remaining airwires,
+   crossings, unnecessary height changes, long detours and whether the wiring
+   looks practical to build. Results stay previews until you press Apply.
+3. Optionally run another search with **Maximum levels = 1**, or with **Both
+   sides**. Keep these runs in the same app session so the export captures the
+   comparison. A one-level failure is a search outcome, not proof that a flat
+   solution is impossible.
+4. To check editing, apply one alternative, make an ordinary wire edit, and
+   undo it. Applying the alternative itself should also undo in one operation.
+   Existing manual wires must not be changed by a later search.
+5. Write what you observed in **Testing notes**, then click **Export test
+   session** in Routing Manager and save the JSON. Attach that file in chat.
+   Screenshots are useful for a specific visual problem, but the JSON carries
+   the complete input and result data, so there is no need to paste huge text.
+
+The export works with no solutions, after Cancel, after a native error and before
+starting a run. Export **before closing or reloading the app**; run history is
+kept in memory during this testing build. A session exported while running is a
+snapshot up to that moment; export again after completion to include the final
+native report. Cancelled runs may take a brief moment to return their final
+native counters. Wait for the UI to settle before the final export.
+
+Useful notes identify the run and alternative, what happened and what you
+expected. For a physical wire problem, include the net name and a screenshot
+showing its location. The session already records settings and counts.
+
+## What the JSON contains
+
+- Every run's exact starting project, native input (including collision boxes),
+  settings, missing-contact information and original electrical diagnostics.
+- Component model readiness, part cache identities and loading errors.
+- Build revision, OS/architecture, logical processor count and engine version.
+- Progress samples, actual expanded search nodes, passes, height stages and
+  native rejection samples.
+- Streamed candidates, final native alternatives, independent editor acceptance
+  or wire-rejection reasons, cancellation state and runtime errors.
+- Your notes, the current document after edits/Apply/Undo, selected candidate ID
+  and current electrical graph.
+
+It includes project data and source/model paths, like the original `.protocad`
+file. It does not embed the full STEP/WRL/GLB models. Exact exported obstacle
+boxes allow the captured router input to be replayed without those models.
+
+## If it will not build or launch
+
+```powershell
+npm run verify:local
+```
+
+Send `.verification/report.md` and `.verification/last-run.log`. The verification
+command now checks the standalone routing core as well as the desktop code.
+If verification passes but launching fails, also include the terminal error.
+
+## Replaying a captured run without opening the desktop
+
+This is available for diagnosing returned sessions; it is not required for your
+visual testing:
+
+```powershell
+npm run benchmark:route -- "C:\path\protocad-routing-session.json" --run 1 --seconds 90 --output ".verification\replay.json"
+```
+
+`--run` is one-based. Without it, replay uses the last run, or the current input
+if the session was exported before any run. Original benchmark-input exports
+are also accepted. The output includes all native alternatives and diagnostics.
+This CLI performs native validation; the desktop session additionally records
+independent editor validation and whole-circuit connectivity.

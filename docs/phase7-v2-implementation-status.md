@@ -1,3 +1,5 @@
+> Historical checkpoint. The from-scratch replacement on `p7-new` is described in [phase7-autorouting.md](phase7-autorouting.md); testing instructions are in [phase7-testing.md](phase7-testing.md).
+
 # Phase 7 V2 implementation status (11 November 2026)
 
 **Branch:** `p7`. **Status:** implementation in progress, unverified. This document is not an acceptance signoff.
@@ -31,3 +33,4 @@
 The independent editor validator in `candidateValid`/`acceptNativeCandidate` remains the final check before applying an autorouter candidate. A legal preview must not be treated as a complete circuit if airwires remain.
 
 The next validation must run `npm run verify:local` on a full checkout, inspect any failures, and benchmark against the same 90-second board/settings. Check that no user-authored conductor is removed, that three parallel low-level corridors remain possible, and that all generated joinery passes the physical and electrical validators.
+

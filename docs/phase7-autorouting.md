@@ -1,44 +1,70 @@
-# ProtoCAD Phase 7, Rust-only physical autorouting
+# Phase 7: rebuilt physical autorouting
 
-Status: active development on `p7`, draft PR #24. This is the current implementation contract. Previous TypeScript routing experiments have been deleted, not retained as a fallback.
+The owner-approved behaviour is in [phase7-requirements.md](phase7-requirements.md).
+Earlier algorithm proposals are not requirements. The old routing search has
+been replaced on `p7-new`; desktop acceptance remains pending.
 
-## Core architecture
+## Current implementation
 
-**Rust exclusively owns route exploration, geometry search, candidate selection, scoring, collision probing for route diagnostics, and parallel optimization.**
+`routing-core` is an independent Rust crate with serde/serde_json as its only
+external dependencies. It contains input/output types, physical geometry checks,
+a fine board-coordinate lattice, path search, whole-circuit iterations,
+congestion history, generated-route replacement, legalization and ranking.
+`src-tauri/src/routing.rs` only transports commands/events and exports session
+files. No route search runs in JavaScript.
 
-- `src-tauri/src/routing.rs` implements all automatic pathfinding, direct routes, planar detours, 3D A*, board and component clearance, candidate recombination, native scoring and top-10 selection.
-- `run_autorouter`, `cancel_autorouter`, and `diagnose_autorouter` are Tauri commands. Search runs outside the UI thread; progress and candidate events arrive through Tauri.
-- `src/routing/native-autorouter.ts` **only marshals** placed KiCad electrical contacts, board geometry, existing wires and constraints into the Rust request. It checks incoming results with the editor's existing wire and electrical safety validators. It does **not** calculate routes, score alternatives or enumerate paths.
-- `src/routing/routing-model.ts` defines the UI-facing preferences and result types, geometry cache identity and final editor safety gate.
-- `src/routing/RoutingPanels.tsx` handles UI controls and candidate selection; `src/viewport/AutoRoutePreview.tsx` shows the colored, read-only 3D preview.
-- The legacy `autorouter.ts`, `autorouter.worker.ts`, `autorouter.test.ts` and `route-diagnostics.ts` TypeScript routing code were removed. No TypeScript fallback is provided.
+Independent workers repeatedly remove and reroute generated nets. Other generated
+paths are soft reservations during exploration, while existing user wires and
+loaded component obstacles are hard constraints. Conflicting generated paths
+increase subsequent corridor costs. Every proposed candidate is independently
+legalized against all retained wires; provisional overlaps never reach preview.
+A hard-occupancy fill pass attempts remaining connections without discarding the
+exploratory arrangement for the next iteration.
 
-The existing editor continues to use TypeScript for manual wire editing, displaying electrical connectivity, live preview, undo/redo, persistence and **validating** wires returned from Rust. These are not alternative autorouting implementations.
+The search starts at the lowest legal height and opens additional heights using
+the shared wall clock, one level at a time within the chosen budget. Later
+restarts revisit the flat case. Per-net slices prevent one difficult net from
+using an entire stage. Physical positions include board rotations/translations,
+wire diameter/clearance and distinct cardinal terminal approaches.
 
-## Physical routing constraints
+Completion ranks first, then peak elevation, raised distance/segments, followed
+by construction cost. The frontend uses the same ordering. It independently
+checks geometry, shorts and actual remaining airwires before preview/application.
+Native connection counts alone are never proof of full-circuit completion.
 
-- The solver explores insulated wire routes on the component side, solder side, and user-configured elevation levels. It never treats a visual crossing as an electrical connection.
-- Existing manually placed conductors are protected from automated changes.
-- Route generation respects diameter, physical clearance, height and allowed sides. Valid components are represented as physical collision geometry.
-- A route candidate uses ProtoCAD's ordinary `PhysicalWire` endpoints and points, so it can be edited with W, pliers, scissors and pencil after Apply.
-- The current native implementation routes each wire on one face; full multi-wire side transitions should not be assumed proven until tested on real multi-terminal circuits.
+The replacement supports ordinary anchored wires, multi-terminal trees through
+shared pads, explicit adjacent-pad solder bridges, and multi-board paths on a
+common permitted face. Side changes can occur through shared through-hole
+terminals across separate wires. It does not generate arbitrary free-standing
+wire-to-wire solder taps. It uses a finite track lattice and bounded search;
+there is no global-optimality or exhaustive-solvability claim.
 
-## Search objectives
+Bent component leads now use the existing conservative per-axis reach limit,
+allowing a short diagonal bend to its unique nearest hole. The unchanged Botty
+Fisher fixture now sends all 45 missing connections to routing; C1 is no longer
+excluded by a Euclidean-only cutoff. SMD, off-board and oversized-drill exclusions
+remain, and overlapping pin assignments still produce diagnostics.
 
-- Electrical completeness takes priority over aesthetic scores. **Partial** candidates remain explicitly labelled partial, and their unresolved airwires stay visible in the 3D preview.
-- Normal and Deep Search modes run Rust route attempts in parallel, using the configured time budget. Deep Search allows substantially more A* states per candidate and reuses compatible paths between strong candidates.
-- The search can explore very large numbers of candidates but only stores the best 10. No promise of mathematical exhaustiveness or guaranteed complete routing is made.
-- Ease of assembly, elevations, bends, board side usage, wire congestion and total wire length are weighted preferences.
-- The Rust router tries a level-zero direct route, then short planar Z bends and planar A*, before trying higher elevations. Elevated-only routes carry an additional score penalty.
+## Review and diagnosis
 
-## UI and diagnostics
+Results are previews; Apply remains one Undo operation and uses ordinary editable
+wire geometry. Starting a run captures an immutable test input. **Export test
+session** saves all runs, inputs, loaded obstacle boxes, model readiness, raw
+native results, editor rejections, progress, build/platform details and notes.
+It remains available with no candidates or after cancellation/failure. Run history
+is in memory until export, app close or reload.
 
-- Left sidebar switches between `CircuitManager` and `RoutingManager`. Switching also changes the right Properties dock to the matching results and settings.
-- Selecting a result previews full-width net-colored conductors without saving anything.
-- Manual editing during preview asks to apply the candidate first; Apply is one Undo operation.
-- Cached alternatives are bound to physical placement geometry and revalidated before preview and application.
-- **Copy diagnostic report** calls Rust `diagnose_autorouter` and exports JSON. Rust compares an unresolved connection's simple-route viability with original conductors and then with candidate wires. The report cannot modify the circuit.
+See [phase7-testing.md](phase7-testing.md) for the Windows testing and feedback
+workflow. [phase7-benchmark.md](phase7-benchmark.md) describes headless replay.
 
-## Validation
+## Verification boundary
 
-The Phase 7 implementation is not considered complete until a current-branch run of `npm run typecheck`, `npm test`, `npm run build`, and `cargo test --manifest-path src-tauri/Cargo.toml` passes, followed by real Windows/macOS routing tests. Tests must include both-sided routing, two-level solder-only routes, partial completion, multi-pin nets, clearance, board rotations, cancellation, and diagnostic export. A successful compilation is not evidence of complete routing on the user's 45-link assembly.
+The Rust core compiles and its focused geometry/search regressions pass. The
+frontend typecheck, build and existing test suite pass in the development
+container. A short replay using the older supplied collision capture also passed
+independent editor validation, but the capture lacks source-save/model provenance
+and is not a verified desktop benchmark of the latest assembly.
+
+Native Windows/macOS build, UI interaction, loaded model correctness and practical
+route quality remain for owner testing. The implementation is not accepted or
+ready to merge solely on the basis of these local checks.

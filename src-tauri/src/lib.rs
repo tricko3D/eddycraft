@@ -70,6 +70,8 @@ pub fn run() {
             routing::run_autorouter,
             routing::cancel_autorouter,
             routing::diagnose_autorouter,
+            routing::save_routing_session,
+            routing::routing_build_info,
             open_proto_devtools,
             input_devices::detect_pointing_devices,
             save_project,
@@ -98,3 +100,4 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("error while running ProtoCad");
 }
+

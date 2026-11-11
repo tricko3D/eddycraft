@@ -26,13 +26,14 @@ function RoutingSearchProgress({progress,compact=false}:{
       <div className="route-progress-stats">
         <span>{total>0?'Search '+progress.completedAttempts+' / '+total:
           progress.completedAttempts.toLocaleString()+' global searches'}</span>
-        <span>{progress.candidatesFound} valid alternative{progress.candidatesFound===1?'':'s'}</span>
+        <span>{progress.candidatesFound} alternative{progress.candidatesFound===1?'':'s'}</span>
       </div>
       {progress.totalLinks>0&&<small>
-        Link {Math.min(progress.currentLink,progress.totalLinks)} / {progress.totalLinks}
+        Connected {Math.min(progress.currentLink,progress.totalLinks)} / {progress.totalLinks}
         {progress.netId?' · '+displayKiCadNetName(progress.netId):''}
       </small>}
-      {!compact&&<small>{(progress.routeProbes??0).toLocaleString()} physical route probes ·
+      {progress.stageLevels&&<small>Searching up to {progress.stageLevels} height level{progress.stageLevels===1?'':'s'}</small>}
+      {!compact&&<small>{(progress.routeProbes??0).toLocaleString()} route searches ·
         {' '}{progress.expandedNodes.toLocaleString()} expanded A* nodes ·
         {' '}{(progress.elapsedMs/1000).toFixed(1)} / {(progress.budgetMs/1000).toFixed(0)} s search budget
       </small>}
@@ -40,10 +41,11 @@ function RoutingSearchProgress({progress,compact=false}:{
   </div>;
 }
 export function RoutingManagerPanel({settings,onChange,onGenerate,busy,onCancel,onBenchmarkInput,nets,
-  cacheMessage,missingModelCount,progress}:{settings:RouteSettings;onChange:(next:RouteSettings)=>void;
+  cacheMessage,missingModelCount,progress,onExportSession,exportBusy,testNotes,onTestNotes}:{settings:RouteSettings;onChange:(next:RouteSettings)=>void;
     onGenerate:()=>void;busy:boolean;onCancel:()=>void;onBenchmarkInput:()=>void;
     nets:readonly string[];cacheMessage:string|null;missingModelCount:number;
-    progress:RouteProgress|null}){
+    progress:RouteProgress|null;onExportSession:()=>void;exportBusy:boolean;
+    testNotes:string;onTestNotes:(notes:string)=>void}){
   const [constraints,setConstraints]=useState(false);
   const update=<K extends keyof RouteSettings>(key:K,value:RouteSettings[K])=>
     onChange({...settings,[key]:value});
@@ -63,8 +65,7 @@ export function RoutingManagerPanel({settings,onChange,onGenerate,busy,onCancel,
       </section>
       <section className="route-section">
         <strong>Single routing strategy</strong>
-        <small>Global corridor planning, bounded rip-up and reroute,
-          then exact physical validation.</small>
+        <small>Find connected, buildable wiring while preferring lower, simpler routes.</small>
         {([
           ['congestionAvoidance','Congestion avoidance','Pressure to separate competing wire corridors',0,100],
           ['detourTolerance','Detour tolerance','Willingness to travel farther along the board',0,100],
@@ -140,6 +141,14 @@ export function RoutingManagerPanel({settings,onChange,onGenerate,busy,onCancel,
           disabled={busy||(settings.scope==='selected'&&!settings.selectedNet)}>
           Copy benchmark input
         </button>
+        <label>Testing notes
+          <textarea rows={4} value={testNotes} onChange={event=>onTestNotes(event.target.value)}
+            placeholder="What happened, which alternative, and what you expected"/>
+        </label>
+        <button type="button" className="route-diagnostics-action" disabled={exportBusy} onClick={onExportSession}>
+          {exportBusy?'Exporting…':'Export test session'}
+        </button>
+        <small>Includes every run in this app session, your board, loaded obstacles and validation results. Works with no solutions or after Cancel. Export before closing the app.</small>
       </div>
     </div>
   </aside>;
@@ -219,3 +228,4 @@ export function RoutingResultsPanel({candidates,selectedId,onSelect,onApply,onGe
     </div>}
   </aside>;
 }
+
