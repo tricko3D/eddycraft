@@ -237,13 +237,13 @@ button svg { flex: 0 0 auto; }
 .cad-projection-toggle,.cad-side-toggle {
   position:absolute;top:12px;z-index:15;
   display:grid;place-items:center;width:32px;height:32px;
-  padding:5px;border:0;border-radius:5px;background:transparent;
+  padding:5px;border:1px solid #b8c8d8;border-radius:5px;background:#fff;
   color:#33465e;cursor:pointer;
 }
 .cad-projection-toggle {right:12px;}
 .cad-side-toggle {right:50px;}
 .cad-projection-toggle:hover,.cad-side-toggle:hover {
-  color:#2259a7;background:#dbe9f776;
+  color:#2259a7;background:#eef4ff;
 }
 .cad-projection-toggle:focus-visible,.cad-side-toggle:focus-visible {
   outline:2px solid #508aea;outline-offset:2px;
@@ -1445,6 +1445,8 @@ button.component-lock-icon:focus-visible {outline:2px solid #3478e8;outline-offs
 .routing-manager-form {display:flex;flex-direction:column;gap:0;padding:0 0 14px;}
 .route-section {border-bottom:1px solid var(--edge-soft);padding:12px 11px;display:flex;flex-direction:column;gap:9px;font-size:11px;}
 .route-section > strong {font-size:11px;color:#3d4b60;}
+.route-preferences {display:flex;flex-direction:column;gap:9px;}
+.route-preferences>small {font-size:10px;color:#65768b;line-height:1.5;}
 .route-bare-net-options {display:flex;flex-direction:column;gap:6px;padding-left:20px;}
 .route-bare-net-options > small {font-size:10px;color:#536071;}
 .route-bare-net-options > label {display:flex;align-items:center;gap:5px;}
@@ -1487,6 +1489,11 @@ button.component-lock-icon:focus-visible {outline:2px solid #3478e8;outline-offs
 .route-result-card.selected {background:#f1f6fd;border-color:#4f83c5;box-shadow:inset 0 0 0 1px #4f83c5;}
 .route-result-title {display:flex;justify-content:space-between;align-items:center;font-size:11px;}
 .route-result-title svg {color:#3b79bd;}
+.route-result-title-actions {display:flex;align-items:center;gap:8px;}
+.route-result-delete {display:grid;place-items:center;border:1px solid transparent;
+  background:transparent;border-radius:4px;padding:4px;color:#8c5761;cursor:pointer;}
+.route-result-delete:hover {background:#fbe9eb;border-color:#e9c6ca;}
+.route-result-delete svg {color:inherit;}
 .route-result-measures {display:flex;justify-content:space-between;gap:5px;color:#6b788a;font-size:10px;}
 .route-result-measures b {display:block;color:#2c4057;font-size:14px;}
 .route-result-secondary {font-size:10px;color:#63758a;line-height:1.4;}
