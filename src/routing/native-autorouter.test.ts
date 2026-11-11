@@ -43,16 +43,6 @@ describe('Rust routing input bridge',()=>{
     expect(request.settings.flatSearchEffort).toBe(80);
     expect(request.settings.budgetSeconds).toBe(300);
     expect(request.settings.alternatives).toBe(10);
-    expect(request.settings.bareWirePowerGround).toBe(true);
-    expect(request.settings.bareWireOtherNets).toBe(false);
-  });
-  it('passes custom bare-wire net eligibility without changing routing scope',()=>{
-    const doc=fixture();
-    const {request}=buildNativeRequest(doc,{...DEFAULT_ROUTE_SETTINGS,
-      bareWirePowerGround:false,bareWireOtherNets:true},[],2);
-    expect(request.settings.bareWirePowerGround).toBe(false);
-    expect(request.settings.bareWireOtherNets).toBe(true);
-    expect(request.nets.map(net=>net.id)).toEqual(['SIGNAL']);
   });
   it('respects single-net scope without routing unrelated nets',()=>{
     const doc=fixture();

@@ -112,13 +112,8 @@ pub struct Settings{
     pub detour_tolerance:f64,
     #[serde(default="default_flat_search_effort")]
     pub flat_search_effort:f64,
-    #[serde(default="default_bare_wire_power_ground")]
-    pub bare_wire_power_ground:bool,
-    #[serde(default)]
-    pub bare_wire_other_nets:bool,
 }
 fn default_flat_search_effort()->f64{60.}
-fn default_bare_wire_power_ground()->bool{true}
 #[derive(Debug,Clone,Serialize,Deserialize)]
 #[serde(rename_all="camelCase")]
 pub struct Request{
@@ -739,31 +734,6 @@ fn route_one(boards:&[Board],obstacles:&impl ObstacleLookup,occupied:&[Wire],
         .or_else(||maze(boards,obstacles,occupied,settings,
             from,to,seed,id,shared,available_levels(settings)))
 }
-/// Power/ground classification uses the KiCad net label available to the
-/// router. Unnamed power connections can be opted in via "Other nets".
-fn is_power_ground_net(net_id:&str)->bool{
-    let name=net_id.rsplit('/').next().unwrap_or(net_id).trim().to_ascii_uppercase();
-    let name=name.as_str();
-    if ["GND","AGND","DGND","PGND","SGND","VSS","VEE",
-        "VCC","VDD","VIN","VOUT","VBAT","VSYS","VREF","VUSB","VCORE",
-        "VMOT","VMOTOR","PWR","POWER","SUPPLY"].iter()
-        .any(|prefix|name.starts_with(prefix)){
-        return true
-    }
-    if name=="V+"||name=="V-"||name.starts_with("V_"){return true}
-    let voltage=name.trim_start_matches(|c|c=='+'||c=='-');
-    let first=voltage.chars().next();
-    if first.is_some_and(|c|c.is_ascii_digit()){
-        return voltage.find('V').is_some_and(|at|at>0&&
-            voltage[..at].chars().all(|c|c.is_ascii_digit()||c=='.'))
-    }
-    name.strip_prefix('V').is_some_and(|suffix|
-        suffix.chars().next().is_some_and(|c|c.is_ascii_digit()))
-}
-fn bare_wire_allowed(settings:&Settings,net_id:&str)->bool{
-    if is_power_ground_net(net_id){settings.bare_wire_power_ground}
-    else{settings.bare_wire_other_nets}
-}
 fn bare_route(boards:&[Board],obstacles:&impl ObstacleLookup,occupied:&[Wire],
     settings:&Settings,from:&Anchor,to:&Anchor,seed:u64,id:&str)->Option<Wire>{
     if from.board_id!=to.board_id{return None}
@@ -1254,10 +1224,8 @@ fn connect(input:&Request,seed:u64,shared:&Shared,initial:&[Routed])->Plan{
                             match variant{
                                 0=>quick_route(&input.boards,&*shared.obstacle_grid,&occupied,
                                     &input.settings,from,to,direction_seed,&id),
-                                1 if bare_wire_allowed(&input.settings,&input.nets[*n].id)=>
-                                    bare_route(&input.boards,&*shared.obstacle_grid,&occupied,
-                                        &input.settings,from,to,direction_seed,&id),
-                                1=>None,
+                                1=>bare_route(&input.boards,&*shared.obstacle_grid,&occupied,
+                                    &input.settings,from,to,direction_seed,&id),
                                 _=>bridge_route(input,&occupied,from,to,direction_seed,
                                     &id,true,shared,&input.nets[*n].id),
                             }
@@ -1633,25 +1601,7 @@ mod tests{
             diameter_mm:0.54,clearance_mm:0.12,alternatives:10,
             budget_seconds:5,flat_search_effort:60.,
             congestion_avoidance:70.,detour_tolerance:70.,
-            bare_wire_power_ground:true,bare_wire_other_nets:false,
         }}
-    }
-    #[test] fn bare_wire_net_eligibility_only_changes_eligible_nets(){
-        let mut settings=request().settings;
-        for power in ["GND","/AGND","VCC","VDD_3V3","+24V","3V3","V_BAT"] {
-            assert!(is_power_ground_net(power),"{power}");
-            assert!(bare_wire_allowed(&settings,power),"{power}");
-        }
-        for ordinary in ["SIGNAL","/SDA","MOTOR_EN","VIDEO"] {
-            assert!(!is_power_ground_net(ordinary),"{ordinary}");
-            assert!(!bare_wire_allowed(&settings,ordinary),"{ordinary}");
-        }
-        settings.bare_wire_other_nets=true;
-        assert!(bare_wire_allowed(&settings,"SIGNAL"));
-        settings.bare_wire_power_ground=false;
-        assert!(!bare_wire_allowed(&settings,"GND"));
-        settings.bare_wire_other_nets=false;
-        assert!(!bare_wire_allowed(&settings,"SIGNAL"));
     }
     #[test] fn multi_terminal_connectivity_is_counted_from_native_wire_endpoints(){
         let mut req=request();
