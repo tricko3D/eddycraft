@@ -37,6 +37,8 @@ describe('Rust routing input bridge',()=>{
     expect(request.nets).toHaveLength(1);
     expect(request.nets[0].id).toBe('SIGNAL');
     expect(request.nets[0].groups).toHaveLength(2);
+    expect(request.pinPads).toHaveLength(3);
+    expect(request.pinPads.filter(p=>p.netId==='SIGNAL')).toHaveLength(2);
     expect(request.boards[0].rotationQuarterTurns).toBe(0);
     expect(request.settings.flatSearchEffort).toBe(80);
     expect(request.settings.budgetSeconds).toBe(300);
