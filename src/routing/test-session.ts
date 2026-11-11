@@ -3,7 +3,7 @@ import {analyzeElectrical} from '../domain/electrical';
 import type {NativeRoutingRequest,NativeResult,NativeCandidateReview} from './native-autorouter';
 import type {RouteCandidate,RouteProgress,RouteSettings} from './routing-model';
 
-export const ROUTING_ENGINE_VERSION='p7-rebuild-2';
+export const ROUTING_ENGINE_VERSION='p7-rebuild-3';
 export interface RoutingTestRun {
   id:number;startedAt:string;finishedAt?:string;
   status:'running'|'completed'|'cancelled'|'failed';

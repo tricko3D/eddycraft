@@ -109,3 +109,12 @@ Strip Tool toggles insulation on a clicked segment; Shift-click twice selects a 
 In ordinary Wiring mode, click an occupied hole and choose **Add wire**. Up to four wires can meet on each face, using distinct cardinal approaches. A completed wire may also terminate at an occupied hole if its approach is free. Duplicate directions and a fifth arrival remain invalid. Escape exits a subtool before leaving wire editing; accept the edit to keep it.
 
 `benchmarks/botty-fisher/manual-bridge-case.json` preserves the relevant geometry from the November 11 generated/manual comparison. Its regression check verifies that a pad bridge enables the user's solder-side correction without relocating the two neighbouring generated cables. This local check does not assert that the autorouter will discover that construction automatically.
+
+
+## Search update after the November 11 side comparison
+
+Both sides now runs dedicated solder-only and component-only searches alongside unrestricted searches and keeps their best candidates together. At equal electrical completion and maximum routing level, fewer used faces ranks ahead of reduced raised-wire length. Worker reports in the session export include `sideStrategy`.
+
+The search can now use a free adjacent pad at either end of a connection: a real pad-plane solder bridge plus an ordinary wire. These pieces are validated and retained as one connected proposal, then exported as independently editable conductors. Pin pads, occupied pads and pads reserved by other generated connections cannot be borrowed. This introduces one-pitch terminal escapes, not arbitrary multi-pad bridge-chain search.
+
+A focused replay of the supplied generated board found the troublesome connection on the solder side at the first wire level with the other 44 wires fixed; independent editor validation accepted it. Full-board desktop quality still needs comparison. Re-run **Both sides**, inspect the best candidate, then export the test session as before.

@@ -15,7 +15,7 @@ use std::{
     time::{Duration, Instant},
 };
 pub use types::*;
-pub const ENGINE_VERSION: &str = "p7-rebuild-2";
+pub const ENGINE_VERSION: &str = "p7-rebuild-3";
 #[derive(Clone)]
 pub enum Event {
     Progress(Progress),
@@ -34,6 +34,7 @@ pub fn compare_candidates(a: &Candidate, b: &Candidate) -> Ordering {
         .unrouted
         .cmp(&b.stats.unrouted)
         .then(a.stats.peak_level.cmp(&b.stats.peak_level))
+        .then(a.stats.sides.cmp(&b.stats.sides))
         .then(a.stats.raised_distance.total_cmp(&b.stats.raised_distance))
         .then(a.stats.raised_segments.cmp(&b.stats.raised_segments))
         .then(a.score.total_cmp(&b.score))
@@ -65,8 +66,7 @@ fn assess(input: &Request, grid: &Grid, routes: &[Routed], id: u64) -> Candidate
         .iter()
         .map(|b| b.thickness_mm)
         .fold(0., f64::max);
-    for r in routes {
-        let w = &r.wire;
+    for w in routes.iter().flat_map(|r| &r.wires) {
         sides.insert(w.start.face);
         stats.bends += w.points.len().saturating_sub(2);
         for p in w.points.windows(2) {
@@ -96,8 +96,8 @@ fn assess(input: &Request, grid: &Grid, routes: &[Routed], id: u64) -> Candidate
     };
     // A through-hole shared by wires on opposite faces is an explicit joint.
     let mut sites = std::collections::HashMap::<(String, Hole), HashSet<Face>>::new();
-    for r in routes {
-        for a in r.wire.anchors() {
+    for w in routes.iter().flat_map(|r| &r.wires) {
+        for a in w.anchors() {
             sites
                 .entry((a.board_id.clone(), a.hole.clone()))
                 .or_default()
@@ -111,12 +111,19 @@ fn assess(input: &Request, grid: &Grid, routes: &[Routed], id: u64) -> Candidate
         + stats.sides.saturating_sub(1) as f64 * 4.;
     let mut shapes = routes
         .iter()
-        .map(|r| format!("{}:{:?}:{:?}", r.net, r.wire.start.face, r.wire.points))
+        .flat_map(|r| {
+            r.wires
+                .iter()
+                .map(move |w| format!("{}:{:?}:{:?}", r.net, w.start.face, w.points))
+        })
         .collect::<Vec<_>>();
     shapes.sort();
     Candidate {
         id: format!("new-{id}"),
-        wires: routes.iter().map(|r| r.wire.clone()).collect(),
+        wires: routes
+            .iter()
+            .flat_map(|r| r.wires.iter().cloned())
+            .collect(),
         stats,
         score,
         unrouted_nets: missing,
@@ -242,6 +249,7 @@ pub fn solve(
     let workers = std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(1)
+        .max(if input.settings.side == "both" { 3 } else { 1 })
         .min(4);
     let grid = match Grid::new(&input) {
         Ok(g) => g,
@@ -265,6 +273,12 @@ pub fn solve(
             let nodes = nodes.clone();
             let probes = probes.clone();
             scope.spawn(move||{
+                let mut worker_input=input.clone();
+                if worker_input.settings.side=="both"&&workers>=3 {
+                    if worker==0 {worker_input.settings.side="bottom".into();}
+                    if worker==1 {worker_input.settings.side="top".into();}
+                }
+                let input=&worker_input;
                 let mut grid=Grid::new(input).unwrap();let mut memory=SearchMemory::new(&grid);
                 let mut history=vec![0.;grid.len()];let mut routes=Vec::<Routed>::new();let mut iteration=0u64;
                 let mut last_level=0;let mut rejected=Vec::new();let mut stage_log=Vec::new();
@@ -300,7 +314,7 @@ pub fn solve(
                     // solder pads. Provisional overlaps never reach the UI.
                     let mut conflicts=vec![0usize;routes.len()];
                     for a in 0..routes.len(){for b in a+1..routes.len(){
-                        if wires_conflict(&input.boards,&routes[a].wire,&routes[b].wire,input.settings.clearance_mm){
+                        if routes[a].wires.iter().any(|wa|routes[b].wires.iter().any(|wb|wires_conflict(&input.boards,wa,wb,input.settings.clearance_mm))){
                             conflicts[a]+=1;conflicts[b]+=1;
                             let common=routes[a].nodes.iter().filter(|v|routes[b].nodes.binary_search(v).is_ok()).copied().collect::<Vec<_>>();
                             if common.is_empty(){for &v in routes[a].nodes.iter().chain(routes[b].nodes.iter()){history[v]=(history[v]+0.5).min(200.);}}
@@ -311,9 +325,9 @@ pub fn solve(
                     let mut order=(0..routes.len()).collect::<Vec<_>>();order.sort_by_key(|&i|conflicts[i]);
                     let mut legal=Vec::<Routed>::new();let mut occupied=input.existing_wires.clone();
                     for i in order {
-                        match valid_wire(input,obstacles,&routes[i].wire,&occupied) {
-                            Ok(())=>{occupied.push(routes[i].wire.clone());legal.push(routes[i].clone());},
-                            Err(reason)=>{if rejected.len()<200{rejected.push(json!({"net":input.nets[routes[i].net].id,"wireId":routes[i].wire.id,"reason":reason}));}}
+                        match valid_bundle(input,obstacles,&routes[i].wires,&occupied) {
+                            Ok(())=>{occupied.extend(routes[i].wires.iter().cloned());legal.push(routes[i].clone());},
+                            Err(reason)=>{if rejected.len()<200{rejected.push(json!({"net":input.nets[routes[i].net].id,"wireIds":routes[i].wires.iter().map(|w|&w.id).collect::<Vec<_>>(),"reason":reason}));}}
                         }
                     }
                     // Fill legal holes with hard occupancy, preserving the full
@@ -333,7 +347,7 @@ pub fn solve(
                     }
                     passes.fetch_add(1,AO::Relaxed);iteration+=1;
                 }
-                traces.lock().unwrap().push(json!({"worker":worker,"passes":iteration,"stages":stage_log,"rejectionSamples":rejected}));
+                traces.lock().unwrap().push(json!({"worker":worker,"sideStrategy":input.settings.side,"passes":iteration,"stages":stage_log,"rejectionSamples":rejected}));
                 finished.fetch_add(1,AO::Release);
             });
         }
@@ -449,6 +463,76 @@ mod tests {
             hole: Hole { column: x, row: z },
             face: Face::Bottom,
         }
+    }
+    #[test]
+    fn routes_from_a_blocked_terminal_via_a_free_pad_bridge() {
+        let mut input = fixture();
+        input.settings.max_levels = 1;
+        let start = a(4, 4);
+        let end = a(7, 4);
+        input.nets = vec![Net {
+            id: "signal".into(),
+            groups: vec![vec![start.clone()], vec![end]],
+        }];
+        let bs = a(4, 1);
+        let be = a(4, 7);
+        let p = anchor_point(&input.boards, &bs).unwrap();
+        let q = anchor_point(&input.boards, &be).unwrap();
+        let y = -2.05;
+        input.existing_wires.push(Wire {
+            id: "fixed-crossing".into(),
+            diameter_mm: 0.54,
+            start: bs,
+            end: Endpoint::Connected { anchor: be },
+            points: vec![p, [p[0], y, p[2]], [q[0], y, q[2]], q],
+            construction: None,
+            solder_bridge_start: None,
+        });
+        let result = solve(input.clone(), Arc::new(AtomicU64::new(1)), 1, |_| {});
+        let best = result.candidates.first().expect("bridge + wire route");
+        assert_eq!(best.stats.unrouted, 0);
+        assert_eq!(best.stats.peak_level, 0);
+        assert!(best.wires.iter().any(|w| w.solder_bridge_start.is_some()));
+        assert!(best.wires.iter().all(|w| w.id != "fixed-crossing"));
+        assert!(valid_bundle(
+            &input,
+            &Obstacles::new(&[]),
+            &best.wires,
+            &input.existing_wires
+        )
+        .is_ok());
+        for (x, z) in [(3, 4), (5, 4), (4, 3), (4, 5)] {
+            input.pin_pads.push(NetPad {
+                board_id: "b".into(),
+                hole: Hole { column: x, row: z },
+                net_id: "foreign".into(),
+            });
+        }
+        let blocked = solve(input, Arc::new(AtomicU64::new(1)), 1, |_| {});
+        assert!(blocked.candidates.iter().all(|c| c.stats.unrouted > 0));
+    }
+    #[test]
+    fn equal_height_complete_routes_prefer_one_side_over_less_raised_wire() {
+        let mut one = Candidate {
+            id: "one".into(),
+            wires: vec![],
+            stats: Stats {
+                sides: 1,
+                peak_level: 1,
+                raised_distance: 500.,
+                ..Stats::default()
+            },
+            score: 3000.,
+            unrouted_nets: vec![],
+            signature: "one".into(),
+        };
+        let mut two = one.clone();
+        two.stats.sides = 2;
+        two.stats.raised_distance = 200.;
+        two.score = 2000.;
+        assert_eq!(compare_candidates(&one, &two), Ordering::Less);
+        one.stats.unrouted = 1;
+        assert_eq!(compare_candidates(&one, &two), Ordering::Greater);
     }
     #[test]
     fn three_parallel_low_routes_are_complete_and_physically_valid() {

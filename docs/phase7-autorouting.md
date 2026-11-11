@@ -68,3 +68,8 @@ and is not a verified desktop benchmark of the latest assembly.
 Native Windows/macOS build, UI interaction, loaded model correctness and practical
 route quality remain for owner testing. The implementation is not accepted or
 ready to merge solely on the basis of these local checks.
+
+
+### November 11 search correction
+
+Candidate ordering now compares completion, peak routing level, number of faces, raised distance, raised segments, then construction score. Both-side requests include dedicated single-face workers. Terminal ports include free adjacent pads reached by actual solder bridges. Each logical connection retains its bridge/wire pieces atomically during conflict removal and connectivity scoring; output contains ordinary editable wires and bridges. Reserved pads prevent cross-net borrowing during negotiated passes. The current escape covers at most one bridge at each terminal.
