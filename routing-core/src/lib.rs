@@ -797,8 +797,8 @@ mod tests {
         let thin=Anchor{board_id:"thin-board".into(),hole:Hole{column:0,row:5},face:Face::Bottom};
         let a=anchor_point(&input.boards,&thick).unwrap();
         let b=anchor_point(&input.boards,&thin).unwrap();
-        let mid_y=-input.boards[0].thickness_mm-.06-.54/2.-.12;
-        let wire=Wire{id:"across-boards".into(),diameter_mm:.54,
+        let mid_y=-input.boards[0].thickness_mm-0.06-0.54/2.0-0.12;
+        let wire=Wire{id:"across-boards".into(),diameter_mm:0.54,
             start:thick.clone(),end:Endpoint::Connected{anchor:thin.clone()},
             points:vec![a,[a[0],mid_y,a[2]],[b[0],mid_y,b[2]],b],
             construction:Some("insulated".into()),solder_bridge_start:None};
