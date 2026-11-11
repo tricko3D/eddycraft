@@ -1497,6 +1497,9 @@ export function App() {
   const [routeSwitchConfirm,setRouteSwitchConfirm]=useState<string|null>(null);
   const [routeOnDisk,setRouteOnDisk]=useState(false);
   const routeEditing=useEditor(state=>Boolean(state.editSession));
+  useEffect(()=>{
+    if(routeEditing&&managerTab==='routing')setManagerTab('circuit');
+  },[routeEditing,managerTab]);
   const routeCacheSaving=useRef<Promise<void>>(Promise.resolve());
   const routeGenerationRef=useRef(0);
   const routeCacheEpoch=useRef(0);
