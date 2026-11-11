@@ -420,6 +420,7 @@ function Header({ onCommand, showGrid, browserOpen, inspectorOpen, navigationPre
   onOpenRecent:(path:string)=>void;onSeeMore:()=>void;
 }) {
   const name = useEditor(state => state.document.name);
+  const nativeMac=isTauri()&&/mac/i.test(navigator.platform);
   const availability=useCommandContext();
   const [opened, setOpened] = useState<MenuName | null>(null);
   const ref = useRef<HTMLElement>(null);
@@ -443,10 +444,10 @@ function Header({ onCommand, showGrid, browserOpen, inspectorOpen, navigationPre
     menus[name].filter(item=>item.separator||(!item.planned && commandAvailable(item.id,availability))),
   );
   return (
-    <header className="app-header">
-      <Brand />
-      {!startup && <span className="header-divider" />}
-      {!startup && <nav className="cad-menubar" aria-label="Application menu" ref={ref}>
+    <header className={nativeMac?'app-header app-header-macos':'app-header'}>
+      {!nativeMac&&<Brand />}
+      {!startup&&!nativeMac&&<span className="header-divider" />}
+      {!startup&&!nativeMac&&<nav className="cad-menubar" aria-label="Application menu" ref={ref}>
         {menuNames.map(name => (
           <div className="cad-menu-root" key={name}>
             <button className={opened === name ? 'cad-menu-trigger open' : 'cad-menu-trigger'}
@@ -491,7 +492,7 @@ function Header({ onCommand, showGrid, browserOpen, inspectorOpen, navigationPre
           </div>
         ))}
       </nav>}
-      <WindowChrome projectName={name} showDocument={!startup} />
+      <WindowChrome projectName={name} showDocument={!startup} nativeMac={nativeMac} />
     </header>
   );
 }
@@ -2329,6 +2330,20 @@ export function App() {
     state.setShortcutOpen(false);
   }, [runNative, requestDocumentAction, toggleLayer,requestUnplace,requestBulkUnplace,
     openPlaceAll,refreshKiCad,routePreview,routeApplied]);
+
+  // macOS global application menu forwards commands to the same editor actions
+  // used by the Windows in-window menus.
+  useEffect(()=>{
+    if(!isTauri()||!/mac/i.test(navigator.platform))return;
+    let live=true,unlisten:(()=>void)|null=null;
+    void listen<string>('protocad:native-menu',event=>{
+      if(!live)return;
+      if(event.payload==='open-recent'){setRecentProjectsOpen(true);return;}
+      runCommand(event.payload as CommandId);
+    }).then(dispose=>{if(live)unlisten=dispose;else dispose();})
+      .catch(error=>reportAppEvent('WARN','macos-menu-listener',error));
+    return()=>{live=false;unlisten?.();};
+  },[runCommand]);
 
   /** Escape from an active tool is separate from discarding its edit session.
    * Warn only if the document changed since this session began. */

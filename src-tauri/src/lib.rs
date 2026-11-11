@@ -66,6 +66,74 @@ fn open_proto_devtools(app: tauri::AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+
+#[cfg(target_os="macos")]
+fn install_macos_menu(app:&mut tauri::App)->tauri::Result<()>{
+    use tauri::menu::{MenuBuilder,SubmenuBuilder,MenuItem};
+    use tauri::{Emitter,Manager};
+    // The first submenu is the native application menu.
+    let app_menu=SubmenuBuilder::new(app,"ProtoCAD")
+        .text("about","About ProtoCAD")
+        .separator()
+        .text("settings","Settings…")
+        .separator()
+        .text("quit","Quit ProtoCAD")
+        .build()?;
+    let new_item=MenuItem::with_id(app,"new","New Circuit",true,Some("Cmd+N"))?;
+    let open_item=MenuItem::with_id(app,"open","Open…",true,Some("Cmd+O"))?;
+    let save_item=MenuItem::with_id(app,"save","Save",true,Some("Cmd+S"))?;
+    let save_as_item=MenuItem::with_id(app,"save-as","Save As…",true,Some("Cmd+Shift+S"))?;
+    let file=SubmenuBuilder::new(app,"File")
+        .item(&new_item).item(&open_item)
+        .text("open-recent","Open Recent…")
+        .separator().item(&save_item).item(&save_as_item)
+        .separator().text("refresh-kicad","Sync KiCad")
+        .text("resolve-footprints","Resolve Missing Footprints…")
+        .build()?;
+    let edit=SubmenuBuilder::new(app,"Edit")
+        .text("undo","Undo")
+        .text("redo","Redo")
+        .separator()
+        .text("select","Select")
+        .text("select-all-components","Select All Components")
+        .text("unplace-component","Unplace Component")
+        .text("delete-wire","Delete Wire")
+        .build()?;
+    let view=SubmenuBuilder::new(app,"View")
+        .text("view-isometric","Isometric")
+        .text("view-top","Top")
+        .text("view-bottom","Bottom")
+        .text("view-front","Front")
+        .text("view-left","Left")
+        .text("view-right","Right")
+        .separator()
+        .text("toggle-grid","Show Grid")
+        .text("toggle-browser","Circuit Browser")
+        .text("toggle-inspector","Properties Inspector")
+        .build()?;
+    let tools=SubmenuBuilder::new(app,"Tools")
+        .text("wire","Wiring")
+        .text("finish-wire","Accept Wire Edit")
+        .text("delete-wire-tool","Delete Wire Tool")
+        .build()?;
+    let documentation=MenuItem::with_id(app,"documentation","Documentation",false,None::<&str>)?;
+    let help=SubmenuBuilder::new(app,"Help")
+        .text("help","Controls and Shortcuts")
+        .item(&documentation)
+        .text("about","About ProtoCAD")
+        .build()?;
+    let menu=MenuBuilder::new(app).items(&[&app_menu,&file,&edit,&view,&tools,&help]).build()?;
+    app.set_menu(menu)?;
+    app.on_menu_event(move|app,event|{
+        if event.id().0=="quit"{
+            if let Some(window)=app.get_webview_window("main"){let _=window.close();}
+        }else{
+            let _=app.emit("protocad:native-menu",event.id().0.as_str());
+        }
+    });
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -73,6 +141,8 @@ pub fn run() {
         .manage(routing::RoutingRuntime::default())
 .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            #[cfg(target_os="macos")]
+            install_macos_menu(app)?;
             {
                 use tauri::Manager;
                 let fallback=app.handle().clone();

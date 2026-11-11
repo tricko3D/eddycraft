@@ -9,7 +9,9 @@ import { isDocumentDirty, useEditor } from './store';
  * ProtoCad's single Windows title bar. Only blank space and the project
  * title initiate window dragging; the CAD menus and window buttons do not.
  */
-export function WindowChrome({ projectName, showDocument=true }: { projectName: string; showDocument?:boolean }) {
+export function WindowChrome({ projectName, showDocument=true,nativeMac=false }: {
+  projectName: string; showDocument?:boolean;nativeMac?:boolean;
+}) {
   const [maximized, setMaximized] = useState(false);
   const modified = useEditor(isDocumentDirty);
   const appWindow = useMemo(() => isTauri() ? getCurrentWindow() : null, []);
@@ -48,17 +50,19 @@ export function WindowChrome({ projectName, showDocument=true }: { projectName: 
   return (
     <>
       <div
-        className="window-drag-region"
+        className={nativeMac?'window-drag-region macos-window-drag':'window-drag-region'}
         onMouseDown={dragHeader}
         aria-label="Window title: drag to move, double-click to maximize"
         title="Drag to move window · Double-click to maximize"
       >
-        {showDocument && <span className="document-name" title={modified ? `${projectName} (unsaved changes)` : projectName}>
+        {nativeMac&&<span className="macos-title-logo">ProtoCAD</span>}
+        {showDocument && <span className={nativeMac?'document-name macos-document-name':'document-name'}
+          title={modified ? `${projectName} (unsaved changes)` : projectName}>
           {projectName}{modified && <span title="Unsaved changes"> *</span>}
           <span className="doc-extension">.protocad</span>
         </span>}
       </div>
-      <div className="window-controls" aria-label="Window controls">
+      {!nativeMac&&<div className="window-controls" aria-label="Window controls">
         <button
           type="button"
           className="window-control"
@@ -89,7 +93,7 @@ export function WindowChrome({ projectName, showDocument=true }: { projectName: 
         >
           <X size={17} strokeWidth={1.45} />
         </button>
-      </div>
+      </div>}
     </>
   );
 }
