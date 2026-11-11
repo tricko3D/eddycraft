@@ -138,6 +138,8 @@ pub struct Candidate{
 pub struct ResultSet{
     pub candidates:Vec<Candidate>,pub missing_contacts:Vec<String>,
     pub limited:bool,pub reason:Option<String>,pub attempts:u64,
+    pub expanded_nodes:u64,pub ripup_attempts:u64,pub ripup_successes:u64,
+    pub provisional_conflicts:usize,
 }
 #[derive(Debug,Clone,Serialize)]
 #[serde(rename_all="camelCase")]
@@ -1225,7 +1227,8 @@ pub fn solve(input:Request,app:Option<AppHandle>,token:Arc<AtomicU64>,run_id:u64
     };
     if requested==0{return ResultSet{
         candidates:vec![],missing_contacts:vec![],limited:false,
-        reason:Some("No disconnected physical nets in this routing scope.".to_owned()),attempts:0
+        reason:Some("No disconnected physical nets in this routing scope.".to_owned()),attempts:0,
+        expanded_nodes:0,ripup_attempts:0,ripup_successes:0,provisional_conflicts:0
     }}
     shared.progress("preparing",0,None);
     let threads=std::thread::available_parallelism()
@@ -1264,6 +1267,10 @@ pub fn solve(input:Request,app:Option<AppHandle>,token:Arc<AtomicU64>,run_id:u64
     ResultSet{
         candidates,missing_contacts:vec![],
         limited:!complete,attempts:shared.attempts.load(Ordering::Relaxed),
+        expanded_nodes:shared.nodes.load(Ordering::Relaxed),
+        ripup_attempts:shared.ripup_attempts.load(Ordering::Relaxed),
+        ripup_successes:shared.ripup_successes.load(Ordering::Relaxed),
+        provisional_conflicts:shared.provisional_conflicts,
         reason:if complete{None}else{
             Some("The search budget ended without a fully connected solution; inspect remaining nets.".to_owned())
         },
