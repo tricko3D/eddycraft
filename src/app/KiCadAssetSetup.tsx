@@ -104,7 +104,7 @@ export function KiCadAssetSetup({ onClose, onCacheCleared }: {
       setPhase('cancelled');
       setFailure(null);
     } else if (progress?.phase === 'incomplete') {
-      setFailure('Some models could not be prepared. See Help > Application log.');
+      setFailure('Some models could not be prepared. See application diagnostics.');
       setPhase('error');
     }
   }, [progress?.phase, inspect]);
@@ -127,7 +127,7 @@ export function KiCadAssetSetup({ onClose, onCacheCleared }: {
     try {
       const status = await invoke<AssetInspection>('prepare_kicad_assets', { cliOverride });
       setDetails(status);
-      if (!status.ready) throw new Error('Some models could not be prepared. See Help > Application log.');
+      if (!status.ready) throw new Error('Some models could not be prepared. See application diagnostics.');
       setPhase('complete');
     } catch (error) {
       if (!String(error).toLowerCase().includes('cancelled'))
@@ -206,14 +206,10 @@ export function KiCadAssetSetup({ onClose, onCacheCleared }: {
                   : phase === 'missing' ? 'KiCad was not found'
                   : phase === 'error' ? 'Some models could not be prepared'
                   : 'Prepare all 3D models'}</h2>
-                <p>ProtoCad prepares 3D parts as you use them. You can also prepare the entire KiCad collection ahead of time.</p>
+
               </div>
             </div>
-            <p className="asset-setup-note">
-              Preparing everything can take <strong>1–2 hours</strong>, depending on your computer and
-              the models installed. It allows models to load faster when you add them to a circuit.
-              This is optional, and you can keep using ProtoCad without it.
-            </p>
+
             {details?.installed && <div className="asset-setup-details">
               <span>KiCad</span><strong>{details.version}</strong>
               <span>Models found</span><strong>{details.conversionJobs.toLocaleString()}</strong>
@@ -245,7 +241,7 @@ export function KiCadAssetSetup({ onClose, onCacheCleared }: {
               {details?.message ?? 'Choose the KiCad installation to prepare its models.'}
             </p>}
             {phase === 'error' && <p className="asset-setup-error">
-              {failure ?? 'Model preparation did not finish.'} See Help &gt; Application log for details.
+              {failure ?? 'Model preparation did not finish.'} See application diagnostics for details.
             </p>}
             {failure && phase !== 'error' && <p className="asset-setup-error">{failure}</p>}
             {info && <p className="asset-setup-note" role="status">{info}</p>}

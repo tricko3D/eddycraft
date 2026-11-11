@@ -32,8 +32,7 @@ export function ElectricalInspector({wireId}:{wireId:string}){
           Mark wire reviewed
         </button>
       </div>}
-      <p className="property-note">Connections are soldered at drilled holes.
-        Start a branch from an occupied hole to extend the same electrical group.</p>
+
     </div>
   </section>;
 }
