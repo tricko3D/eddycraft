@@ -65,6 +65,7 @@ fn run() -> Result<(),String> {
         "elapsedSeconds":elapsed,
         "attempts":result.attempts,
         "expandedNodes":result.expanded_nodes,
+        "routeProbes":result.route_probes,
         "expandedNodesPerSecond":if elapsed>0.{result.expanded_nodes as f64/elapsed}else{0.},
         "ripupAttempts":result.ripup_attempts,
         "ripupSuccesses":result.ripup_successes,
@@ -91,8 +92,8 @@ fn run() -> Result<(),String> {
         .map_err(|e|format!("Cannot save {}: {e}",output.display()))?;
     println!("Completed {connected}/{requested}, unresolved {unresolved}, attempts {}, elapsed {:.1} s",
         result.attempts,elapsed);
-    println!("Expanded {} nodes ({:.0}/s), rip-up {}/{}",
-        result.expanded_nodes,
+    println!("{} route probes | Expanded {} A* nodes ({:.0}/s), rip-up {}/{}",
+        result.route_probes,result.expanded_nodes,
         if elapsed>0.{result.expanded_nodes as f64/elapsed}else{0.},
         result.ripup_successes,result.ripup_attempts);
     if requested==43{println!("Change against old 36/43 baseline: {:+}",connected as i64-36);}
