@@ -1426,6 +1426,7 @@ pub fn cancel_autorouter(runtime:tauri::State<'_,RoutingRuntime>){
 fn native_diagnostics(input:&Request,candidate:&Candidate,
     document_name:&str,progress:serde_json::Value)->serde_json::Value{
     use serde_json::json;
+    let obstacle_grid=ObstacleGrid::new(&input.obstacles);
     let mut detail=Vec::new();
     let mut blocked_by_generated=0usize;
     let mut missed_simple=0usize;
@@ -1473,13 +1474,13 @@ fn native_diagnostics(input:&Request,candidate:&Candidate,
                         for level in 0..limit{
                             isolated_attempts+=1;congested_attempts+=1;
                             if !without&&direct_at_level(
-                                &input.boards,&input.obstacles,
+                                &input.boards,&obstacle_grid,
                                 &input.existing_wires,&input.settings,
                                 from,to,0,"native-probe",level).is_some(){
                                 without=true;
                             }
                             if !with&&direct_at_level(
-                                &input.boards,&input.obstacles,
+                                &input.boards,&obstacle_grid,
                                 &existing_plus_candidate,&input.settings,
                                 from,to,0,"native-probe",level).is_some(){
                                 with=true;
@@ -1494,13 +1495,13 @@ fn native_diagnostics(input:&Request,candidate:&Candidate,
                         for to in net.groups[j].iter().take(3){
                             for level in 0..limit {
                                 let Some(simple)=direct_at_level(&input.boards,
-                                    &input.obstacles,&input.existing_wires,
+                                    &obstacle_grid,&input.existing_wires,
                                     &input.settings,from,to,0,"blocker-check",level)
                                 else {continue};
                                 for generated in &candidate.wires {
                                     let mut occupied=input.existing_wires.clone();
                                     occupied.push(generated.clone());
-                                    if !full_valid(&input.boards,&input.obstacles,&occupied,
+                                    if !full_valid(&input.boards,&obstacle_grid,&occupied,
                                         &simple,input.settings.clearance_mm){
                                         blocking_wire_ids.insert(generated.id.clone());
                                     }
