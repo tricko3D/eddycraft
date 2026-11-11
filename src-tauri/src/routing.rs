@@ -1562,7 +1562,7 @@ mod tests{
         assert!(direct_at_level(&r.boards,&[],&existing,
             &r.settings,&a,&b,0,"high",1).is_some());
         let preferred=preferred_flat_route(&r.boards,&[],&existing,
-            &r.settings,&a,&b,0,"planar")
+            &r.settings,&a,&b,0,"planar",5)
             .expect("the production path must prefer a same-level detour");
         let y=max_y(&r.boards,Face::Bottom,0,&r.settings);
         assert!(preferred.points.iter().skip(1)
