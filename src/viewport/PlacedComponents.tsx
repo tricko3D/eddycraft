@@ -109,10 +109,13 @@ function PlacedModel({ component, footprint, placement, board, solderedSites, to
       } : undefined}>
       <group scale={[1,frame.normal,1]}>
         <group position={[-frame.anchor[0],0,-frame.anchor[1]]}>
+          {/* A moving placement remains an opaque, selected component.
+              The preview flag still disables picking and committed solder,
+              but must not turn the GLB into a translucent ghost. */}
           <ComponentGeometry footprint={resolvedFootprint} record={model}
-            preview={preview} warning={warning}
+            preview={false} warning={warning}
             highlight={!preview && hovered && !selected}
-            selected={selected} displayStyle={displayStyle}/>
+            selected={selected||preview} displayStyle={displayStyle}/>
           {collisionPhase!==undefined &&
             <ComponentCollisionGlow footprint={resolvedFootprint}
               record={model} phase={collisionPhase}/>}
@@ -121,9 +124,9 @@ function PlacedModel({ component, footprint, placement, board, solderedSites, to
     </group>}
     {(showFootprintComponentSide || showFootprintSolderSide) && resolvedFootprint &&
       <BacksideFootprint board={board} placement={placement} component={component}
-        footprint={resolvedFootprint} preview={preview}
+        footprint={resolvedFootprint} preview={false}
         showComponentSide={showFootprintComponentSide}
-        showSolderSide={showFootprintSolderSide} selected={selected&&!preview}
+        showSolderSide={showFootprintSolderSide} selected={selected||preview}
         onSelect={interactive?selectPart:undefined}
         onContextMenu={interactive?showComponentMenu:undefined}/>}
     {showComponentGeometry && !preview && resolvedFootprint &&
@@ -134,8 +137,8 @@ function PlacedModel({ component, footprint, placement, board, solderedSites, to
 }
 
 /** The committed placement stays unchanged until a gesture finishes. During
- * drag/rotation the selected instance is visually substituted by translucent
- * geometry, but document history and serialization remain untouched. */
+ * drag/rotation the selected instance moves as an opaque highlighted preview.
+ * Document history and serialization remain untouched. */
 export function PlacedComponents({ onComponentMenu, showComponents = true,showSolder=true,
   showFootprintComponentSide = false, showFootprintSolderSide = true,
   displayStyle = 'shaded' }: {
@@ -245,7 +248,7 @@ export function PlacedComponents({ onComponentMenu, showComponents = true,showSo
   },[groupMode,owner,gizmoPlacement,selectedFootprint,selectedModel,
     gesture,groupPlacements,boardInstances,modelRecords,footprints]);
   // Keep the gizmo mounted for the entire pointer gesture, even while the
-  // committed model is temporarily replaced by its translucent preview.
+  // committed model is temporarily replaced by its opaque highlighted preview.
   const showGizmo = Boolean((showComponents || showFootprintComponentSide ||
     showFootprintSolderSide) && selectedPlacement && selectedComponent
     && selectionMovable
