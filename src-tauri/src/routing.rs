@@ -1609,4 +1609,64 @@ mod tests{
         assert!(!full_valid(&req.boards,&[],&[],&w,req.settings.clearance_mm));
     }
 
+
+    #[test] fn bare_wire_uses_one_cardinal_copper_corridor(){
+        let req=request();
+        let a=anchor(2,2);let b=anchor(2,7);
+        let candidate=bare_route(&req.boards,&req.obstacles,&[],
+            &req.settings,&a,&b,0,"bare").expect("cardinal bare route");
+        assert_eq!(candidate.construction.as_deref(),Some("bareWire"));
+        assert!(full_valid(&req.boards,&[],&[],&candidate,
+            req.settings.clearance_mm));
+        assert!(bare_route(&req.boards,&[],&[],&req.settings,
+            &a,&anchor(8,7),0,"diagonal").is_none());
+    }
+    #[test] fn cardinal_solder_cross_accepts_four_distinct_approaches(){
+        let req=request();
+        let center=anchor(5,5);
+        let mut occupied=Vec::new();
+        for (i,(c,r)) in [(4,5),(6,5),(5,4),(5,6)].iter().enumerate(){
+            let from=anchor(*c,*r);
+            let mut bridge=wire(&req.boards,&from,&center,Face::Bottom,
+                vec![],&format!("bridge-{i}"),req.settings.diameter_mm)
+                .expect("adjacent pad anchors");
+            bridge.solder_bridge_start=Some(from);
+            assert!(full_valid(&req.boards,&[],&occupied,&bridge,
+                req.settings.clearance_mm),"four cardinal bridges must meet");
+            occupied.push(bridge);
+        }
+        let from=anchor(3,5);
+        let fifth=wire(&req.boards,&from,&center,Face::Bottom,
+            vec![], "fifth",req.settings.diameter_mm).unwrap();
+        assert!(!joint_capacity_ok(&occupied,&fifth),
+            "the fifth approach must be rejected");
+        let serialized=serde_json::to_string(&occupied).unwrap();
+        let restored:Vec<Wire>=serde_json::from_str(&serialized).unwrap();
+        assert_eq!(restored[0].solder_bridge_start.as_ref().unwrap().hole.column,4);
+    }
+    #[test] fn diagonal_or_wrong_face_solder_bridges_cannot_leave_the_solver(){
+        let req=request();
+        let from=anchor(4,4);let diagonal=anchor(5,5);
+        let mut candidate=wire(&req.boards,&from,&diagonal,Face::Bottom,
+            vec![],"diagonal",req.settings.diameter_mm).unwrap();
+        candidate.solder_bridge_start=Some(from.clone());
+        assert!(!full_valid(&req.boards,&[],&[],&candidate,
+            req.settings.clearance_mm));
+        candidate.end=Endpoint::Connected{anchor:Anchor{
+            face:Face::Top,..anchor(5,4)}};
+        assert!(!valid_bridge(&req.boards,&candidate));
+    }
+    #[test] fn exposed_bridge_never_counts_as_higher_wire_elevation(){
+        let mut req=request();
+        req.nets[0].groups=vec![vec![anchor(4,4)],vec![anchor(5,4)]];
+        let a=anchor(4,4);let b=anchor(5,4);
+        let mut bridge=wire(&req.boards,&a,&b,Face::Bottom,
+            vec![],"bridge",req.settings.diameter_mm).unwrap();
+        bridge.solder_bridge_start=Some(a);
+        let plan=assess(&req,&[Routed{net:0,wire:bridge}]);
+        assert_eq!(plan.remaining,0);
+        assert_eq!(plan.peak_level,0);
+        assert_eq!(plan.raised_segments,0);
+    }
+
 }
