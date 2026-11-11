@@ -94,6 +94,7 @@ pub struct Box3{pub min:P,pub max:P}
 #[serde(rename_all="camelCase")]
 pub struct Net{pub id:String,pub groups:Vec<Vec<Anchor>>}
 #[derive(Debug,Clone,Serialize,Deserialize)]
+#[serde(rename_all="camelCase")]
 pub struct Settings{
     pub side:String,pub max_levels:usize,pub maximum_height_mm:f64,
     pub diameter_mm:f64,pub clearance_mm:f64,pub alternatives:usize,
@@ -134,6 +135,8 @@ pub struct Progress{
     pub current_link:usize,pub total_links:usize,pub net_id:Option<String>,
     pub candidates_found:usize,pub expanded_nodes:u64,
     pub elapsed_ms:u64,pub budget_ms:u64,
+    pub ripup_attempts:u64,pub ripup_successes:u64,
+    pub provisional_conflicts:usize,pub flat_stage:bool,
 }
 #[derive(Clone,Serialize)]
 #[serde(rename_all="camelCase")]
@@ -149,6 +152,9 @@ struct Plan{wires:Vec<Routed>,remaining:usize,score:f64,stats:Stats,signature:St
 #[derive(Clone)]
 struct Shared{
     top:Arc<Mutex<Vec<Plan>>>,attempts:Arc<AtomicU64>,nodes:Arc<AtomicU64>,
+    ripup_attempts:Arc<AtomicU64>,ripup_successes:Arc<AtomicU64>,
+    priorities:Arc<Vec<f64>>,provisional_conflicts:usize,
+    flat_budget_ms:u64,
     last_emit:Arc<AtomicU64>,deadline:Instant,start:Instant,
     token:Arc<AtomicU64>,run_id:u64,app:AppHandle,request_id:u64,
     budget_ms:u64,requested:usize,limit:usize,
@@ -170,6 +176,10 @@ impl Shared{
                 net_id:net.map(str::to_owned),candidates_found:best,
                 expanded_nodes:self.nodes.load(Ordering::Relaxed),
                 elapsed_ms:ms,budget_ms:self.budget_ms,
+                ripup_attempts:self.ripup_attempts.load(Ordering::Relaxed),
+                ripup_successes:self.ripup_successes.load(Ordering::Relaxed),
+                provisional_conflicts:self.provisional_conflicts,
+                flat_stage:ms<self.flat_budget_ms,
             },
         });
     }
@@ -644,7 +654,7 @@ fn pairs(net:&Net,parents:&[usize])->Vec<(usize,usize,Anchor,Anchor,f64)>{
  * and component/board geometry remain hard constraints. The conflict count
  * helps give scarce corridors to the least flexible net first.
  */
-fn global_corridor_priorities(input:&Request,seed:u64)->Vec<f64>{
+fn global_corridor_priorities(input:&Request,seed:u64)->(Vec<f64>,usize){
     let mut representatives:Vec<Option<Wire>>=Vec::new();
     let mut possibilities=Vec::new();
     for (n,net) in input.nets.iter().enumerate(){
@@ -678,6 +688,7 @@ fn global_corridor_priorities(input:&Request,seed:u64)->Vec<f64>{
         possibilities.push(count);
     }
     let mut conflicts=vec![0usize;input.nets.len()];
+    let mut provisional_conflicts=0usize;
     for a in 0..representatives.len(){
         let Some(first)=&representatives[a] else{continue};
         for b in a+1..representatives.len(){
@@ -688,10 +699,11 @@ fn global_corridor_priorities(input:&Request,seed:u64)->Vec<f64>{
                 || first.anchors().iter().any(|x|
                     second.anchors().iter().any(|y|anchor_eq(x,y))){
                 conflicts[a]+=1;conflicts[b]+=1;
+                provisional_conflicts+=1;
             }
         }
     }
-    possibilities.iter().enumerate().map(|(n,&count)|{
+    let priorities=possibilities.iter().enumerate().map(|(n,&count)|{
         // Zero simple candidates means this net needs an expensive contour,
         // not permission to starve every cheap, already feasible connection.
         let scarcity=if count==0{12.}else{count as f64};
@@ -699,7 +711,8 @@ fn global_corridor_priorities(input:&Request,seed:u64)->Vec<f64>{
             .wrapping_add((n as u64).wrapping_mul(1442695040888963407)))%97) as f64/970.;
         scarcity*20.-conflicts[n] as f64*3.*
             input.settings.congestion_avoidance.clamp(0.,100.)/50.+jitter
-    }).collect()
+    }).collect();
+    (priorities,provisional_conflicts)
 }
 
 /** Replace an actual obstructing *generated* route. User-authored wires are
@@ -770,9 +783,11 @@ fn repair_generated_blockers(input:&Request,shared:&Shared,seed:u64,base:Plan)->
                 // checked against *all* retained geometry, not just the blocker.
                 keep.push(Routed{net:n,wire:replacement});
                 attempted+=1;
+                shared.ripup_attempts.fetch_add(1,Ordering::Relaxed);
                 let trial=connect(input,seed+attempted as u64+31,shared,&keep);
                 if plan_order(&trial,&best)==Cmp::Less{
                     best=trial;
+                    shared.ripup_successes.fetch_add(1,Ordering::Relaxed);
                     break
                 }
             }
@@ -782,7 +797,7 @@ fn repair_generated_blockers(input:&Request,shared:&Shared,seed:u64,base:Plan)->
 }
 
 fn connect(input:&Request,seed:u64,shared:&Shared,initial:&[Routed])->Plan{
-    let corridor_priority=global_corridor_priorities(input,seed);
+    let corridor_priority=&shared.priorities;
     let mut added=initial.to_vec();
     let mut occupied=input.existing_wires.clone();
     occupied.extend(added.iter().map(|r|r.wire.clone()));
@@ -927,9 +942,15 @@ pub fn solve(input:Request,app:AppHandle,token:Arc<AtomicU64>,run_id:u64)->Resul
     let start=Instant::now();
     let budget_ms=input.settings.budget_seconds.clamp(5,3600)*1000;
     let requested=input.nets.iter().map(|n|n.groups.len().saturating_sub(1)).sum();
+    let (priorities,provisional_conflicts)=global_corridor_priorities(&input,0);
+    let flat_budget_ms=(budget_ms as f64*
+        input.settings.flat_search_effort.clamp(10.,90.)/100.) as u64;
     let shared=Shared{
         top:Arc::new(Mutex::new(Vec::new())),attempts:Arc::new(AtomicU64::new(0)),
         nodes:Arc::new(AtomicU64::new(0)),last_emit:Arc::new(AtomicU64::new(0)),
+        ripup_attempts:Arc::new(AtomicU64::new(0)),
+        ripup_successes:Arc::new(AtomicU64::new(0)),
+        priorities:Arc::new(priorities),provisional_conflicts,flat_budget_ms,
         deadline:start+Duration::from_millis(budget_ms),start,
         token,run_id,app,request_id:input.request_id,budget_ms,
         requested,limit:input.settings.alternatives.clamp(1,10),
@@ -947,11 +968,10 @@ pub fn solve(input:Request,app:AppHandle,token:Arc<AtomicU64>,run_id:u64)->Resul
             scope.spawn(move||{
                 while shared.active(){
                     let seed=shared.attempts.fetch_add(1,Ordering::Relaxed);
-                    let elapsed=shared.start.elapsed().as_millis() as f64;
-                    let flat_budget=shared.budget_ms as f64*
-                        request.settings.flat_search_effort.clamp(10.,90.)/100.;
+                    let elapsed=shared.start.elapsed().as_millis() as u64;
+                    // A bounded budget plateau, not a claim of planar impossibility.
                     // Keep revisiting the flat plane after higher levels open.
-                    let flat=elapsed<flat_budget||seed%7==0;
+                    let flat=elapsed<shared.flat_budget_ms||seed%7==0;
                     let mut local=request.clone();
                     if flat{local.settings.max_levels=1;}
                     let inherited=if !flat&&seed%4==3{
