@@ -70,7 +70,7 @@ describe('one mode decision point for migrated editor commands',()=>{
   });
   it('prevents structural mutations, lock changes and legacy placement while editing',()=>{
     for(const action of ['place-selected','change-lock','assign-board',
-      'rename','modify-board'] as const){
+      'rename'] as const){
       expect(decideEditorCommand({mode:'idle',dragging:false},action).kind).toBe('allow');
       for(const mode of ['component-move','wire-edit','board-join'] as const)
         expect(decideEditorCommand({mode,dragging:false},action).kind).toBe('reject');
@@ -80,6 +80,17 @@ describe('one mode decision point for migrated editor commands',()=>{
       .kind).toBe('allow');
     expect(decideEditorCommand({mode:'wire-edit',dragging:false},'transform-selected')
       .kind).toBe('reject');
+  });
+  it('allows board replacement within Board edit mode, not during Move or Wire',()=>{
+    expect(decideEditorCommand({mode:'idle',dragging:false},'modify-board'))
+      .toEqual({kind:'allow'});
+    expect(decideEditorCommand({mode:'board-join',dragging:false},'modify-board'))
+      .toEqual({kind:'allow'});
+    for(const mode of ['component-move','wire-edit'] as const)
+      expect(decideEditorCommand({mode,dragging:false},'modify-board').kind)
+        .toBe('reject');
+    expect(decideEditorCommand({mode:'board-join',dragging:true},'modify-board').kind)
+      .toBe('reject');
   });
   it('allows renaming a board during Board editing, but not during Move or Wire',()=>{
     expect(decideEditorCommand({mode:'idle',dragging:false},'rename-board'))
