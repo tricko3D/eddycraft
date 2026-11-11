@@ -2152,7 +2152,7 @@ export function App() {
     }
     state.setShortcutOpen(false);
   }, [runNative, requestDocumentAction, toggleLayer,requestUnplace,requestBulkUnplace,
-    openPlaceAll,refreshKiCad,routePreview]);
+    openPlaceAll,refreshKiCad,routePreview,routeApplied]);
 
   /** Escape from an active tool is separate from discarding its edit session.
    * Warn only if the document changed since this session began. */
