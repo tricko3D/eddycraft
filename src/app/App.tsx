@@ -6,7 +6,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import {listen} from '@tauri-apps/api/event';
 import {
   Box, Cable, Check, ChevronDown, ChevronRight, CircleCheck, CircleDashed, CircleDot, CircleHelp, CircuitBoard,
-  Command, Eye, EyeOff, FilePlus2, FolderOpen, GitBranch, Grid2X2,
+  Command, Eye, EyeOff, FilePlus2, FolderOpen, GitBranch, GitMerge, Grid2X2,
   GripVertical, Layers3, Lock, Maximize, Plus,
   MousePointer2, Move3D, PanelLeftClose, PanelLeftOpen,
   PanelRightOpen, Ruler, Save as SaveIcon,
@@ -78,13 +78,19 @@ import {
   type NavigationInput, type NavigationPreference, type PointingDevices,
 } from './navigation-input';
 
+const StripToolIcon=createLucideIcon('StripTool',[
+  ['path',{d:'M3 12h18',key:'core'}],
+  ['path',{d:'M5 8h4l2 4c-2-5-1-7-4-9',key:'peel-upper'}],
+  ['path',{d:'M15 12c1 5 0 7 4 9M15 12l2-4h4',key:'peel-lower'}],
+]);
 const BendToolIcon=createLucideIcon('BendTool',[
   ['path',{d:'M5 19 V5 H18 V12',key:'bend'}],
 ]);
 type RibbonTab = 'Circuit' | 'Wiring' | 'Inspect' | 'View' | 'Tools';
 type ManagerTab = 'circuit' | 'routing';
 type CommandId =
-  | 'select' | 'wire' | 'finish-wire' | 'delete-wire' | 'cut-wire' | 'pencil-wire' | 'unplace-component'
+  | 'select' | 'wire' | 'finish-wire' | 'delete-wire' | 'cut-wire' | 'pencil-wire'
+  | 'strip-wire' | 'bridge-wire' | 'unplace-component'
   | 'open' | 'save' | 'new' | 'undo' | 'redo' | 'open-palette'
   | 'view-isometric' | 'view-top' | 'view-bottom' | 'view-front' | 'view-left' | 'view-right'
   | 'toggle-grid' | 'toggle-browser' | 'toggle-inspector'
@@ -130,6 +136,10 @@ const ribbon: Record<RibbonTab, RibbonGroup[]> = {
         help: 'Click once to cut, or Shift-click then click again to remove a span. Floating pieces are discarded.' },
       { id: 'pencil-wire', label: 'Bend Tool', icon: BendToolIcon,
         help: 'Snap a vertex preview to a wire segment, click to insert a bend · Escape exits Bend Tool' },
+      { id: 'strip-wire', label: 'Strip Tool', icon: StripToolIcon,
+        help: 'Click a wire segment to toggle insulation, or Shift-click twice to strip a bounded span' },
+      { id: 'bridge-wire', label: 'Bridge Tool', icon: GitMerge,
+        help: 'Click two neighbouring cardinal pads to paint solder bridges; continue for chains and crosses' },
     ] },
     { title: 'Wire editing', actions: [
       { id: 'edit-wire', label: 'Edit Segment', icon: Settings2 },
@@ -467,12 +477,14 @@ function CommandStrip({ onCommand }: { onCommand: (id: CommandId) => void }) {
   const pendingMoveTarget=useEditor(state=>state.pendingMoveTarget);
   const wireCutMode=useEditor(state=>state.wireCutMode);
   const wireVertexMode=useEditor(state=>state.wireVertexMode);
+  const wireStripMode=useEditor(state=>state.wireStripMode);
+  const wireBridgeMode=useEditor(state=>state.wireBridgeMode);
   const inWiringMode=useEditor(state=>state.editSession?.kind==='wire');
   const availability=useCommandContext();
   const visibleGroups=toolsGroups.map(group=>({
     ...group,actions:group.actions.filter(action=>
       !action.disabled &&
-      (!['cut-wire','pencil-wire'].includes(action.id)||inWiringMode) &&
+      (!['cut-wire','pencil-wire','strip-wire','bridge-wire'].includes(action.id)||inWiringMode) &&
       commandAvailable(action.id,availability)),
   })).filter(group=>group.actions.length>0);
   return (
@@ -480,10 +492,13 @@ function CommandStrip({ onCommand }: { onCommand: (id: CommandId) => void }) {
       {visibleGroups.map(group => <div className="command-group" key={group.title} aria-label={group.title}>
         {group.actions.map(({ id, label, icon: Icon, help }) => {
           const active=(id==='select' && tool==='select' && !pendingMoveTarget)
-            || (id==='wire' && tool==='wire' && !wireCutMode&&!wireVertexMode)
+            || (id==='wire' && tool==='wire' && !wireCutMode&&!wireVertexMode&&
+              !wireStripMode&&!wireBridgeMode)
             || (id==='pencil-wire' && wireVertexMode)
             || (id==='move-component' && (tool==='move'||pendingMoveTarget))
-            || (id==='cut-wire' && wireCutMode);
+            || (id==='cut-wire' && wireCutMode)
+            || (id==='strip-wire' && wireStripMode)
+            || (id==='bridge-wire' && wireBridgeMode);
           return <button key={id} className={active ? 'command-tool active' : 'command-tool'}
             aria-pressed={active} title={help||label}
             onClick={() => onCommand(id)}><Icon size={16} strokeWidth={1.75} /><span>{label}</span></button>;
@@ -1980,7 +1995,8 @@ export function App() {
 
   const runCommand = useCallback((command: CommandId) => {
     const state = useEditor.getState();
-    const editingCommand=['wire','cut-wire','pencil-wire','move-component',
+    const editingCommand=['wire','cut-wire','pencil-wire','strip-wire','bridge-wire',
+      'move-component',
       'edit-wire','bend-wire','delete-wire','unplace-component'] as CommandId[];
     if(routePreview&&!bypassRouteConfirmationRef.current&&editingCommand.includes(command)){
       setRouteCommandConfirm(command);
@@ -1994,6 +2010,8 @@ export function App() {
       case 'wire': state.setTool('wire'); break;
       case 'cut-wire': state.toggleWireCutMode();setActiveTab('assembly');break;
       case 'pencil-wire': state.toggleWireVertexMode();setActiveTab('assembly');break;
+      case 'strip-wire': state.toggleWireStripMode();setActiveTab('assembly');break;
+      case 'bridge-wire': state.toggleWireBridgeMode();setActiveTab('assembly');break;
       case 'move-component':
         state.armMoveTarget();
         setActiveTab('assembly');
@@ -2243,11 +2261,17 @@ export function App() {
         const editor=useEditor.getState();
         event.preventDefault();
         if(editor.shortcutOpen){editor.setShortcutOpen(false);return;}
-        // First Escape leaves the currently armed Pliers/Bend Tool.
+        // First Escape leaves the currently armed Pliers/Bend/Strip/Bridge tool.
         // Second Escape asks to discard a dirty editing session.
         if(editor.tool==='wire'&&editor.wireVertexMode){
           editor.cancelWireVertexMode();
           return;
+        }
+        if(editor.tool==='wire'&&editor.wireStripMode){
+          editor.toggleWireStripMode();return;
+        }
+        if(editor.tool==='wire'&&editor.wireBridgeMode){
+          editor.toggleWireBridgeMode();return;
         }
         if(editor.tool==='wire'&&editor.wireCutMode){
           editor.cancelWireCut();
