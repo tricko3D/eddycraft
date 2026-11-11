@@ -154,6 +154,8 @@ struct Shared{
     top:Arc<Mutex<Vec<Plan>>>,attempts:Arc<AtomicU64>,nodes:Arc<AtomicU64>,
     ripup_attempts:Arc<AtomicU64>,ripup_successes:Arc<AtomicU64>,
     priorities:Arc<Vec<f64>>,provisional_conflicts:usize,
+    provisional_corridors:Arc<Vec<HashSet<CorridorCell>>>,
+    history:Arc<Mutex<HashMap<CorridorCell,u16>>>,
     flat_budget_ms:u64,
     last_emit:Arc<AtomicU64>,deadline:Instant,start:Instant,
     token:Arc<AtomicU64>,run_id:u64,app:AppHandle,request_id:u64,
@@ -646,12 +648,83 @@ fn pairs(net:&Net,parents:&[usize])->Vec<(usize,usize,Anchor,Anchor,f64)>{
     result
 }
 
+
+#[derive(Debug,Clone,Copy,Hash,PartialEq,Eq)]
+struct CorridorCell{face:Face,level:i16,x:i32,z:i32}
+
+/** Samples corridor space at half a pad pitch. These are *soft* negotiation
+ * buckets, never a replacement for exact physical/collision validation.
+ */
+fn wire_corridors(boards:&[Board],settings:&Settings,w:&Wire)->HashSet<CorridorCell>{
+    let pitch=boards.iter().map(|b|b.pitch_mm)
+        .fold(2.54,f64::min).max(0.2)/2.;
+    let level_zero=max_y(boards,w.start.face,0,settings);
+    let rise=(settings.diameter_mm+2.*settings.clearance_mm).max(0.78);
+    let mut result=HashSet::new();
+    for pair in w.points.windows(2){
+        if axis(pair[0],pair[1])==Some(1){continue}
+        let steps=(d(pair[0],pair[1])/pitch).ceil() as usize;
+        let steps=steps.clamp(1,256);
+        for t in 0..=steps{
+            let u=t as f64/steps as f64;
+            let p=[
+                pair[0][0]+u*(pair[1][0]-pair[0][0]),
+                pair[0][1]+u*(pair[1][1]-pair[0][1]),
+                pair[0][2]+u*(pair[1][2]-pair[0][2]),
+            ];
+            result.insert(CorridorCell{
+                face:w.start.face,
+                level:((p[1]-level_zero).abs()/rise).round() as i16,
+                x:(p[0]/pitch).round() as i32,
+                z:(p[2]/pitch).round() as i32,
+            });
+        }
+    }
+    result
+}
+fn corridor_cost(input:&Request,shared:&Shared,history:&HashMap<CorridorCell,u16>,
+    pending:&HashSet<usize>,net:usize,w:&Wire)->f64{
+    let cells=wire_corridors(&input.boards,&input.settings,w);
+    let history_penalty=cells.iter().map(|c|history.get(c).copied().unwrap_or(0) as f64)
+        .sum::<f64>();
+    let mut future_conflicts=0usize;
+    for (n,route) in shared.provisional_corridors.iter().enumerate(){
+        if n==net||!pending.contains(&n){continue}
+        future_conflicts+=cells.intersection(route).count();
+    }
+    let congestion=input.settings.congestion_avoidance.clamp(0.,100.)/100.;
+    let detour=input.settings.detour_tolerance.clamp(0.,100.)/100.;
+    wire_length(w)*(2.-detour)*0.2+
+        (history_penalty*3.+future_conflicts as f64*8.)*congestion+
+        w.points.len().saturating_sub(2) as f64*(2.-detour)
+}
+/** The accepted physical candidate remains hard-valid. Only provisional
+ * routes and corridor history may conflict, and only inside search.
+ */
+fn accumulate_negotiated_history(input:&Request,shared:&Shared,plan:&Plan){
+    let unresolved=plan.unrouted_nets.iter().filter_map(|name|
+        input.nets.iter().position(|n|n.id==*name))
+        .collect::<HashSet<_>>();
+    if unresolved.is_empty(){return}
+    let Ok(mut history)=shared.history.lock()else{return};
+    for generated in &plan.wires{
+        let cells=wire_corridors(&input.boards,&input.settings,&generated.wire);
+        for &net in &unresolved{
+            if generated.net==net{continue}
+            for cell in cells.intersection(&shared.provisional_corridors[net]){
+                let visits=history.entry(*cell).or_insert(0u16);
+                *visits=visits.saturating_add(1).min(32);
+            }
+        }
+    }
+}
+
 /** Plan low-level corridor demand for *every* net before placing a conductor.
  * This pass treats other generated nets as soft occupancy, while fixed wires
  * and component/board geometry remain hard constraints. The conflict count
  * helps give scarce corridors to the least flexible net first.
  */
-fn global_corridor_priorities(input:&Request,seed:u64)->(Vec<f64>,usize){
+fn global_corridor_priorities(input:&Request,seed:u64)->(Vec<f64>,usize,Vec<HashSet<CorridorCell>>){
     let mut representatives:Vec<Option<Wire>>=Vec::new();
     let mut possibilities=Vec::new();
     for (n,net) in input.nets.iter().enumerate(){
@@ -709,7 +782,11 @@ fn global_corridor_priorities(input:&Request,seed:u64)->(Vec<f64>,usize){
         scarcity*20.-conflicts[n] as f64*3.*
             input.settings.congestion_avoidance.clamp(0.,100.)/50.+jitter
     }).collect();
-    (priorities,provisional_conflicts)
+    let provisional_corridors=representatives.iter()
+        .map(|w|w.as_ref().map(|wire|
+            wire_corridors(&input.boards,&input.settings,wire))
+            .unwrap_or_default()).collect();
+    (priorities,provisional_conflicts,provisional_corridors)
 }
 
 /** Replace an actual obstructing *generated* route. User-authored wires are
@@ -795,6 +872,7 @@ fn repair_generated_blockers(input:&Request,shared:&Shared,seed:u64,base:Plan)->
 
 fn connect(input:&Request,seed:u64,shared:&Shared,initial:&[Routed])->Plan{
     let corridor_priority=&shared.priorities;
+    let history=shared.history.lock().map(|h|h.clone()).unwrap_or_default();
     let mut added=initial.to_vec();
     let mut occupied=input.existing_wires.clone();
     occupied.extend(added.iter().map(|r|r.wire.clone()));
@@ -943,7 +1021,8 @@ pub fn solve(input:Request,app:AppHandle,token:Arc<AtomicU64>,run_id:u64)->Resul
     let start=Instant::now();
     let budget_ms=input.settings.budget_seconds.clamp(5,3600)*1000;
     let requested=input.nets.iter().map(|n|n.groups.len().saturating_sub(1)).sum();
-    let (priorities,provisional_conflicts)=global_corridor_priorities(&input,0);
+    let (priorities,provisional_conflicts,provisional_corridors)=
+        global_corridor_priorities(&input,0);
     let flat_budget_ms=(budget_ms as f64*
         input.settings.flat_search_effort.clamp(10.,90.)/100.) as u64;
     let shared=Shared{
@@ -952,6 +1031,8 @@ pub fn solve(input:Request,app:AppHandle,token:Arc<AtomicU64>,run_id:u64)->Resul
         ripup_attempts:Arc::new(AtomicU64::new(0)),
         ripup_successes:Arc::new(AtomicU64::new(0)),
         priorities:Arc::new(priorities),provisional_conflicts,flat_budget_ms,
+        provisional_corridors:Arc::new(provisional_corridors),
+        history:Arc::new(Mutex::new(HashMap::new())),
         deadline:start+Duration::from_millis(budget_ms),start,
         token,run_id,app,request_id:input.request_id,budget_ms,
         requested,limit:input.settings.alternatives.clamp(1,10),
@@ -982,6 +1063,7 @@ pub fn solve(input:Request,app:AppHandle,token:Arc<AtomicU64>,run_id:u64)->Resul
                     let p=connect(&local,seed,&shared,&inherited);
                     // Bounded physical rip-up of *generated* wires, not manual work.
                     let p=repair_generated_blockers(&local,&shared,seed,p);
+                    accumulate_negotiated_history(&local,&shared,&p);
                     offer(&shared,p,seed);
                     if seed%8==0{shared.progress("validating",0,None);}
                 }
