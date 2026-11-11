@@ -761,6 +761,31 @@ mod tests {
         assert_eq!(before, serde_json::to_string(&input).unwrap());
     }
     #[test]
+    fn rust_solver_connects_a_net_across_two_separate_boards() {
+        let mut input=fixture();
+        let mut second=input.boards[0].clone();
+        second.id="second".into();
+        second.position_mm=[38.,0.];
+        second.thickness_mm=1.2;
+        input.boards.push(second);
+        let start=Anchor{board_id:"b".into(),
+            hole:Hole{column:9,row:4},face:Face::Bottom};
+        let end=Anchor{board_id:"second".into(),
+            hole:Hole{column:0,row:4},face:Face::Bottom};
+        input.nets=vec![Net{id:"SDA".into(),
+            groups:vec![vec![start],vec![end]]}];
+        input.settings.budget_seconds=3;
+        let result=solve(input.clone(),Arc::new(AtomicU64::new(1)),1,|_|{});
+        let best=result.candidates.first().expect("cross-board connected candidate");
+        assert_eq!(best.stats.unrouted,0);
+        assert_eq!(best.stats.connected,1);
+        assert!(best.wires.iter().any(|wire|
+            matches!(&wire.end,Endpoint::Connected{anchor}
+                if wire.start.board_id!=anchor.board_id)));
+        assert!(valid_bundle(&input,&Obstacles::new(&[]),
+            &best.wires,&input.existing_wires).is_ok());
+    }
+    #[test]
     fn cross_board_connection_uses_each_boards_own_solder_surface() {
         let mut input=fixture();
         let mut second=input.boards[0].clone();
