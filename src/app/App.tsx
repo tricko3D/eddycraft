@@ -1637,7 +1637,7 @@ export function App() {
   // Save on leaving the Routing manager. After the file is written, unload
   // the full wire trees and graphics from React and the 3D viewport.
   useEffect(()=>{
-    if((managerTab==='routing'&&!routeEditing)||routeBusy||!routeRun?.candidates.length||!isTauri())
+    if((managerTab==='routing'&&activeTab==='assembly'&&!routeEditing)||routeBusy||!routeRun?.candidates.length||!isTauri())
       return;
     const current=routeRun;
     const epoch=routeCacheEpoch.current;
@@ -1649,9 +1649,9 @@ export function App() {
       setRouteOnDisk(true);
       setRouteRun(existing=>existing===current?null:existing);
     }).catch(error=>reportAppEvent('WARN','routing-cache-save',error));
-  },[managerTab,routeRun,routeBusy,routeEditing]);
+  },[managerTab,activeTab,routeRun,routeBusy,routeEditing]);
   useEffect(()=>{
-    if(managerTab!=='routing'||routeEditing||!routeOnDisk||routeBusy||!isTauri())return;
+    if(managerTab!=='routing'||activeTab!=='assembly'||routeEditing||!routeOnDisk||routeBusy||!isTauri())return;
     let active=true;
     const epoch=routeCacheEpoch.current;
     void routeCacheSaving.current.then(()=>invoke<RouteRun|null>('routing_cache_load'))
@@ -1663,7 +1663,7 @@ export function App() {
         if(active)reportAppEvent('WARN','routing-cache-load',error);
       });
     return ()=>{active=false};
-  },[managerTab,routeOnDisk,routeBusy,routeEditing]);
+  },[managerTab,activeTab,routeOnDisk,routeBusy,routeEditing]);
 
   const selectRoute=useCallback((id:string)=>{
     setRouteSelectedId(id);
