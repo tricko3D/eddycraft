@@ -516,6 +516,7 @@ pub fn smooth_height(
         wire
     }
 }
+#[derive(Clone, Copy)]
 pub struct RouteQuery<'a> {
     pub input: &'a Request,
     pub obstacles: &'a Obstacles,
@@ -535,9 +536,64 @@ pub fn route(
     memory: &mut SearchMemory,
     q: RouteQuery<'_>,
 ) -> Option<(Vec<Wire>, Vec<usize>)> {
+    // Give the preferred bare construction its own search, retaining time for
+    // insulated fallback when exposed metal cannot clear unrelated pins.
+    let now = Instant::now();
+    let remaining = q.control.deadline.saturating_duration_since(now);
+    let control = SearchControl {
+        token: q.control.token.clone(),
+        run_id: q.control.run_id,
+        deadline: now + remaining.mul_f64(0.65),
+        nodes: q.control.nodes.clone(),
+        probes: q.control.probes.clone(),
+    };
+    let bare = route_material(
+        grid,
+        memory,
+        RouteQuery {
+            control: &control,
+            ..q
+        },
+        true,
+    );
+    if bare.is_some() {
+        return bare;
+    }
+    route_material(grid, memory, q, false)
+}
+fn route_material(
+    grid: &mut Grid,
+    memory: &mut SearchMemory,
+    q: RouteQuery<'_>,
+    bare: bool,
+) -> Option<(Vec<Wire>, Vec<usize>)> {
     q.control.probes.fetch_add(1, AtomicOrdering::Relaxed);
     let input = q.input;
     let diameter = input.settings.diameter_mm;
+    let pin_boxes = if bare {
+        input
+            .pin_pads
+            .iter()
+            .filter_map(|p| {
+                if [&q.from, &q.to]
+                    .iter()
+                    .any(|a| a.board_id == p.board_id && a.hole == p.hole)
+                {
+                    return None;
+                }
+                let board = input.boards.iter().find(|b| b.id == p.board_id)?;
+                let [x, z] = board.xz(&p.hole);
+                let r = board.hole_radius_mm;
+                Some(Box3 {
+                    min: [x - r, -board.thickness_mm - 0.06, z - r],
+                    max: [x + r, 0.06, z + r],
+                })
+            })
+            .collect::<Vec<_>>()
+    } else {
+        Vec::new()
+    };
+    let bare_contacts = Obstacles::new(&pin_boxes);
     let mut targets = HashMap::<usize, Port>::new();
     let mut origins = HashMap::<usize, Port>::new();
     let mut starts = Vec::new();
@@ -662,7 +718,7 @@ pub fn route(
                     anchor: target.anchor.clone(),
                 },
                 points: simplify(points),
-                construction: None,
+                construction: Some(if bare { "bareWire" } else { "insulated" }.into()),
                 solder_bridge_start: None,
             };
             let mut local = q.occupied.to_vec();
@@ -754,6 +810,11 @@ pub fn route(
             }
             let a = grid.point(node);
             let b = grid.point(next);
+            if bare
+                && bare_contacts.blocked(a, b, diameter / 2. + input.settings.clearance_mm.max(0.1))
+            {
+                continue;
+            }
             if occupied_edge(input, q.occupied, a, b, &from, &to) {
                 continue;
             }
@@ -842,15 +903,30 @@ pub fn route_net(
                         ) {
                             let jitter =
                                 1. + ((a * 31 + b * 17 + seed as usize) % 7) as f64 * 0.035;
-                            pairs.push((distance(p, q) * jitter, a, b, from, to));
+                            let bridge = from.board_id == to.board_id
+                                && from.hole.column.abs_diff(to.hole.column)
+                                    + from.hole.row.abs_diff(to.hole.row)
+                                    == 1;
+                            let shared = occupied
+                                .iter()
+                                .flat_map(|w| w.anchors())
+                                .any(|site| same_hole(site, from) || same_hole(site, to));
+                            let tier = if bridge {
+                                0
+                            } else if shared {
+                                1
+                            } else {
+                                2
+                            };
+                            pairs.push((tier, distance(p, q) * jitter, a, b, from, to));
                         }
                     }
                 }
             }
         }
-        pairs.sort_by(|a, b| a.0.total_cmp(&b.0));
+        pairs.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
         let mut success = false;
-        for (_, a, b, from, to) in pairs {
+        for (_, _, a, b, from, to) in pairs {
             if !control.active() {
                 break;
             }

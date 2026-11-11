@@ -242,6 +242,30 @@ pub fn wires_conflict(boards: &[Board], a: &Wire, b: &Wire, clearance: f64) -> b
     }
     false
 }
+/// Uninsulated runs must also clear unrelated populated through-hole contacts.
+/// Shared declared endpoints are intentional joints; a nearby pin is not.
+pub fn bare_segment_clear(
+    input: &Request,
+    a: Point,
+    b: Point,
+    anchors: &[&Anchor],
+    diameter: f64,
+) -> bool {
+    input.pin_pads.iter().all(|pad| {
+        if anchors
+            .iter()
+            .any(|site| site.board_id == pad.board_id && site.hole == pad.hole)
+        {
+            return true;
+        }
+        let Some(board) = input.boards.iter().find(|board| board.id == pad.board_id) else {
+            return false;
+        };
+        let [x, z] = board.xz(&pad.hole);
+        segment_distance(a, b, [x, 0.06, z], [x, -board.thickness_mm - 0.06, z])
+            >= diameter / 2. + board.hole_radius_mm + input.settings.clearance_mm.max(0.1) - EPS
+    })
+}
 pub fn valid_wire(
     input: &Request,
     obstacles: &Obstacles,
@@ -386,6 +410,14 @@ pub fn valid_wire(
             {
                 return fail("self contact");
             }
+        }
+    }
+    if w.construction.as_deref() == Some("bareWire") && w.solder_bridge_start.is_none() {
+        if w.points
+            .windows(2)
+            .any(|p| !bare_segment_clear(input, p[0], p[1], &w.anchors(), w.diameter_mm))
+        {
+            return fail("bare conductor near unrelated pin");
         }
     }
     for other in occupied {

@@ -1,3 +1,4 @@
+import {electricalForProject} from '../../domain/electrical';
 import type {PhysicalWire} from '../model/wire';
 import {assemblyBoards,type BoardInstance,type ProjectDocument} from '../../domain/document';
 import {boardPhysicalSize} from '../../domain/board-assembly';
@@ -6,7 +7,7 @@ import type {Vec3} from '../../domain/geometry';
 import {closestSegmentDistance,equal,orthogonal,onSegment,EPS} from './geometry';
 
 export interface RouteCollision {
-  code:'degenerate'|'diagonal'|'self-contact'|'other-wire'|'substrate'|'component'|'joint-capacity';
+  code:'degenerate'|'diagonal'|'self-contact'|'other-wire'|'substrate'|'component'|'joint-capacity'|'bare-pin-contact';
   index:number;
   otherWireId?:string;
   componentId?:string;
@@ -338,7 +339,21 @@ export function validateWireProposal(
       onSegment(junction.pointMm,a,b,.08) &&
       onSegment(junction.pointMm,c,d,.08));
   };
+  const bareFaults:RouteCollision[]=[];
+  if(wire.construction==='bareWire'&&!wire.solderBridgeStart){
+    for(const pin of electricalForProject(project).pins){
+      if(!pin.hole||incoming.some(a=>a.boardId===pin.boardId&&a.hole.column===pin.hole!.column&&a.hole.row===pin.hole!.row))continue;
+      const board=assemblyBoards(project).find(b=>b.id===pin.boardId);if(!board)continue;
+      const [x,,z]=boardHoleWorld(board,pin.hole);
+      for(let i=0;i+1<wire.points.length;i++){
+        if(closestSegmentDistance(wire.points[i],wire.points[i+1],[x,.06,z],
+          [x,-board.definition.thicknessMm-.06,z])<wire.diameterMm/2+board.definition.holeRadiusMm+.1-EPS)
+          bareFaults.push({code:'bare-pin-contact',index:i,componentId:pin.componentId});
+      }
+    }
+  }
   return [
+    ...bareFaults,
     ...capacityFaults,
     ...validateConductorGeometry(wire,others,.1,allow),
     ...validateBoardGeometry(project,wire),

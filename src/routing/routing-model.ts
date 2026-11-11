@@ -40,7 +40,7 @@ export const DEFAULT_ROUTE_SETTINGS:RouteSettings={
  * Candidate safety must still be checked against existing manual wiring. */
 export function physicalRoutingKey(document:ProjectDocument):string{
   return JSON.stringify({
-    solverVersion:'p7-rebuild-5',id:document.id,
+    solverVersion:'p7-rebuild-6',id:document.id,
     boards:assemblyBoards(document),placements:document.placements,
     components:document.kicad?.components.map(c=>[c.id,c.pins,c.footprint]),
     footprints:document.kicad?.footprints,
@@ -68,6 +68,8 @@ export function compareRouteCandidates(a:RouteCandidate,b:RouteCandidate):number
     (a.stats.peakLevel??a.stats.levels)-(b.stats.peakLevel??b.stats.levels) ||
     a.stats.sides-b.stats.sides ||
     (a.stats.heightChanges??0)-(b.stats.heightChanges??0) ||
+    a.wires.filter(w=>!w.solderBridgeStart&&w.construction!=='bareWire').length-
+      b.wires.filter(w=>!w.solderBridgeStart&&w.construction!=='bareWire').length ||
     (a.stats.raisedDistance??0)-(b.stats.raisedDistance??0) ||
     (a.stats.raisedSegments??0)-(b.stats.raisedSegments??0) || a.score-b.score;
 }

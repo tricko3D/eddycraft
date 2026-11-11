@@ -134,3 +134,9 @@ The next revision ranks fewer intermediate height changes ahead of reduced raise
 Routing preview wires, flat bridges and decorative twists use normal depth testing. Rotate to the underside to inspect wires hidden behind the board.
 
 Ordinary generated wire runs remain insulated. Bare construction is currently generated only for solder bridges, so the absence of other bare runs does not indicate that material alternatives were compared. Manual stripping remains available.
+
+## Bare-wire generation
+
+Ordinary bare-wire runs are now generated, not just solder bridges. Construction attempts prefer adjacent solder bridges, then reuse of existing solder joints (shown as twisted bundles), then bare-wire search. Insulated search remains a fallback. Bare runs must clear unrelated populated pin contacts as well as the ordinary wire, board and component checks. The independent editor validator applies the same additional pin-contact rule. At otherwise equal routing quality, fewer insulated runs is preferred.
+
+Each routing result now lists bridge, bare-wire and insulated-wire counts. Engine `p7-rebuild-6` supersedes the earlier limitation to bare solder bridges. Re-run on the unrouted benchmark, inspect the copper runs and export the session for comparison.
