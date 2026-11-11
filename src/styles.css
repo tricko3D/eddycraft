@@ -1587,3 +1587,47 @@ button.component-lock-icon:focus-visible {outline:2px solid #3478e8;outline-offs
 .about-protocad-dialog h2{font-size:20px;color:#304660;margin:12px 0 6px;}
 .about-protocad-dialog p{font-size:12px;color:#68788b;}
 .about-protocad-dialog small{color:#8794a6;}
+
+/* CAD launcher: recent files are primary, recovery is intentionally secondary. */
+.startup-dialog:not(.startup-history-view){width:min(710px,calc(100vw - 36px));padding:25px 28px;}
+.startup-main-actions{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:20px 0 24px;}
+.startup-main-actions button{display:flex;align-items:center;justify-content:center;gap:10px;
+  border:1px solid #c6d5e8;border-radius:8px;background:#eef4fc;color:#245688;
+  font-weight:650;font-size:13px;min-height:67px;cursor:pointer;}
+.startup-main-actions button:hover{border-color:#739dcf;background:#e5effd;}
+.startup-recent-heading{display:flex;align-items:center;justify-content:space-between;
+  border-bottom:1px solid #e2e8f0;padding:0 1px 9px;font-size:12px;color:#42536b;}
+.startup-recent-heading button{border:0;background:transparent;color:#2b69aa;font-size:11px;cursor:pointer;}
+.startup-recent-list{min-height:144px;max-height:260px;overflow:auto;}
+.startup-recent-list>button{width:100%;display:flex;align-items:center;gap:10px;border:0;
+  border-bottom:1px solid #eef1f5;background:transparent;text-align:left;padding:9px 4px;cursor:pointer;}
+.startup-recent-list>button:hover{background:#f3f7fc;}
+.startup-recent-list>button>span{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px;}
+.startup-recent-list strong{font-size:12px;color:#24364e;}
+.startup-recent-list small{font-size:10px;color:#748297;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.startup-recent-list time{font-size:10px;color:#8390a2;}
+.startup-recent-empty{padding:20px 4px!important;font-size:11px!important;}
+.startup-recovery-link{display:flex;justify-content:flex-end;margin-top:13px;}
+.startup-recovery-link button{display:flex;align-items:center;gap:6px;background:transparent;
+  border:0;color:#7a8798;font-size:11px;cursor:pointer;}
+.recent-file-menu{border-bottom:1px solid #e4e8ef;padding:4px 0;}
+.recent-file-heading{font-size:9px;letter-spacing:.5px;color:#8190a4;padding:6px 12px;}
+.recent-file-empty{font-size:10px;color:#8893a1;padding:4px 12px;display:block;}
+.recent-projects-backdrop{position:fixed;inset:0;background:#1b2c4066;
+  z-index:4000;display:grid;place-items:center;padding:22px;}
+.recent-projects-modal{width:min(660px,100%);max-height:min(650px,80vh);background:#fff;
+  border:1px solid #d4deea;border-radius:10px;display:flex;flex-direction:column;overflow:hidden;}
+.recent-projects-modal>header{display:flex;justify-content:space-between;align-items:center;
+  border-bottom:1px solid #e2e8f0;padding:13px 17px;}
+.recent-projects-modal h2{margin:0;font-size:15px;color:#30435c;}
+.recent-projects-list{min-height:90px;overflow:auto;padding:7px;}
+.recent-project-row{display:flex;align-items:center;border-bottom:1px solid #edf1f6;}
+.recent-project-row>button:first-child{flex:1;min-width:0;border:0;background:transparent;
+  display:flex;align-items:center;gap:12px;padding:10px;text-align:left;cursor:pointer;}
+.recent-project-row>button:first-child:hover{background:#f5f8fc;}
+.recent-project-row span{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1;}
+.recent-project-row strong{font-size:12px;color:#31455f;}
+.recent-project-row small{font-size:10px;color:#8190a3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.recent-project-row time{color:#8a98a8;font-size:10px;}
+.recent-project-row .recent-remove{border:0;background:transparent;color:#8694a5;
+  padding:10px;cursor:pointer;}
