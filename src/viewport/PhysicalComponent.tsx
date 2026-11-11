@@ -31,9 +31,9 @@ function PartMesh({ part, model, preview = false, warning = false, highlight = f
     cloned.traverse(node=>{
       if(!(node instanceof THREE.Mesh))return;
       meshes.push(node);
-      if(displayStyle==='shaded'&&!preview&&!highlight&&!selected)return;
+      if(displayStyle==='shaded'&&!preview&&!selected)return;
       const make=(source:THREE.Material)=>makeDisplayMaterial(source,displayStyle,{
-        preview,highlight,selected,warning,
+        preview,highlight:false,selected,warning,
       });
       node.material=Array.isArray(node.material)
         ?node.material.map(make):make(node.material);
@@ -46,15 +46,41 @@ function PartMesh({ part, model, preview = false, warning = false, highlight = f
       mesh.add(edges);
     }
     return cloned;
-  },[part.scene,preview,warning,displayStyle,highlight,selected]);
+  },[part.scene,preview,warning,displayStyle,selected]);
+
+  // Hover remains a separate, non-raycast overlay. Replacing the actual
+  // raycastable mesh on pointer-over causes a pointer-over/out feedback loop.
+  // Unlike selection, this overlay exists only during an active hover.
+  const hoverObject=useMemo(()=>{
+    if(!highlight)return null;
+    const cloned=part.scene.clone(true);
+    cloned.traverse(node=>{
+      if(!(node instanceof THREE.Mesh))return;
+      const make=(source:THREE.Material)=>makeDisplayMaterial(source,displayStyle,{
+        preview:false,highlight:true,warning:false,
+      });
+      node.material=Array.isArray(node.material)
+        ?node.material.map(make):make(node.material);
+      node.raycast=()=>null;
+      node.renderOrder=18;
+    });
+    return cloned;
+  },[part.scene,displayStyle,highlight]);
   useEffect(()=>()=>{
-    if(displayStyle==='shaded'&&!preview&&!highlight&&!selected)return;
+    if(displayStyle==='shaded'&&!preview&&!selected)return;
     object.traverse(node=>{
       if(!(node instanceof THREE.Mesh))return;
       for(const material of Array.isArray(node.material)?node.material:[node.material])
         material.dispose();
     });
-  },[object,displayStyle,preview,highlight,selected]);
+  },[object,displayStyle,preview,selected]);
+  useEffect(()=>()=>{
+    hoverObject?.traverse(node=>{
+      if(!(node instanceof THREE.Mesh))return;
+      for(const material of Array.isArray(node.material)?node.material:[node.material])
+        material.dispose();
+    });
+  },[hoverObject]);
 
   const scale:[number,number,number]=[
     model.scale[0]*GLTF_METRES_TO_MM,
@@ -65,6 +91,8 @@ function PartMesh({ part, model, preview = false, warning = false, highlight = f
     rotation={[model.rotationDeg[0]*RAD,-model.rotationDeg[2]*RAD,
       model.rotationDeg[1]*RAD]}>
     <primitive object={object} scale={scale}/>
+    {highlight&&hoverObject&&<primitive object={hoverObject}
+      scale={[scale[0]*1.001,scale[1]*1.001,scale[2]*1.001]}/>}
   </group>;
 }
 
