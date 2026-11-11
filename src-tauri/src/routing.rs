@@ -1852,24 +1852,24 @@ mod tests{
             Box3{min:[5.08,1.62,-7.62],max:[16.0,10.01,-7.62]},
             Box3{min:[-25.0,0.0,-25.0],max:[25.0,0.0,25.0]},
         ];
-        for x in -16..=16{
-            for z in -20..=20{
+        for x in -16_i32..=16_i32{
+            for z in -20_i32..=20_i32{
                 if (x+3*z).rem_euclid(11)!=0{continue}
                 let xx=x as f64*2.54;
                 let zz=z as f64*2.54;
                 let y=if z%2==0{-1.8}else{2.4};
-                boxes.push(Box3{min:[xx-.41,y,zz-.51],
-                    max:[xx+.41,y+.85,zz+.51]});
+                boxes.push(Box3{min:[xx-0.41,y,zz-0.51],
+                    max:[xx+0.41,y+0.85,zz+0.51]});
             }
         }
         let indexed=ObstacleGrid::new(&boxes);
         for x in -20..=20{
             for z in (-24..=24).step_by(3){
-                for y in [-2.2,-1.66,-1.27,.06,.45,3.0]{
+                for y in [-2.2,-1.66,-1.27,0.06,0.45,3.0]{
                     let a=[x as f64*2.54,y,z as f64*2.54];
                     for b in [[a[0]+17.78,y,a[2]],
                         [a[0],y,a[2]-27.94],[a[0],y+3.5,a[2]]]{
-                        for radius in [.12,.39,.82]{
+                        for radius in [0.12,0.39,0.82]{
                             assert_eq!(boxes.intersects(a,b,radius),
                                 indexed.intersects(a,b,radius),
                                 "index differs from exact scan for {a:?} -> {b:?}");
