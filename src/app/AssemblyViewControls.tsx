@@ -15,6 +15,7 @@ const LABELS: Record<AssemblyLayer,string>={
   copper:'Copper pads and edge fingers',
   solder:'Solder joints and fillets',
   grid:'Grid',
+  holes:'Holes (physical / dot grid)',
 };
 const STYLES:Record<AssemblyDisplayStyle,string>={
   shaded:'Shaded',
