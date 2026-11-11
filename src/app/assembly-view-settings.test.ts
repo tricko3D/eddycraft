@@ -8,7 +8,7 @@ import {
 describe('3D viewport visibility and shading preferences',()=>{
   it('defaults footprint solder side on and component side off, with shaded rendering',()=>{
     expect(ASSEMBLY_LAYERS).toEqual([
-      'footprintComponentSide','footprintSolderSide','components','wires','airwires','board','copper','solder','grid',
+      'footprintComponentSide','footprintSolderSide','components','wires','airwires','board','copper','solder','grid','holes',
     ]);
     expect(DISPLAY_STYLES).toEqual([
       'shaded','unshaded','wireframe','transparent-edges',
@@ -21,7 +21,7 @@ describe('3D viewport visibility and shading preferences',()=>{
     const both=toggleAssemblyLayer(DEFAULT_ASSEMBLY_VIEW,'footprintComponentSide');
     expect(both.visibility).toEqual({
       footprintComponentSide:true,footprintSolderSide:true,
-      components:true,wires:true,airwires:true,board:true,copper:true,solder:true,grid:true,
+      components:true,wires:true,airwires:true,board:true,copper:true,solder:true,grid:true,holes:true,
     });
     const hiddenSolder=toggleAssemblyLayer(both,'footprintSolderSide');
     expect(hiddenSolder.visibility.footprintComponentSide).toBe(true);
@@ -79,13 +79,13 @@ describe('3D viewport visibility and shading preferences',()=>{
     expect(partial.projection).toBe('perspective');
     expect(partial.visibility).toEqual({
       footprintComponentSide:false,footprintSolderSide:false,
-      components:true,wires:true,airwires:true,board:true,copper:true,solder:true,grid:true,
+      components:true,wires:true,airwires:true,board:true,copper:true,solder:true,grid:true,holes:true,
     });
     expect(parseAssemblyViewSettings({
       style:'shaded',visibility:{footprints:false},
     }).visibility).toEqual({
       footprintComponentSide:false,footprintSolderSide:false,
-      components:true,wires:true,airwires:true,board:true,copper:true,solder:true,grid:true,
+      components:true,wires:true,airwires:true,board:true,copper:true,solder:true,grid:true,holes:true,
     });
     // The old single Footprints preference migrates onto the solder side.
     const migrated=parseAssemblyViewSettings({
