@@ -38,9 +38,9 @@ function RoutingSearchProgress({progress,compact=false}:{
     </>}
   </div>;
 }
-export function RoutingManagerPanel({settings,onChange,onGenerate,busy,onCancel,nets,
+export function RoutingManagerPanel({settings,onChange,onGenerate,busy,onCancel,onBenchmarkInput,nets,
   cacheMessage,missingModelCount,progress}:{settings:RouteSettings;onChange:(next:RouteSettings)=>void;
-    onGenerate:()=>void;busy:boolean;onCancel:()=>void;
+    onGenerate:()=>void;busy:boolean;onCancel:()=>void;onBenchmarkInput:()=>void;
     nets:readonly string[];cacheMessage:string|null;missingModelCount:number;
     progress:RouteProgress|null}){
   const [constraints,setConstraints]=useState(false);
@@ -134,6 +134,11 @@ export function RoutingManagerPanel({settings,onChange,onGenerate,busy,onCancel,
           disabled={settings.scope==='selected'&&!settings.selectedNet}>
           <Route size={15}/> Generate solutions
         </button>}
+        <button type="button" className="route-diagnostics-action"
+          onClick={onBenchmarkInput}
+          disabled={busy||(settings.scope==='selected'&&!settings.selectedNet)}>
+          Copy benchmark input
+        </button>
       </div>
     </div>
   </aside>;
