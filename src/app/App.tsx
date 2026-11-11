@@ -1574,7 +1574,7 @@ export function App() {
         if(generation!==routeGenerationRef.current)return;
         const accepted=output.candidates.map(ingest).filter(Boolean);
         const safetyReason=output.candidates.length&&!accepted.length
-          ?'Rust produced '+output.candidates.length+' plans, but the editor rejected all wires.'+
+          ?'Rust produced '+output.candidates.length+' plans, but none provided a validated electrical improvement.'+
             (rejectedExamples.length?' First failure: '+rejectedExamples[0]:'')
           :null;
         setRouteRun(previous=>({
