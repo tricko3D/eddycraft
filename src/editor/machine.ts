@@ -73,13 +73,13 @@ export function decideEditorCommand(context: ModeContext, command: EditorCommand
     return mode==='idle'
       ? {kind:'allow'} : {kind:'reject',reason:lockedMode};
 
-  if(command==='rename-board')
+  if(command==='rename-board'||command==='modify-board')
     return mode==='idle'||mode==='board-join'
       ?{kind:'allow'}:{kind:'reject',reason:lockedMode};
 
   if (command === 'begin-browser-drag' || command==='place-selected' ||
       command==='change-lock' || command==='assign-board' ||
-      command==='rename' || command==='modify-board')
+      command==='rename')
     return mode==='idle'
       ? {kind:'allow'} : {kind:'reject',reason:lockedMode};
   if(command==='transform-selected')
