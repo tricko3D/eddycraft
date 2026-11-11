@@ -51,7 +51,7 @@ describe('opposite-face footprint silkscreen',()=>{
     expect(labels.some(p=>p.role==='reference'&&p.text==='U2')).toBe(true);
     expect(labels.some(p=>p.role==='value'&&p.text==='TMC2209_L')).toBe(true);
     expect(labels.filter(p=>p.role==='net').map(p=>p.text))
-      .toEqual(['/L_EN','GND','+3.3V','/L_STEP']);
+      .toEqual(['L_EN','GND','+3.3V','L_STEP']);
     expect(labels.some(p=>p.text.includes('unconnected'))).toBe(false);
     // Labels beside pads, never printed inside a hole or solder mound.
     const pad1Number=labels.find(p=>p.role==='number'&&p.text==='1')!;
