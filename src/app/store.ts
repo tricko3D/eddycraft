@@ -17,6 +17,7 @@ import {componentBoardOwner,normalizeBoardOwnership} from '../domain/document/bo
 import {canMoveSelection} from '../editor/selection-policy';
 import {selectTarget} from '../editor/selection';
 import {preservesWiredBoards} from '../domain/wire-board-invariants';
+import {replaceBoardDefinition} from '../domain/board-replacement';
 import {electricalForProject} from '../domain/electrical';
 import {connectToHole,joinOpenWireEnds,detachConnectedEnd,anchorForHole,anchorPoint} from '../wiring/engine/connections';
 import {isRoutableKiCadNet} from '../domain/kicad-nets';
@@ -1320,40 +1321,26 @@ export const useEditor = create<EditorState>((set, get) => ({
     const decision=editorDecision(state,'modify-board');
     if(decision.kind==='reject'){set({notice:decision.reason});return false;}
     const current=state.document;
-    if(assemblyBoards(current).some(item=>item.joinedTo?.boardId===assemblyBoards(current)[0].id))
-      return false;
-    // Wires rely on drilled-hole references: do not silently move or destroy
-    // a connection when the replacement substrate has fewer holes.
     const primaryId=assemblyBoards(current)[0].id;
-    const primaryWires=current.wires.filter(w=>
-      w.start.boardId===primaryId||
-      (w.end.kind==='connected'&&w.end.anchor.boardId===primaryId));
-    if(primaryWires.length &&
-      (board.columns!==current.board.columns||board.rows!==current.board.rows||
-        board.pitchMm!==current.board.pitchMm||board.thicknessMm!==current.board.thicknessMm||
-        board.holeRadiusMm!==current.board.holeRadiusMm))return false;
-    if(primaryWires.some(w=>
-      (w.start.boardId===primaryId &&
-        !boardHasHole(board,w.start.hole.column,w.start.hole.row)) ||
-      (w.end.kind==='connected'&&w.end.anchor.boardId===primaryId&&
-        !boardHasHole(board,w.end.anchor.hole.column,w.end.anchor.hole.row))))return false;
-    const placements=(current.placements??[]).map(p=>{
-      if(p.boardId&&p.boardId!==PRIMARY_BOARD_ID)return p;
-      if(boardHasHole(board,p.anchorHole.column,p.anchorHole.row)) return p;
-      // Retain the real-world X/Z staging position when a board shrinks.
-      const [x,,z]=holePosition(current.board,p.anchorHole);
-      return {...p,freePositionMm:p.freePositionMm??[x,z] as [number,number],
-        anchorHole:{column:Math.max(0,Math.min(board.columns-1,p.anchorHole.column)),
-          row:Math.max(0,Math.min(board.rows-1,p.anchorHole.row))}};
-    });
-    const updatedBoards=reflowFloatingBoards(assemblyBoards(current).map((item,index)=>
-      index===0?{...item,definition:board}:item));
-    if(!preservesWiredBoards(current,updatedBoards))return false;
-    set({...pushDocument(state,{...current,board,boardInstances:updatedBoards,placements}),
-      autoPlacementIssues:[],placementGesture:null,wireHandleDragging:false,activeWireId:null,
+    if(assemblyBoards(current).some(item=>item.joinedTo?.boardId===primaryId)){
+      set({notice:'Separate joined boards before changing their type.'});
+      return false;
+    }
+    const result=replaceBoardDefinition(current,primaryId,board);
+    if(!result)return false;
+    const removed=result.removedWires;
+    const outside=result.outsideComponents;
+    set({...pushDocument(state,result.document),
+      autoPlacementIssues:[],placementGesture:null,wireHandleDragging:false,
+      activeWireId:null,selectedWireId:null,selectedWireSegmentIndex:null,
+      selectedWireSegmentIndices:[],selectedWireVertexIndices:[],
+      selectedWireVertexIndex:null,selectedWholeWire:false,
       assemblyFrameRevision:state.assemblyFrameRevision+1,
       selectedHole:null,hoveredHole:null,tool:'select',
-      notice:'Board changed. Review placed components and existing wiring for physical fit.'});
+      notice:'Board changed.'+
+        (removed?` ${removed} invalid wire${removed===1?'':'s'} removed.`:'')+
+        (outside?` ${outside} component${outside===1?' remains':'s remain'} outside the new board.`:''),
+    });
     return true;
   },
   addBoard:(definition)=>{
@@ -1379,21 +1366,26 @@ export const useEditor = create<EditorState>((set, get) => ({
     const current=assemblyBoards(state.document);
     const target=current.find(item=>item.id===id);
     if(!target)return false;
-    if(target.joinedTo||current.some(item=>item.joinedTo?.boardId===id))return false;
-    if(id===PRIMARY_BOARD_ID||id===current[0].id)return state.changeBoard(definition);
-    // Secondary board substitutions must not invalidate a placed component's
-    // local anchor without review; reject shrinking such occupied boards.
-    if((state.document.placements??[]).some(p=>p.boardId===id&&
-      !boardHasHole(definition,p.anchorHole.column,p.anchorHole.row)))return false;
-    const updated=reflowFloatingBoards(current.map(item=>
-      item.id===id?{...item,definition,joinedTo:undefined}:item));
-    if(!preservesWiredBoards(state.document,updated)){
-      set({notice:'Cannot change a board while soldered wiring would move or become invalid.'});
+    if(target.joinedTo||current.some(item=>item.joinedTo?.boardId===id)){
+      set({notice:'Separate joined boards before changing their type.'});
       return false;
     }
-    set({...pushDocument(state,{...state.document,boardInstances:updated}),
+    if(id===PRIMARY_BOARD_ID||id===current[0].id)return state.changeBoard(definition);
+    const result=replaceBoardDefinition(state.document,id,definition);
+    if(!result)return false;
+    const removed=result.removedWires;
+    const outside=result.outsideComponents;
+    set({...pushDocument(state,result.document),
       assemblyFrameRevision:state.assemblyFrameRevision+1,
-      pendingEdgeJoin:null,notice:null});
+      pendingEdgeJoin:null,placementGesture:null,
+      activeWireId:null,wireHandleDragging:false,
+      selectedWireId:null,selectedWireSegmentIndex:null,
+      selectedWireSegmentIndices:[],selectedWireVertexIndices:[],
+      selectedWireVertexIndex:null,selectedWholeWire:false,
+      notice:'Board changed.'+
+        (removed?` ${removed} invalid wire${removed===1?'':'s'} removed.`:'')+
+        (outside?` ${outside} component${outside===1?' remains':'s remain'} outside the new board.`:''),
+    });
     return true;
   },
   rotateBoard:(id)=>{
