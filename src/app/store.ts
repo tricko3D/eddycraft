@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import {
-  createDocument, holePosition, DEFAULT_WIRE_DIAMETER,
+  createDocument, DEFAULT_WIRE_DIAMETER,
   assemblyBoards, PRIMARY_BOARD_ID,
   type BoardDefinition, type BoardEdge, type BoardHole, type ProjectDocument, type ElectricalJunction, type WirePath, type KiCadImport, type MissingFootprint, type PhysicalFootprint, type ComponentPlacement,
 } from '../domain/document';
