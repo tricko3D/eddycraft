@@ -15,7 +15,7 @@ pbpaste | npm run benchmark:route -- - --seconds 90
 You can also save the input for repeating exactly the same test without opening ProtoCAD again:
 
 ```bash
-pbpaste > .verification/route-input.json
+mkdir -p .verification && pbpaste > .verification/route-input.json
 npm run benchmark:route -- .verification/route-input.json --seconds 90
 ```
 
