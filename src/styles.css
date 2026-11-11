@@ -1687,3 +1687,5 @@ button.component-lock-icon:focus-visible {outline:2px solid #3478e8;outline-offs
   transform:translateY(-50%);max-width:30vw;text-align:right;white-space:nowrap;
   overflow:hidden;text-overflow:ellipsis;font-size:11px;color:#627187;pointer-events:none;}
 .app-header-macos .window-controls{display:none;}
+
+.app-header-macos .macos-title-logo{display:flex;align-items:center;gap:7px;}
