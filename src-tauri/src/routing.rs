@@ -41,6 +41,8 @@ pub struct RoutingCache {
     pub key:String,
     pub candidates:Vec<Candidate>,
     pub reason:Option<String>,
+    #[serde(default)]
+    pub attempts:u64,
 }
 pub fn solve(input:Request,app:Option<AppHandle>,token:Arc<AtomicU64>,run_id:u64)->ResultSet {
     let request_id=input.request_id;
@@ -71,11 +73,11 @@ pub fn cancel_autorouter(runtime:tauri::State<'_,RoutingRuntime>){
 }
 #[tauri::command]
 pub fn routing_cache_save(runtime:tauri::State<'_,RoutingRuntime>,
-    key:String,candidates:Vec<Candidate>,reason:Option<String>)->Result<(),String>{
+    key:String,candidates:Vec<Candidate>,reason:Option<String>,attempts:u64)->Result<(),String>{
     let file=runtime.file_path();
     let temporary=file.with_extension("writing");
     let data=RoutingCache{
-        key,candidates:candidates.into_iter().take(10).collect(),reason,
+        key,candidates:candidates.into_iter().take(10).collect(),reason,attempts,
     };
     let result=(||{
         let output=fs::File::create(&temporary).map_err(|e|e.to_string())?;

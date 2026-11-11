@@ -111,6 +111,9 @@ fn flat_default() -> f64 {
 #[serde(rename_all = "camelCase")]
 pub struct Request {
     pub request_id: u64,
+    /// Continue exploration with a new range of topology seeds.
+    #[serde(default)]
+    pub iteration_offset: u64,
     pub boards: Vec<Board>,
     pub nets: Vec<Net>,
     pub existing_wires: Vec<Wire>,

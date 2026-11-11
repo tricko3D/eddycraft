@@ -319,7 +319,7 @@ pub fn solve(
                 }
                 let input=&worker_input;
                 let mut grid=Grid::new(input).unwrap();let mut memory=SearchMemory::new(&grid);
-                let mut history=vec![0.;grid.len()];let mut routes=Vec::<Routed>::new();let mut iteration=0u64;
+                let mut history=vec![0.;grid.len()];let mut routes=Vec::<Routed>::new();let mut iteration=input.iteration_offset;
                 while token.load(AO::Relaxed)==run_id&&Instant::now()<deadline {
                     let elapsed=start.elapsed().as_secs_f64();let(levels,end)=stage(elapsed,budget,input.settings.flat_search_effort,max_levels);
                     // Diversified restarts revisit flat arrangements after expansion.
@@ -453,6 +453,7 @@ mod tests {
     fn fixture() -> Request {
         Request {
             request_id: 1,
+            iteration_offset: 0,
             boards: vec![Board {
                 id: "b".into(),
                 columns: 10,
@@ -486,6 +487,24 @@ mod tests {
             },
         }
     }
+    #[test]
+    fn continuation_cursor_defaults_to_zero() {
+        let mut json = serde_json::to_value(fixture()).unwrap();
+        json.as_object_mut().unwrap().remove("iterationOffset");
+        let request: Request = serde_json::from_value(json).unwrap();
+        assert_eq!(request.iteration_offset, 0);
+    }
+
+    #[test]
+    fn continuation_cursor_round_trips() {
+        let mut request = fixture();
+        request.iteration_offset = 17;
+        let encoded = serde_json::to_value(&request).unwrap();
+        assert_eq!(encoded["iterationOffset"], 17);
+        let decoded: Request = serde_json::from_value(encoded).unwrap();
+        assert_eq!(decoded.iteration_offset, 17);
+    }
+
     fn a(x: usize, z: usize) -> Anchor {
         Anchor {
             board_id: "b".into(),

@@ -154,16 +154,22 @@ export function RoutingManagerPanel({settings,onChange,onGenerate,busy,onCancel,
 }
 
 export function RoutingResultsPanel({candidates,selectedId,appliedId,onSelect,onDelete,
-  onApply,onGenerate,busy,reason,progress}:{candidates:readonly RouteCandidate[];
+  onApply,onGenerate,onAddBudget,canAddBudget,budgetSeconds,busy,reason,progress}:{candidates:readonly RouteCandidate[];
     selectedId:string|null;appliedId:string|null;onSelect:(id:string)=>void;
     onDelete:(id:string)=>void;onApply:()=>void;onGenerate:()=>void;
+    onAddBudget:()=>void;canAddBudget:boolean;budgetSeconds:number;
     busy:boolean;reason:string|null;progress:RouteProgress|null}){
   const selected=useMemo(()=>candidates.find(x=>x.id===selectedId),[candidates,selectedId]);
   return <aside className="inspector-panel routing-results-panel" aria-label="Routing results">
-    <div className="panel-heading"><span>ROUTING RESULTS</span>
-      <button type="button" className="tiny-icon" title="Regenerate alternatives"
-        aria-label="Regenerate alternatives" onClick={onGenerate} disabled={busy}>
-        <RefreshCw size={15}/></button>
+    <div className="panel-heading route-results-heading"><span>ROUTING RESULTS</span>
+      <div className="route-results-heading-actions">
+        <button type="button" className="route-add-budget"
+          title={`Continue exploring new routes for another ${budgetSeconds} seconds, retaining results`}
+          onClick={onAddBudget} disabled={busy||!canAddBudget}>Add more budget</button>
+        <button type="button" className="tiny-icon" title="Regenerate alternatives"
+          aria-label="Regenerate alternatives" onClick={onGenerate} disabled={busy}>
+          <RefreshCw size={15}/></button>
+      </div>
     </div>
     <div className="inspector-scroll routing-results-scroll">
       {busy&&<RoutingSearchProgress progress={progress}/>}
