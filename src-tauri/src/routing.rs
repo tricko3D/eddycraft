@@ -630,7 +630,151 @@ fn pairs(net:&Net,parents:&[usize])->Vec<(usize,usize,Anchor,Anchor,f64)>{
     }
     result
 }
+
+/** Plan low-level corridor demand for *every* net before placing a conductor.
+ * This pass treats other generated nets as soft occupancy, while fixed wires
+ * and component/board geometry remain hard constraints. The conflict count
+ * helps give scarce corridors to the least flexible net first.
+ */
+fn global_corridor_priorities(input:&Request,seed:u64)->Vec<f64>{
+    let mut representatives:Vec<Option<Wire>>=Vec::new();
+    let mut possibilities=Vec::new();
+    for (n,net) in input.nets.iter().enumerate(){
+        let parents=(0..net.groups.len()).collect::<Vec<_>>();
+        let mut edges=pairs(net,&parents);
+        edges.sort_by(|a,b|{
+            let distance=|v:&(usize,usize,Anchor,Anchor,f64)|{
+                match (anchor_point(&input.boards,&v.2),anchor_point(&input.boards,&v.3)){
+                    (Some(x),Some(y))=>(x[0]-y[0]).abs()+(x[2]-y[2]).abs(),
+                    _=>f64::INFINITY,
+                }
+            };
+            distance(a).total_cmp(&distance(b))
+        });
+        let mut count=0usize;
+        let mut example=None;
+        // Cap fixed-geometry probes. The global planning pass must never
+        // consume most of a 90-second interactive search.
+        for (index,(_,_,a,b,_)) in edges.iter().take(3).enumerate(){
+            for direction in 0..2 {
+                let id=format!("preflight-{n}-{index}-{direction}");
+                if let Some(w)=direct_at_level(&input.boards,&input.obstacles,
+                    &input.existing_wires,&input.settings,a,b,
+                    seed+direction,&id,0){
+                    count+=1;
+                    if example.is_none(){example=Some(w)}
+                }
+            }
+        }
+        representatives.push(example);
+        possibilities.push(count);
+    }
+    let mut conflicts=vec![0usize;input.nets.len()];
+    for a in 0..representatives.len(){
+        let Some(first)=&representatives[a] else{continue};
+        for b in a+1..representatives.len(){
+            let Some(second)=&representatives[b] else{continue};
+            // Overlaps are allowed in this *provisional* pass only.
+            if !full_valid(&input.boards,&input.obstacles,
+                std::slice::from_ref(first),second,input.settings.clearance_mm)
+                || first.anchors().iter().any(|x|
+                    second.anchors().iter().any(|y|anchor_eq(x,y))){
+                conflicts[a]+=1;conflicts[b]+=1;
+            }
+        }
+    }
+    possibilities.iter().enumerate().map(|(n,&count)|{
+        // Zero simple candidates means this net needs an expensive contour,
+        // not permission to starve every cheap, already feasible connection.
+        let scarcity=if count==0{12.}else{count as f64};
+        let jitter=((seed.wrapping_mul(6364136223846793005)
+            .wrapping_add(n as u64*1442695040888963407))%97) as f64/970.;
+        scarcity*20.-conflicts[n] as f64*3.+jitter
+    }).collect()
+}
+
+/** Replace an actual obstructing *generated* route. User-authored wires are
+ * never removed. A trial first reserves the previously blocked connection,
+ * then re-solves the displaced connection and accepts only a better, fully
+ * legalized candidate. One obstruction trial is intentionally bounded.
+ */
+fn repair_generated_blockers(input:&Request,shared:&Shared,seed:u64,base:Plan)->Plan{
+    let mut best=base;
+    // Run no more than six local repair attempts per search history.
+    let mut attempted=0usize;
+    for (n,net) in input.nets.iter().enumerate(){
+        if !shared.active()||attempted>=6||best.remaining==0{break}
+        let mut parents=(0..net.groups.len()).collect::<Vec<_>>();
+        let root=|p:&[usize],mut i:usize|{
+            while p[i]!=i{i=p[i]};i
+        };
+        for route in best.wires.iter().filter(|r|r.net==n){
+            let hits=net.groups.iter().enumerate().filter_map(|(i,g)|
+                g.iter().any(|a|route.wire.anchors().iter()
+                    .any(|b|anchor_eq(a,b))).then_some(i)).collect::<Vec<_>>();
+            if let Some(&first)=hits.first(){
+                let a=root(&parents,first);
+                for &other in hits.iter().skip(1){
+                    let b=root(&parents,other);parents[b]=a;
+                }
+            }
+        }
+        let mut missing=pairs(net,&parents);
+        missing.sort_by(|a,b|{
+            let distance=|v:&(usize,usize,Anchor,Anchor,f64)|{
+                match (anchor_point(&input.boards,&v.2),anchor_point(&input.boards,&v.3)){
+                    (Some(x),Some(y))=>d(x,y),_=>f64::INFINITY,
+                }
+            };
+            distance(a).total_cmp(&distance(b))
+        });
+        for (_,_,from,to,_) in missing.iter().take(4){
+            if !shared.active()||attempted>=6{break}
+            // Only investigate a real blocked, fixed-geometry-feasible path.
+            let id=format!("repair-{seed}-{n}-{attempted}");
+            if direct_at_level(&input.boards,&input.obstacles,
+                &input.existing_wires,&input.settings,from,to,seed,&id,0).is_none(){
+                continue
+            }
+            let mut blockers=(0..best.wires.len()).collect::<Vec<_>>();
+            // Try the generated routes closest to either endpoint first.
+            blockers.sort_by(|&a,&b|{
+                let near=|i:usize|{
+                    let w=&best.wires[i].wire;
+                    let p=anchor_point(&input.boards,from).unwrap_or([0.;3]);
+                    let q=anchor_point(&input.boards,to).unwrap_or([0.;3]);
+                    w.points.iter().map(|&v|d(v,p).min(d(v,q)))
+                        .fold(f64::INFINITY,f64::min)
+                };
+                near(a).total_cmp(&near(b))
+            });
+            for blocker in blockers.into_iter().take(12){
+                if !shared.active()||attempted>=6{break}
+                let mut keep=best.wires.clone();
+                keep.remove(blocker);
+                let mut occupied=input.existing_wires.clone();
+                occupied.extend(keep.iter().map(|r|r.wire.clone()));
+                let Some(replacement)=direct_at_level(&input.boards,&input.obstacles,
+                    &occupied,&input.settings,from,to,
+                    seed+attempted as u64,&id,0) else {continue};
+                // From here the reserved route is guaranteed to have been
+                // checked against *all* retained geometry, not just the blocker.
+                keep.push(Routed{net:n,wire:replacement});
+                attempted+=1;
+                let trial=connect(input,seed+attempted as u64+31,shared,&keep);
+                if trial.remaining<best.remaining||
+                    (trial.remaining==best.remaining&&trial.score<best.score){
+                    best=trial;
+                    break
+                }
+            }
+        }
+    }
+    best
+}
+
 fn connect(input:&Request,seed:u64,shared:&Shared,initial:&[Routed])->Plan{
+    let corridor_priority=global_corridor_priorities(input,seed);
     let mut added=initial.to_vec();
     let mut occupied=input.existing_wires.clone();
     occupied.extend(added.iter().map(|r|r.wire.clone()));
@@ -667,9 +811,10 @@ fn connect(input:&Request,seed:u64,shared:&Shared,initial:&[Routed])->Plan{
             // Different seed strategies explore difficult-first, nearest-first,
             // and long-connection-first priority without a fixed MST order.
             let distance=choices.first().map(|x|x.4).unwrap_or(f64::INFINITY);
-            let rank=match seed%4 {
-                0=> -(density as f64)*20.-distance,
-                1=>distance,2=>-distance,_=>distance+density as f64*3.,
+            let rank=corridor_priority[n]+match seed%4 {
+                0=>-(density as f64)*0.8-distance*0.02,
+                1=>distance*0.03,2=>-distance*0.03,
+                _=>density as f64*0.3,
             };
             options.push((rank,n,choices));
         }
@@ -802,6 +947,8 @@ pub fn solve(input:Request,app:AppHandle,token:Arc<AtomicU64>,run_id:u64)->Resul
                         recombine(request,seed,&shared)
                     }else{Vec::new()};
                     let p=connect(request,seed,&shared,&inherited);
+                    // Bounded physical rip-up of *generated* wires, not manual work.
+                    let p=repair_generated_blockers(request,&shared,seed,p);
                     offer(&shared,p,seed);
                     if seed%8==0{shared.progress("validating",0,None);}
                 }
