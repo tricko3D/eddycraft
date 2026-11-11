@@ -164,7 +164,8 @@ struct Plan{wires:Vec<Routed>,remaining:usize,score:f64,stats:Stats,signature:St
     peak_level:usize,raised_distance:f64,raised_segments:usize}
 #[derive(Clone)]
 struct Shared{
-    top:Arc<Mutex<Vec<Plan>>>,attempts:Arc<AtomicU64>,nodes:Arc<AtomicU64>,
+    top:Arc<Mutex<Vec<Plan>>>,attempts:Arc<AtomicU64>,completed:Arc<AtomicU64>,
+    nodes:Arc<AtomicU64>,
     route_probes:Arc<AtomicU64>,
     ripup_attempts:Arc<AtomicU64>,ripup_successes:Arc<AtomicU64>,
     priorities:Arc<Vec<f64>>,provisional_conflicts:usize,
@@ -187,7 +188,7 @@ impl Shared{
         let best=self.top.lock().map(|g|g.len()).unwrap_or_default();
         if let Some(app)=&self.app{let _=app.emit("routing:native-progress",ProgressEvent{
             request_id:self.request_id,progress:Progress{
-                phase,completed_attempts:self.attempts.load(Ordering::Relaxed),
+                phase,completed_attempts:self.completed.load(Ordering::Relaxed),
                 total_attempts:0,current_link:link,total_links:self.requested,
                 net_id:net.map(str::to_owned),candidates_found:best,
                 expanded_nodes:self.nodes.load(Ordering::Relaxed),
@@ -369,6 +370,19 @@ fn full_valid(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],w:&Wire,
     if d(w.points[0],a)>EPS||d(*w.points.last().unwrap(),b)>EPS{return false}
     if end.face!=w.start.face{return false}
     for (i,p) in w.points.windows(2).enumerate(){
+        // The editor rejects an immediate reversal along the same axis.
+        // Reject it here as well so Rust never offers a self-overlapping
+        // conductor simply because its non-adjacent checks pass.
+        if i>0{
+            if let Some(direction)=axis(p[0],p[1]){
+                let before=w.points[i-1];
+                if (0..3).all(|k|k==direction||(before[k]-p[0][k]).abs()<EPS)
+                    && (p[0][direction]-before[direction])*
+                       (p[1][direction]-p[0][direction]) < -EPS{
+                    return false
+                }
+            }
+        }
         // An explicit solder bridge can descend at a drilled intermediate
         // pad before making its last adjacent-pad surface connection.
         // Never treat any undeclared mid-wire descent as a terminal.
@@ -1242,6 +1256,7 @@ pub fn solve(input:Request,app:Option<AppHandle>,token:Arc<AtomicU64>,run_id:u64
         input.settings.flat_search_effort.clamp(10.,90.)/100.) as u64;
     let shared=Shared{
         top:Arc::new(Mutex::new(Vec::new())),attempts:Arc::new(AtomicU64::new(0)),
+        completed:Arc::new(AtomicU64::new(0)),
         nodes:Arc::new(AtomicU64::new(0)),route_probes:Arc::new(AtomicU64::new(0)),
         last_emit:Arc::new(AtomicU64::new(0)),
         ripup_attempts:Arc::new(AtomicU64::new(0)),
@@ -1282,7 +1297,8 @@ pub fn solve(input:Request,app:Option<AppHandle>,token:Arc<AtomicU64>,run_id:u64
                     let p=repair_generated_blockers(&local,&shared,seed,p);
                     accumulate_negotiated_history(&local,&shared,&p);
                     offer(&shared,p,seed);
-                    if seed%8==0{shared.progress("validating",0,None);}
+                    shared.completed.fetch_add(1,Ordering::Relaxed);
+                    if seed%8==0{shared.progress("searching",0,None);}
                 }
             });
         }
@@ -1294,7 +1310,7 @@ pub fn solve(input:Request,app:Option<AppHandle>,token:Arc<AtomicU64>,run_id:u64
     let complete=top.first().is_some_and(|p|p.remaining==0);
     ResultSet{
         candidates,missing_contacts:vec![],
-        limited:!complete,attempts:shared.attempts.load(Ordering::Relaxed),
+        limited:!complete,attempts:shared.completed.load(Ordering::Relaxed),
         expanded_nodes:shared.nodes.load(Ordering::Relaxed),
         route_probes:shared.route_probes.load(Ordering::Relaxed),
         ripup_attempts:shared.ripup_attempts.load(Ordering::Relaxed),
