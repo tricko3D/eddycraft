@@ -76,6 +76,11 @@ fn run() -> Result<(),String> {
         "bestScore":best.map(|v|v.score),
         "bestStats":best.map(|v|&v.stats),
         "bestWireCount":best.map(|v|v.wires.len()),
+        "bestCandidate":best,
+        "alternativeSummaries":result.candidates.iter().map(|c|json!({
+            "id":c.id,"stats":c.stats,"wireCount":c.wires.len(),
+            "unroutedNets":c.unrouted_nets,
+        })).collect::<Vec<_>>(),
         "remainingNets":best.map(|v|&v.unrouted_nets),
         "complete":unresolved==0&&requested>0,
         "baseline36of43Delta":if requested==43{Some(connected as i64-36)}else{None},
