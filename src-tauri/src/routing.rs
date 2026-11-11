@@ -463,7 +463,7 @@ fn wire_length(w:&Wire)->f64{
 }
 fn dogleg_at_level(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
     settings:&Settings,from:&Anchor,to:&Anchor,seed:u64,id:&str,
-    level:usize)->Option<Wire>{
+    level:usize,max_detour_steps:usize)->Option<Wire>{
     if level>=available_levels(settings){return None}
     let mut best:Option<(f64,Wire)>=None;
     for face in faces(settings,seed){
@@ -475,7 +475,7 @@ fn dogleg_at_level(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
             .fold(f64::INFINITY,f64::min).max(0.5);
         // Flat detours are not rejected by an arbitrary local length ratio.
         let mut routes:Vec<Vec<P>>=Vec::new();
-        for step in 1..=5{
+        for step in 1..=max_detour_steps{
             let offset=step as f64*pitch;
             for dir in [-1.,1.]{
                 for center in [sa[0],sb[0]]{
@@ -615,17 +615,19 @@ fn maze(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
 }
 fn preferred_flat_route(boards:&[Board],obstacles:&[Box3],
     occupied:&[Wire],settings:&Settings,from:&Anchor,to:&Anchor,
-    seed:u64,id:&str)->Option<Wire>{
+    seed:u64,id:&str,max_detour_steps:usize)->Option<Wire>{
     direct_at_level(boards,obstacles,occupied,settings,from,to,seed,id,0)
         .or_else(||dogleg_at_level(boards,obstacles,occupied,
-            settings,from,to,seed,id,0))
+            settings,from,to,seed,id,0,max_detour_steps))
 }
 /// Cheap global-sweep probe: test uncomplicated paths without entering A*.
 /// Running it across every net first avoids exhausting the search budget on
 /// 24 unrouteable near-neighbor pairs while missing a trivial later pair.
 fn quick_route(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
     settings:&Settings,from:&Anchor,to:&Anchor,seed:u64,id:&str)->Option<Wire>{
-    preferred_flat_route(boards,obstacles,occupied,settings,from,to,seed,id)
+    // Quick sweep tries nearby 1-2-pitch detours; the deep search retains
+    // the full five-pitch contour and A* fallback.
+    preferred_flat_route(boards,obstacles,occupied,settings,from,to,seed,id,2)
         .or_else(||(1..available_levels(settings)).find_map(|level|
             direct_at_level(boards,obstacles,occupied,settings,
                 from,to,seed,id,level)))
@@ -635,7 +637,7 @@ fn route_one(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
     shared:&Shared)->Option<Wire>{
     // Do not climb over an obstacle before trying to bend around it:
     // level-0 direct, level-0 Z/dogleg, planar A*, then elevated routing.
-    preferred_flat_route(boards,obstacles,occupied,settings,from,to,seed,id)
+    preferred_flat_route(boards,obstacles,occupied,settings,from,to,seed,id,5)
         .or_else(||maze(boards,obstacles,occupied,
             settings,from,to,seed,id,shared,1))
         .or_else(||(1..available_levels(settings)).find_map(|level|
