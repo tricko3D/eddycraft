@@ -1,4 +1,5 @@
 import type {ExposedWireInterval,PhysicalWire} from '../model/wire';
+import type {Vec3} from '../../domain/geometry';
 
 /** Integer/finite/bounded stripping coordinates are mandatory for loaded files. */
 const clamp=(t:number)=>Number.isFinite(t)?Math.max(0,Math.min(1,t)):0;
@@ -52,4 +53,41 @@ export function toggleExposedSpan(wire:PhysicalWire,segmentIndex:number,
   }):[...current,{segmentIndex,startT:a,endT:b}];
   return {...wire,construction:'insulated',
     exposedIntervals:merge([...untouched,...updated])};
+}
+
+/** Rendering spans retain their original segment index so selection, scissors,
+ * and strip clicks still operate on the canonical unmodified wire geometry. */
+export interface WireVisualSpan {
+  segmentIndex:number;
+  spanIndex:number;
+  start:Vec3;
+  end:Vec3;
+  exposed:boolean;
+}
+export function wireVisualSpans(wire:PhysicalWire):WireVisualSpan[]{
+  const exposed=exposedSegments(wire);
+  const result:WireVisualSpan[]=[];
+  const interpolate=(a:Vec3,b:Vec3,t:number):Vec3=>[
+    a[0]+(b[0]-a[0])*t,
+    a[1]+(b[1]-a[1])*t,
+    a[2]+(b[2]-a[2])*t,
+  ];
+  for(let i=0;i+1<wire.points.length;i++){
+    const a=wire.points[i],b=wire.points[i+1];
+    const intervals=exposed.filter(item=>item.segmentIndex===i);
+    let t=0,spanIndex=0;
+    const add=(startT:number,endT:number,isExposed:boolean)=>{
+      if(endT-startT<=1e-5)return;
+      result.push({segmentIndex:i,spanIndex:spanIndex++,
+        start:interpolate(a,b,startT),end:interpolate(a,b,endT),
+        exposed:isExposed});
+    };
+    for(const interval of intervals){
+      add(t,interval.startT,false);
+      add(interval.startT,interval.endT,true);
+      t=interval.endT;
+    }
+    add(t,1,false);
+  }
+  return result;
 }
