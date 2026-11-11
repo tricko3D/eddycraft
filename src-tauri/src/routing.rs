@@ -94,16 +94,11 @@ pub struct Box3{pub min:P,pub max:P}
 #[serde(rename_all="camelCase")]
 pub struct Net{pub id:String,pub groups:Vec<Vec<Anchor>>}
 #[derive(Debug,Clone,Serialize,Deserialize)]
-pub struct Weights{
-    pub sides:f64,pub levels:f64,pub bends:f64,pub transitions:f64,
-    pub congestion:f64,pub length:f64,
-}
-#[derive(Debug,Clone,Serialize,Deserialize)]
-#[serde(rename_all="camelCase")]
 pub struct Settings{
     pub side:String,pub max_levels:usize,pub maximum_height_mm:f64,
     pub diameter_mm:f64,pub clearance_mm:f64,pub alternatives:usize,
-    pub budget_seconds:u64,pub deep_search:bool,pub weights:Weights,
+    pub budget_seconds:u64,pub congestion_avoidance:f64,
+    pub detour_tolerance:f64,
     #[serde(default="default_flat_search_effort")]
     pub flat_search_effort:f64,
 }
@@ -382,7 +377,7 @@ fn dogleg_at_level(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
                 continue
             }
             let turns=w.points.len().saturating_sub(2) as f64;
-            let score=length+turns*(0.6+settings.weights.bends/100.*2.4);
+            let score=length+turns*(0.6+(100.-settings.detour_tolerance).clamp(0.,100.)/100.*2.4);
             if best.as_ref().is_none_or(|(cost,_)|score<*cost){
                 best=Some((score,w));
             }
@@ -445,11 +440,11 @@ fn maze(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
         let mut previous:HashMap<State,State>=HashMap::new();
         let h=|s:State|(xs[s.ix]-target[0]).abs()+(zs[s.iz]-target[2]).abs();
         heap.push(Heap{cost:h(start),g:0.,s:start});distance.insert(start,0.);
-        let bend=0.6+settings.weights.bends/100.*2.4;
+        let bend=0.6+(100.-settings.detour_tolerance).clamp(0.,100.)/100.*2.4;
         // Climbing costs more than a few extra horizontal bends.
         // A* still uses higher levels when ground-level paths are blocked.
-        let elevation=4.+settings.weights.levels/100.*12.;
-        let length_weight=1.+settings.weights.length/200.;
+        let elevation=8.+settings.flat_search_effort.clamp(10.,90.)/100.*10.;
+        let length_weight=1.+(100.-settings.detour_tolerance).clamp(0.,100.)/200.;
         let cap=if levels==1 {
             45_000
         }else{110_000};
@@ -606,12 +601,9 @@ fn assess(input:&Request,wires:&[Routed])->Plan{
         transitions:transitions.values().filter(|s|s.len()>1).count(),
         congestion:0.,length,connected:completed,unrouted:remaining,
     };
-    let w=&input.settings.weights;
-    let score=stats.sides.saturating_sub(1) as f64*w.sides*3.+
-        stats.levels.saturating_sub(1) as f64*w.levels*1.7+
-        bends as f64*w.bends*0.48+
-        stats.transitions as f64*w.transitions*2.2+
-        length*w.length*0.045;
+    let score=stats.sides.saturating_sub(1) as f64*25.+
+        bends as f64*(4.-input.settings.detour_tolerance.clamp(0.,100.)/50.)+
+        stats.transitions as f64*30.+length*0.08;
     Plan{wires:wires.to_vec(),remaining,score,stats,signature:signature(wires),
         unrouted_nets:unrouted,peak_level,raised_distance,raised_segments}
 }
@@ -705,7 +697,8 @@ fn global_corridor_priorities(input:&Request,seed:u64)->Vec<f64>{
         let scarcity=if count==0{12.}else{count as f64};
         let jitter=((seed.wrapping_mul(6364136223846793005)
             .wrapping_add((n as u64).wrapping_mul(1442695040888963407)))%97) as f64/970.;
-        scarcity*20.-conflicts[n] as f64*3.+jitter
+        scarcity*20.-conflicts[n] as f64*3.*
+            input.settings.congestion_avoidance.clamp(0.,100.)/50.+jitter
     }).collect()
 }
 
@@ -1160,9 +1153,8 @@ mod tests{
         settings:Settings{
             side:"bottom".into(),max_levels:2,maximum_height_mm:3.,
             diameter_mm:0.54,clearance_mm:0.12,alternatives:10,
-            budget_seconds:5,deep_search:true,flat_search_effort:60.,
-             weights:Weights{sides:80.,levels:80.,bends:90.,transitions:70.,
-                congestion:70.,length:15.},
+            budget_seconds:5,flat_search_effort:60.,
+            congestion_avoidance:70.,detour_tolerance:70.,
         }}
     }
     #[test] fn multi_terminal_connectivity_is_counted_from_native_wire_endpoints(){
