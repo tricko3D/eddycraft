@@ -1676,3 +1676,14 @@ button.component-lock-icon:focus-visible {outline:2px solid #3478e8;outline-offs
   font-size:11px;font-weight:600;letter-spacing:.1px;
   box-shadow:0 1px 4px #1b2a3b10;
 }
+
+/* Native macOS overlay titlebar: OS traffic lights remain on the left. */
+.app-header-macos{padding:0!important;height:39px;min-height:39px;}
+.app-header-macos .window-drag-region{position:relative;flex:1;min-width:0;
+  height:100%;display:block;padding:0 14px 0 98px;}
+.macos-title-logo{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  font-size:12px;font-weight:750;letter-spacing:.05px;color:#334960;pointer-events:none;}
+.app-header-macos .macos-document-name{position:absolute;right:14px;top:50%;
+  transform:translateY(-50%);max-width:30vw;text-align:right;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;font-size:11px;color:#627187;pointer-events:none;}
+.app-header-macos .window-controls{display:none;}
