@@ -126,3 +126,11 @@ Bare conductors and stripped spans render as thinner copper metal with the insul
 In Wiring mode, **Delete Tool** removes a whole clicked wire or bridge and stays active for the next click. Ctrl+Z undoes deletions; Escape leaves the tool. Opening RoutingManager or starting generation on a fully connected board offers **Delete some wires**, **Delete all and reroute**, and **Cancel**. Clearing all includes manually drawn wires and solder bridges, and is one undoable operation.
 
 The next search revision also removes the extra terminal-bridge penalty and accounts for destination bridge/landing cost symmetrically with the source. It compares complete terminal costs rather than accepting the first destination reached. Compare the reported rise-and-drop case again and export the session if it remains worse.
+
+## Fewer height steps and opaque previews
+
+The next revision ranks fewer intermediate height changes ahead of reduced raised-wire length, after completeness, peak level and number of faces. Search penalizes internal vertical moves more strongly. A candidate wire is straightened to its existing highest level when that leaves a collision-free run with only its two terminal legs. This never raises its maximum level or changes manual wires; necessary steps remain if the straightened route collides. Session statistics now include `heightChanges`.
+
+Routing preview wires, flat bridges and decorative twists use normal depth testing. Rotate to the underside to inspect wires hidden behind the board.
+
+Ordinary generated wire runs remain insulated. Bare construction is currently generated only for solder bridges, so the absence of other bare runs does not indicate that material alternatives were compared. Manual stripping remains available.

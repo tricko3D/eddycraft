@@ -473,6 +473,49 @@ pub fn valid_bundle(
     }
     Ok(())
 }
+pub fn intermediate_height_changes(wire: &Wire) -> usize {
+    wire.points
+        .windows(2)
+        .enumerate()
+        .filter(|(i, p)| *i > 0 && *i + 2 < wire.points.len() && (p[1][1] - p[0][1]).abs() > EPS)
+        .count()
+}
+/// Keep the existing maximum height, but avoid intermediate stair steps when
+/// the complete flat run and its two terminal legs are physically legal.
+pub fn smooth_height(
+    input: &Request,
+    obstacles: &Obstacles,
+    wire: Wire,
+    occupied: &[Wire],
+) -> Wire {
+    if wire.solder_bridge_start.is_some() || intermediate_height_changes(&wire) == 0 {
+        return wire;
+    }
+    let inner = &wire.points[1..wire.points.len() - 1];
+    let y = inner
+        .iter()
+        .map(|p| p[1])
+        .reduce(|a, b| {
+            if wire.start.face == Face::Top {
+                a.max(b)
+            } else {
+                a.min(b)
+            }
+        })
+        .unwrap();
+    let mut points = vec![wire.points[0]];
+    points.extend(inner.iter().map(|p| [p[0], y, p[2]]));
+    points.push(*wire.points.last().unwrap());
+    let flat = Wire {
+        points: simplify(points),
+        ..wire.clone()
+    };
+    if valid_wire(input, obstacles, &flat, occupied).is_ok() {
+        flat
+    } else {
+        wire
+    }
+}
 pub struct RouteQuery<'a> {
     pub input: &'a Request,
     pub obstacles: &'a Obstacles,
@@ -622,6 +665,26 @@ pub fn route(
                 construction: None,
                 solder_bridge_start: None,
             };
+            let mut local = q.occupied.to_vec();
+            local.extend(source.bridge.iter().chain(target.bridge.iter()).cloned());
+            let old_points = w.points.clone();
+            let w = smooth_height(input, q.obstacles, w, &local);
+            if w.points != old_points {
+                if let Some(layer) = grid
+                    .ys
+                    .iter()
+                    .position(|y| (*y - w.points[1][1]).abs() < EPS)
+                {
+                    path = path
+                        .iter()
+                        .map(|&v| {
+                            let (x, z, _) = grid.indices(v);
+                            grid.id(x, z, layer)
+                        })
+                        .collect();
+                    path.dedup();
+                }
+            }
             let mut wires = Vec::new();
             if let Some(bridge) = &source.bridge {
                 wires.push(bridge.clone());
@@ -705,7 +768,7 @@ pub fn route(
                 } else {
                     0.
                 }
-                + if next_dir >= 4 { 8. } else { 0. };
+                + if next_dir >= 4 { 24. } else { 0. };
             let ns = next * 7 + next_dir;
             if ng + EPS >= memory.get(ns) {
                 continue;
