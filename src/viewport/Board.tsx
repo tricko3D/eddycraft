@@ -16,16 +16,19 @@ const TOP_PAD_Y = 0.045;
 // rather than blocking the viewport while ExtrudeGeometry builds it again.
 // R3F must not dispose these shared geometries on board unmount.
 const substrateCache=new WeakMap<BoardDefinition,THREE.ExtrudeGeometry>();
+const simplifiedSubstrateCache=new WeakMap<BoardDefinition,THREE.ExtrudeGeometry>();
 const substrateOutlineCache=new WeakMap<THREE.ExtrudeGeometry,THREE.BufferGeometry>();
 
-function BoardBody({ board, displayStyle, editable, onSelect }: {
+function BoardBody({ board, displayStyle, editable, onSelect, showHoles }: {
   board: BoardDefinition;
   displayStyle: AssemblyDisplayStyle;
   editable:boolean;
   onSelect:()=>void;
+  showHoles:boolean;
 }) {
   const geometry = useMemo(() => {
-    const cached=substrateCache.get(board);
+    const cache=showHoles?substrateCache:simplifiedSubstrateCache;
+    const cached=cache.get(board);
     if(cached)return cached;
     const [width,depth]=boardPhysicalSize(board);
     const shape=new THREE.Shape();
@@ -41,7 +44,7 @@ function BoardBody({ board, displayStyle, editable, onSelect }: {
       hole.absarc(x,z,MOUNTING_HOLE_RADIUS_MM,0,Math.PI*2,true);
       shape.holes.push(hole);
     }
-    for (let row = 0; row < board.rows; row += 1) {
+    if(showHoles)for (let row = 0; row < board.rows; row += 1) {
       for (let column = 0; column < board.columns; column += 1) {
         const [x, , z] = holePosition(board, { row, column });
         const hole = new THREE.Path();
@@ -58,9 +61,9 @@ function BoardBody({ board, displayStyle, editable, onSelect }: {
     });
     result.rotateX(Math.PI / 2); // local +depth -> world -Y
     result.computeVertexNormals();
-    substrateCache.set(board,result);
+    cache.set(board,result);
     return result;
-  }, [board]);
+  }, [board,showHoles]);
 
   const outline=useMemo(()=>{
     if(displayStyle!=='transparent-edges')return null;
@@ -221,6 +224,44 @@ function MountingHoleRims({board,displayStyle}:{board:BoardDefinition;displaySty
   </group>;
 }
 
+/** A simplified, non-interactive hole grid. It shares the physical hole
+ * coordinates but removes expensive substrate perforations and copper rings.
+ * The independent invisible hole pick meshes remain fully interactive. */
+function HoleDots({board}:{board:BoardDefinition}) {
+  const top=useRef<THREE.InstancedMesh>(null);
+  const bottom=useRef<THREE.InstancedMesh>(null);
+  const count=board.columns*board.rows;
+  useLayoutEffect(()=>{
+    const marker=new THREE.Object3D();
+    marker.rotation.set(-Math.PI/2,0,0);
+    for(let i=0;i<count;i++){
+      const [x,,z]=holePosition(board,{column:i%board.columns,
+        row:Math.floor(i/board.columns)});
+      marker.position.set(x,0.012,z);
+      marker.updateMatrix();
+      top.current?.setMatrixAt(i,marker.matrix);
+      marker.position.y=-board.thicknessMm-0.012;
+      marker.rotation.set(Math.PI/2,0,0);
+      marker.updateMatrix();
+      bottom.current?.setMatrixAt(i,marker.matrix);
+      marker.rotation.set(-Math.PI/2,0,0);
+    }
+    if(top.current)top.current.instanceMatrix.needsUpdate=true;
+    if(bottom.current)bottom.current.instanceMatrix.needsUpdate=true;
+  },[board,count]);
+  return <>
+    <instancedMesh ref={top} args={[undefined,undefined,count]} raycast={()=>null}>
+      <circleGeometry args={[Math.max(.16,board.holeRadiusMm*.4),12]}/>
+      <meshBasicMaterial color="#0b1813" side={THREE.DoubleSide}
+        depthTest depthWrite={false} toneMapped={false}/>
+    </instancedMesh>
+    <instancedMesh ref={bottom} args={[undefined,undefined,count]} raycast={()=>null}>
+      <circleGeometry args={[Math.max(.16,board.holeRadiusMm*.4),12]}/>
+      <meshBasicMaterial color="#0b1813" side={THREE.DoubleSide}
+        depthTest depthWrite={false} toneMapped={false}/>
+    </instancedMesh>
+  </>;
+}
 function HoleHitTargets({ board, boardId }: { board: BoardDefinition; boardId:string }) {
   const top=useRef<THREE.InstancedMesh>(null);
   const bottom=useRef<THREE.InstancedMesh>(null);
@@ -318,9 +359,10 @@ function HoleHalo({board,hole,color}:{
   );
 }
 
-export function Board({displayStyle='shaded',definition,showCopper=true,interactive=true,boardId='board-primary'}:{
+export function Board({displayStyle='shaded',definition,showCopper=true,showHoles=true,interactive=true,boardId='board-primary'}:{
   displayStyle?:AssemblyDisplayStyle;
   showCopper?:boolean;
+  showHoles?:boolean;
   definition?:BoardDefinition;
   interactive?:boolean;
   boardId?:string;
@@ -332,8 +374,9 @@ export function Board({displayStyle='shaded',definition,showCopper=true,interact
   return (
     <group>
       <BoardBody board={board} displayStyle={displayStyle}
-        editable={boardEditing} onSelect={()=>selectBoard(boardId)}/>
-      {showCopper && <>
+        showHoles={showHoles} editable={boardEditing} onSelect={()=>selectBoard(boardId)}/>
+      {!showHoles&&<HoleDots board={board}/>}
+      {showCopper && showHoles && <>
         <BoardPads board={board} displayStyle={displayStyle}/>
         <EdgeRailCopper board={board} displayStyle={displayStyle}/>
         <MountingHoleRims board={board} displayStyle={displayStyle}/>
