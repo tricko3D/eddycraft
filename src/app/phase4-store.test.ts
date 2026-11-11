@@ -43,15 +43,20 @@ describe('Phase 4 board changes and automatic placement',()=>{
     useEditor.getState().redo();
     expect(useEditor.getState().document.board.edgeTabs).toBe(true);
   });
-  it('rejects topology-changing resize with wires, retaining wire positions',()=>{
+  it('shrinks a wired board and removes invalid wires in one undoable edit',()=>{
     const editor=useEditor.getState();
     editor.setTool('wire');
     editor.startWire({column:5,row:5});
+    editor.finishWire();
     const original=useEditor.getState().document;
+    expect(original.wires).toHaveLength(1);
     const target=makeCustomBoard({columns:4,rows:4,pitchMm:2.54,thicknessMm:1.6,
       holeDiameterMm:1,padDiameterMm:1.9,edgeTabs:false});
-    expect(useEditor.getState().changeBoard(target)).toBe(false);
-    expect(useEditor.getState().document).toBe(original);
+    expect(useEditor.getState().changeBoard(target)).toBe(true);
+    expect(useEditor.getState().document.wires).toHaveLength(0);
+    expect(useEditor.getState().notice).toContain('1 invalid wire removed');
+    useEditor.getState().undo();
+    expect(useEditor.getState().document).toEqual(original);
     expect(useEditor.getState().document.wires[0].start.hole).toEqual({column:5,row:5});
   });
   it('retains physically staged coordinates when shrinking over a placement',()=>{
@@ -201,7 +206,7 @@ describe('Phase 4 board changes and automatic placement',()=>{
     expect(useEditor.getState().document.componentBoardAssignments?.U1).toBe(originalBoard.id);
   });
 
-  it('does not rotate, replace or reflow a wired secondary substrate',()=>{
+  it('resizes a board without moving other wired substrates',()=>{
     const doc=createDocument();
     const secondary=createAdditionalBoard(doc,PERFBOARD_PRESETS[0]);
     doc.boardInstances=[assemblyBoards(doc)[0],secondary];
@@ -212,12 +217,15 @@ describe('Phase 4 board changes and automatic placement',()=>{
     useEditor.getState().finishWire();
     const baseline=useEditor.getState().document;
     expect(useEditor.getState().rotateBoard(secondary.id)).toBe(false);
-    expect(useEditor.getState().setBoardType(secondary.id,PERFBOARD_PRESETS[1])).toBe(false);
-    // Turning the unwired primary would also reflow the wired secondary.
     expect(useEditor.getState().rotateBoard(baseline.boardInstances![0].id)).toBe(false);
-    // Resizing the primary changes the secondary's floating position.
-    expect(useEditor.getState().changeBoard(PERFBOARD_PRESETS[1])).toBe(false);
-    expect(useEditor.getState().document).toBe(baseline);
+    expect(useEditor.getState().changeBoard(PERFBOARD_PRESETS[1])).toBe(true);
+    const next=useEditor.getState().document;
+    expect(next.boardInstances![1].positionMm).toEqual(secondary.positionMm);
+    expect(next.wires).toEqual(baseline.wires);
+    useEditor.getState().undo();
+    expect(useEditor.getState().document).toEqual(baseline);
+    expect(useEditor.getState().setBoardType(secondary.id,PERFBOARD_PRESETS[1])).toBe(true);
+    expect(useEditor.getState().document.boardInstances![1].definition).toEqual(PERFBOARD_PRESETS[1]);
   });
   it('never joins a wired secondary board by shifting its saved wire anchor',()=>{
     const doc=createDocument();
