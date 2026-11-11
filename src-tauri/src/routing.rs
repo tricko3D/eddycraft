@@ -919,39 +919,56 @@ fn connect(input:&Request,seed:u64,shared:&Shared,initial:&[Routed])->Plan{
         if options.is_empty(){break}
         options.sort_by(|a,b|a.0.total_cmp(&b.0));
         let mut success=false;
-        // First scan ALL disconnected nets and ALL available endpoint pairs
-        // using only low-cost, physical direct/dogleg checks. In the user's
-        // 44-link diagnostic, 14 still-viable L connections were left unused
-        // because slow A* consumed the budget on earlier pairs.
-        // The A* phase runs only when the cheap global pass finds nothing.
+        let pending=options.iter().map(|(_,n,_)|*n).collect::<HashSet<_>>();
+        // Every iteration first scans cheap physical options across nets.
+        // A low-price wire may be rejected in favor of another legal corner
+        // which preserves a scarce future corridor.
         for quick in [true,false]{
             for (_,n,choices) in &options{
                 if !shared.active(){break}
-                let lim=if quick{choices.len()}else{12};
-                let skip=if !quick&&seed%7==0{
+                let limit=if quick{choices.len().min(24)}else{3};
+                let skip=if choices.len()>24&&seed%3==2{
+                    seed as usize%(choices.len()-limit+1)
+                }else if !quick&&seed%7==0{
                     (seed as usize)%choices.len().min(4)
                 }else{0};
-                for (i,j,from,to,_) in choices.iter().skip(skip).take(lim){
+                let mut chosen:Option<(f64,usize,usize,Wire)>=None;
+                let mut viable=0usize;
+                for (i,j,from,to,_) in choices.iter().skip(skip).take(limit){
                     if !shared.active(){break}
+                    if root(&parent[*n],*i)==root(&parent[*n],*j){continue}
                     shared.progress("searching",added.len()+1,Some(&input.nets[*n].id));
                     let id=format!("rust-route-{}-{}-{}",seed,n,added.len());
-                    let candidate=if quick{
-                        quick_route(&input.boards,&input.obstacles,&occupied,
-                            &input.settings,from,to,
-                            seed+added.len() as u64,&id)
-                    }else{
-                        route_one(&input.boards,&input.obstacles,&occupied,
-                            &input.settings,from,to,
-                            seed+added.len() as u64,&id,shared)
-                    };
-                    let Some(wire)=candidate else{continue};
-                    let a=root(&parent[*n],*i);let b=root(&parent[*n],*j);
-                    if a==b{continue}
-                    parent[*n][b]=a;
-                    occupied.push(wire.clone());added.push(Routed{net:*n,wire});
-                    success=true;break
+                    // Different L corners/faces are genuine alternatives.
+                    // The expensive maze is bounded to a single pass per pair.
+                    for variant in 0..(if quick{2}else{1}){
+                        let direction_seed=seed+added.len() as u64+variant as u64;
+                        let candidate=if quick{
+                            quick_route(&input.boards,&input.obstacles,&occupied,
+                                &input.settings,from,to,direction_seed,&id)
+                        }else{
+                            route_one(&input.boards,&input.obstacles,&occupied,
+                                &input.settings,from,to,direction_seed,&id,shared)
+                        };
+                        let Some(wire)=candidate else{continue};
+                        let quality=corridor_cost(input,shared,&history,&pending,*n,&wire);
+                        if chosen.as_ref().is_none_or(|(best,_,_,_)|quality<*best){
+                            chosen=Some((quality,*i,*j,wire));
+                        }
+                        viable+=1;
+                        if !quick||viable>=4{break}
+                    }
+                    if viable>=4{break}
                 }
-                if success{break}
+                if let Some((_,i,j,wire))=chosen{
+                    let a=root(&parent[*n],i);let b=root(&parent[*n],j);
+                    if a!=b{
+                        parent[*n][b]=a;
+                        occupied.push(wire.clone());
+                        added.push(Routed{net:*n,wire});
+                        success=true;break
+                    }
+                }
             }
             if success||!shared.active(){break}
         }
