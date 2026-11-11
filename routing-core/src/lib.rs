@@ -760,6 +760,32 @@ mod tests {
         assert_eq!(before, serde_json::to_string(&input).unwrap());
     }
     #[test]
+    fn cross_board_connection_uses_each_boards_own_solder_surface() {
+        let mut input=fixture();
+        let mut second=input.boards[0].clone();
+        second.id="thin-board".into();
+        second.position_mm=[38.,0.];
+        second.thickness_mm=1.2;
+        input.boards.push(second);
+        let thick=Anchor{board_id:"b".into(),hole:Hole{column:9,row:5},face:Face::Bottom};
+        let thin=Anchor{board_id:"thin-board".into(),hole:Hole{column:0,row:5},face:Face::Bottom};
+        let a=anchor_point(&input.boards,&thick).unwrap();
+        let b=anchor_point(&input.boards,&thin).unwrap();
+        let mid_y=-input.boards[0].thickness_mm-.06-.54/2.-.12;
+        let wire=Wire{id:"across-boards".into(),diameter_mm:.54,
+            start:thick.clone(),end:Endpoint::Connected{anchor:thin.clone()},
+            points:vec![a,[a[0],mid_y,a[2]],[b[0],mid_y,b[2]],b],
+            construction:Some("insulated".into()),solder_bridge_start:None};
+        let obs=Obstacles::new(&[]);
+        assert!(valid_wire(&input,&obs,&wire,&[]).is_ok(),
+            "A thick-board start must connect to a thinner-board end");
+        let reversed=Wire{id:"reversed".into(),start:thin,
+            end:Endpoint::Connected{anchor:thick},
+            points:wire.points.iter().copied().rev().collect(),..wire};
+        assert!(valid_wire(&input,&obs,&reversed,&[]).is_ok(),
+            "The cross-board route must also be legal in the reverse direction");
+    }
+    #[test]
     fn fixed_manual_wire_is_preserved_and_avoided() {
         let mut input = fixture();
         let from = a(4, 2);
