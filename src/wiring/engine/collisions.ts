@@ -11,6 +11,15 @@ export interface RouteCollision {
   otherWireId?:string;
   componentId?:string;
 }
+/** Solder bridges occupy the pad plane, not a cylindrical wire level.
+ * They retain lateral width and still collide with conductors at that plane. */
+export function separatedAboveBridge(a:Vec3,b:Vec3,aRadius:number,aBridge:boolean,
+  c:Vec3,d:Vec3,bRadius:number,bBridge:boolean,clearance:number):boolean {
+  if(!aBridge&&!bBridge)return false;
+  const gap=Math.max(Math.min(a[1],b[1])-Math.max(c[1],d[1]),
+    Math.min(c[1],d[1])-Math.max(a[1],b[1]));
+  return gap>EPS&&gap>=(aBridge?0:aRadius)+(bBridge?0:bRadius)+clearance-EPS;
+}
 /** Pure conductor clearance. Intended electrical contacts are represented
  * explicitly elsewhere, not inferred from crossed cylinders. */
 export function validateConductorGeometry(
@@ -45,6 +54,10 @@ export function validateConductorGeometry(
     for(const other of otherWires){
       if(other.id===wire.id)continue;
       for(let j=0;j<other.points.length-1;j++){
+        if(separatedAboveBridge(a,b,wire.diameterMm/2,
+          Boolean(wire.solderBridgeStart&&i===points.length-2),
+          other.points[j],other.points[j+1],other.diameterMm/2,
+          Boolean(other.solderBridgeStart&&j===other.points.length-2),clearanceMm))continue;
         if(closestSegmentDistance(a,b,other.points[j],other.points[j+1])<
           (wire.diameterMm+other.diameterMm)/2+clearanceMm-EPS &&
           !isIntentionalContact?.(other,i,j)){
@@ -164,11 +177,12 @@ export interface ComponentObstacle {
   max:Vec3;
 }
 function segmentIntersectsEnvelope(
-  a:Vec3,b:Vec3,obstacle:ComponentObstacle,radius:number,
+  a:Vec3,b:Vec3,obstacle:ComponentObstacle,radius:number,flat=false,
 ):boolean {
   let t0=0,t1=1;
   for(let i=0;i<3;i++){
-    const min=obstacle.min[i]-radius,max=obstacle.max[i]+radius;
+    const padding=flat&&i===1?0:radius;
+    const min=obstacle.min[i]-padding,max=obstacle.max[i]+padding;
     const d=b[i]-a[i];
     if(Math.abs(d)<EPS){
       if(a[i]<min||a[i]>max)return false;
@@ -212,7 +226,8 @@ export function validateComponentGeometry(
       ];
     }
     for(const obstacle of obstacles){
-      if(segmentIntersectsEnvelope(from,to,obstacle,radius)){
+      if(segmentIntersectsEnvelope(from,to,obstacle,radius,
+        Boolean(wire.solderBridgeStart&&index===wire.points.length-2))){
         faults.push({code:'component',index,componentId:obstacle.componentId});
         break;
       }
@@ -262,7 +277,7 @@ export function validateWireProposal(
   const capacityFaults:RouteCollision[]=[];
   const incoming=[wire.start,...(wire.end.kind==='connected'?[wire.end.anchor]:[])];
   for(const anchor of incoming){
-    const arrivals=others.filter(other=>occupiesAnchor(project,other,anchor));
+    const arrivals=others.filter(other=>other.id!==wire.id&&occupiesAnchor(project,other,anchor));
     if(!arrivals.length)continue;
     const direction=approach(wire,anchor);
     const directions=arrivals.map(other=>approach(other,anchor));
@@ -330,3 +345,4 @@ export function validateWireProposal(
     ...validateComponentGeometry(wire,obstacles),
   ];
 }
+

@@ -169,7 +169,7 @@ interface EditorState {
   setHoveredHole: (hole: BoardHole | null) => void;
   /** Pure selection. Never creates wire geometry or enters an edit session. */
   selectHole:(hole:BoardHole)=>void;
-  startWire: (hole: BoardHole) => void;
+  startWire: (hole: BoardHole, shareHole?:boolean) => void;
   connectActiveWire:(hole:BoardHole)=>boolean;
   joinOpenWireEnds:(firstId:string,secondId:string)=>boolean;
   reopenWireEnd:(id:string)=>boolean;
@@ -1492,7 +1492,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   setShortcutOpen: (shortcutOpen) => set({
     shortcutOpen,...(shortcutOpen?{}:{hoveredWireInsertion:null}),
   }),
-  startWire: (hole) => {
+  startWire: (hole, shareHole=false) => {
     if(get().wireBridgeMode){
       set(state=>{
         const to=anchorForHole(state.document,hole);
@@ -1510,7 +1510,7 @@ export const useEditor = create<EditorState>((set, get) => ({
         const bridge:PhysicalWire={
           id:crypto.randomUUID(),diameterMm:DEFAULT_WIRE_DIAMETER,
           start:from,end:{kind:'connected',anchor:to},
-          points:[start,end],solderBridgeStart:from,
+          points:[start,end],solderBridgeStart:from,construction:'bareWire',
         };
         const obstacles=componentObstacles(state.document);
         if(validateWireProposal(state.document,bridge,state.document.wires,obstacles).length)
@@ -1529,7 +1529,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       get().connectActiveWire(hole);
       return;
     }
-    if(get().tool==='wire'){
+    if(get().tool==='wire'&&!shareHole){
       const face=hole.side??'top';
       const occupied=get().document.wires.some(w=>
         (w.start.boardId===(hole.boardId??PRIMARY_BOARD_ID)&&w.start.face===face&&
@@ -1559,9 +1559,8 @@ export const useEditor = create<EditorState>((set, get) => ({
     const origin=anchorPoint(state.document,anchor);
     if(!origin)return {notice:'Starting board missing.'};
     const outward=anchor.face==='bottom'?-1:1;
-    // One wire per drilled hole *on each face*. Top and bottom have
-    // separate physical slots but share the same hole electrical node.
-    const occupied=state.document.wires.some(other=>{
+    // Four distinct cardinal approaches per face share one electrical node.
+    const occupied=state.document.wires.filter(other=>{
       const site=(siteAnchor:{boardId:string;face:'top'|'bottom';
         hole:{column:number;row:number}})=>
         siteAnchor.boardId===anchor.boardId&&siteAnchor.face===anchor.face&&
@@ -1570,7 +1569,8 @@ export const useEditor = create<EditorState>((set, get) => ({
       return site(other.start)||
         (other.end.kind==='connected'&&site(other.end.anchor));
     });
-    if(occupied)return {notice:'This drilled hole already has a wire on this face.'};
+    if(occupied.length>=4)return {notice:'This hole already has four wires on this face.'};
+    if(occupied.some(w=>w.end.kind==='open'))return {notice:'Finish the existing open wire first.'};
     const leadLength=DEFAULT_WIRE_DIAMETER*1.9;
     const wire:WirePath={
       id:crypto.randomUUID(),diameterMm:DEFAULT_WIRE_DIAMETER,
@@ -1667,19 +1667,6 @@ export const useEditor = create<EditorState>((set, get) => ({
     const wire=state.document.wires.find(w=>w.id===state.activeWireId);
     const anchor=anchorForHole(state.document,hole);
     if(!wire||!anchor||wire.end.kind!=='open')return false;
-    const reserved=state.document.wires.some(other=>{
-      if(other.id===wire.id)return false;
-      const same=(candidate:typeof anchor)=>
-        candidate.boardId===anchor.boardId&&candidate.face===anchor.face&&
-        candidate.hole.column===anchor.hole.column&&
-        candidate.hole.row===anchor.hole.row;
-      return same(other.start)||
-        (other.end.kind==='connected'&&same(other.end.anchor));
-    });
-    if(reserved){
-      set({notice:'This drilled hole already has a wire on this face.'});
-      return false;
-    }
     const last=wire.points.at(-1)!,before=wire.points.at(-2)!;
     const heading=Math.abs(last[2]-before[2])>Math.abs(last[0]-before[0])
       ?'z' as const:'x' as const;
@@ -2252,3 +2239,4 @@ export const useEditor = create<EditorState>((set, get) => ({
     };
   }),
 }));
+

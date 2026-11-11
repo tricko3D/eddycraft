@@ -1,0 +1,257 @@
+{
+  "description": "Extracted from user board.protocad and manual(1).protocad, 2026-11-11. Original two neighbouring cables remain fixed.",
+  "board": {
+    "id": "perfboard-10x15",
+    "label": "Perfboard 10 \u00d7 15 cm",
+    "columns": 35,
+    "rows": 55,
+    "pitchMm": 2.54,
+    "thicknessMm": 1.6,
+    "holeRadiusMm": 0.5,
+    "padOuterRadiusMm": 0.95,
+    "outlineWidthMm": 100,
+    "outlineDepthMm": 150,
+    "edgeTabs": false
+  },
+  "boardInstances": [
+    {
+      "id": "board-primary",
+      "name": "Board 1",
+      "definition": {
+        "id": "perfboard-10x15",
+        "label": "Perfboard 10 \u00d7 15 cm",
+        "columns": 35,
+        "rows": 55,
+        "pitchMm": 2.54,
+        "thicknessMm": 1.6,
+        "holeRadiusMm": 0.5,
+        "padOuterRadiusMm": 0.95,
+        "outlineWidthMm": 100,
+        "outlineDepthMm": 150,
+        "edgeTabs": false
+      },
+      "positionMm": [
+        0,
+        0
+      ],
+      "rotationQuarterTurns": 0
+    }
+  ],
+  "neighbours": [
+    {
+      "diameterMm": 0.54,
+      "end": {
+        "anchor": {
+          "boardId": "board-primary",
+          "face": "bottom",
+          "hole": {
+            "column": 17,
+            "row": 34
+          }
+        },
+        "kind": "connected"
+      },
+      "id": "c0b46483-92ad-4c86-8370-ed6629fedaf6",
+      "points": [
+        [
+          10.16,
+          -1.6600000000000001,
+          -55.88
+        ],
+        [
+          10.16,
+          -2.83,
+          -55.88
+        ],
+        [
+          -0.8466666666666667,
+          -2.83,
+          -55.88
+        ],
+        [
+          -0.8466666666666667,
+          -2.83,
+          17.78
+        ],
+        [
+          0,
+          -2.83,
+          17.78
+        ],
+        [
+          0,
+          -1.6600000000000001,
+          17.78
+        ]
+      ],
+      "start": {
+        "boardId": "board-primary",
+        "face": "bottom",
+        "hole": {
+          "column": 21,
+          "row": 5
+        }
+      }
+    },
+    {
+      "diameterMm": 0.54,
+      "end": {
+        "anchor": {
+          "boardId": "board-primary",
+          "face": "bottom",
+          "hole": {
+            "column": 17,
+            "row": 33
+          }
+        },
+        "kind": "connected"
+      },
+      "id": "c559084c-d6dd-4197-aa48-46d1c0fc711f",
+      "points": [
+        [
+          10.16,
+          -1.6600000000000001,
+          -50.8
+        ],
+        [
+          10.16,
+          -2.83,
+          -50.8
+        ],
+        [
+          0,
+          -2.83,
+          -50.8
+        ],
+        [
+          0,
+          -2.83,
+          15.24
+        ],
+        [
+          0,
+          -1.6600000000000001,
+          15.24
+        ]
+      ],
+      "start": {
+        "boardId": "board-primary",
+        "face": "bottom",
+        "hole": {
+          "column": 21,
+          "row": 7
+        }
+      }
+    }
+  ],
+  "generatedWire": {
+    "diameterMm": 0.54,
+    "end": {
+      "anchor": {
+        "boardId": "board-primary",
+        "face": "top",
+        "hole": {
+          "column": 31,
+          "row": 9
+        }
+      },
+      "kind": "connected"
+    },
+    "id": "92c9fb5b-e332-42c5-aa61-3b47042b41b7",
+    "points": [
+      [
+        0,
+        0.06,
+        12.7
+      ],
+      [
+        0,
+        0.45,
+        12.7
+      ],
+      [
+        35.56,
+        0.45,
+        12.7
+      ],
+      [
+        35.56,
+        0.45,
+        -45.72
+      ],
+      [
+        35.56,
+        0.06,
+        -45.72
+      ]
+    ],
+    "start": {
+      "boardId": "board-primary",
+      "face": "top",
+      "hole": {
+        "column": 17,
+        "row": 32
+      }
+    }
+  },
+  "manualWire": {
+    "id": "13548ee0-8412-4c42-8301-d42e06373333",
+    "diameterMm": 0.54,
+    "points": [
+      [
+        0,
+        -1.6600000000000001,
+        12.7
+      ],
+      [
+        0,
+        -2.686,
+        12.7
+      ],
+      [
+        2.539999999999999,
+        -2.686,
+        12.7
+      ],
+      [
+        2.539999999999999,
+        -2.686,
+        15.239999999999998
+      ],
+      [
+        35.56,
+        -2.686,
+        15.239999999999998
+      ],
+      [
+        35.56,
+        -2.686,
+        -45.72
+      ],
+      [
+        35.56,
+        -1.6600000000000001,
+        -45.72
+      ]
+    ],
+    "start": {
+      "boardId": "board-primary",
+      "hole": {
+        "row": 32,
+        "column": 17
+      },
+      "face": "bottom"
+    },
+    "end": {
+      "kind": "connected",
+      "anchor": {
+        "boardId": "board-primary",
+        "hole": {
+          "row": 9,
+          "column": 31
+        },
+        "face": "bottom"
+      }
+    }
+  }
+}

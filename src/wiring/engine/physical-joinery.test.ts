@@ -49,3 +49,42 @@ describe('Physical perfboard joinery',()=>{
       f.code==='substrate'||f.code==='diagonal')).toBe(true);
   });
 });
+
+
+describe('Pad-plane bridge clearance',()=>{
+  it('allows an ordinary first-level wire above a bridge while rejecting contact at the pad plane',()=>{
+    const project=createDocument(),board=assemblyBoards(project)[0];
+    const start:WireAnchor={boardId:board.id,face:'bottom',hole:{column:5,row:5}};
+    const end:WireAnchor={...start,hole:{column:6,row:5}};
+    const [x,,z]=boardHoleWorld(board,start.hole);
+    const y=-board.definition.thicknessMm-.06;
+    const bridge:PhysicalWire={id:'bridge',diameterMm:.54,start,end:{kind:'connected',anchor:end},
+      solderBridgeStart:start,points:[[x,y,z],[x+board.definition.pitchMm,y,z]]};
+    const crossing:PhysicalWire={id:'crossing',diameterMm:.54,
+      start:{...start,hole:{column:10,row:10}},end:{kind:'open'},
+      points:[[x+1,y-.39,z-2],[x+1,y-.39,z+2]]};
+    expect(validateWireProposal(project,bridge,[crossing])).toEqual([]);
+    expect(validateWireProposal(project,crossing,[bridge]).filter(e=>e.code==='other-wire')).toEqual([]);
+    const touching={...crossing,points:crossing.points.map(p=>[p[0],y,p[2]] as [number,number,number])};
+    expect(validateWireProposal(project,bridge,[touching]).some(e=>e.code==='other-wire')).toBe(true);
+  });
+});
+
+describe('User supplied manual correction',()=>{
+  it('uses a pad bridge to leave both neighbouring cables in their generated positions',async()=>{
+    const {default:fixture}=await import('../../../benchmarks/botty-fisher/manual-bridge-case.json');
+    const project={...createDocument(),board:fixture.board,
+      boardInstances:fixture.boardInstances,wires:fixture.neighbours} as unknown as ReturnType<typeof createDocument>;
+    const manual=fixture.manualWire as unknown as PhysicalWire;
+    const start=manual.start;
+    const next={...start,hole:{...start.hole,column:start.hole.column+1}};
+    const a=manual.points[0],b:[number,number,number]=[a[0]+project.board.pitchMm,a[1],a[2]];
+    const bridge:PhysicalWire={id:'underpass',diameterMm:.54,start,
+      end:{kind:'connected',anchor:next},solderBridgeStart:start,points:[a,b]};
+    const wire:PhysicalWire={...manual,start:next,
+      points:[b,[b[0],manual.points[1][1],b[2]],...manual.points.slice(3)]};
+    expect(validateWireProposal(project,bridge,project.wires)).toEqual([]);
+    expect(validateWireProposal(project,wire,[...project.wires,bridge])).toEqual([]);
+    expect(project.wires).toEqual(fixture.neighbours);
+  });
+});

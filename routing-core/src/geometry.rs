@@ -88,9 +88,12 @@ pub fn simplify(points: Vec<Point>) -> Vec<Point> {
     out
 }
 pub fn segment_box(a: Point, b: Point, bounds: &Box3, r: f64) -> bool {
+    segment_box_padding(a, b, bounds, [r, r, r])
+}
+fn segment_box_padding(a: Point, b: Point, bounds: &Box3, padding: Point) -> bool {
     let (mut lo, mut hi) = (0_f64, 1_f64);
     for k in 0..3 {
-        let (min, max) = (bounds.min[k] - r, bounds.max[k] + r);
+        let (min, max) = (bounds.min[k] - padding[k], bounds.max[k] + padding[k]);
         let delta = b[k] - a[k];
         if delta.abs() < EPS {
             if a[k] < min || a[k] > max {
@@ -172,6 +175,24 @@ pub fn approach(w: &Wire, a: &Anchor) -> Option<(usize, bool)> {
     }
     None
 }
+/// A pad-plane solder bridge has lateral width but consumes no wire height.
+pub fn separated_above_bridge(
+    a: Point,
+    b: Point,
+    ar: f64,
+    ab: bool,
+    c: Point,
+    d: Point,
+    br: f64,
+    bb: bool,
+    clearance: f64,
+) -> bool {
+    if !ab && !bb {
+        return false;
+    }
+    let gap = (a[1].min(b[1]) - c[1].max(d[1])).max(c[1].min(d[1]) - a[1].max(b[1]));
+    gap > EPS && gap >= (if ab { 0. } else { ar }) + (if bb { 0. } else { br }) + clearance - EPS
+}
 pub fn wires_conflict(boards: &[Board], a: &Wire, b: &Wire, clearance: f64) -> bool {
     let common = a
         .anchors()
@@ -184,8 +205,21 @@ pub fn wires_conflict(boards: &[Board], a: &Wire, b: &Wire, clearance: f64) -> b
         }
     }
     let r = (a.diameter_mm + b.diameter_mm) / 2. + clearance.max(0.1);
-    for p in a.points.windows(2) {
-        for q in b.points.windows(2) {
+    for (i, p) in a.points.windows(2).enumerate() {
+        for (j, q) in b.points.windows(2).enumerate() {
+            if separated_above_bridge(
+                p[0],
+                p[1],
+                a.diameter_mm / 2.,
+                a.solder_bridge_start.is_some() && i + 2 == a.points.len(),
+                q[0],
+                q[1],
+                b.diameter_mm / 2.,
+                b.solder_bridge_start.is_some() && j + 2 == b.points.len(),
+                clearance.max(0.1),
+            ) {
+                continue;
+            }
             if segment_distance(p[0], p[1], q[0], q[1]) >= r - EPS {
                 continue;
             }
@@ -335,7 +369,15 @@ pub fn valid_wire(
                 a = b;
             }
         }
-        if distance(a, b) > EPS && obstacles.blocked(a, b, r) {
+        let component_blocked = if bridge.is_some() && i + 2 == w.points.len() {
+            input
+                .obstacles
+                .iter()
+                .any(|bounds| segment_box_padding(a, b, bounds, [r, 0., r]))
+        } else {
+            obstacles.blocked(a, b, r)
+        };
+        if distance(a, b) > EPS && component_blocked {
             return fail("component");
         }
         for j in 0..i.saturating_sub(1) {
@@ -352,4 +394,34 @@ pub fn valid_wire(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod bridge_clearance_tests {
+    use super::*;
+    #[test]
+    fn flat_bridge_consumes_no_wire_level() {
+        assert!(separated_above_bridge(
+            [0., -1.66, 0.],
+            [2.54, -1.66, 0.],
+            0.27,
+            true,
+            [1., -2.05, -2.],
+            [1., -2.05, 2.],
+            0.27,
+            false,
+            0.12
+        ));
+        assert!(!separated_above_bridge(
+            [0., -1.66, 0.],
+            [2.54, -1.66, 0.],
+            0.27,
+            true,
+            [1., -1.66, -2.],
+            [1., -1.66, 2.],
+            0.27,
+            false,
+            0.12
+        ));
+    }
 }

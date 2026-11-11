@@ -47,22 +47,7 @@ export function validatePhysicalProposal(
     if(!ending||!equal(ending,wire.points.at(-1)!))
       return 'The destination does not terminate on its declared drilled hole';
   }
-  // A drilled hole can host one top-face wire and one bottom-face wire,
-  // but never two endpoints on the same face, even when they share a net.
-  const occupies=(anchor:PhysicalWire['start'],other:PhysicalWire)=>{
-    const same=(candidate:PhysicalWire['start'])=>
-      candidate.boardId===anchor.boardId&&candidate.face===anchor.face&&
-      candidate.hole.row===anchor.hole.row&&
-      candidate.hole.column===anchor.hole.column;
-    return same(other.start)||
-      (other.end.kind==='connected'&&same(other.end.anchor));
-  };
-  for(const other of others){
-    if(other.id===wire.id)continue;
-    if(occupies(wire.start,other)||
-      (wire.end.kind==='connected'&&occupies(wire.end.anchor,other)))
-      return 'This drilled hole already has a wire on this face';
-  }
+  // Shared-hole direction and capacity are enforced by the physical validator.
   const collisions=validateWireProposal(project,wire,others,obstacles);
   return collisions.length
     ?'Invalid physical route: '+collisions[0].code
@@ -154,3 +139,4 @@ export function extrudeWire(
   const error=validatePhysicalProposal(project,output,others,obstacles);
   return {wire:error?null:output,error};
 }
+

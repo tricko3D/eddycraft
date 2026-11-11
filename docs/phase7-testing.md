@@ -99,3 +99,13 @@ if the session was exported before any run. Original benchmark-input exports
 are also accepted. The output includes all native alternatives and diagnostics.
 This CLI performs native validation; the desktop session additionally records
 independent editor validation and whole-circuit connectivity.
+
+## Manual bridges, stripping and shared holes
+
+Enter Wiring mode with **W**. The toolbar includes **Bridge Tool** and **Strip Tool** beside the bend and cutting tools. Bridge Tool connects consecutive neighbouring pads in N/E/S/W directions; keep clicking adjacent pads to make a chain. Bridges are shown as thin silver strips at the pad surface and consume no routing level. They retain lateral collision and electrical-short checks. Ordinary wires may pass above them on the first wire level.
+
+Strip Tool toggles insulation on a clicked segment; Shift-click twice selects a bounded span. It does not create an electrical connection by itself.
+
+In ordinary Wiring mode, click an occupied hole and choose **Add wire**. Up to four wires can meet on each face, using distinct cardinal approaches. A completed wire may also terminate at an occupied hole if its approach is free. Duplicate directions and a fifth arrival remain invalid. Escape exits a subtool before leaving wire editing; accept the edit to keep it.
+
+`benchmarks/botty-fisher/manual-bridge-case.json` preserves the relevant geometry from the November 11 generated/manual comparison. Its regression check verifies that a pad bridge enables the user's solder-side correction without relocating the two neighbouring generated cables. This local check does not assert that the autorouter will discover that construction automatically.
