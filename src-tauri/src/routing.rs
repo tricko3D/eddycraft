@@ -104,7 +104,10 @@ pub struct Settings{
     pub side:String,pub max_levels:usize,pub maximum_height_mm:f64,
     pub diameter_mm:f64,pub clearance_mm:f64,pub alternatives:usize,
     pub budget_seconds:u64,pub deep_search:bool,pub weights:Weights,
+    #[serde(default="default_flat_search_effort")]
+    pub flat_search_effort:f64,
 }
+fn default_flat_search_effort()->f64{60.}
 #[derive(Debug,Clone,Serialize,Deserialize)]
 #[serde(rename_all="camelCase")]
 pub struct Request{
@@ -146,7 +149,8 @@ struct CandidateEvent{request_id:u64,candidate:Candidate}
 #[derive(Clone)]
 struct Routed{net:usize,wire:Wire}
 #[derive(Clone)]
-struct Plan{wires:Vec<Routed>,remaining:usize,score:f64,stats:Stats,signature:String,unrouted_nets:Vec<String>}
+struct Plan{wires:Vec<Routed>,remaining:usize,score:f64,stats:Stats,signature:String,unrouted_nets:Vec<String>,
+    peak_level:usize,raised_distance:f64,raised_segments:usize}
 #[derive(Clone)]
 struct Shared{
     top:Arc<Mutex<Vec<Plan>>>,attempts:Arc<AtomicU64>,nodes:Arc<AtomicU64>,
@@ -447,15 +451,15 @@ fn maze(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
         let elevation=4.+settings.weights.levels/100.*12.;
         let length_weight=1.+settings.weights.length/200.;
         let cap=if levels==1 {
-            if settings.deep_search{75_000}else{12_000}
-        }else if settings.deep_search{350_000}else{26_000};
+            45_000
+        }else{110_000};
         for iteration in 0..cap{
             if iteration%256==0{
-                shared.nodes.fetch_add(256,Ordering::Relaxed);
                 if !shared.active(){break}
                 if iteration%2048==0{shared.progress("searching",0,None);}
             }
             let Some(Heap{g,s,..})=heap.pop()else{break};
+            shared.nodes.fetch_add(1,Ordering::Relaxed);
             if g>distance.get(&s).copied().unwrap_or(f64::INFINITY)+EPS{continue}
             if s.ix==tx&&s.iz==tz{
                 let mut poly=vec![coord(s)];let mut cur=s;
@@ -519,12 +523,7 @@ fn route_one(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
     // level-0 direct, level-0 Z/dogleg, planar A*, then elevated routing.
     preferred_flat_route(boards,obstacles,occupied,settings,from,to,seed,id)
         .or_else(||maze(boards,obstacles,occupied,
-            settings,from,to,seed,id,shared,1)
-            .filter(|w|{
-                let a=w.points[0];let b=*w.points.last().unwrap();
-                let direct=(a[0]-b[0]).abs()+(a[2]-b[2]).abs();
-                wire_length(w)<=direct*1.8+16.
-            }))
+            settings,from,to,seed,id,shared,1))
         .or_else(||(1..available_levels(settings)).find_map(|level|
             direct_at_level(boards,obstacles,occupied,
                 settings,from,to,seed,id,level)))
@@ -542,7 +541,9 @@ fn assess(input:&Request,wires:&[Routed])->Plan{
     let mut sides=HashSet::new();let mut levels:HashMap<Face,HashSet<i64>>=HashMap::new();
     let mut transitions=HashMap::<String,HashSet<Face>>::new();
     let mut length=0.;let mut bends=0;
-    let mut elevated_level_cost=0.;
+    let mut peak_level=0usize;
+    let mut raised_distance=0.;
+    let mut raised_segments=0usize;
     for route in wires{
         let w=&route.wire;sides.insert(w.start.face);
         length+=w.points.windows(2).map(|p|d(p[0],p[1])).sum::<f64>();
@@ -556,7 +557,16 @@ fn assess(input:&Request,wires:&[Routed])->Plan{
             .take(w.points.len().saturating_sub(2))
             .map(|p|((p[1]-first_level).abs()/step).round() as usize)
             .max().unwrap_or(0);
-        elevated_level_cost+=max_extra as f64*(5.+input.settings.weights.levels*0.8);
+        peak_level=peak_level.max(max_extra);
+        for segment in w.points.windows(2){
+            // Endpoint leads are necessary and do not count as an elevation
+            // penalty. Only travel above the first legal plane does.
+            let above=|p:P|(p[1]-first_level).abs()>step*0.5;
+            if above(segment[0])||above(segment[1]){
+                raised_distance+=d(segment[0],segment[1]);
+                raised_segments+=1;
+            }
+        }
         for p in w.points.iter().skip(1).take(w.points.len().saturating_sub(2)){
             levels.entry(w.start.face).or_default().insert((p[1]*100.).round() as i64);
         }
@@ -597,14 +607,20 @@ fn assess(input:&Request,wires:&[Routed])->Plan{
         congestion:0.,length,connected:completed,unrouted:remaining,
     };
     let w=&input.settings.weights;
-    let score=remaining as f64*1_000_000.+
-        stats.sides.saturating_sub(1) as f64*w.sides*3.+
+    let score=stats.sides.saturating_sub(1) as f64*w.sides*3.+
         stats.levels.saturating_sub(1) as f64*w.levels*1.7+
-        elevated_level_cost+
         bends as f64*w.bends*0.48+
         stats.transitions as f64*w.transitions*2.2+
         length*w.length*0.045;
-    Plan{wires:wires.to_vec(),remaining,score,stats,signature:signature(wires),unrouted_nets:unrouted}
+    Plan{wires:wires.to_vec(),remaining,score,stats,signature:signature(wires),
+        unrouted_nets:unrouted,peak_level,raised_distance,raised_segments}
+}
+fn plan_order(a:&Plan,b:&Plan)->Cmp{
+    a.remaining.cmp(&b.remaining)
+        .then_with(||a.peak_level.cmp(&b.peak_level))
+        .then_with(||a.raised_distance.total_cmp(&b.raised_distance))
+        .then_with(||a.raised_segments.cmp(&b.raised_segments))
+        .then_with(||a.score.total_cmp(&b.score))
 }
 fn candidate(p:&Plan,seed:u64)->Candidate{
     Candidate{id:format!("rust-{}-{}",seed,p.signature.len()),
@@ -688,7 +704,7 @@ fn global_corridor_priorities(input:&Request,seed:u64)->Vec<f64>{
         // not permission to starve every cheap, already feasible connection.
         let scarcity=if count==0{12.}else{count as f64};
         let jitter=((seed.wrapping_mul(6364136223846793005)
-            .wrapping_add(n as u64*1442695040888963407))%97) as f64/970.;
+            .wrapping_add((n as u64).wrapping_mul(1442695040888963407)))%97) as f64/970.;
         scarcity*20.-conflicts[n] as f64*3.+jitter
     }).collect()
 }
@@ -762,8 +778,7 @@ fn repair_generated_blockers(input:&Request,shared:&Shared,seed:u64,base:Plan)->
                 keep.push(Routed{net:n,wire:replacement});
                 attempted+=1;
                 let trial=connect(input,seed+attempted as u64+31,shared,&keep);
-                if trial.remaining<best.remaining||
-                    (trial.remaining==best.remaining&&trial.score<best.score){
+                if plan_order(&trial,&best)==Cmp::Less{
                     best=trial;
                     break
                 }
@@ -829,9 +844,7 @@ fn connect(input:&Request,seed:u64,shared:&Shared,initial:&[Routed])->Plan{
         for quick in [true,false]{
             for (_,n,choices) in &options{
                 if !shared.active(){break}
-                let lim=if quick{choices.len()}else if input.settings.deep_search{
-                    24
-                }else{6};
+                let lim=if quick{choices.len()}else{12};
                 let skip=if !quick&&seed%7==0{
                     (seed as usize)%choices.len().min(4)
                 }else{0};
@@ -883,7 +896,7 @@ fn recombine(input:&Request,seed:u64,shared:&Shared)->Vec<Routed>{
         occupied.push(route.wire.clone());
         kept.push(route.clone());
     }
-    if input.settings.deep_search{
+    {
         for (index,route) in secondary.into_iter().enumerate(){
             if (index+select_seed)%3==0{continue}
             if kept.iter().any(|r|r.net==route.net&&
@@ -907,13 +920,11 @@ fn offer(shared:&Shared,p:Plan,seed:u64){
     let mut top=match shared.top.lock(){Ok(g)=>g,Err(_)=>return};
     if top.iter().any(|o|o.signature==p.signature){return}
     let qualifies=top.len()<shared.limit||
-        top.iter().any(|o|p.remaining<o.remaining||
-            (p.remaining==o.remaining&&p.score<o.score));
+        top.iter().any(|o|plan_order(&p,o)==Cmp::Less);
     if !qualifies{return}
     let c=candidate(&p,seed);
     top.push(p);
-    top.sort_by(|a,b|a.remaining.cmp(&b.remaining)
-        .then_with(||a.score.total_cmp(&b.score)));
+    top.sort_by(plan_order);
     top.truncate(shared.limit);
     drop(top);
     let _=shared.app.emit("routing:native-candidate",
@@ -943,12 +954,19 @@ pub fn solve(input:Request,app:AppHandle,token:Arc<AtomicU64>,run_id:u64)->Resul
             scope.spawn(move||{
                 while shared.active(){
                     let seed=shared.attempts.fetch_add(1,Ordering::Relaxed);
-                    let inherited=if seed%4==3{
-                        recombine(request,seed,&shared)
+                    let elapsed=shared.start.elapsed().as_millis() as f64;
+                    let flat_budget=shared.budget_ms as f64*
+                        request.settings.flat_search_effort.clamp(10.,90.)/100.;
+                    // Keep revisiting the flat plane after higher levels open.
+                    let flat=elapsed<flat_budget||seed%7==0;
+                    let mut local=request.clone();
+                    if flat{local.settings.max_levels=1;}
+                    let inherited=if !flat&&seed%4==3{
+                        recombine(&local,seed,&shared)
                     }else{Vec::new()};
-                    let p=connect(request,seed,&shared,&inherited);
+                    let p=connect(&local,seed,&shared,&inherited);
                     // Bounded physical rip-up of *generated* wires, not manual work.
-                    let p=repair_generated_blockers(request,&shared,seed,p);
+                    let p=repair_generated_blockers(&local,&shared,seed,p);
                     offer(&shared,p,seed);
                     if seed%8==0{shared.progress("validating",0,None);}
                 }
@@ -1142,8 +1160,8 @@ mod tests{
         settings:Settings{
             side:"bottom".into(),max_levels:2,maximum_height_mm:3.,
             diameter_mm:0.54,clearance_mm:0.12,alternatives:10,
-            budget_seconds:5,deep_search:true,
-            weights:Weights{sides:80.,levels:80.,bends:90.,transitions:70.,
+            budget_seconds:5,deep_search:true,flat_search_effort:60.,
+             weights:Weights{sides:80.,levels:80.,bends:90.,transitions:70.,
                 congestion:70.,length:15.},
         }}
     }
