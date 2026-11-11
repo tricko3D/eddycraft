@@ -171,6 +171,7 @@ struct Shared{
     priorities:Arc<Vec<f64>>,provisional_conflicts:usize,
     provisional_corridors:Arc<Vec<HashSet<CorridorCell>>>,
     history:Arc<Mutex<HashMap<CorridorCell,u16>>>,
+    obstacle_grid:Arc<ObstacleGrid>,
     flat_budget_ms:u64,
     last_emit:Arc<AtomicU64>,deadline:Instant,start:Instant,
     token:Arc<AtomicU64>,run_id:u64,app:Option<AppHandle>,request_id:u64,
@@ -779,10 +780,10 @@ fn bridge_route(input:&Request,occupied:&[Wire],from:&Anchor,to:&Anchor,
                 let mut settings=input.settings.clone();
                 settings.side=(if face==Face::Top{"top"}else{"bottom"}).to_owned();
                 if quick {
-                    quick_route(&input.boards,&input.obstacles,occupied,
+                    quick_route(&input.boards,&*shared.obstacle_grid,occupied,
                         &settings,from,&neighbour,seed,id)
                 }else{
-                    route_one(&input.boards,&input.obstacles,occupied,
+                    route_one(&input.boards,&*shared.obstacle_grid,occupied,
                         &settings,from,&neighbour,seed,id,shared)
                 }
             };
@@ -790,7 +791,7 @@ fn bridge_route(input:&Request,occupied:&[Wire],from:&Anchor,to:&Anchor,
             if !anchor_eq(from,&neighbour){result.points.push(target_point)}
             result.end=Endpoint::Connected{anchor:target};
             result.solder_bridge_start=Some(neighbour);
-            if !full_valid(&input.boards,&input.obstacles,occupied,
+            if !full_valid(&input.boards,&*shared.obstacle_grid,occupied,
               &result,input.settings.clearance_mm){continue}
             let cost=wire_length(&result);
             if best.as_ref().is_none_or(|(score,_)|cost<*score){
@@ -996,7 +997,7 @@ fn accumulate_negotiated_history(input:&Request,shared:&Shared,plan:&Plan){
  * and component/board geometry remain hard constraints. The conflict count
  * helps give scarce corridors to the least flexible net first.
  */
-fn global_corridor_priorities(input:&Request,seed:u64)->(Vec<f64>,usize,Vec<HashSet<CorridorCell>>){
+fn global_corridor_priorities(input:&Request,seed:u64,obstacles:&impl ObstacleLookup)->(Vec<f64>,usize,Vec<HashSet<CorridorCell>>){
     let mut representatives:Vec<Option<Wire>>=Vec::new();
     let mut possibilities=Vec::new();
     for (n,net) in input.nets.iter().enumerate(){
@@ -1018,7 +1019,7 @@ fn global_corridor_priorities(input:&Request,seed:u64)->(Vec<f64>,usize,Vec<Hash
         for (index,(_,_,a,b,_)) in edges.iter().take(3).enumerate(){
             for direction in 0..2 {
                 let id=format!("preflight-{n}-{index}-{direction}");
-                if let Some(w)=direct_at_level(&input.boards,&input.obstacles,
+                if let Some(w)=direct_at_level(&input.boards,obstacles,
                     &input.existing_wires,&input.settings,a,b,
                     seed+direction,&id,0){
                     count+=1;
@@ -1036,7 +1037,7 @@ fn global_corridor_priorities(input:&Request,seed:u64)->(Vec<f64>,usize,Vec<Hash
         for b in a+1..representatives.len(){
             let Some(second)=&representatives[b] else{continue};
             // Overlaps are allowed in this *provisional* pass only.
-            if !full_valid(&input.boards,&input.obstacles,
+            if !full_valid(&input.boards,obstacles,
                 std::slice::from_ref(first),second,input.settings.clearance_mm)
                 || first.anchors().iter().any(|x|
                     second.anchors().iter().any(|y|anchor_eq(x,y))){
@@ -1100,7 +1101,7 @@ fn repair_generated_blockers(input:&Request,shared:&Shared,seed:u64,base:Plan)->
             if !shared.active()||attempted>=6{break}
             // Only investigate a real blocked, fixed-geometry-feasible path.
             let id=format!("repair-{seed}-{n}-{attempted}");
-            if direct_at_level(&input.boards,&input.obstacles,
+            if direct_at_level(&input.boards,&*shared.obstacle_grid,
                 &input.existing_wires,&input.settings,from,to,seed,&id,0).is_none(){
                 continue
             }
@@ -1122,7 +1123,7 @@ fn repair_generated_blockers(input:&Request,shared:&Shared,seed:u64,base:Plan)->
                 keep.remove(blocker);
                 let mut occupied=input.existing_wires.clone();
                 occupied.extend(keep.iter().map(|r|r.wire.clone()));
-                let Some(replacement)=direct_at_level(&input.boards,&input.obstacles,
+                let Some(replacement)=direct_at_level(&input.boards,&*shared.obstacle_grid,
                     &occupied,&input.settings,from,to,
                     seed+attempted as u64,&id,0) else {continue};
                 // From here the reserved route is guaranteed to have been
@@ -1221,15 +1222,15 @@ fn connect(input:&Request,seed:u64,shared:&Shared,initial:&[Routed])->Plan{
                         // inside this ONE congestion-aware solver.
                         let candidate=if quick{
                             match variant{
-                                0=>quick_route(&input.boards,&input.obstacles,&occupied,
+                                0=>quick_route(&input.boards,&*shared.obstacle_grid,&occupied,
                                     &input.settings,from,to,direction_seed,&id),
-                                1=>bare_route(&input.boards,&input.obstacles,&occupied,
+                                1=>bare_route(&input.boards,&*shared.obstacle_grid,&occupied,
                                     &input.settings,from,to,direction_seed,&id),
                                 _=>bridge_route(input,&occupied,from,to,direction_seed,
                                     &id,true,shared,&input.nets[*n].id),
                             }
                         }else if variant==0{
-                            route_one(&input.boards,&input.obstacles,&occupied,
+                            route_one(&input.boards,&*shared.obstacle_grid,&occupied,
                                 &input.settings,from,to,direction_seed,&id,shared)
                         }else{
                             bridge_route(input,&occupied,from,to,direction_seed,
@@ -1295,7 +1296,7 @@ fn recombine(input:&Request,seed:u64,shared:&Shared)->Vec<Routed>{
                     route.wire.anchors().iter().any(|b|anchor_eq(a,b)))){
                 continue
             }
-            if !full_valid(&input.boards,&input.obstacles,&occupied,
+            if !full_valid(&input.boards,&*shared.obstacle_grid,&occupied,
                 &route.wire,input.settings.clearance_mm){continue}
             occupied.push(route.wire.clone());
             kept.push(route);
@@ -1326,8 +1327,10 @@ pub fn solve(input:Request,app:Option<AppHandle>,token:Arc<AtomicU64>,run_id:u64
     let start=Instant::now();
     let budget_ms=input.settings.budget_seconds.clamp(5,3600)*1000;
     let requested=input.nets.iter().map(|n|n.groups.len().saturating_sub(1)).sum();
+    // One spatial index for every worker and every candidate in this run.
+    let obstacle_grid=Arc::new(ObstacleGrid::new(&input.obstacles));
     let (priorities,provisional_conflicts,provisional_corridors)=
-        global_corridor_priorities(&input,0);
+        global_corridor_priorities(&input,0,&*obstacle_grid);
     let flat_budget_ms=(budget_ms as f64*
         input.settings.flat_search_effort.clamp(10.,90.)/100.) as u64;
     let shared=Shared{
@@ -1340,6 +1343,7 @@ pub fn solve(input:Request,app:Option<AppHandle>,token:Arc<AtomicU64>,run_id:u64
         priorities:Arc::new(priorities),provisional_conflicts,flat_budget_ms,
         provisional_corridors:Arc::new(provisional_corridors),
         history:Arc::new(Mutex::new(HashMap::new())),
+        obstacle_grid,
         deadline:start+Duration::from_millis(budget_ms),start,
         token,run_id,app,request_id:input.request_id,budget_ms,
         requested,limit:input.settings.alternatives.clamp(1,10),
