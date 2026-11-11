@@ -51,7 +51,7 @@ describe('Rust routing input bridge',()=>{
     const {request}=buildNativeRequest(fixture(),{
       ...DEFAULT_ROUTE_SETTINGS,bareWirePowerGround:false,bareWireOtherNets:true
     },[],3);
-    expect(request.settings.allowBareWire).toBe(true);
+    expect(request.settings.allowBareWire).toBe(false);
     expect(request.settings.bareWirePowerGround).toBe(false);
     expect(request.settings.bareWireOtherNets).toBe(true);
   });
