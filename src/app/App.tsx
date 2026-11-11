@@ -1269,8 +1269,6 @@ export function App() {
   const [reroutePrompt,setReroutePrompt]=useState(false);
   const [managerTab, setManagerTab] = useState<ManagerTab>('circuit');
   const switchManager = useCallback((next:ManagerTab) => {
-    if(next==='routing'){const doc=useEditor.getState().document;
-      if(doc.wires.length&&!electricalForProject(doc).airwires.length)setReroutePrompt(true);}
     setManagerTab(next);
     setBrowserOpen(true);
     setInspectorOpen(true);
@@ -1498,6 +1496,7 @@ export function App() {
   const [routeApplied,setRouteApplied]=useState<{candidateId:string;wireIds:string[]}|null>(null);
   const [routeSwitchConfirm,setRouteSwitchConfirm]=useState<string|null>(null);
   const [routeOnDisk,setRouteOnDisk]=useState(false);
+  const routeEditing=useEditor(state=>Boolean(state.editSession));
   const routeCacheSaving=useRef<Promise<void>>(Promise.resolve());
   const routeGenerationRef=useRef(0);
   const routeCacheEpoch=useRef(0);
@@ -1637,7 +1636,7 @@ export function App() {
   // Save on leaving the Routing manager. After the file is written, unload
   // the full wire trees and graphics from React and the 3D viewport.
   useEffect(()=>{
-    if(managerTab==='routing'||routeBusy||!routeRun?.candidates.length||!isTauri())
+    if((managerTab==='routing'&&!routeEditing)||routeBusy||!routeRun?.candidates.length||!isTauri())
       return;
     const current=routeRun;
     const epoch=routeCacheEpoch.current;
@@ -1649,9 +1648,9 @@ export function App() {
       setRouteOnDisk(true);
       setRouteRun(existing=>existing===current?null:existing);
     }).catch(error=>reportAppEvent('WARN','routing-cache-save',error));
-  },[managerTab,routeRun,routeBusy]);
+  },[managerTab,routeRun,routeBusy,routeEditing]);
   useEffect(()=>{
-    if(managerTab!=='routing'||!routeOnDisk||routeBusy||!isTauri())return;
+    if(managerTab!=='routing'||routeEditing||!routeOnDisk||routeBusy||!isTauri())return;
     let active=true;
     const epoch=routeCacheEpoch.current;
     void routeCacheSaving.current.then(()=>invoke<RouteRun|null>('routing_cache_load'))
@@ -1663,7 +1662,7 @@ export function App() {
         if(active)reportAppEvent('WARN','routing-cache-load',error);
       });
     return ()=>{active=false};
-  },[managerTab,routeOnDisk,routeBusy]);
+  },[managerTab,routeOnDisk,routeBusy,routeEditing]);
 
   const selectRoute=useCallback((id:string)=>{
     setRouteSelectedId(id);
@@ -2056,7 +2055,7 @@ export function App() {
     const editingCommand=['wire','cut-wire','pencil-wire','strip-wire','bridge-wire','delete-wire-tool',
       'move-component',
       'edit-wire','bend-wire','delete-wire','unplace-component'] as CommandId[];
-    if(routePreview&&!bypassRouteConfirmationRef.current&&editingCommand.includes(command)){
+    if(routePreview&&!routeApplied&&!bypassRouteConfirmationRef.current&&editingCommand.includes(command)){
       setRouteCommandConfirm(command);
       return;
     }
@@ -2210,7 +2209,7 @@ export function App() {
   },[runCommand,requestDiscardEditSession]);
 
   const performContextualW=useCallback((confirmed=false)=>{
-    if(routePreview&&!confirmed){
+    if(routePreview&&!routeApplied&&!confirmed){
       setRouteCommandConfirm('contextual-w');
       return;
     }
@@ -2244,7 +2243,7 @@ export function App() {
             }else state.setTool('wire');
             setActiveTab('assembly');
           }else if(action)runCommand(action);
-  },[routePreview,runCommand]);
+  },[routePreview,runCommand,routeApplied]);
 
 
   useEffect(() => {
@@ -2461,14 +2460,10 @@ export function App() {
                   setContextMenu(null);
                   setComponentMenu({ kind: 'component', id, x, y, source: 'browser' });
                 }} />:<RoutingManagerPanel settings={routeSettings} onChange={setRouteSettings}
-                  onGenerate={startRouteGeneration} onBenchmarkInput={copyRoutingBenchmarkInput}
-                  onExportSession={exportRoutingSession} exportBusy={routeExportBusy}
-                  testNotes={routeTestNotes} onTestNotes={setRouteTestNotes}
-                   busy={routeBusy}
+                  onGenerate={startRouteGeneration} busy={routeBusy}
                   progress={routeProgress} onCancel={cancelRouteGeneration}
                   nets={netsForBrowser(project).filter(n=>n.kind==='net').map(n=>n.id)}
-                  missingModelCount={missingRouteModels}
-                  cacheMessage={routeRun?.key===routeKey?'Previous alternatives retained in memory.':null}/>}
+                  missingModelCount={missingRouteModels}/>}
             </div>
             <ResizeGrip direction="left" onResize={setBrowserWidth} />
           </>
@@ -2504,7 +2499,7 @@ export function App() {
                 }))} cameraCommand={cameraCommand}
                 navigationInput={navigationInput}
                 onProjector={updateProjector}
-                routePreview={managerTab==='routing'?routePreview?.wires:undefined}
+                routePreview={managerTab==='routing'?routePreviewWires:undefined}
                 onComponentMenu={(id, x, y) => {
                   setContextMenu(null);
                   setComponentMenu({ kind: 'component', id, x, y, source: 'viewport' });
@@ -2607,14 +2602,11 @@ export function App() {
                   if(!useEditor.getState().rotateBoard(id))
                     setNotice('Move or unplace components and disconnect joined boards before rotating this board.');
                 }}/>:<RoutingResultsPanel candidates={rankedRouteCandidates}
-                  selectedId={routeSelectedId} onSelect={setRouteSelectedId}
+                  selectedId={routeSelectedId} appliedId={routeApplied?.candidateId??null}
+                  onSelect={selectRoute} onDelete={removeRoute}
                   onApply={applySelectedRoute} onGenerate={startRouteGeneration}
                   busy={routeBusy} reason={routeRun?.reason??null}
-                  progress={routeProgress}
-                  onDiagnostics={copyRoutingDiagnostics}
-                  diagnosticsBusy={routeDiagnosticsBusy}
-                  stale={Boolean(routeRun&&routeRun.key!==routeKey)||
-                    Boolean(activeRoute&&!routePreviewValid)}/>}
+                  progress={routeProgress}/>}
             </div>
           </>
         )}
@@ -2629,11 +2621,29 @@ export function App() {
           <p>Delete some wires manually, or clear every wire and solder bridge to start again. Deletion can be undone.</p>
           <div className="route-confirm-actions">
             <button onClick={()=>setReroutePrompt(false)}>Cancel</button>
-            <button onClick={()=>{setReroutePrompt(false);setRouteRun(null);setRouteSelectedId(null);setManagerTab('circuit');
+            <button onClick={()=>{setReroutePrompt(false);setRouteRun(null);setRouteOnDisk(false);setRouteApplied(null);setRouteSelectedId(null);setManagerTab('circuit');
               setActiveTab('assembly');if(!useEditor.getState().wireDeleteMode)useEditor.getState().toggleWireDeleteMode();}}>Delete some wires</button>
             <button onClick={()=>{if(useEditor.getState().clearAllWires()){
-              setReroutePrompt(false);setRouteSelectedId(null);startRouteGeneration();
+              setReroutePrompt(false);setRouteApplied(null);setRouteSelectedId(null);startRouteGeneration();
             }else setNotice('Accept or discard the active edit mode before clearing all wires.');}}>Delete all and reroute</button>
+          </div>
+        </section>
+      </div>}
+      {routeSwitchConfirm&&<div className="route-confirm-backdrop"
+        role="presentation" onPointerDown={event=>event.stopPropagation()}>
+        <section role="dialog" aria-modal="true" aria-labelledby="route-switch-title"
+          className="route-confirm-card">
+          <h3 id="route-switch-title">Replace applied routing solution?</h3>
+          <p>The selected alternative replaces only the previously applied
+            autorouter wires. Independently placed wires are kept.
+            You can undo the replacement.</p>
+          <div className="route-confirm-actions">
+            <button type="button" onClick={()=>{
+              setRouteSelectedId(routeApplied?.candidateId??null);
+              setRouteSwitchConfirm(null);
+            }}>Cancel</button>
+            <button type="button" className="route-primary"
+              onClick={applySelectedRoute}>Replace with selected solution</button>
           </div>
         </section>
       </div>}
