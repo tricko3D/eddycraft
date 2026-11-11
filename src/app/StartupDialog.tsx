@@ -2,13 +2,15 @@ import {useState} from 'react';
 import {ArrowLeft,CircuitBoard,FolderOpen,FolderPlus,History,RotateCcw,Trash2} from 'lucide-react';
 import {useLoadingTasks,visibleLoadingTasks} from './loading-tasks';
 import type {RecoveryEntry} from './recovery';
+import type {RecentProject} from './recent-projects';
 
 /** Stable-size startup gate. Recovery history occupies a separate view. */
-export function StartupDialog({busy,error,onNew,onOpen,recoveries=[],onRestore,onDiscard}:{
+export function StartupDialog({busy,error,onNew,onOpen,recoveries=[],onRestore,onDiscard,recentProjects=[],onOpenRecent,onSeeMore}:{
   busy:boolean;error:string|null;onNew:()=>void;onOpen:()=>void;
   recoveries?:RecoveryEntry[];
   onRestore?:(snapshotId:string)=>void;
   onDiscard?:(snapshotId:string)=>void;
+  recentProjects?:readonly RecentProject[];onOpenRecent?:(path:string)=>void;onSeeMore?:()=>void;
 }){
   const [view,setView]=useState<'start'|'recovery'>('start');
   const current=useLoadingTasks(state=>visibleLoadingTasks(state.tasks)[0]);
@@ -22,25 +24,29 @@ export function StartupDialog({busy,error,onNew,onOpen,recoveries=[],onRestore,o
       role="dialog" aria-modal="true" aria-labelledby="startup-title"
       aria-describedby="startup-description">
       {view==='start'?<>
-        <div className="startup-emblem"><CircuitBoard size={25}/></div>
-        <h1 id="startup-title">Welcome to ProtoCAD</h1>
-        <p id="startup-description">Open a circuit, import KiCad, or recover previous work.</p>
-        <div className="startup-choices">
-          <button type="button" disabled={busy} onClick={onNew}>
-            <FolderPlus size={22}/>
-            <span><strong>New Project</strong>
-              <small>Import KiCad and start a new perfboard circuit.</small></span>
-          </button>
-          <button type="button" disabled={busy} onClick={onOpen}>
-            <FolderOpen size={22}/>
-            <span><strong>Open Existing Project</strong>
-              <small>Open a manually saved .protocad circuit.</small></span>
-          </button>
+        <div className="startup-emblem"><CircuitBoard size={26}/></div>
+        <h1 id="startup-title">ProtoCAD</h1>
+        <p id="startup-description">Recent projects</p>
+        <div className="startup-main-actions">
+          <button type="button" disabled={busy} onClick={onNew}><FolderPlus size={21}/> New Project</button>
+          <button type="button" disabled={busy} onClick={onOpen}><FolderOpen size={21}/> Open Project</button>
+        </div>
+        <div className="startup-recent-heading">
+          <strong>Recent projects</strong>
+          <button type="button" onClick={onSeeMore}>See more</button>
+        </div>
+        <div className="startup-recent-list">
+          {!recentProjects.length&&<p className="startup-recent-empty">Recent projects will appear here.</p>}
+          {recentProjects.slice(0,6).map(item=><button type="button" disabled={busy}
+            key={item.path} onClick={()=>onOpenRecent?.(item.path)} title={item.path}>
+            <FolderOpen size={16}/>
+            <span><strong>{item.name}</strong><small>{item.path}</small></span>
+            <time>{new Date(item.openedAt).toLocaleDateString()}</time>
+          </button>)}
+        </div>
+        <div className="startup-recovery-link">
           <button type="button" disabled={busy} onClick={()=>setView('recovery')}>
-            <History size={22}/>
-            <span><strong>Recover a Previous Save</strong>
-              <small>Browse private restore points from the past seven days
-                {recoveries.length?' ('+recoveries.length+')':''}.</small></span>
+            <History size={14}/> Restore previous session{recoveries.length?' ('+recoveries.length+')':''}
           </button>
         </div>
       </>:<>
