@@ -1,5 +1,5 @@
 import {useMemo,useState} from 'react';
-import {ChevronDown,ChevronRight,Check,GitBranch,RefreshCw,Route,RotateCcw,X} from 'lucide-react';
+import {ChevronDown,ChevronRight,Check,GitBranch,RefreshCw,Route,RotateCcw,Trash2,X} from 'lucide-react';
 import {CadSelect} from '../app/CadSelect';
 import {displayKiCadNetName} from '../domain/kicad-nets';
 import {DEFAULT_ROUTE_SETTINGS,type RouteSettings,
@@ -40,13 +40,12 @@ function RoutingSearchProgress({progress,compact=false}:{
     </>}
   </div>;
 }
-export function RoutingManagerPanel({settings,onChange,onGenerate,busy,onCancel,onBenchmarkInput,nets,
-  cacheMessage,missingModelCount,progress,onExportSession,exportBusy,testNotes,onTestNotes}:{settings:RouteSettings;onChange:(next:RouteSettings)=>void;
-    onGenerate:()=>void;busy:boolean;onCancel:()=>void;onBenchmarkInput:()=>void;
-    nets:readonly string[];cacheMessage:string|null;missingModelCount:number;
-    progress:RouteProgress|null;onExportSession:()=>void;exportBusy:boolean;
-    testNotes:string;onTestNotes:(notes:string)=>void}){
+export function RoutingManagerPanel({settings,onChange,onGenerate,busy,onCancel,nets,
+  missingModelCount,progress}:{settings:RouteSettings;onChange:(next:RouteSettings)=>void;
+    onGenerate:()=>void;busy:boolean;onCancel:()=>void;
+    nets:readonly string[];missingModelCount:number;progress:RouteProgress|null}){
   const [constraints,setConstraints]=useState(false);
+  const [preferences,setPreferences]=useState(false);
   const update=<K extends keyof RouteSettings>(key:K,value:RouteSettings[K])=>
     onChange({...settings,[key]:value});
   return <aside className="browser-panel routing-manager-panel" aria-label="RoutingManager">
@@ -64,29 +63,35 @@ export function RoutingManagerPanel({settings,onChange,onGenerate,busy,onCancel,
           onChange={value=>update('selectedNet',value)}/>}
       </section>
       <section className="route-section">
-        <strong>Single routing strategy</strong>
-        <label><input type="checkbox" checked={settings.allowBareWire??true}
-          onChange={e=>update('allowBareWire',e.target.checked)}/> Allow bare wire</label>
-        {(settings.allowBareWire??true)&&<div className="route-bare-net-options"
-          role="group" aria-label="Nets eligible for bare wire">
-          <small>Allow bare wire on:</small>
-          <label><input type="checkbox" checked={settings.bareWirePowerGround??true}
-            onChange={e=>update('bareWirePowerGround',e.target.checked)}/> Power and ground nets</label>
-          <label><input type="checkbox" checked={settings.bareWireOtherNets??false}
-            onChange={e=>update('bareWireOtherNets',e.target.checked)}/> Other nets</label>
+        <button type="button" className="route-disclosure" aria-expanded={preferences}
+          onClick={()=>setPreferences(value=>!value)}>
+          {preferences?<ChevronDown size={14}/>:<ChevronRight size={14}/>}
+          Routing preferences
+        </button>
+        {preferences&&<div className="route-preferences">
+          <label><input type="checkbox" checked={settings.allowBareWire??false}
+            onChange={e=>update('allowBareWire',e.target.checked)}/> Allow bare wire</label>
+          <div className="route-bare-net-options" role="group"
+            aria-label="Nets eligible for bare wire">
+            <small>Allow bare wire on:</small>
+            <label><input type="checkbox" checked={settings.bareWirePowerGround??true}
+              onChange={e=>update('bareWirePowerGround',e.target.checked)}/> Power and ground nets</label>
+            <label><input type="checkbox" checked={settings.bareWireOtherNets??false}
+              onChange={e=>update('bareWireOtherNets',e.target.checked)}/> Other nets</label>
+          </div>
+          <small>Bare-wire routing is in beta and may not produce the best results. We recommend routing bare-wire connections manually before generating the remaining routes.</small>
+          <small>Wiring construction and solder bridges are otherwise unchanged.</small>
+          {([
+            ['congestionAvoidance','Congestion avoidance','Pressure to separate competing wire corridors',0,100],
+            ['detourTolerance','Detour tolerance','Willingness to travel farther along the board',0,100],
+            ['flatSearchEffort','Flat-search effort','Percent of search time reserved for level zero',10,90],
+          ] as const).map(([key,label,note,min,max])=><label key={key} className="route-slider">
+            <span>{label}<b>{settings[key]}%</b></span>
+            <input type="range" min={min} max={max} step="5" value={settings[key]}
+              onChange={event=>update(key,Number(event.target.value))}/>
+            <small>{note}</small>
+          </label>)}
         </div>}
-        <small>Short, low, non-crossing links only. Switch off to use insulated wires; solder bridges and stripped joint ends remain available.</small>
-        <small>Find connected, buildable wiring while preferring lower, simpler routes.</small>
-        {([
-          ['congestionAvoidance','Congestion avoidance','Pressure to separate competing wire corridors',0,100],
-          ['detourTolerance','Detour tolerance','Willingness to travel farther along the board',0,100],
-          ['flatSearchEffort','Flat-search effort','Percent of search time reserved for level zero',10,90],
-        ] as const).map(([key,label,note,min,max])=><label key={key} className="route-slider">
-          <span>{label}<b>{settings[key]}%</b></span>
-          <input type="range" min={min} max={max} step="5" value={settings[key]}
-            onChange={event=>update(key,Number(event.target.value))}/>
-          <small>{note}</small>
-        </label>)}
       </section>
       <section className="route-section">
         <button type="button" className="route-disclosure" aria-expanded={constraints}
@@ -124,8 +129,8 @@ export function RoutingManagerPanel({settings,onChange,onGenerate,busy,onCancel,
       </section>
       <section className="route-section">
         <strong>Search budget</strong>
-        <CadSelect ariaLabel="Maximum routing search time" value={String(settings.budgetSeconds??90)}
-          options={[20,45,90,180,300,600,1200,1800,3600].map(seconds=>({
+        <CadSelect ariaLabel="Maximum routing search time" value={String(settings.budgetSeconds??60)}
+          options={[20,45,60,90,180,300,600,1200,1800,3600].map(seconds=>({
             value:String(seconds),
             label:seconds<60?seconds+' seconds':seconds/60+' min',
           }))}
@@ -138,7 +143,6 @@ export function RoutingManagerPanel({settings,onChange,onGenerate,busy,onCancel,
         Routing will use known geometry, but component clearance cannot be guaranteed
         until the models finish loading.
       </p>}
-      {cacheMessage&&<p className="route-cache-note" role="status">{cacheMessage}</p>}
       <div className="route-manager-actions">
         {busy&&<RoutingSearchProgress progress={progress} compact/>}
         {busy?<button type="button" className="route-primary" onClick={onCancel}>
@@ -147,31 +151,17 @@ export function RoutingManagerPanel({settings,onChange,onGenerate,busy,onCancel,
           disabled={settings.scope==='selected'&&!settings.selectedNet}>
           <Route size={15}/> Generate solutions
         </button>}
-        <button type="button" className="route-diagnostics-action"
-          onClick={onBenchmarkInput}
-          disabled={busy||(settings.scope==='selected'&&!settings.selectedNet)}>
-          Copy benchmark input
-        </button>
-        <label>Testing notes
-          <textarea rows={4} value={testNotes} onChange={event=>onTestNotes(event.target.value)}
-            placeholder="What happened, which alternative, and what you expected"/>
-        </label>
-        <button type="button" className="route-diagnostics-action" disabled={exportBusy} onClick={onExportSession}>
-          {exportBusy?'Exporting…':'Export test session'}
-        </button>
-        <small>Includes every run in this app session, your board, loaded obstacles and validation results. Works with no solutions or after Cancel. Export before closing the app.</small>
       </div>
     </div>
   </aside>;
 }
 
-export function RoutingResultsPanel({candidates,selectedId,onSelect,onApply,onGenerate,busy,
-  reason,stale,progress,onDiagnostics,diagnosticsBusy}:{candidates:readonly RouteCandidate[];
-    selectedId:string|null;onSelect:(id:string)=>void;onApply:()=>void;
-    onGenerate:()=>void;onDiagnostics:()=>void;diagnosticsBusy:boolean;
-    busy:boolean;reason:string|null;stale:boolean;progress:RouteProgress|null}){
-  const selected=useMemo(()=>candidates.find(x=>x.id===selectedId),
-    [candidates,selectedId]);
+export function RoutingResultsPanel({candidates,selectedId,appliedId,onSelect,onDelete,
+  onApply,onGenerate,busy,reason,progress}:{candidates:readonly RouteCandidate[];
+    selectedId:string|null;appliedId:string|null;onSelect:(id:string)=>void;
+    onDelete:(id:string)=>void;onApply:()=>void;onGenerate:()=>void;
+    busy:boolean;reason:string|null;progress:RouteProgress|null}){
+  const selected=useMemo(()=>candidates.find(x=>x.id===selectedId),[candidates,selectedId]);
   return <aside className="inspector-panel routing-results-panel" aria-label="Routing results">
     <div className="panel-heading"><span>ROUTING RESULTS</span>
       <button type="button" className="tiny-icon" title="Regenerate alternatives"
@@ -182,20 +172,30 @@ export function RoutingResultsPanel({candidates,selectedId,onSelect,onApply,onGe
       {busy&&<RoutingSearchProgress progress={progress}/>}
       {!busy&&!candidates.length&&<div className="route-empty">
         <GitBranch size={21}/><strong>No solutions generated</strong>
-        <p>{reason??'Choose preferences in RoutingManager, then generate alternatives.'}</p>
+        <p>{reason??'Choose preferences in Routing Manager, then generate alternatives.'}</p>
       </div>}
       {candidates.length>0&&<>
         <p className="route-result-intro">{candidates.length} distinct alternative{candidates.length===1?'':'s'}.
-          Click to preview in the viewport.</p>
+          Click to preview or replace the applied solution.</p>
         {reason&&<p className="route-cache-note">{reason}</p>}
-        {stale&&<p className="route-cache-note">The circuit changed. Cached candidates are rechecked before application.</p>}
-        {candidates.map((candidate,index)=><button type="button" key={candidate.id}
+        {candidates.map((candidate,index)=><div key={candidate.id}
           className={candidate.id===selectedId?'route-result-card selected':'route-result-card'}
-          aria-pressed={candidate.id===selectedId}
-          onClick={()=>onSelect(candidate.id)}>
+          role="button" tabIndex={0} aria-pressed={candidate.id===selectedId}
+          onClick={()=>onSelect(candidate.id)}
+          onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){
+            event.preventDefault();onSelect(candidate.id);
+          }}}>
           <span className="route-result-title">
-            <strong>{String(index+1).padStart(2,'0')} · {index===0?'Best preference match':'Alternative'}</strong>
-            {candidate.id===selectedId&&<Check size={14}/>}
+            <strong>{String(index+1).padStart(2,'0')} · {candidate.id===appliedId?'Applied solution':
+              index===0?'Best preference match':'Alternative'}</strong>
+            <span className="route-result-title-actions">
+              {candidate.id===appliedId?<Check size={14}/>:candidate.id===selectedId?<Check size={14}/>:null}
+              <button type="button" className="route-result-delete" title="Delete solution"
+                aria-label={'Delete routing alternative '+(index+1)}
+                onClick={event=>{event.stopPropagation();onDelete(candidate.id);}}>
+                <Trash2 size={14}/>
+              </button>
+            </span>
           </span>
           <span className={candidate.stats.unrouted>0?'route-result-status partial':'route-result-status complete'}>
             {candidate.stats.unrouted>0
@@ -216,30 +216,24 @@ export function RoutingResultsPanel({candidates,selectedId,onSelect,onApply,onGe
           <span className="route-result-secondary">
             {candidate.stats.connected} links connected · {candidate.stats.unrouted} remaining
           </span>
-          {(candidate.rejectedWireCount??0)>0&&<span className="route-result-secondary">
-            {candidate.rejectedWireCount} physically invalid generated wire{candidate.rejectedWireCount===1?'':'s'} excluded
-          </span>}
           {candidate.unroutedNets.length>0&&<span className="route-result-secondary">
             Remaining nets: {candidate.unroutedNets.slice(0,3).map(displayKiCadNetName).join(', ')}
             {candidate.unroutedNets.length>3?' +'+(candidate.unroutedNets.length-3)+' more':''}
           </span>}
-        </button>)}
+        </div>)}
       </>}
     </div>
     {selected&&<div className="route-results-footer">
-      <span>{selected.stats.unrouted>0?'Previewing partial':'Previewing complete'} alternative
+      <span>{selected.id===appliedId?'Applied':
+        selected.stats.unrouted>0?'Previewing partial':'Previewing complete'} alternative
         {' '}{candidates.findIndex(c=>c.id===selectedId)+1}</span>
       {selected.stats.unrouted>0&&<span className="route-results-warning">
         This is not a complete circuit route. Remaining airwires will stay visible
         and can be routed in another pass.
       </span>}
-      <button type="button" className="route-diagnostics-action"
-        disabled={diagnosticsBusy||stale} onClick={onDiagnostics}>
-        {diagnosticsBusy?'Checking remaining links…':'Copy diagnostic report'}
-      </button>
-      <button type="button" className="route-primary" disabled={busy||stale}
-        onClick={onApply}>{selected.stats.unrouted>0?'Apply partial routing':'Apply complete routing'}</button>
+      {selected.id!==appliedId&&<button type="button" className="route-primary"
+        disabled={busy} onClick={onApply}>{appliedId?'Replace with selected solution':
+          selected.stats.unrouted>0?'Apply partial routing':'Apply complete routing'}</button>}
     </div>}
   </aside>;
 }
-
