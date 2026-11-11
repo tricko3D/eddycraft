@@ -47,10 +47,10 @@ export function renderFootprintLegendCanvas(legend:BacksideFootprintLegend):HTML
       const [x,y]=xy(...point);ctx.lineTo(x,y);
     }
     // A dark halo separates light silk from copper/green substrate.
-    const weight=Math.max(2.2,Math.max(0.30,outline.widthMm*1.7)*density);
+    const weight=Math.max(1.15,Math.max(.12,outline.widthMm)*density*.8);
     ctx.strokeStyle='rgba(8,42,50,0.97)';
     ctx.globalAlpha=1;
-    ctx.lineWidth=weight+Math.max(1.8,0.13*density);
+    ctx.lineWidth=weight+Math.max(1.1,.06*density);
     ctx.stroke();
     ctx.strokeStyle=COLOR.outline;
     ctx.lineWidth=weight;
@@ -66,9 +66,9 @@ export function renderFootprintLegendCanvas(legend:BacksideFootprintLegend):HTML
     ctx.beginPath();
     ctx.ellipse(0,0,Math.max(0.1,pad.rx*density),
       Math.max(0.1,pad.rz*density),0,0,Math.PI*2);
-    const ringWidth=Math.max(2,0.24*density);
+    const ringWidth=Math.max(1.3,0.13*density);
     ctx.strokeStyle='rgba(8,42,50,0.92)';ctx.globalAlpha=.96;
-    ctx.lineWidth=ringWidth+Math.max(1.5,.1*density);
+    ctx.lineWidth=ringWidth+Math.max(1,.06*density);
     ctx.stroke();
     ctx.strokeStyle=COLOR.pad;ctx.globalAlpha=.98;
     ctx.lineWidth=ringWidth;
@@ -79,11 +79,11 @@ export function renderFootprintLegendCanvas(legend:BacksideFootprintLegend):HTML
     if(!label.text) continue;
     const [x,y]=xy(label.x,label.z);
     const fontPx=Math.max(9,label.fontMm*density);
-    ctx.font=`bold ${fontPx}px Arial, Helvetica, sans-serif`;
+    ctx.font=`600 ${fontPx}px Arial, Helvetica, sans-serif`;
     ctx.textAlign=label.align;
     ctx.textBaseline='middle';
     ctx.globalAlpha=1;
-    ctx.lineWidth=Math.max(2.6,0.22*density);
+    ctx.lineWidth=Math.max(1.6,0.14*density);
     ctx.strokeStyle='rgba(8,42,50,0.98)';
     ctx.strokeText(label.text,x,y);
     ctx.fillStyle=COLOR[label.role];
@@ -169,10 +169,10 @@ export function BacksideFootprint({
         const onFace=(y:number)=>{
           const points=outline.points.map(([x,z])=>[x,y,z] as [number,number,number]);
           return <group key={index+':'+y}>
-            <Line points={points} color="#123442" lineWidth={7}
+            <Line points={points} color="#123442" lineWidth={3.8}
               depthTest depthWrite={false} renderOrder={4} raycast={()=>{}}/>
             <Line points={points} color={selected?'#00e58f':'#f6fcff'}
-              lineWidth={selected?4.8:3.8}
+              lineWidth={selected?2.9:2.0}
               depthTest depthWrite={false} renderOrder={5} raycast={()=>{}}/>
           </group>;
         };
