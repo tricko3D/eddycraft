@@ -33,5 +33,11 @@ describe('Rust routing UI contract and independent editor validation',()=>{
       end:{kind:'open' as const},
     }]};
     expect(candidateValid(document,invalid)).toBe(false);
+    // A second point does not turn an unconnected conductor into a route.
+    const openTwoPoint={...invalid,wires:[{
+      ...invalid.wires[0],
+      points:[[0,0,0],[1,0,0]] as [number,number,number][],
+    }]};
+    expect(candidateValid(document,openTwoPoint)).toBe(false);
   });
 });
