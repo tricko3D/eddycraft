@@ -685,7 +685,12 @@ fn bridge_route(input:&Request,occupied:&[Wire],from:&Anchor,to:&Anchor,
     seed:u64,id:&str,quick:bool,shared:&Shared,net_id:&str)->Option<Wire>{
     let board=input.boards.iter().find(|b|b.id==to.board_id)?;
     let mut best:Option<(f64,Wire)>=None;
-    for (dc,dr) in [(-1isize,0isize),(1,0),(0,-1),(0,1)]{
+    // The fast pass samples a rotating pair of bridge entrances.
+    // The deep pass still evaluates all four cardinal directions.
+    let directions=[(-1isize,0isize),(1,0),(0,-1),(0,1)];
+    let start=(seed as usize)%directions.len();
+    for offset in 0..(if quick{2}else{4}){
+        let (dc,dr)=directions[(start+offset)%directions.len()];
         for face in faces(&input.settings,seed){
             let target=Anchor{face,..to.clone()};
             let c=target.hole.column as isize+dc;
@@ -1137,7 +1142,7 @@ fn connect(input:&Request,seed:u64,shared:&Shared,initial:&[Routed])->Plan{
                     let id=format!("rust-route-{}-{}-{}",seed,n,added.len());
                     // Different L corners/faces are genuine alternatives.
                     // The expensive maze is bounded to a single pass per pair.
-                    for variant in 0..(if quick{4}else{2}){
+                    for variant in 0..(if quick{3}else{2}){
                         shared.route_probes.fetch_add(1,Ordering::Relaxed);
                         let direction_seed=seed+added.len() as u64+variant as u64;
                         // Insulated wire, exposed straight wire, solder bridge
@@ -1145,9 +1150,9 @@ fn connect(input:&Request,seed:u64,shared:&Shared,initial:&[Routed])->Plan{
                         // inside this ONE congestion-aware solver.
                         let candidate=if quick{
                             match variant{
-                                0|1=>quick_route(&input.boards,&input.obstacles,&occupied,
+                                0=>quick_route(&input.boards,&input.obstacles,&occupied,
                                     &input.settings,from,to,direction_seed,&id),
-                                2=>bare_route(&input.boards,&input.obstacles,&occupied,
+                                1=>bare_route(&input.boards,&input.obstacles,&occupied,
                                     &input.settings,from,to,direction_seed,&id),
                                 _=>bridge_route(input,&occupied,from,to,direction_seed,
                                     &id,true,shared,&input.nets[*n].id),
