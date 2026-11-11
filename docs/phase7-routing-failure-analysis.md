@@ -103,3 +103,24 @@ Current bend and elevation weights influence search choice and can favor short/s
 - Whether any native Rust candidate was discarded by the TypeScript/editor final validator after generation.
 
 The next validation must use a new diagnostic and local Rust test results. These findings should guide **algorithmic repair and measurement**, not hardcoded special cases for Botty Fisher.
+
+## Follow-up: partial manual routing sample and possible viewport bug (11 Nov 2026)
+
+The user provided `manual.protocad`, an **unfinished manual routing** save, and an angled 3D screenshot showing a possible wire-rendering/attachment issue. This is reference data, not a verified fully routed benchmark.
+
+Grounded observations from the saved JSON:
+
+- One 35-column × 55-row, 2.54 mm pitch, 1.6 mm-thick perfboard, 11 component placements, **16 connected physical wires**, no open wire endpoints, no explicit junction objects.
+- Most wires are short, board-hugging, point-to-point connections around adjacent connector leads: eight are approximately 9.7 mm physical length; one is 188.7 mm and goes around a wide portion of the board perimeter.
+- The long manual perimeter path, wire ID prefix `275de43f`, runs from hole **(32,44)** to hole **(2,4)**. It uses 187.96 mm of horizontal travel, versus 177.8 mm Manhattan distance, only ~6% extra despite navigating around the circuit. Its intermediate Y coordinate is **−2.05 mm**.
+- The other 15 manually routed wires use **−2.686 mm** for their normal horizontal spans. Their endpoints are at **−1.66 mm**. This elevation discrepancy merits checking against the manual editor's snapping/level model, but **does not by itself establish invalid geometry**.
+- All 16 saved wires have declared connected hole endpoints. Thus the screenshot alone cannot establish whether an apparently floating/clipped conductor is a persisted open endpoint, a preview/rendering occlusion problem, a camera/board layer visibility problem, or transient in-editor state. Investigate with the original project and viewport state, not a guessed visual diagnosis.
+- The user could not attempt bare-wire stripping, solder bridging, or four-cardinal shared-pad joints because those manual tools are not yet implemented. **Do not interpret their absence in the manual sample as a user preference against those techniques.**
+
+### Practical consequences
+
+The useful signal is that the user created a mixture of numerous short dedicated connector wires **and** a long low-elevation perimeter connection with only modest detour overhead. The physical planner should consider both local short-circuit simplicity and preservation of corridors for other nets. Length/bend preferences alone should not reject long wires when they improve global connectivity.
+
+The screenshot's anomalous appearance is tracked as a **separate manual-wiring viewport/geometry investigation**: verify whether the rendering matches persisted points, whether the board occludes backside wiring correctly, and whether editor preview and accepted wire geometry use identical transforms. Do not introduce a route-collision exception based only on the image.
+
+The original uploaded manual project and image are **not committed to GitHub**. Any minimized reproduction should preserve ownership/privacy and be added only with permission.
