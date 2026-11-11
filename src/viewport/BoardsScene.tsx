@@ -141,7 +141,7 @@ function inSameGroup(boards:BoardInstance[],a:string,b:string):boolean {
 }
 
 /** Every board exposes its drilled grid and physical identity. */
-export function BoardsScene({displayStyle,showCopper=true}:{displayStyle:AssemblyDisplayStyle;showCopper?:boolean}) {
+export function BoardsScene({displayStyle,showCopper=true,showHoles=true}:{displayStyle:AssemblyDisplayStyle;showCopper?:boolean;showHoles?:boolean}) {
   const document=useEditor(s=>s.document);
   const selected=useEditor(s=>s.selectedBoardId);
   const boardSelectionActive=useEditor(s=>s.boardSelectionActive);
@@ -167,7 +167,7 @@ export function BoardsScene({displayStyle,showCopper=true}:{displayStyle:Assembl
       return <group key={instance.id}
         position={[instance.positionMm[0],0,instance.positionMm[1]]}
         rotation={[0,instance.rotationQuarterTurns*Math.PI/2,0]}>
-        <Board definition={instance.definition} boardId={instance.id} displayStyle={displayStyle} showCopper={showCopper}
+        <Board definition={instance.definition} boardId={instance.id} displayStyle={displayStyle} showCopper={showCopper} showHoles={showHoles}
           interactive={editSession?.kind!=='board-join'}/>
         {boardSelectionActive&&selected===instance.id&&<lineSegments
           position={[0,-instance.definition.thicknessMm/2,0]} raycast={()=>null}>
