@@ -268,7 +268,77 @@ fn segment_box(a:P,b:P,min:P,max:P,pad:f64)->bool{
     }
     true
 }
-fn segment_valid(board:&[Board],obstacles:&[Box3],wires:&[Wire],
+/// Independent physical obstacle lookup for exact segment-vs-box tests.
+/// The uniform X/Z grid only narrows which original boxes need testing.
+/// The final 3D slab intersection remains identical to the old validator.
+trait ObstacleLookup {
+    fn intersects(&self,a:P,b:P,radius:f64)->bool;
+}
+impl ObstacleLookup for [Box3]{
+    fn intersects(&self,a:P,b:P,radius:f64)->bool{
+        let min_y=a[1].min(b[1])-radius;
+        let max_y=a[1].max(b[1])+radius;
+        self.iter().any(|o|o.max[1]>=min_y&&o.min[1]<=max_y&&
+            segment_box(a,b,o.min,o.max,radius))
+    }
+}
+impl ObstacleLookup for Vec<Box3>{
+    fn intersects(&self,a:P,b:P,radius:f64)->bool{
+        self.as_slice().intersects(a,b,radius)
+    }
+}
+impl<const N:usize> ObstacleLookup for [Box3;N]{
+    fn intersects(&self,a:P,b:P,radius:f64)->bool{
+        self.as_slice().intersects(a,b,radius)
+    }
+}
+struct ObstacleGrid{
+    boxes:Vec<Box3>,
+    cells:HashMap<(i32,i32),Vec<usize>>,
+    pitch:f64,
+}
+impl ObstacleGrid{
+    fn new(boxes:&[Box3])->Self{
+        let pitch=5.08_f64; // two standard perfboard pitches per bin
+        let mut cells=HashMap::<(i32,i32),Vec<usize>>::new();
+        for (i,o) in boxes.iter().enumerate(){
+            let x0=(o.min[0]/pitch).floor() as i32;
+            let x1=(o.max[0]/pitch).floor() as i32;
+            let z0=(o.min[2]/pitch).floor() as i32;
+            let z1=(o.max[2]/pitch).floor() as i32;
+            for x in x0..=x1{
+                for z in z0..=z1{
+                    cells.entry((x,z)).or_default().push(i);
+                }
+            }
+        }
+        Self{boxes:boxes.to_vec(),cells,pitch}
+    }
+}
+impl ObstacleLookup for ObstacleGrid{
+    fn intersects(&self,a:P,b:P,radius:f64)->bool{
+        let x0=((a[0].min(b[0])-radius)/self.pitch).floor() as i32;
+        let x1=((a[0].max(b[0])+radius)/self.pitch).floor() as i32;
+        let z0=((a[2].min(b[2])-radius)/self.pitch).floor() as i32;
+        let z1=((a[2].max(b[2])+radius)/self.pitch).floor() as i32;
+        let ymin=a[1].min(b[1])-radius;
+        let ymax=a[1].max(b[1])+radius;
+        let mut seen=HashSet::<usize>::new();
+        for x in x0..=x1{
+            for z in z0..=z1{
+                let Some(indices)=self.cells.get(&(x,z))else{continue};
+                for &idx in indices{
+                    if !seen.insert(idx){continue}
+                    let o=&self.boxes[idx];
+                    if o.max[1]<ymin||o.min[1]>ymax{continue}
+                    if segment_box(a,b,o.min,o.max,radius){return true}
+                }
+            }
+        }
+        false
+    }
+}
+fn segment_valid(board:&[Board],obstacles:&impl ObstacleLookup,wires:&[Wire],
     start:&Anchor,end:&Anchor,face:Face,diam:f64,clearance:f64,
     a:P,b:P,terminal:bool,bridge_site:Option<&Anchor>)->bool{
     if d(a,b)<EPS||axis(a,b).is_none(){return false}
@@ -292,12 +362,13 @@ fn segment_valid(board:&[Board],obstacles:&[Box3],wires:&[Wire],
             }
         }
     }
-    for obstacle in obstacles{
-        let collar=diam+2.*clearance;
-        let (mut aa,mut bb)=(a,b);
-        if terminal&&axis(a,b)==Some(1)&&d(a,b)>collar{
-            // The solder/lead collar at a terminal may sit inside its own
-            // component model; all remaining length must clear geometry.
+    // Terminal collars are exempt only from component boxes, never from
+    // the board substrate or other conductors.
+    let collar=diam+2.*clearance;
+    let (mut aa,mut bb)=(a,b);
+    let skip_obstacles=terminal&&d(a,b)<=collar;
+    if !skip_obstacles{
+        if terminal&&axis(a,b)==Some(1){
             let anchor=anchor_point(board,start).is_some_and(|p|d(p,a)<EPS);
             let ratio=collar/d(a,b);
             if anchor{
@@ -307,8 +378,8 @@ fn segment_valid(board:&[Board],obstacles:&[Box3],wires:&[Wire],
                 bb=[b[0]-(b[0]-a[0])*ratio,b[1]-(b[1]-a[1])*ratio,
                     b[2]-(b[2]-a[2])*ratio];
             }
-        }else if terminal&&d(a,b)<=collar{continue}
-        if segment_box(aa,bb,obstacle.min,obstacle.max,radius){return false}
+        }
+        if obstacles.intersects(aa,bb,radius){return false}
     }
     for other in wires{
         let pad=(diam+other.diameter_mm)/2.+clearance;
@@ -358,7 +429,7 @@ fn segment_valid(board:&[Board],obstacles:&[Box3],wires:&[Wire],
     let _=face;
     true
 }
-fn full_valid(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],w:&Wire,
+fn full_valid(boards:&[Board],obstacles:&impl ObstacleLookup,occupied:&[Wire],w:&Wire,
   clearance:f64)->bool{
     if w.points.len()<2||!valid_bridge(boards,w)||!joint_capacity_ok(occupied,w){return false}
     let Some(a)=anchor_point(boards,&w.start)else{return false};
@@ -441,7 +512,7 @@ fn available_levels(settings:&Settings)->usize{
     ((settings.maximum_height_mm/step).floor() as usize)
         .min(settings.max_levels).min(12)
 }
-fn direct_at_level(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
+fn direct_at_level(boards:&[Board],obstacles:&impl ObstacleLookup,occupied:&[Wire],
     settings:&Settings,from:&Anchor,to:&Anchor,seed:u64,id:&str,
     level:usize)->Option<Wire>{
     if level>=available_levels(settings){return None}
@@ -464,7 +535,7 @@ fn direct_at_level(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
     None
 }
 #[cfg(test)]
-fn straightforward(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
+fn straightforward(boards:&[Board],obstacles:&impl ObstacleLookup,occupied:&[Wire],
   settings:&Settings,from:&Anchor,to:&Anchor,seed:u64,id:&str)->Option<Wire>{
     // Try LOWER elevations first. Higher levels must not win only because
     // the random seed happened to reverse the iteration order.
@@ -477,7 +548,7 @@ fn straightforward(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
 fn wire_length(w:&Wire)->f64{
     w.points.windows(2).map(|p|d(p[0],p[1])).sum()
 }
-fn dogleg_at_level(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
+fn dogleg_at_level(boards:&[Board],obstacles:&impl ObstacleLookup,occupied:&[Wire],
     settings:&Settings,from:&Anchor,to:&Anchor,seed:u64,id:&str,
     level:usize,max_detour_steps:usize)->Option<Wire>{
     if level>=available_levels(settings){return None}
@@ -553,7 +624,7 @@ fn grid(boards:&[Board],a:P,b:P)->(Vec<f64>,Vec<f64>){
     zs.sort_by(f64::total_cmp);zs.dedup_by(|x,y|(*x-*y).abs()<EPS);
     (xs,zs)
 }
-fn maze(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
+fn maze(boards:&[Board],obstacles:&impl ObstacleLookup,occupied:&[Wire],
     settings:&Settings,from:&Anchor,to:&Anchor,seed:u64,id:&str,
     shared:&Shared,level_limit:usize)->Option<Wire>{
     let levels=available_levels(settings).min(level_limit);
@@ -629,7 +700,7 @@ fn maze(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
     }
     None
 }
-fn preferred_flat_route(boards:&[Board],obstacles:&[Box3],
+fn preferred_flat_route(boards:&[Board],obstacles:&impl ObstacleLookup,
     occupied:&[Wire],settings:&Settings,from:&Anchor,to:&Anchor,
     seed:u64,id:&str,max_detour_steps:usize)->Option<Wire>{
     direct_at_level(boards,obstacles,occupied,settings,from,to,seed,id,0)
@@ -639,7 +710,7 @@ fn preferred_flat_route(boards:&[Board],obstacles:&[Box3],
 /// Cheap global-sweep probe: test uncomplicated paths without entering A*.
 /// Running it across every net first avoids exhausting the search budget on
 /// 24 unrouteable near-neighbor pairs while missing a trivial later pair.
-fn quick_route(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
+fn quick_route(boards:&[Board],obstacles:&impl ObstacleLookup,occupied:&[Wire],
     settings:&Settings,from:&Anchor,to:&Anchor,seed:u64,id:&str)->Option<Wire>{
     // Quick sweep tries nearby 1-2-pitch detours; the deep search retains
     // the full five-pitch contour and A* fallback.
@@ -648,7 +719,7 @@ fn quick_route(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
             direct_at_level(boards,obstacles,occupied,settings,
                 from,to,seed,id,level)))
 }
-fn route_one(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
+fn route_one(boards:&[Board],obstacles:&impl ObstacleLookup,occupied:&[Wire],
     settings:&Settings,from:&Anchor,to:&Anchor,seed:u64,id:&str,
     shared:&Shared)->Option<Wire>{
     // Do not climb over an obstacle before trying to bend around it:
@@ -662,7 +733,7 @@ fn route_one(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
         .or_else(||maze(boards,obstacles,occupied,settings,
             from,to,seed,id,shared,available_levels(settings)))
 }
-fn bare_route(boards:&[Board],obstacles:&[Box3],occupied:&[Wire],
+fn bare_route(boards:&[Board],obstacles:&impl ObstacleLookup,occupied:&[Wire],
     settings:&Settings,from:&Anchor,to:&Anchor,seed:u64,id:&str)->Option<Wire>{
     if from.board_id!=to.board_id{return None}
     for face in faces(settings,seed){
