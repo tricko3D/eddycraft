@@ -22,6 +22,10 @@ import {connectToHole,joinOpenWireEnds,detachConnectedEnd,anchorForHole,anchorPo
 import {isRoutableKiCadNet} from '../domain/kicad-nets';
 import {applyKiCadSource} from '../domain/kicad-sync';
 import {componentObstacles} from '../wiring/editor/component-obstacles';
+import {validateWireProposal} from '../wiring/engine/collisions';
+import {analyzeElectrical} from '../domain/electrical';
+import {toggleExposedSpan} from '../wiring/engine/stripping';
+import type {WireAnchor,PhysicalWire} from '../wiring/model/wire';
 import {candidateValid,type RouteCandidate} from '../routing/routing-model';
 import {extrudeWire,headingOf,validatePhysicalProposal} from '../wiring/engine/routing';
 import {displaceSegment,displaceSegmentGroup,insertBend,removeBend,snappedWireVertex,previewInsertedVertex} from '../wiring/engine/segments';
@@ -108,6 +112,13 @@ interface EditorState {
   stageHoveredWireVertex:()=>boolean;
   wireCutMode:boolean;
   wireVertexMode:boolean;
+  wireStripMode:boolean;
+  wireBridgeMode:boolean;
+  stripFirst:{wireId:string;segmentIndex:number;t:number}|null;
+  bridgeFirst:WireAnchor|null;
+  toggleWireStripMode:()=>void;
+  toggleWireBridgeMode:()=>void;
+  stripWireAt:(wireId:string,segmentIndex:number,hit:Vec3,partial?:boolean)=>void;
   toggleWireVertexMode:()=>void;
   cancelWireVertexMode:()=>void;
   wireCutFirst:SnappedCut|null;
@@ -307,6 +318,7 @@ function exitEditMode() {
     selectedWireVertexIndex:null,selectedWholeWire:false,
     hoveredWireInsertion:null,pendingWireVertex:null,
     wireCutMode:false,wireVertexMode:false,wireCutFirst:null,
+    wireStripMode:false,wireBridgeMode:false,stripFirst:null,bridgeFirst:null,
     saveMergeReview:null,
     selectedHole:null,pendingDisconnectHole:null,hoveredHole:null,
     shortcutOpen:false, notice:null,
@@ -401,6 +413,50 @@ export const useEditor = create<EditorState>((set, get) => ({
   activeWireId: null,
   wireHandleDragging: false,
   setWireHandleDragging: (dragging) => set({wireHandleDragging: dragging}),
+  toggleWireStripMode:()=>set(state=>{
+    const decision=editorDecision(state,'enter-wire');
+    if(decision.kind==='reject')return {notice:decision.reason};
+    if(state.wireHandleDragging||state.activeWireId)
+      return {notice:'Finish the current wire before stripping insulation.'};
+    return {tool:'wire' as const,
+      editSession:state.editSession??newEditSession(state,'wire'),
+      wireStripMode:!state.wireStripMode,wireBridgeMode:false,
+      wireCutMode:false,wireVertexMode:false,wireCutFirst:null,
+      hoveredWireInsertion:null,stripFirst:null,bridgeFirst:null,notice:null};
+  }),
+  toggleWireBridgeMode:()=>set(state=>{
+    const decision=editorDecision(state,'enter-wire');
+    if(decision.kind==='reject')return {notice:decision.reason};
+    if(state.wireHandleDragging||state.activeWireId)
+      return {notice:'Finish the current wire before creating solder bridges.'};
+    return {tool:'wire' as const,
+      editSession:state.editSession??newEditSession(state,'wire'),
+      wireBridgeMode:!state.wireBridgeMode,wireStripMode:false,
+      wireCutMode:false,wireVertexMode:false,wireCutFirst:null,
+      hoveredWireInsertion:null,stripFirst:null,bridgeFirst:null,notice:null};
+  }),
+  stripWireAt:(wireId,segmentIndex,hit,partial=false)=>set(state=>{
+    if(!state.wireStripMode||state.tool!=='wire'||state.wireHandleDragging)
+      return {};
+    const wire=state.document.wires.find(w=>w.id===wireId);
+    if(!wire||wire.solderBridgeStart||segmentIndex<0||
+      segmentIndex>=wire.points.length-1)return {};
+    const from=wire.points[segmentIndex],to=wire.points[segmentIndex+1];
+    const v=to.map((value,i)=>value-from[i]);
+    const squared=v.reduce((sum,value)=>sum+value*value,0);
+    const t=squared>1e-9?Math.min(1,Math.max(0,
+      v.reduce((sum,value,i)=>sum+value*(hit[i]-from[i]),0)/squared)):0;
+    if(partial&&(!state.stripFirst||state.stripFirst.wireId!==wireId||
+      state.stripFirst.segmentIndex!==segmentIndex))return {
+        stripFirst:{wireId,segmentIndex,t},
+        notice:'Select the second boundary on this segment.'};
+    const first=partial?state.stripFirst:null;
+    const updated=toggleExposedSpan(wire,segmentIndex,first?.t??0,partial?t:1);
+    if(updated===wire)return {stripFirst:null,notice:'Select a longer span.'};
+    return {...pushDocument(state,{...state.document,
+      wires:state.document.wires.map(w=>w.id===wireId?updated:w)}),
+      stripFirst:null,notice:null};
+  }),
   toggleWireCutMode:()=>{
     const state=get();
     if(state.tool!=='wire'){get().setTool('wire');}
@@ -416,6 +472,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       selectedWireVertexIndices:resume?[resume.points.length-1]:[],
       selectedWireVertexIndex:resume?resume.points.length-1:null,
       wireCutMode:!ready.wireCutMode,wireVertexMode:false,
+      wireStripMode:false,wireBridgeMode:false,stripFirst:null,bridgeFirst:null,
       hoveredWireInsertion:null,wireCutFirst:null,
       notice:null});
   },
@@ -435,6 +492,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     const resume=enabled?undefined:
       state.document.wires.find(w=>w.id===state.selectedWireId&&w.end.kind==='open');
     set({wireVertexMode:enabled,wireCutMode:false,wireCutFirst:null,
+      wireStripMode:false,wireBridgeMode:false,stripFirst:null,bridgeFirst:null,
       hoveredWireInsertion:null,pendingWireVertex:null,
       activeWireId:resume?.id??null,
       selectedWireSegmentIndices:[],selectedWireSegmentIndex:null,
@@ -557,6 +615,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   selectedWireVertexIndex:null,selectedWholeWire:false,
   hoveredWireInsertion:null,pendingWireVertex:null,
   wireCutMode:false,wireVertexMode:false,wireCutFirst:null,
+  wireStripMode:false,wireBridgeMode:false,stripFirst:null,bridgeFirst:null,
   selectedComponentId: null,
   selectedComponentIds:[],
   selectedComponentOrigin:null,
@@ -604,6 +663,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       // the same single edit session the direct-selection path already uses.
       editSession:desired&&!state.editSession?newEditSession(state,desired):state.editSession,
       wireCutMode:false,wireVertexMode:false,wireCutFirst:null,
+      wireStripMode:false,wireBridgeMode:false,stripFirst:null,bridgeFirst:null,
       pendingDisconnectHole:null,
       activeWireId:resumable?.id??null,
       selectedWireVertexIndices:resumable?[resumable.points.length-1]:[],
@@ -1433,6 +1493,37 @@ export const useEditor = create<EditorState>((set, get) => ({
     shortcutOpen,...(shortcutOpen?{}:{hoveredWireInsertion:null}),
   }),
   startWire: (hole) => {
+    if(get().wireBridgeMode){
+      set(state=>{
+        const to=anchorForHole(state.document,hole);
+        if(!to)return {notice:'Select a drilled pad for solder bridging.'};
+        const from=state.bridgeFirst;
+        if(!from)return {bridgeFirst:to,notice:'Select an adjacent cardinal pad.'};
+        const adjacent=from.boardId===to.boardId&&from.face===to.face&&
+          Math.abs(from.hole.column-to.hole.column)+
+          Math.abs(from.hole.row-to.hole.row)===1;
+        if(!adjacent)return {bridgeFirst:to,
+          notice:'Only N/E/S/W adjacent pads may be solder-bridged.'};
+        const start=anchorPoint(state.document,from);
+        const end=anchorPoint(state.document,to);
+        if(!start||!end)return {notice:'The pad is not on a valid board.'};
+        const bridge:PhysicalWire={
+          id:crypto.randomUUID(),diameterMm:DEFAULT_WIRE_DIAMETER,
+          start:from,end:{kind:'connected',anchor:to},
+          points:[start,end],solderBridgeStart:from,
+        };
+        const obstacles=componentObstacles(state.document);
+        if(validateWireProposal(state.document,bridge,state.document.wires,obstacles).length)
+          return {bridgeFirst:to,notice:'This bridge would violate physical clearance or pad capacity.'};
+        const updated={...state.document,wires:[...state.document.wires,bridge]};
+        if(analyzeElectrical(updated).faults.some(f=>f.code==='short'))
+          return {bridgeFirst:to,notice:'This bridge would short two different nets.'};
+        return {...pushDocument(state,updated),bridgeFirst:to,
+          selectedWireId:bridge.id,notice:null};
+      });
+      return;
+    }
+    if(get().wireStripMode){get().selectHole(hole);return;}
     if(get().wireCutMode){get().selectHole(hole);return;}
     if(get().activeWireId){
       get().connectActiveWire(hole);
@@ -2085,7 +2176,9 @@ export const useEditor = create<EditorState>((set, get) => ({
     selectedBoardId:assemblyBoards(normalized)[0].id,
     boardSelectionActive:false,pendingEdgeJoin:null,
     editSession:null,shortcutOpen:false,tool:'select',pendingMoveTarget:false,
-    wireCutMode:false,wireVertexMode:false,wireCutFirst:null,notice:null,
+    wireCutMode:false,wireVertexMode:false,wireCutFirst:null,
+    wireStripMode:false,wireBridgeMode:false,stripFirst:null,bridgeFirst:null,
+    notice:null,
     });
   },
   restoreRecoveryDocument:(document)=>{
