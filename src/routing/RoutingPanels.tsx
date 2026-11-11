@@ -175,9 +175,11 @@ export function RoutingResultsPanel({candidates,selectedId,appliedId,onSelect,on
           className={candidate.id===selectedId?'route-result-card selected':'route-result-card'}
           role="button" tabIndex={0} aria-pressed={candidate.id===selectedId}
           onClick={()=>onSelect(candidate.id)}
-          onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){
-            event.preventDefault();onSelect(candidate.id);
-          }}}>
+          onKeyDown={event=>{if(event.target!==event.currentTarget)return;
+            if(event.key==='Enter'||event.key===' '){
+              event.preventDefault();onSelect(candidate.id);
+            }
+          }}>
           <span className="route-result-title">
             <strong>{String(index+1).padStart(2,'0')} · {candidate.id===appliedId?'Applied solution':
               index===0?'Best preference match':'Alternative'}</strong>
