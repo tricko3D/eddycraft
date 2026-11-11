@@ -835,7 +835,7 @@ mod tests {
         let result = solve(input, Arc::new(AtomicU64::new(2)), 1, |_| {});
         assert_eq!(result.expanded_nodes, 0);
         assert!(result.candidates.is_empty());
-        assert_eq!(result.diagnostics["cancelled"], true);
+        assert!(result.reason.as_deref().unwrap_or_default().contains("cancelled"));
     }
     #[test]
     fn diagonal_or_undeclared_board_contacts_are_rejected() {
