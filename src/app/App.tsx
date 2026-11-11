@@ -47,9 +47,8 @@ import {RoutingManagerPanel,RoutingResultsPanel} from '../routing/RoutingPanels'
 import {DEFAULT_ROUTE_SETTINGS,physicalRoutingKey,
   candidateValid,compareRouteCandidates,type RouteCandidate,type RouteSettings,
   type RouteProgress} from '../routing/routing-model';
-import {buildNativeRequest,reviewNativeCandidate,type NativeResult,type NativeCandidateReview} from '../routing/native-autorouter';
+import {buildNativeRequest,reviewNativeCandidate,type NativeResult} from '../routing/native-autorouter';
 import {componentObstacles} from '../wiring/editor/component-obstacles';
-import {captureRoutingRun,sessionReport,type RoutingTestRun} from '../routing/test-session';
 import {SaveMergeReviewDialog} from './SaveMergeReviewDialog';
 import {DiscardChangesDialog} from './DiscardChangesDialog';
 import {requiresDiscardConfirmation} from './discard-confirmation';
@@ -1473,51 +1472,64 @@ export function App() {
     const part=kicad?.components.find(component=>component.id===placement.componentId);
     return Boolean(part&&modelRecords[part.footprint]?.status!=='ready');
   }).length;
+  // Routing alternatives are disposable session data, never part of the
+  // project document or undo history. Only ten candidates stay in memory.
   const [routeSettings,setRouteSettings]=useState<RouteSettings>(() => {
     try {
-      const saved=window.localStorage.getItem('protocad.route.preferences.v2');
+      const saved=window.localStorage.getItem('protocad.route.preferences.v3');
       if(saved){
         const parsed=JSON.parse(saved) as Partial<RouteSettings>;
         if(parsed.side&&Number.isFinite(parsed.budgetSeconds)&&
           Number.isFinite(parsed.flatSearchEffort))return {...DEFAULT_ROUTE_SETTINGS,...parsed};
       }
-    }catch{/* Invalid local routing settings fall back to the default. */}
+    }catch{/* Invalid local routing settings fall back to defaults. */}
     return {...DEFAULT_ROUTE_SETTINGS};
   });
   useEffect(()=>{
-    window.localStorage.setItem('protocad.route.preferences.v2',JSON.stringify(routeSettings));
+    window.localStorage.setItem('protocad.route.preferences.v3',JSON.stringify(routeSettings));
   },[routeSettings]);
   const routeKey=useMemo(()=>JSON.stringify([physicalRoutingKey(project),routeSettings]),
     [project,routeSettings]);
-  const [routeRun,setRouteRun]=useState<{
-    key:string;candidates:RouteCandidate[];reason:string|null;
-  }|null>(null);
+  type RouteRun={key:string;candidates:RouteCandidate[];reason:string|null};
+  const [routeRun,setRouteRun]=useState<RouteRun|null>(null);
   const [routeBusy,setRouteBusy]=useState(false);
   const [routeProgress,setRouteProgress]=useState<RouteProgress|null>(null);
   const [routeSelectedId,setRouteSelectedId]=useState<string|null>(null);
-  const [routeCommandConfirm,setRouteCommandConfirm]=useState<CommandId|'contextual-w'|null>(null);
+  const [routeApplied,setRouteApplied]=useState<{candidateId:string;wireIds:string[]}|null>(null);
+  const [routeSwitchConfirm,setRouteSwitchConfirm]=useState<string|null>(null);
+  const [routeOnDisk,setRouteOnDisk]=useState(false);
+  const routeCacheSaving=useRef<Promise<void>>(Promise.resolve());
   const routeGenerationRef=useRef(0);
-  const routeTestRuns=useRef<RoutingTestRun[]>([]);
-  const [routeTestNotes,setRouteTestNotes]=useState('');
-  const [routeExportBusy,setRouteExportBusy]=useState(false);
-  const [routeDiagnosticsBusy,setRouteDiagnosticsBusy]=useState(false);
-  useEffect(()=>()=>{
-    if(isTauri())void invoke('cancel_autorouter').catch(()=>undefined);
-  },[]);
+  const routeCacheEpoch=useRef(0);
+  const [routeCommandConfirm,setRouteCommandConfirm]=useState<CommandId|'contextual-w'|null>(null);
+  useEffect(()=>()=>{if(isTauri()){
+    void invoke('cancel_autorouter').catch(()=>undefined);
+    void invoke('routing_cache_clear').catch(()=>undefined);
+  }},[]);
   const bypassRouteConfirmationRef=useRef(false);
   const rankedRouteCandidates=useMemo(
-    ()=>[...(routeRun?.candidates??[])].sort(compareRouteCandidates),
+    ()=>[...(routeRun?.candidates??[])].sort(compareRouteCandidates).slice(0,10),
     [routeRun]);
   useEffect(()=>{
     setRouteSelectedId(current=>rankedRouteCandidates.some(c=>c.id===current)
       ?current:rankedRouteCandidates[0]?.id??null);
   },[rankedRouteCandidates]);
-  const activeRoute=routeRun?.key===routeKey
-    ?rankedRouteCandidates.find(c=>c.id===routeSelectedId)??null:null;
+  const activeRoute=rankedRouteCandidates.find(c=>c.id===routeSelectedId)??null;
+  const routeCandidateBase=useMemo(()=>{
+    if(!routeApplied)return project;
+    const ids=new Set(routeApplied.wireIds);
+    return {...project,wires:project.wires.filter(w=>!ids.has(w.id)),
+      junctions:project.junctions?.filter(j=>j.wireIds.every(id=>!ids.has(id)))};
+  },[project,routeApplied]);
   const routePreviewValid=useMemo(()=>Boolean(activeRoute&&
-    candidateValid(project,activeRoute,componentObstacles(project))),
-    [activeRoute,project,modelRecords]);
+    routeRun?.key===routeKey&&candidateValid(
+      routeCandidateBase,activeRoute,componentObstacles(routeCandidateBase))),
+    [activeRoute,routeCandidateBase,routeRun?.key,routeKey]);
   const routePreview=routePreviewValid?activeRoute:null;
+  // The applied route is already in the document. Do not draw a second
+  // competing alternative on top until the user confirms replacement.
+  const routePreviewWires=routeApplied?undefined:routePreview?.wires;
+
   const startRouteGeneration=useCallback(()=>{
     if(useEditor.getState().editSession){
       setNotice('Accept or discard the active edit mode before autorouting.');
@@ -1525,63 +1537,46 @@ export function App() {
     }
     if(!isTauri()){
       setRouteRun({key:routeKey,candidates:[],
-        reason:'Automatic routing runs in the Rust desktop backend. Launch ProtoCAD in Tauri.'});
+        reason:'Automatic routing requires the Rust desktop backend.'});
       return;
     }
     const document=useEditor.getState().document;
-    if(document.wires.length&&!electricalForProject(document).airwires.length){setReroutePrompt(true);return;}
+    // Prompt only on explicit generation, never when opening a manager tab.
+    if(document.wires.length&&!electricalForProject(document).airwires.length){
+      setReroutePrompt(true);return;
+    }
+    const generation=++routeGenerationRef.current;
+    ++routeCacheEpoch.current;
     const obstacles=componentObstacles(document);
     const settings=routeSettings;
-    const generation=++routeGenerationRef.current;
     const {request,missingContacts}=buildNativeRequest(document,settings,obstacles,generation);
-    const modelReadiness=(document.placements??[]).map(placement=>{
-      const component=document.kicad?.components.find(c=>c.id===placement.componentId);
-      const record=component?useModelAssets.getState().records[component.footprint]:undefined;
-      return {componentId:placement.componentId,reference:component?.reference,
-        footprint:component?.footprint,status:record?.status??'unavailable',
-        parts:record?.parts.map(p=>({index:p.index,cacheKey:p.cacheKey}))??[],
-        errors:record?.errors??[]};
-    });
-    const testRun=captureRoutingRun(document,settings,request,missingContacts,modelReadiness);
-    routeTestRuns.current.push(testRun);
-    void invoke('routing_build_info').then(info=>{testRun.buildInfo=info;}).catch(()=>undefined);
     setRouteRun(null);
+    setRouteOnDisk(false);
+    setRouteApplied(null);
     setRouteBusy(true);
     setRouteProgress(null);
     setRouteSelectedId(null);
     const key=JSON.stringify([physicalRoutingKey(document),settings]);
-    const reviewedSignatures=new Set<string>();
-    const candidateReviews=new Map<string,NativeCandidateReview>();
+    let acceptedCount=0;
     let rejectedCount=0;
-    const rejectedExamples:string[]=[];
+    let firstFailure='';
     const ingest=(incoming:RouteCandidate)=>{
-      const review=candidateReviews.get(incoming.signature)??
-        reviewNativeCandidate(document,settings,incoming,obstacles);
-      candidateReviews.set(incoming.signature,review);
-      if(!testRun.candidates.some(c=>c.native.signature===incoming.signature))
-        testRun.candidates.push({native:incoming,review});
-      if(!reviewedSignatures.has(incoming.signature)){
-        reviewedSignatures.add(incoming.signature);
-        rejectedCount+=review.rejected.length;
-        for(const item of review.rejected.slice(0,2)){
-          if(rejectedExamples.length<5)
-            rejectedExamples.push(item.wireId+': '+item.reasons.join('; '));
-        }
-      }
+      const review=reviewNativeCandidate(document,settings,incoming,obstacles);
+      rejectedCount+=review.rejected.length;
+      if(!firstFailure&&review.rejected.length)
+        firstFailure=review.rejected[0].reasons[0]??'Invalid wire';
       const valid=review.accepted;
-      if(!valid)return null;
+      if(!valid)return false;
+      acceptedCount++;
       setRouteRun(previous=>{
         const entries=previous?.key===key?[...previous.candidates,valid]:[valid];
         const unique=new Map<string,RouteCandidate>();
         for(const candidate of entries)
           if(!unique.has(candidate.signature))unique.set(candidate.signature,candidate);
-        const candidates=[...unique.values()]
-          .sort(compareRouteCandidates)
-          .slice(0,10);
-        return {key,candidates,reason:null};
+        return {key,candidates:[...unique.values()].sort(compareRouteCandidates).slice(0,10),
+          reason:null};
       });
-      setRouteSelectedId(previous=>previous??valid.id);
-      return valid;
+      return true;
     };
     void (async()=>{
       const unlisten:(()=>void)[]=[];
@@ -1590,7 +1585,6 @@ export function App() {
           'routing:native-progress',event=>{
             if(generation!==routeGenerationRef.current||
               event.payload.requestId!==generation)return;
-            testRun.progress.push(event.payload.progress);
             setRouteProgress(event.payload.progress);
           });
         unlisten.push(offProgress);
@@ -1603,44 +1597,28 @@ export function App() {
         unlisten.push(offCandidate);
         if(generation!==routeGenerationRef.current)return;
         const output=await invoke<NativeResult>('run_autorouter',{input:request});
-        testRun.nativeResult=output;
-        testRun.finishedAt=new Date().toISOString();
-        if(testRun.status==='running')testRun.status='completed';
         if(generation!==routeGenerationRef.current)return;
-        const accepted:RouteCandidate[]=[];
         for(const candidate of output.candidates){
           if(generation!==routeGenerationRef.current)break;
-          const valid=ingest(candidate);
-          if(valid)accepted.push(valid);
+          ingest(candidate);
           await new Promise<void>(resolve=>window.requestAnimationFrame(()=>resolve()));
         }
         if(generation!==routeGenerationRef.current)return;
-        const safetyReason=output.candidates.length&&!accepted.length
-          ?'Rust produced '+output.candidates.length+' plans, but none provided a validated electrical improvement.'+
-            (rejectedExamples.length?' First failure: '+rejectedExamples[0]:'')
-          :null;
-        setRouteRun(previous=>({
-          key,candidates:previous?.key===key?previous.candidates:accepted as RouteCandidate[],
-          reason:safetyReason??output.reason??(missingContacts.length
+        const reason=acceptedCount===0&&output.candidates.length
+          ?'None of the generated plans passed physical and electrical validation.'+
+            (firstFailure?' First issue: '+firstFailure:'')
+          :output.reason??(missingContacts.length
             ?'Some nets have missing through-hole contacts: '+missingContacts.join(', ')
-            :null),
+            :null);
+        setRouteRun(previous=>({
+          key,candidates:previous?.key===key?previous.candidates:[],
+          reason,
         }));
-        if(rejectedCount>0){
-          reportAppEvent('WARN','rust-routing-validation',
-            new Error(JSON.stringify({nativeCandidates:output.candidates.length,
-              rejectedGeneratedWires:rejectedCount,
-              samples:rejectedExamples})));
-          setNotice(rejectedCount+' generated wire'+(rejectedCount===1?'':'s')+
-            ' failed editor validation. Invalid wires were excluded. See routing results.');
-        }
       }catch(error){
-        testRun.error=error instanceof Error?error.message:String(error);
-        testRun.status='failed';testRun.finishedAt=new Date().toISOString();
         if(generation===routeGenerationRef.current){
           reportAppEvent('ERROR','rust-autorouting',error);
-          setRouteRun({key,candidates:[],
-            reason:'Native Rust autorouter error: '+
-              (error instanceof Error?error.message:String(error))});
+          setRouteRun({key,candidates:[],reason:'Native Rust autorouter error: '+
+            (error instanceof Error?error.message:String(error))});
         }
       }finally{
         for(const release of unlisten)release();
@@ -1648,117 +1626,71 @@ export function App() {
       }
     })();
   },[routeSettings,routeKey,setNotice]);
+
   const cancelRouteGeneration=useCallback(()=>{
-    const run=routeTestRuns.current.find(r=>r.id===routeGenerationRef.current);
-    if(run){run.status='cancelled';run.finishedAt=new Date().toISOString();}
     ++routeGenerationRef.current;
     if(isTauri())void invoke('cancel_autorouter').catch(error=>
       reportAppEvent('ERROR','rust-autorouting-cancel',error));
     setRouteBusy(false);
   },[]);
-  const exportRoutingSession=useCallback(()=>{
-    setRouteExportBusy(true);
-    void (async()=>{
-      try{
-        const current=useEditor.getState().document;
-        const report=sessionReport(routeTestRuns.current,routeTestNotes,current,routeSelectedId);
-        // Export also works before a run, after failure and with zero candidates.
-        const {request,missingContacts}=buildNativeRequest(current,routeSettings,
-          componentObstacles(current),routeGenerationRef.current);
-        const contents=JSON.stringify({...report,currentInput:{benchmarkRequest:request,missingContacts}},null,2);
-        const filename='protocad-routing-session-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json';
-        if(isTauri()){
-          const path=await save({title:'Export routing test session',defaultPath:filename,
-            filters:[{name:'Routing test session',extensions:['json']}]});
-          if(!path)return;
-          await invoke('save_routing_session',{path,contents});
-        }else{
-          const url=URL.createObjectURL(new Blob([contents],{type:'application/json'}));
-          const link=window.document.createElement('a');link.href=url;link.download=filename;
-          link.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);
-        }
-        setNotice('Test session exported. Attach the JSON file with your feedback.');
-      }catch(error){setNotice('Session export failed: '+String(error));}
-      finally{setRouteExportBusy(false);}
-    })();
-  },[routeTestNotes,routeSelectedId,routeSettings,setNotice]);
-  const copyRoutingBenchmarkInput=useCallback(()=>{
-    const current=useEditor.getState().document;
-    const {request,missingContacts}=buildNativeRequest(current,routeSettings,
-      componentObstacles(current),0);
-    if(!request.nets.length){
-      setNotice('No disconnected physical nets to benchmark.');
+
+  // Save on leaving the Routing manager. After the file is written, unload
+  // the full wire trees and graphics from React and the 3D viewport.
+  useEffect(()=>{
+    if(managerTab==='routing'||routeBusy||!routeRun?.candidates.length||!isTauri())
       return;
-    }
-    const contents=JSON.stringify({
-      format:'protocad-routing-benchmark-input-v1',
-      documentName:current.name,
-      missingContacts,
-      benchmarkRequest:request,
-    },null,2);
-    const fallbackDownload=()=>{
-      const blob=new Blob([contents],{type:'application/json'});
-      const url=URL.createObjectURL(blob);
-      const link=window.document.createElement('a');
-      link.href=url;link.download='protocad-routing-benchmark-input.json';
-      window.document.body.appendChild(link);
-      link.click();link.remove();
-      window.setTimeout(()=>URL.revokeObjectURL(url),10000);
-      setNotice('Benchmark input saved as JSON.');
-    };
-    if(navigator.clipboard?.writeText){
-      void navigator.clipboard.writeText(contents)
-        .then(()=>setNotice('Benchmark input copied as JSON.'))
-        .catch(fallbackDownload);
-    }else fallbackDownload();
-  },[routeSettings,setNotice]);
-  const copyRoutingDiagnostics=useCallback(()=>{
-    if(!routePreview){
-      setNotice('Select a valid routing alternative before exporting diagnostics.');
-      return;
-    }
-    if(!isTauri()){
-      setNotice('Routing diagnostics require the Rust desktop backend.');
-      return;
-    }
-    const document=useEditor.getState().document;
-    const {request}=buildNativeRequest(document,routeSettings,
-      componentObstacles(document),routeGenerationRef.current);
-    const candidate=routePreview;
-    setRouteDiagnosticsBusy(true);
-    void invoke<Record<string,unknown>>('diagnose_autorouter',{
-      input:request,candidate,documentName:document.name,progress:routeProgress,
-    }).then(report=>{
-      // Bundle the exact request, including board dimensions, obstacles,
-      // fixed manual wires and solver settings, for repeatable Rust CLI runs.
-      const contents=JSON.stringify({...report,benchmarkRequest:request},null,2);
-      const fallbackDownload=()=>{
-        const blob=new Blob([contents],{type:'application/json'});
-        const url=URL.createObjectURL(blob);
-        const link=window.document.createElement('a');
-        link.href=url;link.download='protocad-p7-rust-route-diagnostics.json';
-        window.document.body.appendChild(link);link.click();link.remove();
-        window.setTimeout(()=>URL.revokeObjectURL(url),10000);
-        setNotice('Rust routing diagnostic saved as JSON.');
-      };
-      if(navigator.clipboard?.writeText){
-        return navigator.clipboard.writeText(contents)
-          .then(()=>setNotice('Rust routing diagnostics copied.'))
-          .catch(fallbackDownload);
-      }
-      fallbackDownload();
-    }).catch(error=>{
-      reportAppEvent('ERROR','rust-autorouting-diagnostics',error);
-      setNotice('Rust routing diagnostics failed: '+
-        (error instanceof Error?error.message:String(error)));
-    }).finally(()=>setRouteDiagnosticsBusy(false));
-  },[routePreview,routeSettings,routeProgress,setNotice]);
+    const current=routeRun;
+    const epoch=routeCacheEpoch.current;
+    routeCacheSaving.current=routeCacheSaving.current.then(async()=>{
+      if(epoch!==routeCacheEpoch.current)return;
+      await invoke('routing_cache_save',{key:current.key,
+        candidates:current.candidates.slice(0,10),reason:current.reason});
+      if(epoch!==routeCacheEpoch.current)return;
+      setRouteOnDisk(true);
+      setRouteRun(existing=>existing===current?null:existing);
+    }).catch(error=>reportAppEvent('WARN','routing-cache-save',error));
+  },[managerTab,routeRun,routeBusy]);
+  useEffect(()=>{
+    if(managerTab!=='routing'||!routeOnDisk||routeBusy||!isTauri())return;
+    let active=true;
+    const epoch=routeCacheEpoch.current;
+    void routeCacheSaving.current.then(()=>invoke<RouteRun|null>('routing_cache_load'))
+      .then(cached=>{
+        if(!active||epoch!==routeCacheEpoch.current)return;
+        if(cached)setRouteRun({...cached,candidates:cached.candidates.slice(0,10)});
+        setRouteOnDisk(false);
+      }).catch(error=>{
+        if(active)reportAppEvent('WARN','routing-cache-load',error);
+      });
+    return ()=>{active=false};
+  },[managerTab,routeOnDisk,routeBusy]);
+
+  const selectRoute=useCallback((id:string)=>{
+    setRouteSelectedId(id);
+    if(routeApplied&&routeApplied.candidateId!==id)setRouteSwitchConfirm(id);
+  },[routeApplied]);
+  const removeRoute=useCallback((id:string)=>{
+    setRouteRun(previous=>previous?{
+      ...previous,candidates:previous.candidates.filter(c=>c.id!==id),
+    }:null);
+    setRouteSelectedId(current=>current===id?null:current);
+    setRouteSwitchConfirm(current=>current===id?null:current);
+    // Removing an alternative does not delete already-applied project wires.
+  },[]);
   const applySelectedRoute=useCallback(()=>{
-    if(!routePreview)return false;
-    const accepted=useEditor.getState().applyRoutingCandidate(routePreview);
-    if(accepted)setRouteSelectedId(null);
-    return accepted;
-  },[routePreview]);
+    if(!routePreview||routeRun?.key!==routeKey){
+      setNotice('This routing alternative is no longer valid for the current circuit.');
+      return false;
+    }
+    const editor=useEditor.getState();
+    const baselineIds=new Set(routeCandidateBase.wires.map(w=>w.id));
+    if(!editor.applyRoutingCandidate(routePreview,routeApplied?.wireIds??[]))return false;
+    const wireIds=useEditor.getState().document.wires
+      .filter(w=>!baselineIds.has(w.id)).map(w=>w.id);
+    setRouteApplied({candidateId:routePreview.id,wireIds});
+    setRouteSwitchConfirm(null);
+    return true;
+  },[routePreview,routeRun?.key,routeKey,routeCandidateBase,routeApplied,setNotice]);
   const selectedComponentId = useEditor((state) => state.selectedComponentId);
   const selectedComponentIds=useEditor(state=>state.selectedComponentIds);
   const placementGesture = useEditor(state=>state.placementGesture);
