@@ -101,3 +101,18 @@ describe('Rust routing input bridge',()=>{
     expect(onlyInvalid.rejected).toHaveLength(1);
   });
 });
+
+
+it('rejects exposed metal near an unrelated pin while retaining an insulated option',async()=>{
+  const {validateWireProposal}=await import('../wiring/engine/collisions');
+  const {anchorPoint}=await import('../wiring/engine/connections');
+  const doc=fixture();doc.placements![2].anchorHole={column:6,row:3};
+  const {request}=buildNativeRequest(doc,DEFAULT_ROUTE_SETTINGS,[],1);
+  const start={...request.nets[0].groups[0][0],face:'bottom' as const};
+  const end={...request.nets[0].groups[1][0],face:'bottom' as const};
+  const p=anchorPoint(doc,start)!,q=anchorPoint(doc,end)!,y=p[1]-.39;
+  const wire={id:'material-check',diameterMm:.54,start,end:{kind:'connected' as const,anchor:end},
+    points:[p,[p[0],y,p[2]],[q[0],y,p[2]],[q[0],y,q[2]],q] as [number,number,number][]};
+  expect(validateWireProposal(doc,wire,[])).toEqual([]);
+  expect(validateWireProposal(doc,{...wire,construction:'bareWire'},[]).some(e=>e.code==='bare-pin-contact')).toBe(true);
+});

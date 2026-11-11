@@ -200,6 +200,9 @@ export function RoutingResultsPanel({candidates,selectedId,onSelect,onApply,onGe
             {candidate.stats.length.toFixed(1)} mm wire · {candidate.stats.transitions} side changes
           </span>
           <span className="route-result-secondary">
+            {candidate.wires.filter(w=>Boolean(w.solderBridgeStart)).length} bridges · {candidate.wires.filter(w=>!w.solderBridgeStart&&w.construction==='bareWire').length} bare wires · {candidate.wires.filter(w=>!w.solderBridgeStart&&w.construction!=='bareWire').length} insulated wires
+          </span>
+          <span className="route-result-secondary">
             {candidate.stats.connected} links connected · {candidate.stats.unrouted} remaining
           </span>
           {(candidate.rejectedWireCount??0)>0&&<span className="route-result-secondary">

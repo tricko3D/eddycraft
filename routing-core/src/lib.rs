@@ -15,7 +15,7 @@ use std::{
     time::{Duration, Instant},
 };
 pub use types::*;
-pub const ENGINE_VERSION: &str = "p7-rebuild-5";
+pub const ENGINE_VERSION: &str = "p7-rebuild-6";
 #[derive(Clone)]
 pub enum Event {
     Progress(Progress),
@@ -36,6 +36,18 @@ pub fn compare_candidates(a: &Candidate, b: &Candidate) -> Ordering {
         .then(a.stats.peak_level.cmp(&b.stats.peak_level))
         .then(a.stats.sides.cmp(&b.stats.sides))
         .then(a.stats.height_changes.cmp(&b.stats.height_changes))
+        .then_with(|| {
+            let insulated = |c: &Candidate| {
+                c.wires
+                    .iter()
+                    .filter(|w| {
+                        w.solder_bridge_start.is_none()
+                            && w.construction.as_deref() != Some("bareWire")
+                    })
+                    .count()
+            };
+            insulated(a).cmp(&insulated(b))
+        })
         .then(a.stats.raised_distance.total_cmp(&b.stats.raised_distance))
         .then(a.stats.raised_segments.cmp(&b.stats.raised_segments))
         .then(a.score.total_cmp(&b.score))
@@ -467,6 +479,46 @@ mod tests {
         }
     }
     #[test]
+    fn insulated_fallback_does_not_expose_metal_over_foreign_pins() {
+        let mut input = fixture();
+        input.settings.max_levels = 1;
+        let start = a(4, 4);
+        let end = a(7, 4);
+        input.nets = vec![Net {
+            id: "signal".into(),
+            groups: vec![vec![start.clone()], vec![end.clone()]],
+        }];
+        for x in 0..10 {
+            for z in 0..10 {
+                let site = a(x, z);
+                if same_hole(&site, &start) || same_hole(&site, &end) {
+                    continue;
+                }
+                input.pin_pads.push(NetPad {
+                    board_id: "b".into(),
+                    hole: site.hole,
+                    net_id: "foreign".into(),
+                });
+            }
+        }
+        let result = solve(input.clone(), Arc::new(AtomicU64::new(1)), 1, |_| {});
+        let best = result.candidates.first().expect("insulated fallback");
+        assert_eq!(best.stats.unrouted, 0);
+        assert!(best
+            .wires
+            .iter()
+            .any(|w| w.construction.as_deref() == Some("insulated")));
+        for wire in &best.wires {
+            if wire.solder_bridge_start.is_none() {
+                let bare = Wire {
+                    construction: Some("bareWire".into()),
+                    ..wire.clone()
+                };
+                assert!(valid_wire(&input, &Obstacles::new(&[]), &bare, &[]).is_err());
+            }
+        }
+    }
+    #[test]
     fn removes_height_stairs_only_when_the_flat_run_is_clear() {
         let mut input = fixture();
         let start = a(2, 2);
@@ -590,6 +642,11 @@ mod tests {
         assert_eq!(best.stats.connected, 3);
         assert_eq!(best.stats.unrouted, 0);
         assert_eq!(best.stats.peak_level, 0);
+        assert!(best
+            .wires
+            .iter()
+            .any(|w| w.solder_bridge_start.is_none()
+                && w.construction.as_deref() == Some("bareWire")));
         assert_eq!(
             diagnose(&input, best)["nativeValidationFailures"]
                 .as_array()
