@@ -1450,6 +1450,8 @@ button.component-lock-icon:focus-visible {outline:2px solid #3478e8;outline-offs
 .route-bare-net-options {display:flex;flex-direction:column;gap:6px;padding-left:20px;}
 .route-bare-net-options > small {font-size:10px;color:#536071;}
 .route-bare-net-options > label {display:flex;align-items:center;gap:5px;}
+.route-bare-net-options.disabled {opacity:.46;}
+.route-bare-net-options.disabled label {cursor:default;}
 .route-section .cad-select {width:100%;min-width:0;}
 .route-presets {display:grid;grid-template-columns:1fr 1fr;gap:6px;}
 .route-preset {min-height:40px;border:1px solid #d8dfe8;border-radius:4px;background:#fafbfc;color:#536072;
