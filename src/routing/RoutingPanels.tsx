@@ -65,6 +65,9 @@ export function RoutingManagerPanel({settings,onChange,onGenerate,busy,onCancel,
       </section>
       <section className="route-section">
         <strong>Single routing strategy</strong>
+        <label><input type="checkbox" checked={settings.allowBareWire??true}
+          onChange={e=>update('allowBareWire',e.target.checked)}/> Allow bare wire</label>
+        <small>Short, low, non-crossing links only. Switch off to use insulated wires; solder bridges and stripped joint ends remain available.</small>
         <small>Find connected, buildable wiring while preferring lower, simpler routes.</small>
         {([
           ['congestionAvoidance','Congestion avoidance','Pressure to separate competing wire corridors',0,100],
