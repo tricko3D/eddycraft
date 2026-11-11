@@ -3,7 +3,7 @@ mod assets;
 mod recovery;
 mod logging;
 mod input_devices;
-mod routing;
+pub mod routing;
 
 use std::fs;
 use std::path::PathBuf;
