@@ -329,7 +329,12 @@ pub fn valid_wire(
     } else {
         -owner.thickness_mm - 0.06
     };
-    if w.points.iter().any(|p| {
+    // Cross-board routes may connect different substrate thicknesses.
+    // The far terminal belongs to the *destination* board's surface, not
+    // the source board's. Solid intersection is checked for every segment below.
+    let cross_board = w.start.board_id != end.board_id;
+    if w.points.iter().enumerate().any(|(index,p)| {
+        if cross_board && index+1==w.points.len(){return false;}
         let height = if w.start.face == Face::Top {
             p[1] - surface
         } else {
