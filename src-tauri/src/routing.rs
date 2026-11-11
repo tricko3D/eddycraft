@@ -685,8 +685,8 @@ fn bridge_route(input:&Request,occupied:&[Wire],from:&Anchor,to:&Anchor,
 
 fn signature(wires:&[Routed])->String{
     let mut parts=wires.iter().map(|r|{
-        let w=&r.wire;format!("{}:{}:{}:{}:{:?}",r.net,w.start.board_id,
-           w.start.hole.column,w.start.hole.row,w.points)
+        let w=&r.wire;format!("{}:{}:{}:{}:{:?}:{:?}:{:?}",r.net,w.start.board_id,
+           w.start.hole.column,w.start.hole.row,w.points,w.construction,w.solder_bridge_start)
     }).collect::<Vec<_>>();
     parts.sort();parts.join("|")
 }
@@ -706,16 +706,20 @@ fn assess(input:&Request,wires:&[Routed])->Plan{
         let first_level=max_y(&input.boards,w.start.face,0,&input.settings);
         let step=(input.settings.diameter_mm+2.*input.settings.clearance_mm)
             .max(0.78);
+        // A solder bridge is closer to the board than level zero; it is
+        // not an additional elevation. Count only distance AWAY from the face.
+        let outward=if w.start.face==Face::Top{1.}else{-1.};
+        let extra_height=|p:P|((p[1]-first_level)*outward).max(0.);
         let max_extra=w.points.iter().skip(1)
             .take(w.points.len().saturating_sub(2))
-            .map(|p|((p[1]-first_level).abs()/step).round() as usize)
+            .map(|p|(extra_height(*p)/step).round() as usize)
             .max().unwrap_or(0);
         peak_level=peak_level.max(max_extra);
         for (i,segment) in w.points.windows(2).enumerate(){
             // Ignore legal vertical endpoint leads, even when the first route
             // plane is below the solder surface.
             if i==0||i+2==w.points.len(){continue}
-            let above=|p:P|(p[1]-first_level).abs()>step*0.5;
+            let above=|p:P|extra_height(p)>step*0.5;
             if above(segment[0])||above(segment[1]){
                 raised_distance+=d(segment[0],segment[1]);
                 raised_segments+=1;
