@@ -751,7 +751,11 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
               value={pinFilter}
               onChange={value=>{
                 setPinFilter(value as 'all'|'connected'|'unconnected'|'wires');
-                if(value==='wires')setFlatNets(false);
+                if(value==='wires'){
+                  setFlatNets(false);
+                  setExpanded(previous=>({...previous,nets:true}));
+                  setExpandedNets(new Set(nets.filter(net=>net.wires.length).map(net=>net.id)));
+                }
               }}
               options={[{value:'all',label:'All'},
                 {value:'connected',label:'Connected'},
