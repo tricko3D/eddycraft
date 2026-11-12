@@ -200,8 +200,8 @@ export function makeGuide(p:ProjectDocument,state:BuildGuideState,obstacles:read
   }
   const slides:GuideSlide[]=[];
   const sub=(id:string,title:string,detail:string,kind:GuideSubstep['kind'],r:Partial<GuideSubstep>={},requires:string[]=[]):GuideSubstep=>({id,title,detail,kind,...refs(),...r,requires});
-  slides.push({id:'references',title:'Mark the physical references',phase:'Preparation',substeps:boards.map(b=>sub(`dot:${b.id}`,`Mark ${b.name}`,
-    'Draw a dot at the indicated corner on the component face. The dot stays on that physical face when you flip the board. Column 1 / row 1 is the first hole nearest this corner.', 'reference',{boardId:b.id,point:boardDot(b)}))});
+  // Reference-dot marking belongs to the preparation wizard, before physical assembly begins.
+  // Do not duplicate that user action as an ordinary assembly slide.
   // Union wires sharing holes, so every participating end is prepared before twisting/insertion.
   const parent=new Map(p.wires.map(w=>[w.id,w.id]));
   const root=(id:string):string=>{const r=parent.get(id)!;return r===id?id:root(r);};
@@ -226,7 +226,7 @@ export function makeGuide(p:ProjectDocument,state:BuildGuideState,obstacles:read
     for(const j of joints.filter(j=>j.wireIds.some(id=>ids.includes(id))))for(const face of ['top','bottom'] as const){const ends=j.ends.filter(e=>ids.includes(e.wireId)&&e.face===face&&!p.wires.some(w=>w.id===e.wireId&&w.solderBridgeStart&&w.points.length===2));if(ends.length<2)continue;
       steps.push(sub(`twist:${j.key}:${face}`,`Twist shared ends, column ${j.column+1}, row ${j.row+1}`,`Bring together ${ends.map(e=>`wire ${p.wires.findIndex(w=>w.id===e.wireId)+1} ${e.end==='start'?'marked':'unmarked'} end`).join(', ')} entering the ${face==='top'?'component':'solder'} face. Verify fit with any component pins. Do not solder yet.`, 'twist',j,ready));}
     const bridges=ws.every(w=>w.solderBridgeStart&&w.points.length===2),insert=`insert:${gid}`;
-    const dependencies=[...steps.map(s=>s.id),...boards.map(b=>`dot:${b.id}`)];
+    const dependencies=steps.map(s=>s.id);
     steps.push(sub(insert,bridges?'Position solder bridges':'Insert the prepared wire group',
       `${early.has(gid)?'Insert before the obstructing components. ':''}Follow the highlighted route and endpoints. ${bridges?'Create the bridges only when the subsequent joint steps permit soldering.':'Leave every shared joint unsoldered until its joint step: another wire or component pin may still be needed.'}`,
       'insert',{...refs([],ids),point:ws[0].points[0],boardId:ws[0].start.boardId},dependencies));
@@ -242,20 +242,25 @@ export function makeGuide(p:ProjectDocument,state:BuildGuideState,obstacles:read
     const nearest=g.pads.slice().sort((a,b)=>distance(a.point,boardDot(g.board))-distance(b.point,boardDot(g.board)))[0];
     const wait=joints.filter(j=>j.componentIds.includes(pl.componentId)&&j.wireIds.length).flatMap(j=>j.pins.filter(pin=>pin.componentId===pl.componentId).map(pin=>pin.pin));
     slides.push({id:`part:${pl.componentId}`,title:`Place ${g.component.reference} · ${g.component.value}`,phase:'Components',substeps:[sub(`place:${pl.componentId}`,`Place on the ${pl.side==='top'?'component':'solder'} face`,
-      `Anchor: ${c} holes (${mm(c*g.board.definition.pitchMm)} mm) across and ${r} holes (${mm(r*g.board.definition.pitchMm)} mm) forward from the first hole beside the dot. ${orientation&&pinLocal?`Pin ${orientation.number} is highlighted; pin ${nearest?.number} is nearest the dot. Verify the real part’s pin numbering and polarity.`:'Pin orientation is unavailable: verify the real component before assembly.'} ${pl.freePositionMm?'This placement has a free offset: follow the exact dimension lines rather than its nominal hole address. ':''}${wait.length?`Do NOT solder pins ${[...new Set(wait)].join(', ')} yet; their holes still need wires.`:'Solder only at the following joint steps.'}`, 'place', {...refs([pl.componentId]),boardId:g.board.id,point:g.anchor},[`dot:${g.board.id}`,...wireSlides.filter(s=>early.has(s.id.slice(6))).map(s=>s.substeps.at(-1)!.id)])]});
+      `Anchor: ${c} holes (${mm(c*g.board.definition.pitchMm)} mm) across and ${r} holes (${mm(r*g.board.definition.pitchMm)} mm) forward from the first hole beside the dot. ${orientation&&pinLocal?`Pin ${orientation.number} is highlighted; pin ${nearest?.number} is nearest the dot. Verify the real part’s pin numbering and polarity.`:'Pin orientation is unavailable: verify the real component before assembly.'} ${pl.freePositionMm?'This placement has a free offset: follow the exact dimension lines rather than its nominal hole address. ':''}${wait.length?`Pins ${[...new Set(wait)].join(', ')} share holes with wires and will be soldered in a later illustrated step.`:'Solder each pin only when its illustrated joint step appears.'}`, 'place', {...refs([pl.componentId]),boardId:g.board.id,point:g.anchor},wireSlides.filter(s=>early.has(s.id.slice(6))).map(s=>s.substeps.at(-1)!.id))]});
   }
   slides.push(...wireSlides.filter(s=>!early.has(s.id.slice(6))));
-  // Insert solder operations immediately after the final prerequisite's slide.
-  const scheduled:{after:number;slide:GuideSlide}[]=[];
-  for(const j of joints){const requires=[...j.componentIds.map(id=>`place:${id}`),...new Set(j.wireIds.map(id=>inserted.get(id)!))];
+  // Soldering is a substep of the latest task that made the joint ready, never a standalone slide.
+  // A single board-flip substep is reused for the joints completed within that task.
+  for(const j of joints){
+    const requires=[...j.componentIds.map(id=>`place:${id}`),...new Set(j.wireIds.map(id=>inserted.get(id)!).filter(Boolean))];
     const after=Math.max(0,...requires.map(id=>slides.findIndex(s=>s.substeps.some(t=>t.id===id))));
-    scheduled.push({after,slide:{id:`joint:${j.key}`,title:`Solder · C${j.column+1} R${j.row+1}`,phase:'Joint ready',substeps:[sub(`solder:${j.key}`,'Solder this joint',
-      `All ${j.wireIds.length} wires and ${j.pins.length} component pins must be inserted first. Check the highlighted hole on both faces. ${j.pins.map(pin=>`${p.kicad?.components.find(c=>c.id===pin.componentId)?.reference??pin.componentId} pin ${pin.pin}`).join(', ')}. Solder and inspect for unintended bridges.`, 'solder',j,requires)]}});
+    const owner=slides[after];if(!owner)continue;
+    const flipId=`flip:${owner.id}`;
+    if(!owner.substeps.some(s=>s.id===flipId))owner.substeps.push(sub(flipId,'Turn the board over',
+      'Turn the physical board over to reach the solder pads. The reference dot stays on the original component face. Follow the animated rotation, then locate the highlighted hole.', 'flip',j,requires));
+    owner.substeps.push(sub(`solder:${j.key}`,`Solder C${j.column+1}, R${j.row+1}`,
+      `All ${j.wireIds.length} wires and ${j.pins.length} component pins must be inserted first. Check the highlighted hole on both faces. ${j.pins.map(pin=>`${p.kicad?.components.find(c=>c.id===pin.componentId)?.reference??pin.componentId} pin ${pin.pin}`).join(', ')}. Solder this joint and inspect for unintended bridges.`,
+      'solder',j,[...requires,flipId]));
   }
-  scheduled.sort((a,b)=>b.after-a.after||b.slide.id.localeCompare(a.slide.id)).forEach(x=>slides.splice(x.after+1,0,x.slide));
   slides.push({id:'inspection',title:'Inspect before powering',phase:'Final inspection',substeps:[sub('inspect','Inspect both faces',
     'Compare the physical board with the complete 3D assembly. Check every joint, unintended bridges, pin orientation and polarity. Verify connections and shorts with appropriate unpowered continuity checks before connecting power. The guide is not a guarantee of electrical correctness.', 'inspect',{},slides.flatMap(s=>s.substeps.map(t=>t.id)))]});
-  return {slides,questions,joints,blockers};
+  return {slides,questions,accessFindings:findings.filter(q=>q.kind==='access'),joints,blockers};
 }
 export function toggleCompletion(completed:string[],step:GuideSubstep,plan:GuidePlan):string[]{
   const set=new Set(completed);

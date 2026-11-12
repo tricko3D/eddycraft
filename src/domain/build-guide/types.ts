@@ -25,7 +25,7 @@ export interface GuideQuestion extends GuideReference {
 }
 export interface GuideSubstep extends GuideReference {
   id:string; title:string; detail:string; requires:string[];
-  kind:'reference'|'place'|'cut'|'strip'|'bend'|'twist'|'insert'|'solder'|'inspect';
+  kind:'reference'|'place'|'cut'|'strip'|'bend'|'twist'|'insert'|'flip'|'solder'|'inspect';
   bendIndex?:number;
 }
 export interface GuideSlide {id:string; title:string; phase:string; substeps:GuideSubstep[]}
@@ -40,7 +40,7 @@ export interface WirePreparation {
   bends:{atMm:number;segmentMm:number;angleDeg:number;direction:Vec3;point:Vec3}[];
   allowance:WireAllowance;
 }
-export interface GuidePlan {slides:GuideSlide[]; questions:GuideQuestion[]; joints:GuideJoint[]; blockers:string[]}
+export interface GuidePlan {slides:GuideSlide[]; questions:GuideQuestion[]; accessFindings:GuideQuestion[]; joints:GuideJoint[]; blockers:string[]}
 export function validBuildGuide(value:unknown):value is BuildGuideState {
   if(!value||typeof value!=='object')return false;
   const v=value as BuildGuideState;
