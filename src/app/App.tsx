@@ -1319,17 +1319,28 @@ function ContextMenu({ menu, onClose, onCommand }: {
 }
 
 export function App() {
-  // The native splash remains visible until the first React frame is ready.
+  // A hidden native WebView may throttle requestAnimationFrame indefinitely.
+  // Signal readiness after the React commit, with a brief timer fallback so
+  // the splash never depends on animation frames from an invisible window.
   useEffect(()=>{
     if(!isTauri())return;
+    let sent=false;
+    const show=()=>{
+      if(sent)return;
+      sent=true;
+      void invoke('show_main_window').catch(error=>
+        reportAppEvent('WARN','splash-ready',error));
+    };
     let second=0;
     const first=requestAnimationFrame(()=>{
-      second=requestAnimationFrame(()=>{
-        void invoke('show_main_window').catch(error=>
-          reportAppEvent('WARN','splash-ready',error));
-      });
+      second=requestAnimationFrame(show);
     });
-    return()=>{cancelAnimationFrame(first);if(second)cancelAnimationFrame(second);};
+    const fallback=window.setTimeout(show,350);
+    return()=>{
+      window.clearTimeout(fallback);
+      cancelAnimationFrame(first);
+      if(second)cancelAnimationFrame(second);
+    };
   },[]);
 
   const lastPointer=useRef({x:window.innerWidth/2,y:window.innerHeight/2});
