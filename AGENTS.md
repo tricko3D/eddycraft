@@ -29,6 +29,11 @@ Start from the present `p9` checkout, whose baseline is `dev`. **Do not consult,
 - At the end, update the milestone record and **Current checkpoint** in the implementation plan with exact completed scope, changed files, verification results, remaining problems and next safe increment. Preserve these notes for another agent/session.
 - A milestone is complete only when **its stated gate passes**. Do not mark downstream milestones complete or skip their foundations because a UI demo appears convincing.
 
+### Owner questions and native visual acceptance
+
+- Ask the owner whenever a missing, ambiguous, conflicting or newly discovered requirement affects an implementation decision. The owner explicitly requests questions, even frequent ones. State the missing fact and the consequence; do not invent a default, conceal the uncertainty or substitute a shortcut. Independent work can continue while the affected decision awaits a response.
+- The owner will perform visual acceptance in the native Protobo application. Provide exact steps, project/fixture, substep and animation time to inspect. Record the owner's observed results, and do not claim native visual validation based on compilation or code inspection alone.
+
 ### Fixed architectural boundaries
 
 - **Original design:** `ProjectDocument` is the authoritative final design. Do not mutate it to play an animation. Use real `PhysicalWire.points`, `diameterMm`, `construction`, `exposedIntervals`, endpoint anchors, component placements, board transforms, solder sites and KiCad electrical graph.
