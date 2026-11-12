@@ -1,22 +1,25 @@
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useRef,useState,type CSSProperties} from 'react';
 import {Info} from 'lucide-react';
 
-interface Tip { text:string;x:number;y:number;above:boolean }
+type Tip={text:string;x:number;y:number;above:boolean;arrowX:number};
 const HOVER_DELAY_MS=750;
+const MAX_WIDTH=296;
 
-/** Passive labels require a deliberate hover; explicit (i) hints open immediately. */
+/** Labels appear by the pointer after a normal delay; explicit (i) help
+ * opens under the icon immediately. Both use the same pointed CAD popup. */
 export function CustomTooltipLayer(){
   const [tip,setTip]=useState<Tip|null>(null);
   const timer=useRef<number|null>(null);
   const current=useRef<HTMLElement|null>(null);
+  const mouse=useRef({x:0,y:0});
   useEffect(()=>{
     const prepare=(root:ParentNode)=>{
       const nodes:Element[]=[];
       if(root instanceof Element&&root.hasAttribute('title'))nodes.push(root);
       root.querySelectorAll?.('[title]').forEach(node=>nodes.push(node));
-      for(const element of nodes){
-        const value=element.getAttribute('title');
-        if(value){element.setAttribute('data-custom-tooltip',value);element.removeAttribute('title');}
+      for(const node of nodes){
+        const value=node.getAttribute('title');
+        if(value){node.setAttribute('data-custom-tooltip',value);node.removeAttribute('title');}
       }
     };
     prepare(document);
@@ -31,7 +34,6 @@ export function CustomTooltipLayer(){
     observer.observe(document.documentElement,{
       subtree:true,childList:true,attributes:true,attributeFilter:['title'],
     });
-
     const owner=(node:EventTarget|null)=>
       node instanceof Element?node.closest<HTMLElement>('[data-custom-tooltip]'):null;
     const cancel=()=>{
@@ -41,12 +43,18 @@ export function CustomTooltipLayer(){
     const position=(element:HTMLElement)=>{
       const text=element.dataset.customTooltip?.trim();
       if(!text||!element.isConnected)return;
+      const info=element.dataset.tooltipImmediate==='true';
       const rect=element.getBoundingClientRect();
-      const halfWidth=Math.min(148,Math.max(12,(window.innerWidth-24)/2));
-      const x=Math.max(halfWidth+12,Math.min(window.innerWidth-halfWidth-12,
-        rect.left+rect.width/2));
-      const above=rect.bottom+110>window.innerHeight&&rect.top>115;
-      setTip({text,x,y:above?rect.top-9:rect.bottom+9,above});
+      const desiredWidth=Math.min(MAX_WIDTH,Math.max(66,text.length*5.6+24));
+      const anchorX=info?rect.left+rect.width/2:mouse.current.x;
+      const anchorY=info?rect.bottom:mouse.current.y;
+      const desiredLeft=info?anchorX-desiredWidth/2:anchorX-12;
+      const x=Math.max(12,Math.min(window.innerWidth-desiredWidth-12,desiredLeft));
+      const above=anchorY+105>window.innerHeight&&anchorY>115;
+      const y=info?(above?rect.top-10:rect.bottom+11):
+        (above?anchorY-14:anchorY+21);
+      const arrowX=Math.max(10,Math.min(desiredWidth-16,anchorX-x-5));
+      setTip({text,x,y,above,arrowX});
     };
     const show=(element:HTMLElement,immediate:boolean)=>{
       if(current.current===element)return;
@@ -58,9 +66,15 @@ export function CustomTooltipLayer(){
       },HOVER_DELAY_MS);
     };
     const pointerOver=(event:Event)=>{
+      const e=event as PointerEvent;
+      mouse.current={x:e.clientX,y:e.clientY};
       const element=owner(event.target);
       if(!element){hide();return;}
       show(element,element.dataset.tooltipImmediate==='true');
+    };
+    const pointerMove=(event:Event)=>{
+      const e=event as PointerEvent;
+      mouse.current={x:e.clientX,y:e.clientY};
     };
     const pointerOut=(event:Event)=>{
       const from=owner(event.target);
@@ -72,6 +86,7 @@ export function CustomTooltipLayer(){
       if(element)show(element,true);
     };
     document.addEventListener('pointerover',pointerOver,true);
+    document.addEventListener('pointermove',pointerMove,true);
     document.addEventListener('pointerout',pointerOut,true);
     document.addEventListener('focusin',focusIn,true);
     document.addEventListener('focusout',hide,true);
@@ -81,6 +96,7 @@ export function CustomTooltipLayer(){
     return ()=>{
       cancel();observer.disconnect();
       document.removeEventListener('pointerover',pointerOver,true);
+      document.removeEventListener('pointermove',pointerMove,true);
       document.removeEventListener('pointerout',pointerOut,true);
       document.removeEventListener('focusin',focusIn,true);
       document.removeEventListener('focusout',hide,true);
@@ -90,9 +106,9 @@ export function CustomTooltipLayer(){
     };
   },[]);
   return tip?<div className={tip.above?'custom-tooltip above':'custom-tooltip'}
-    role="tooltip" style={{left:tip.x,top:tip.y}}>{tip.text}</div>:null;
+    role="tooltip" style={{left:tip.x,top:tip.y,
+      '--tooltip-arrow-x':tip.arrowX+'px'} as CSSProperties}>{tip.text}</div>:null;
 }
-
 export function InfoHint({text}:{text:string}){
   return <span className="cad-info-hint" tabIndex={0} role="img"
     aria-label={'Information: '+text} data-custom-tooltip={text}

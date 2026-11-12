@@ -1779,3 +1779,45 @@ button.component-lock-icon:focus-visible {outline:2px solid #3478e8;outline-offs
   padding-top:6px;
   padding-bottom:8px;
 }
+
+/* Compact professional swatch matrix and tightly paired help icons. */
+.net-color-heading{justify-content:flex-start;gap:3px;}
+.net-color-heading>span{flex:0 1 auto;min-width:0;}
+.net-color-heading>.cad-info-hint{margin-left:2px;}
+.net-color-heading>.net-color-lock{margin-left:auto;}
+.net-color-palette{
+  grid-template-columns:repeat(auto-fill,22px);
+  grid-auto-rows:22px;
+  gap:1px;
+  padding:2px 0 3px;
+  max-height:74px;
+}
+.net-color-option{
+  width:22px;height:22px;min-width:22px;max-width:22px;
+  border:1px solid #aeb8c3;
+  border-radius:0;
+  box-shadow:none;
+}
+.net-color-option[aria-pressed="true"]{outline:1px solid #1f5ca5;outline-offset:-2px;}
+.net-color-option:disabled{opacity:.28;cursor:not-allowed;}
+.net-color-add{border-style:dashed;}
+/* Tooltips point to the text cursor or the explicit (i) anchor. */
+.custom-tooltip{
+  transform:none;
+  border-radius:4px!important;
+  overflow:visible;
+}
+.custom-tooltip.above{transform:translateY(-100%);}
+.custom-tooltip::before{
+  content:'';
+  position:absolute;top:-6px;
+  left:var(--tooltip-arrow-x,13px);
+  width:10px;height:10px;
+  transform:rotate(45deg);
+  background:#fff;
+  border-left:1px solid #d5dee9;border-top:1px solid #d5dee9;
+}
+.custom-tooltip.above::before{
+  top:auto;bottom:-6px;
+  transform:rotate(225deg);
+}

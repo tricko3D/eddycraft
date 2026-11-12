@@ -18,7 +18,8 @@ import {canMoveSelection} from '../editor/selection-policy';
 import {selectTarget} from '../editor/selection';
 import {preservesWiredBoards} from '../domain/wire-board-invariants';
 import {replaceBoardDefinition} from '../domain/board-replacement';
-import {electricalForProject} from '../domain/electrical';
+import {electricalForProject,electricalNetColor} from '../domain/electrical';
+import {reservedColourOwner} from './net-color-palette';
 import {connectToHole,joinOpenWireEnds,detachConnectedEnd,anchorForHole,anchorPoint} from '../wiring/engine/connections';
 import {isRoutableKiCadNet} from '../domain/kicad-nets';
 import {applyKiCadSource} from '../domain/kicad-sync';
@@ -858,13 +859,22 @@ export const useEditor = create<EditorState>((set, get) => ({
     if(!isRoutableKiCadNet(netId)||!state.document.kicad?.components.some(c=>
       Object.values(c.pins).includes(netId))||
       (color!==null&&!/^#[0-9a-f]{6}$/i.test(color)))return false;
-    const previous=state.document.netColors??{};
-    const next={...previous};
-    if(color===null)delete next[netId];
-    else next[netId]=color.toLowerCase();
-    if(JSON.stringify(next)===JSON.stringify(previous))return true;
-    set({...pushDocument(state,{...state.document,netColors:
-      Object.keys(next).length?next:undefined}),notice:null});
+    const next={...state.document.netColors};
+    const nextLocks={...state.document.netColorLocks};
+    if(color!==null){
+      const owner=reservedColourOwner(state.document,color,netId);
+      if(owner){set({notice:'Colour reserved for '+owner+'. Unlock it there first.'});return false;}
+      next[netId]=color.toLowerCase();
+    }else{
+      delete next[netId];
+      // Automatic colours cannot be reserved: clearing a swatch also clears its lock.
+      delete nextLocks[netId];
+    }
+    if(JSON.stringify(next)===JSON.stringify(state.document.netColors??{})&&
+      JSON.stringify(nextLocks)===JSON.stringify(state.document.netColorLocks??{}))return true;
+    set({...pushDocument(state,{...state.document,
+      netColors:Object.keys(next).length?next:undefined,
+      netColorLocks:Object.keys(nextLocks).length?nextLocks:undefined}),notice:null});
     return true;
   },
   setNetSecondaryColor:(netId,color)=>{
@@ -873,7 +883,12 @@ export const useEditor = create<EditorState>((set, get) => ({
       !state.document.kicad?.components.some(c=>Object.values(c.pins).includes(netId))||
       (color!==null&&!/^#[0-9a-f]{6}$/i.test(color)))return false;
     const next={...state.document.netSecondaryColors};
-    if(color===null)delete next[netId];else next[netId]=color.toLowerCase();
+    if(color===null)delete next[netId];
+    else {
+      const owner=reservedColourOwner(state.document,color,netId);
+      if(owner){set({notice:'Colour reserved for '+owner+'. Unlock it there first.'});return false;}
+      next[netId]=color.toLowerCase();
+    }
     if(JSON.stringify(next)===JSON.stringify(state.document.netSecondaryColors??{}))return true;
     set({...pushDocument(state,{...state.document,
       netSecondaryColors:Object.keys(next).length?next:undefined}),notice:null});
@@ -883,10 +898,34 @@ export const useEditor = create<EditorState>((set, get) => ({
     const state=get();
     if(!isRoutableKiCadNet(netId))return false;
     const next={...state.document.netColorLocks};
-    if(locked)next[netId]=true;else delete next[netId];
-    if(JSON.stringify(next)===JSON.stringify(state.document.netColorLocks??{}))return true;
+    const colour=state.document.netColors?.[netId]??electricalNetColor(netId);
+    const colors={...state.document.netColors};
+    const secondaries={...state.document.netSecondaryColors};
+    let released=0;
+    if(locked){
+      const owner=reservedColourOwner(state.document,colour,netId);
+      if(owner){set({notice:'Colour already reserved for '+owner+'.'});return false;}
+      // Reserve this swatch exclusively and release earlier unlocked assignments.
+      next[netId]=true;
+      colors[netId]=colour.toLowerCase();
+      for(const [id,value] of Object.entries(colors)){
+        if(id!==netId&&!next[id]&&value?.toLowerCase()===colour.toLowerCase()){
+          delete colors[id];released++;
+        }
+      }
+      for(const [id,value] of Object.entries(secondaries)){
+        if(id!==netId&&value?.toLowerCase()===colour.toLowerCase()){
+          delete secondaries[id];released++;
+        }
+      }
+    }else delete next[netId];
+    if(JSON.stringify(next)===JSON.stringify(state.document.netColorLocks??{})&&
+      JSON.stringify(colors)===JSON.stringify(state.document.netColors??{}))return true;
     set({...pushDocument(state,{...state.document,
-      netColorLocks:Object.keys(next).length?next:undefined}),notice:null});
+      netColorLocks:Object.keys(next).length?next:undefined,
+      netColors:Object.keys(colors).length?colors:undefined,
+      netSecondaryColors:Object.keys(secondaries).length?secondaries:undefined}),
+      notice:released?'Colour reserved. '+released+' conflicting assignment(s) reset.':null});
     return true;
   },
   locatePin:(componentId,padNumber)=>{

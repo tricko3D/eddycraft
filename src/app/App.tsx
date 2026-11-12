@@ -56,7 +56,7 @@ import {SaveMergeReviewDialog} from './SaveMergeReviewDialog';
 import {DiscardChangesDialog} from './DiscardChangesDialog';
 import {requiresDiscardConfirmation} from './discard-confirmation';
 import {wireEndIsSoldered,projectNetColor,electricalForProject,electricalNetColor} from '../domain/electrical';
-import {NET_COLOR_SWATCHES,loadCustomNetSwatches,saveCustomNetSwatches} from './net-color-palette';
+import {NET_COLOR_SWATCHES,loadCustomNetSwatches,saveCustomNetSwatches,reservedColourOwner} from './net-color-palette';
 import {InfoHint} from './CustomTooltip';
 import {CustomTooltipLayer} from './CustomTooltip';
 import {isRoutableKiCadNet,displayKiCadNetName} from '../domain/kicad-nets';
@@ -1063,19 +1063,17 @@ function Inspector({onChangeBoard,onRotateBoard,onCollapse}:{
               <div className="net-color-heading"><span>Primary wire colour</span>
                 <button type="button" className="net-color-lock"
                   aria-pressed={Boolean(document.netColorLocks?.[netDetails.id])}
-                  title={document.netColorLocks?.[netDetails.id]?'Unlock net colour':'Lock colour assignment to this net'}
+                  title={document.netColorLocks?.[netDetails.id]?'Release reserved colour':'Reserve this colour for this net only'}
                   onClick={()=>{
-                    if(!document.netColorLocks?.[netDetails.id]&&!document.netColors?.[netDetails.id])
-                      setNetColor(netDetails.id,electricalNetColor(netDetails.id));
                     setNetColorLocked(netDetails.id,!document.netColorLocks?.[netDetails.id]);
-                  }}><Lock size={12}/>{document.netColorLocks?.[netDetails.id]?'Locked':'Lock'}</button>
+                  }}><Lock size={12}/>{document.netColorLocks?.[netDetails.id]?'Unlock Color':'Lock Color'}</button>
               </div>
               <div className="net-color-palette" role="group" aria-label="Primary insulation colour">
                 {[...NET_COLOR_SWATCHES,...customNetSwatches.map(hex=>({name:'Custom '+hex,hex,darkText:false}))].map(swatch=>
                   <button key={'primary-'+swatch.name} type="button" className="net-color-option"
                     style={{backgroundColor:swatch.hex,color:swatch.darkText?'#25313f':'#ffffff'}}
                     title={swatch.name} aria-label={'Primary '+swatch.name}
-                    disabled={Boolean(document.netColorLocks?.[netDetails.id])}
+                    disabled={Boolean(reservedColourOwner(document,swatch.hex,netDetails.id))}
                     aria-pressed={document.netColors?.[netDetails.id]===swatch.hex}
                     onClick={()=>setNetColor(netDetails.id,swatch.hex)}>
                     {document.netColors?.[netDetails.id]===swatch.hex&&<Check size={14} strokeWidth={3}/>}
@@ -1085,14 +1083,12 @@ function Inspector({onChangeBoard,onRotateBoard,onCollapse}:{
                   <input type="color" aria-label="Pick custom primary colour"
                     onChange={event=>{
                       appendNetSwatch(event.target.value);
-                      if(!document.netColorLocks?.[netDetails.id])
-                        setNetColor(netDetails.id,event.target.value);
+                      setNetColor(netDetails.id,event.target.value);
                     }}/>
                 </label>
                 <button type="button" className="net-color-option net-color-auto"
                   style={{backgroundColor:electricalNetColor(netDetails.id)}}
                   title="Automatic net colour" aria-label="Automatic net colour"
-                  disabled={Boolean(document.netColorLocks?.[netDetails.id])}
                   aria-pressed={!document.netColors?.[netDetails.id]}
                   onClick={()=>setNetColor(netDetails.id,null)}><RotateCcw size={13}/></button>
               </div>
@@ -1103,6 +1099,7 @@ function Inspector({onChangeBoard,onRotateBoard,onCollapse}:{
                   <button key={'secondary-'+swatch.name} type="button" className="net-color-option"
                     style={{backgroundColor:swatch.hex,color:swatch.darkText?'#25313f':'#ffffff'}}
                     title={swatch.name} aria-label={'Secondary '+swatch.name}
+                    disabled={Boolean(reservedColourOwner(document,swatch.hex,netDetails.id))}
                     aria-pressed={document.netSecondaryColors?.[netDetails.id]===swatch.hex}
                     onClick={()=>setNetSecondaryColor(netDetails.id,swatch.hex)}>
                     {document.netSecondaryColors?.[netDetails.id]===swatch.hex&&<Check size={14} strokeWidth={3}/>}

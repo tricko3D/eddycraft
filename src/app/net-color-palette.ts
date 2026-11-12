@@ -36,3 +36,17 @@ export function loadCustomNetSwatches():string[]{
 export function saveCustomNetSwatches(swatches:string[]){
   try{localStorage.setItem(KEY,JSON.stringify(swatches));}catch{/* restricted storage */}
 }
+
+/** A lock reserves the colour for one electrical net, not the net's selection UI. */
+export function reservedColourOwner(
+  project:Pick<import('../domain/document').ProjectDocument,
+    'netColors'|'netColorLocks'>,
+  hex:string,exceptNet?:string,
+):string|null{
+  const normalized=hex.toLowerCase();
+  for(const [netId,locked] of Object.entries(project.netColorLocks??{})){
+    if(!locked||netId===exceptNet)continue;
+    if(project.netColors?.[netId]?.toLowerCase()===normalized)return netId;
+  }
+  return null;
+}
