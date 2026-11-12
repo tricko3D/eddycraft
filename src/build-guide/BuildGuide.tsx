@@ -139,6 +139,17 @@ export function BuildGuide({navigationInput,onSave}:{navigationInput:NavigationI
     stage==='review:orientation'||stage==='review:access'?guide.answers[stage]!=='yes'||(stage==='review:access'&&!plan.accessFindings.length&&!canStart):
     stage==='review:early'?!canStart:
     stage===null?currentIndex>=steps.length-1&&!guide.completed.includes('inspect'):stage==='finished';
+  useEffect(()=>{
+    const onKeyDown=(e:KeyboardEvent)=>{
+      if(e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
+      const target=e.target;
+      if(target instanceof HTMLElement&&target.closest('input, textarea, select, [contenteditable="true"]'))return;
+      if(e.key==='ArrowLeft'&&stage!=='terms'){e.preventDefault();previous();}
+      else if(e.key==='ArrowRight'&&!nextDisabled&&!stale){e.preventDefault();next();}
+    };
+    window.addEventListener('keydown',onKeyDown);
+    return ()=>window.removeEventListener('keydown',onKeyDown);
+  },[stage,nextDisabled,stale,guide.activeStepId,guide.answers,guide.completed]);
   const nextLabel=stage==='review:early'||(stage==='review:access'&&!plan.accessFindings.length)?
     'Start physical assembly':stage===null&&currentIndex>=steps.length-1?'Finish guide':'Next';
   const run=async(action:()=>Promise<unknown>,success:string)=>{
