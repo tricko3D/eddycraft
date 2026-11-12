@@ -1,0 +1,457 @@
+# Phase 9: Implementation Plan
+
+**Branch:** p9, created directly from dev at a0afd12454f9d083e64deeb7d8930da7f4982b8b.
+**Source of truth:** [requirements.md](./requirements.md), all 19 sections and 217 requirements.
+**Status:** Proposed architecture and ordered implementation work. No Phase 9 application code has been written in p9 yet.
+**Scope:** Implement Phase 9 on p9, using dev's existing CAD code. Do not use the previous Phase 9 implementation as a reference or dependency. Do not merge into dev until the feature and verification gates pass.
+
+This is an **implementation plan**, not a metaplan. The ordering follows architectural dependencies. Each milestone produces a coherent, verifiable part of the eventual feature, not disconnected animations.
+
+## 1. Product contract
+
+Build Guide is the normal Protobo CAD workspace displaying a **physical construction state** and an animation of the current operation. The immutable design already contains the final intended construction. The guide must not confuse this final design with the state of the physical board at an earlier point in assembly.
+
+The guide starts with terms and a visual design review, including a Sharpie reference mark. It then moves to a physically empty board plus that mark, adds components and wires in a dependency-respecting order, and finally displays exactly the completed assembly.
+
+The same design must drive the plan, dimensions, geometry, animation, descriptive labels, printed placement mask and design-change detection. There is **one design**, **one build plan**, **one build record**, and **one shared rendering system**.
+
+### Non-negotiable invariants
+
+1. Source design data never changes because an instructional animation plays.
+2. A guide action never invents conductor length, exposed spans, wire thickness, endpoint, bend or component location.
+3. A task is not completed by opening it, scrubbing its animation, or navigating past it.
+4. The physical scene contains only operations recorded as completed, plus a temporary preview of the currently viewed operation.
+5. The final completed physical scene matches the source design geometry and material choices.
+6. The preparation scene contains only the wire currently being prepared, not the complete board.
+7. The review is explicitly a review of the final CAD design and does **not** imply that anything has been installed.
+8. Every shared-hole solder action is blocked until all required pins and wires are physically present.
+9. No review hazard is described without identifying its real objects and exact location.
+10. The existing Protobo header, ribbon, browser panel, inspector, camera, viewport and material system remain the interface.
+11. No special guide geometry substitutes for existing CAD geometry when the renderer can display it.
+12. No claims of correctness are made without corresponding tests and native visual checks.
+
+## 2. What dev already provides
+
+The following inventory was checked against **dev**, not the former Phase 9 branch.
+
+| Existing dev system | Location | Use in Phase 9 |
+| --- | --- | --- |
+| Project and saved physical design | src/domain/document.ts | Boards, KiCad data, placements, physical wires, junctions, validation |
+| Physical wire source | src/wiring/model/wire.ts | Actual points, diameter, anchors, exposed intervals, bare-wire construction |
+| Persisted stripping operations | src/wiring/engine/stripping.ts | Authoritative exposedSegments and per-segment stripped intervals |
+| Display-only wire ends | src/viewport/wire-appearance.ts | **Not** authoritative for manufacturing, see source-data rule below |
+| Complete conductor and sleeve meshes | src/viewport/wire-tube-clean.ts | Reuse buildCleanWireTube for original materials, copper cores, insulation and caps |
+| Board-leg interpretation | terminalLeadLayout in src/viewport/wire-tube-clean.ts | Classify trivial hole-entry legs without altering actual wire geometry |
+| Board views | src/viewport/BoardsScene.tsx and Board.tsx | Same boards, outlines, copper, holes and materials |
+| Normal wire renderer | src/viewport/Wires.tsx | Reuse/refactor presentational body; do not build an unrelated wire renderer |
+| Component renderer | src/viewport/PlacedComponents.tsx and PhysicalComponent.tsx | Existing model assets, transforms, pads, footprints and material styles |
+| Component pad/hole attachments | src/domain/component-leads.ts, src/domain/physical-placement.ts | Pin alignment, insertion coordinates and solder site identity |
+| Existing solder appearance | src/viewport/ComponentSolder.tsx | Reuse fillet, lead and metal material; make solder visibility operation-dependent |
+| Existing twisted-wire appearance | src/viewport/SharedWireTwists.tsx | Reuse shared-hole coil geometry, reveal only when twist is completed |
+| Electrical identification | src/domain/electrical.ts and kicad-nets.ts | Stable wire/net/pin references and display colours |
+| Collision/access analysis | src/wiring/editor/component-obstacles.ts, src/domain/mesh-collisions.ts | Geometry-backed risk findings, with uncertainty surfaced |
+| Native CAD viewport and camera | src/viewport/Workspace3D.tsx | Single Canvas, lighting, orbit, pan, projections, view-side controls |
+| CAD application frame and panels | src/app/App.tsx, AssemblyViewControls.tsx | Integrate guide mode without replacing chrome |
+| Project persistence, history | src/app/store.ts and src/domain/document.ts | Save/resume, design revision detection, undo integration |
+| Existing local verification | package.json and docs/local-verification.md | TypeScript, Vitest, frontend build, Rust verification where relevant |
+
+**Existing-code constraints that matter:** Workspace3D, Wires, PlacedComponents and BoardsScene currently read much of their content from the editor store. ComponentSolder currently renders solder for placed through-hole pins automatically. SharedWireTwists renders coils as soon as shared wire ends exist. These assumptions are correct enough for the finished CAD editor but **wrong for a progressive physical assembly**.
+
+Phase 9 should first extract or parameterise the existing presentational primitives so the same renderers can accept an explicit read-only **build projection**, while maintaining editor behaviour unchanged. Merely hiding future objects over the finished scene is not a sound foundation.
+
+## 3. Architecture and ownership boundaries
+
+Four separate pure or deterministic domains, plus a thin UI adapter.
+
+### A. DesignSource, immutable original
+
+Input is the canonical ProjectDocument. DesignSource exposes existing board and component records, wire geometry, exact exposedIntervals, existing junctions, electrical graph, material lookups and stable IDs. It also provides a canonical design fingerprint that excludes guide progress and ephemeral editor or view state.
+
+Do not create a second persisted copy of each wire or each component. Do not run electrical net discovery against a filtered subset of installed wires: derive wire colours and connection labels from the **full immutable original**, even when rendering an incomplete physical board.
+
+### B. BuildPlan, deterministic action graph
+
+The planner is a **pure function** of DesignSource and confirmed access-review findings. It emits ordered major tasks, substeps and dependency edges.
+
+Proposed shapes, not existing dev APIs:
+
+- BuildTask: stable id; kind = component or wire (plus top-level preparation/review/inspection phases); label; source object id; ordered substep IDs.
+- BuildOperation: stable id; parent task id; kind; input references (component, wire, board, hole, end); required prior operation IDs; physical effect; animation descriptor.
+- BuildJoint: stable key = board ID + drilled-hole coordinates + physical face; participating component leads and wire ends; remaining required operations; possible twist operation; eligible solder operation.
+- AccessFinding: stable ID; exact involved wire/component IDs; nearest real location; reason, severity or uncertainty; response and insertion-order consequence.
+
+Each operation belongs to **one** visible major task. A shared-hole event may depend on several tasks, but it is displayed as a substep under the task that makes that physical action possible. Do not make a second confusing "wires 28, 41, 48" major task.
+
+The planner must be deterministic: same design, findings and choices produce the same IDs and order. Missing geometry or unsupported contact never triggers invented facts; it produces a clear unresolved finding.
+
+### C. BuildSession, durable physical record
+
+Persist one optional, versioned Build Guide record in ProjectDocument, with validation and migration for old projects. Keep all existing projects valid.
+
+Store: design fingerprint, accepted terms, board-reference marks, reviewed findings/answers, stable operation completion IDs, active task/substep, stage, and any explicit user decisions needed for ambiguous source data.
+
+**Completion is independent from navigation or animation time.** A user may inspect step 17 without having physically installed step 4. The build ledger must not silently mark any skipped operation as done. Completion enforces dependencies and can be reversed only with appropriate downstream dependency handling and explicit confirmation.
+
+Starting or resuming a session preserves the original design. A design change triggers a comparison of changed IDs/geometries and invalidates affected operations rather than erasing all progress. Avoid false change warnings when the user merely updates Build Guide progress.
+
+### D. BuildProjection, derived physical scene
+
+A pure function derives the actual constructed scene **from the BuildSession completion ledger and the immutable source**:
+
+- installedComponentIds
+- installedWireIds
+- completedTwistJointIds
+- completedSolderJointIds
+- referenceMarkBoardIds
+- temporary preview descriptor for the selected operation
+- visible board set and camera focus bounds
+
+This projection is **not** the entire source document. It may be represented as filtered views of its original object references, but must not duplicate or mutate their geometry. Incomplete build states cannot inherit automatic solder, automatic twists or future wires from the final CAD scene.
+
+The scene is derived from recorded completion, never merely from task index. During an insertion animation the current item is a **temporary preview**, and on confirmed physical completion it becomes part of the persistent built scene. Playback, scrubbing, replay and backward navigation do not change the ledger.
+
+### E. AnimationEvaluator and CAD adapters
+
+Each operation's animation has a declared duration and a pure evaluation at normalised time t from 0 to 1. It produces a temporary visual transform or presentation state against the **same source objects**.
+
+A single timeline, driven by Play/Pause, scrub and Replay, controls every operation. There are no independent component-local self-looping clocks and no remount-to-restart hack.
+
+The render adapter uses existing native component, board, wire, solder and twist geometry. It receives BuildProjection and animation frame data. It does not contain ordering logic, source-data guessing, progress mutations or dependency decisions.
+
+## 4. Build graph and physical operation order
+
+### Guide phases
+
+1. **Terms:** accept disclaimer, unlock Continue. No construction effects.
+2. **Reference and review:** show the full saved design as a review only; use normal visibility controls; animate an ink reference dot on each board's component-side forward corner.
+3. **Access review:** inspect individual, addressable findings with exact wire/component references, overlays and camera focus. Confirm if wire insertion before a component is required.
+4. **Assembly:** show an otherwise empty physical board (plus reference dot). Complete physical operations in dependency order, building up objects.
+5. **Final inspection:** inspect solder, continuity and completed physical objects; export placement PDF and save.
+
+### Default ordering and exceptions
+
+Components are normally scheduled before wires. An early wire is moved **only** when a confirmed physical access dependency requires installing it before a named obstructing component. A conservative bounding-box overlap is a **finding for review**, not an automatic, certain obstruction.
+
+For each component, its visible task owns alignment, pin insertion, board flip and solder substeps where joints are ready. For each wire, its visible task owns cut, strip, insulation mark, meaningful bends, insertion and relevant twist/solder work.
+
+Dependencies form a directed acyclic graph, not a flat list constructed and reordered afterward. Distinct wire tasks can share solder-hole dependencies without being merged into a single visible task.
+
+Solder eligibility requires **all relevant component pins and wire ends to be inserted**, plus required twists performed. Where a later wire must enter the hole, soldering is deferred to the latest prerequisite owner's substeps. A flip can be shared within a task, but a hole is soldered once per physical joint.
+
+For a shared end bundle, prepare member wires individually; schedule twisting when all required ends are available and before the physical step that fixes the bundle into its final shared-hole placement, then solder only when all contacts are present. If the physical geometry requires another order, surface it as a documented access decision, not an invented automatic rearrangement.
+
+### Hierarchy and navigation example
+
+Major task: **Place U1, ESP32**
+
+- Align with holes and reference dot
+- Insert actual pins into holes
+- Flip board to solder face
+- Solder pin 1, if this hole is ready
+- Solder pin 2, if this hole is ready
+- Further solder substeps, each individually shown; shared joints may be deferred
+
+Major task: **ESP32 GND to TMC2209 GND**
+
+- Cut exactly the source modelled length
+- Strip exactly the persisted exposed sections
+- Mark insulation close to the start
+- Bend A, then meaningful bend B, etc.
+- Insert source route into actual board holes
+- Twist required shared exposed ends, if applicable and ready
+- Solder only eligible joints
+
+The sidebar contains these **two major task rows**. Substeps and central arrows live under the existing viewport. There is no substep list in the sidebar.
+
+## 5. Source fidelity: wire dimensions, stripping and bends
+
+This is a foundation milestone and must pass automated invariants **before** wire animation work.
+
+### Exact persisted data
+
+PhysicalWire provides points (a 3D polyline), diameterMm, start/end anchors, construction and optional exposedIntervals indexed by segment. Use src/wiring/engine/stripping.ts to resolve persisted exposed intervals. The physical cut length displayed by the guide is the **sum of the source polyline segment lengths**. No automatic 3 mm/5 mm tails, no guessed stripping interval and no unexplained bend allowance.
+
+The existing conductorSpans helper in src/viewport/wire-appearance.ts automatically adds up to 0.7 mm of **display-only** exposed copper at the tips. Those tips are **not** an instruction to strip material. The preparation renderer must have an explicit manufacturing-exact mode that uses the canonical persisted intervals, without those display-only additions. Update the shared renderer API if needed, not the wire source data.
+
+If a necessary physical connection has insufficient explicitly modelled exposed copper, the guide must indicate the uncertainty or need to revise the design instead of silently introducing an arbitrary strip length.
+
+### Straighten / reconstruct without new design data
+
+Derive a cumulative length coordinate along the source wire (0 to total modelled length). Map each persisted segment-based exposed interval into that cumulative coordinate. This is a **lossless source-to-instruction mapping**, not a new save format.
+
+Use that coordinate for cutting, stripping, insulation marking and bend dimensions. Present a straight conductor during cut/strip/mark. During bending, apply the actual ordered source turns to this conductor, retaining all real segment lengths and previous bends. At the final frame the resulting wire points and exposed intervals must agree with the original source within defined geometric tolerance.
+
+Only the **instruction actions** ignore trivial terminal hole-entry bends. Detect them from source endpoint anchors, board-face direction and existing terminalLeadLayout logic, not simply because they are 90 degrees. The final physical wire still contains every terminal segment.
+
+When the first segment is a terminal leg, the reference end must be interpreted consistently, and the cumulative distance from that same end must remain correct after suppressing a terminal-bend instruction.
+
+### Marking insulation, not copper
+
+Find a valid short segment of **actual insulating sleeve** near the designated start, after any exposed initial portion. Animate the Sharpie applying an ink mark onto that sleeve surface. Preserve the mark through bends. Never place a ball at the copper endpoint.
+
+Bare-wire construction, or a wire with no suitable insulated portion, cannot support a Sharpie mark on insulation. This case must be handled explicitly as a documented exception, not by painting copper or inventing insulation.
+
+### Wire and net names
+
+Use the full original electrical graph and KiCad component/pad references. Describe an exact direct connection only when the wire's actual endpoint is at the corresponding component lead/hole. If a wire merely belongs to a wider common net or bus, label its actual endpoints and net membership accurately. Never invent a direct ESP32-to-driver connection from same-net membership alone. Show descriptive names even in review and early-insertion exception text.
+
+## 6. Native renderer integration contract
+
+**Do not implement another application frame or a second Canvas.**
+
+- App.tsx retains Header, CommandStrip, work-area, browser, inspector, document tabs, AssemblyViewControls and the same Workspace3D instance.
+- Introduce Build Guide as a workspace mode/tab, with guide task contents placed in existing panel regions.
+- Add a narrow, explicit **read-only presentation input** to Workspace3D or a render-data adapter. Continue using its lighting, camera presets, OrbitControls, grid, board geometry and current theme.
+- Wires.tsx, PlacedComponents.tsx and BoardsScene.tsx currently read canonical editor data through useEditor; extract the shared visual logic or allow an injected design/projection without changing regular editor interaction.
+- Respect user-controlled layer visibility during design review. During an isolated preparation stage, deliberately show only the current wire; do not erase the user's saved CAD layer preferences.
+- Disable drag/edit/pick gestures in guide mode without making components green or transparent. Material appearance remains the user's original design look.
+- Give the same renderer an **explicit solder-completion mask** so component solder does not appear before the corresponding operation is completed.
+- Give the same renderer an **explicit completed-twist mask** so shared-wire twists do not appear until performed.
+- Keep existing wire colours from projectNetColor of the **full source graph**, not from the partial built set.
+- Keep dimensions and crosshairs as lightweight non-interactive guide overlays in actual board coordinates. Do not use HTML pin-label clouds.
+- For board-flip animation, rotate the entire **physically assembled group** including board, previously installed objects and reference dot. Do not confuse rotating the user's camera with the board physically flipping.
+- Native camera control wins after an intentional initial target focus. Substep changes must not constantly reset orbit or zoom.
+
+## 7. Animation definitions and minimum proof for each
+
+| Operation | Source and animation | Required end state |
+| --- | --- | --- |
+| Board reference mark | Board local corner, component-face/forward orientation, moving Sharpie; painted circle grows on board | Flat black dot fixed to board and preserved on flip |
+| Component alignment | Existing ComponentGeometry and placement transform, native pin/hole attachment coordinates | Part aligned with correct holes, not yet installed |
+| Component insertion | Move actual part and pins along the board normal through drilled holes in one continuous motion | Installed component exactly at design placement; prior objects unchanged |
+| Board flip | Animate the assembled board group, its dot and all installed objects rotating together | Solder face visible, correct real pin protrusions |
+| Wire cut | Original segment lengths summed and presented straight; real dimension extension lines, arrows, gap and readable mm text | Straight wire of exactly source-modelled length |
+| Wire strip | Original exposedIntervals mapped to cumulative length; animate sleeve segments retracting/removing and copper underneath revealing | Precisely the source-designed exposed intervals; no added stripping |
+| Wire mark | Sharpie sweeps a short mark along the real insulating sleeve near the designated end | Ink stays on insulation during subsequent bends |
+| Wire bend | Animate one actual source turn at a time in its real plane, preserving previously formed turns and every segment length | Exact source polyline reconstructed, with terminal bends still physically present |
+| Wire insertion | Move already-bent wire into correct holes following actual board face, anchors and route | Original wire geometry placed on board; previously installed items remain |
+| Shared-end twist | Use the existing shared-twist geometry and actual exposed end coordinates, animate the physical twisting of the participating copper ends | Only the completed joined ends show a twist |
+| Solder | Point to actual site and board-face dimensions, flip if needed, apply solder around real pin/wire contacts using existing metal fillet visual | One completed, correctly located fillet; no premature solder |
+
+All animations use one canonical clock. A repeatable 0-to-1 evaluator defines each pose, so Play, Pause, Replay and scrubbing agree. Playback duration is independent of guide navigation or completion. Every animation has tests for frame 0, intermediate frame, frame 1 and replay. Visual fidelity is judged in the actual native viewport, not only by existence of React components.
+
+## 8. Access review and board orientation
+
+Use existing geometry/collision infrastructure to produce **individual findings** referencing exact component IDs, wire IDs and closest affected position, plus a human-readable reason.
+
+The review interface visits a finding at a time, highlights only its actual objects using **non-material-altering** edge or focus cues, frames its location and retains ordinary OrbitControls. If the finding concerns a wire, its path must actually be visible. Do not show a count such as "20 conflicts" without named and inspectable wires.
+
+Separate three levels: verified incompatible geometry, credible clearance/access concern, and unknown due to missing component model or absent physical data. Do not interpret conservative obstacle bounds as certainty. An explicit response can add dependency edges for particular wires before particular components; ordinary wiring remains after component placement.
+
+Multiple boards retain correct per-board reference dots, local coordinates, face orientation and rotation. A joined-board scenario must never silently treat two disconnected boards as one set of unqualified hole coordinates.
+
+## 9. Durable state, resume and safe revisions
+
+Add an optional BuildSession to ProjectDocument with a versioned validator, backward-compatible with existing schemaVersion 2 documents. Store only durable physical facts and choices; keep animation time and camera state transient.
+
+Before construction begins, compute a canonical fingerprint of source design objects, excluding Build Guide progress and transient preferences. On reopening, rebuild the plan using stable source identities and revalidate the recorded completion ledger. A changed wire's points, stripping, endpoints or net assignment must be visible in a change review; don't retain stale instructions without marking them invalid.
+
+A change to component placement can affect wire accessibility and solder dependencies. The revision UI reports changed IDs, affected tasks and downstream operations, then asks for the user's decision. It must not reset all progress without explanation or allow the guide to assume physical rewiring already happened.
+
+No change to document autosave/recovery or ordinary editor undo may silently destroy the build state. Test a Save -> close -> Open -> resume cycle and a changed-design warning.
+
+## 10. 1:1 placement export
+
+Generate a genuine physical millimetre-scale PDF from board dimensions, hole grid, component placements, footprints, orientation and reference dots from the same original project. Include a printed ruler/known-size check, actual-size print instruction, per-board page handling and explicit face/forward orientation. Print to real scale, not a screenshot resized to fit.
+
+Use normal PDF generation tooling for export. PDF export is a downstream consumer of the **same source contract**, not a second layout algorithm. Test geometry programmatically and check a real paper print at 100% scale.
+
+## 11. Incremental milestones and acceptance gates
+
+**Milestones are sequential by foundational dependency.** A milestone may be split into small commits, but it is not accepted because the code compiles. Each must preserve normal CAD behaviour, add targeted tests, and be capable of review before advancing.
+
+### M0. Freeze requirements, baseline and architecture (current)
+
+Changes: requirements and this plan under docs/phase9. Establish dev SHA, core module inventory, existing command for local verification and explicit non-goals.
+
+Gate: all 19 requirement sections represented in the implementation plan. p9 diff from dev contains only the intended plan documents at this point.
+
+### M1. Source contract, wire preparation mathematics and joint identities
+
+Create a **pure domain module** under src/domain/build-guide, no UI. Read the original ProjectDocument; define stable component/wire/hole/joint keys, accurate net labels, cumulative wire lengths, segment-to-length exposed intervals and meaningful bend classification. Detect unsupported or missing source data.
+
+Tests: exact source lengths and spans, multiple exposed islands, bare wire, missing endpoint, multi-board same-hole coordinates, terminal bend filtering, no automatic tails, no data mutation, source-to-reconstructed-wire tolerance. Include representative real source wires, not fabricated examples alone.
+
+Gate: cut/strip/bend information is demonstrably derived from the saved design.
+
+### M2. Build graph, completion ledger and physical scene projection
+
+Create pure BuildPlan, BuildSession reducer and BuildProjection. Encode component-first ordering, precise early-wire exceptions, shared-hole, twist, insertion and solder dependencies, deterministic IDs and completion gating. Keep task/substep hierarchy separate from physical state.
+
+Tests: no future component or wire visible; visiting/scrubbing is not completion; a completed item persists; a shared hole is not soldered early; only an obstructed wire moves earlier; backward navigation is read-only; build plan reproducible; full completion reconstructs the source object set.
+
+Gate: the entire construction can be simulated as data with no Three.js rendering at all. This is the central foundation.
+
+### M3. Reusable read-only CAD presentation
+
+Carefully parameterise/extract the **existing** Wires, PlacedComponents, BoardsScene and solder/twist visuals for an injected physical projection. Preserve editor behaviour through regression tests. Keep a **single** Workspace3D renderer and native UI/chrome.
+
+Tests: normal editor selection, moving, wiring, visibility and cameras unchanged; incomplete projection has no future objects; no automatic solder or twist; correct colours and models; native interaction disabled only in guide mode.
+
+Gate: an empty-board scene and a fully completed scene can be displayed using the existing visual pipeline, with no duplicate app.
+
+### M4. Wizard, reference dot, review and native panel navigation
+
+Integrate the guide into the existing App tabs/browser/viewport. Terms unlock Continue. Mark the corner with Sharpie in review. Add named access findings with accurate wire/component overlay and deliberate camera focus. Display only major tasks on left and central substep arrows beneath the viewport.
+
+Tests: acceptance gating, forward/back navigation, no duplicate sidebars/toolbars, native visibility/camera controls, no label clutter, each reported access finding locatable.
+
+Gate: usable review sequence and correct guide navigation, even before all animations exist.
+
+### M5. First physical vertical slice: one complete component
+
+Implement a real component task from empty board to installed state: identify/align, animate actual pins entering holes, physically flip the already constructed assembly, then solder only ready individual pin sites. Add the global animation timeline.
+
+Tests: before install no component; intermediate frame part approaching; end frame correct placement; prior objects stay; board flip retains reference; incomplete solder hidden; replay leaves completion unchanged.
+
+Gate: a user can build and visually verify **one component** without seeing future components.
+
+### M6. Complete wire preparation, exact design-driven animation
+
+Implement straightening view, cut, exact stripped intervals, insulation-only Sharpie mark and meaningful bends in their original order. Use the same CAD wire core/sleeve mesh and source data. No board during preparation.
+
+Tests: compare every measurement and final wire state with original design; no fabricated 20 mm strip; strip changes visibly across time; mark lies on insulation; irrelevant terminal bends suppressed as instructions but not removed from source; all multi-bend paths retained.
+
+Gate: one real wire can be prepared completely and ends at its exact saved design shape.
+
+### M7. Wire insertion and progressive construction
+
+Animate each prepared wire moving to its actual board holes, with previously installed objects in place. The persistent scene changes only on completion. Show accurately named wires, one task at a time.
+
+Tests: zero completed wires yields zero installed wires; subsequent steps show only earlier completed wires; source endpoints and material remain correct; replay doesn't insert twice; multiple-board transforms work.
+
+Gate: a real routed design can be constructed incrementally, wire by wire, without future wiring appearing.
+
+### M8. Shared-hole twisting, deferred solder and board-face dependencies
+
+Integrate shared-end twists from the existing renderer, precise dependency handling and already-tested solder fillet geometry. Sequence individual hole operations under the correct parent task, including real assembled-board flipping.
+
+Tests: shared ends are twisted only after prerequisites; no premature fillets or automatic coils; each eligible solder site shows once; no double-solder for shared pins; both board faces and actual joint coordinates work.
+
+Gate: an assembly with shared wires and component pins is visually and logically complete.
+
+### M9. Save/resume, design changes and printed guide
+
+Finish optional persisted BuildSession, stable IDs, invalidation of affected operations after design edits and 1:1 placement PDF export.
+
+Tests: old files still load; restart resumes correctly; same design doesn't falsely trigger conflict; changed stripping/placement does; printed board dimensions and reference orientation match source; no hidden loss on editor save.
+
+Gate: an ongoing real build can survive restarts and design revisions and produce an accurate print mask.
+
+### M10. Integrated physical acceptance and hardening
+
+Test representative projects end to end, including a genuinely **routed** multi-wire design. Note: dev's benchmarks/botty-fisher/compact-unrouted.protobo explicitly contains **zero wires**, and dev's board.protobo is an autorouter input, **not** a fully routed fixture. Neither may be used to claim wire-assembly coverage. Prepare or obtain an appropriate routed fixture on p9 and verify its provenance before using it.
+
+Exercise incomplete source data, joined boards, missing imported GLBs, reference dots, multiple leads, both faces, all animation scrub positions, UI scaling, tool visibility, and long build plans.
+
+Run npm run verify:local:frontend for each frontend milestone and full npm run verify:local where available. Where the connected environment cannot execute builds, mark the milestone **unverified** until native checks are provided. Check actual viewport screenshots or short screen captures for the animation gates.
+
+Gate: each of the 19 requirement sections has a demonstrated acceptance result and no known regression to normal Protobo workflow.
+
+## 12. Traceability to requirements
+
+| Requirement section | Responsible foundation / milestone | Must visibly work |
+| --- | --- | --- |
+| 1. Integration | M3, M4 | Same Protobo panels, camera and renderer |
+| 2. Guide workflow | M2, M4 | Wizard order, acceptance and review |
+| 3. Board reference dot | M4, M5 | Flat ink dot, correct face and flip persistence |
+| 4. Hierarchy/navigation | M2, M4 | Major tasks on left, substeps in centre |
+| 5. Assembly order | M2, M7, M8 | Progressive, dependency-respecting scene |
+| 6. Component instructions | M1, M5 | Accurate positions, orientation and dimensions |
+| 7. Component animation | M5, M8 | Insert pins, rotate assembly, solder progressively |
+| 8. Wire source identity | M1, M3, M7 | Correct real wire/net/pin/material |
+| 9. Wire preparation | M1, M6 | Cut/strip precisely matching source |
+| 10. Wire reference marking | M1, M6 | Sharpie on insulation |
+| 11. Wire bending | M1, M6 | Real ordered bends, trivial terminal bends omitted as instructions |
+| 12. Wire insertion | M2, M7 | Animate into actual holes with earlier work present |
+| 13. Shared holes and twisting | M1, M2, M8 | Physically sequenced twist, deferred joint |
+| 14. Soldering | M2, M3, M5, M8 | Correct ready hole, separate physical solder operation |
+| 15. Assembly-access review | M1, M2, M4 | Exact inspectable wire/part findings |
+| 16. Playback | M3, M5-M8 | One pause/scrub/replay timeline |
+| 17. Printable template | M9 | Print at 100% with scale-verification measurement |
+| 18. Progress/change detection | M2, M9 | Durable completion and safe revision review |
+| 19. Overall behaviour | M2-M10 | Actual physical construction, not finished CAD masquerading as assembly |
+
+## 13. Validation approach and regression strategy
+
+### Pure tests, required before visual work
+
+- Source data is never mutated; exposed spans round-trip to the correct persisted segment/t values.
+- Total cut length equals the original polyline cumulative length, without invented allowances.
+- Every completed bend reconstructs the original polyline, including terminal hole legs.
+- The marker always lies on insulating sleeve when an insulating section exists.
+- Direct pin labels come from a proven physical endpoint; shared-net labels are not represented as direct connections.
+- Completed object sets are derived from the ledger, not from selected step index.
+- The shared joint graph prevents solder and twist before required conductors are available.
+- Stable IDs and saved completion survive re-planning; changed source objects trigger targeted invalidation.
+- The renderer receives the exact original object references and materials for completed elements.
+
+### Native visual acceptance, required for every animation
+
+For each demonstration capture at least t=0, t=0.5 and t=1, plus a replay and manual camera orbit:
+
+- Current component starts above a physically empty placement and its pins enter the real board holes.
+- Previously installed parts remain while the board physically flips.
+- Cut dimensions have extension lines, visible gaps and arrowheads and do not obscure the geometry.
+- Insulation actually moves away to expose the source-specified copper; it is not pre-stripped at t=0.
+- Sharpie ink is on the sleeve, not copper.
+- Each meaningful bend occurs in the correct plane without collapsing downstream path segments.
+- Wire enters the actual holes with real bent shape and earlier wires persist.
+- Two ends physically twist and then remain joined; nothing is twisted before that operation.
+- Solder forms at the actual permitted pin/hole and is absent beforehand.
+- User CAD controls and material colours remain stable.
+
+### Test fixture strategy
+
+Keep dev's documented unwired benchmark exactly as it is. Add new explicitly named routed assembly fixtures on p9 only after their provenance and saved wire count have been validated. Provide a minimal two-component fixture, a multi-bend/partial-strip wire, an access-occluded wire, a shared-hole/twist case, joined boards, top/bottom installations and a larger real routed circuit. Capture screenshot comparisons against the same saved source document and model assets. Missing GLB assets produce a stated limitation, not silent guessed component geometry.
+
+## 14. Project organisation and implementation discipline
+
+Suggested **new** domain files once implementation begins:
+
+- src/domain/build-guide/source.ts: design fingerprint, source adapters and references.
+- src/domain/build-guide/wire-preparation.ts: exact arclength, exposed intervals, bends and reconstruction.
+- src/domain/build-guide/joints.ts: stable physical hole/contact graph.
+- src/domain/build-guide/access.ts: inspectable placement and wiring findings.
+- src/domain/build-guide/planner.ts: task graph and deterministic topological order.
+- src/domain/build-guide/session.ts: completion reducer, persistence validator and invalidation.
+- src/domain/build-guide/projection.ts: installed object sets and next preview state.
+- src/domain/build-guide/animations.ts: declarative animation descriptions and time evaluation.
+
+These are proposed boundaries, not permission to duplicate dev's renderer or rewrite the existing electrical and stripping systems. Refactor existing presentation modules minimally where they are currently editor-store-bound; keep guide UI components under a small src/build-guide area. UI code orchestrates the pure functions but does not reimplement them.
+
+A milestone should have focused commits containing its source changes and tests. At completion, update this file with a short record: files changed, decisions, verification commands, results, and remaining limitations. If a foundational assumption is falsified by real data, correct the foundation and its tests before proceeding; do not add an appearance-only workaround.
+
+**No new major subsystem should exist only to make an animation screenshot look correct.**
+
+## 15. Boundaries and open source-data limitations
+
+- Do not invent a physical stripping length where the saved design has no exposed intervals. Surface missing physical preparation data.
+- Do not give bare metal an imaginary insulation sleeve just to apply a reference mark.
+- Do not claim that a precise manufacturer pin dimension exists when dev's component-leads logic describes an approximate visual radius.
+- Do not infer electrical connections from wire proximity or crossing geometry. Only explicit saved contacts and graph relationships count.
+- Do not turn conservative overlap warnings into definitive obstruction claims.
+- Do not change editor selection materials merely to signal guide focus.
+- Do not suppress real design geometry just because its trivial terminal bends are omitted from the teaching sequence.
+- Do not place or solder objects before their relevant physical completion operation.
+- Do not let PDF layout compute a second, contradictory board coordinate system.
+- Do not overwrite dev or merge p9 before the full integrated acceptance gate.
+
+## 16. Current checkpoint
+
+- [x] p9 created directly from the current dev baseline.
+- [x] All 19 sections and 217 individual agreed requirements committed to docs/phase9/requirements.md.
+- [x] Existing dev systems inspected for the architecture described above.
+- [x] Implementation boundaries, dependencies, milestones and verification gates defined.
+- [ ] M1 source contract and pure tests.
+- [ ] M2 task graph, ledger and scene projection.
+- [ ] M3 reusable read-only rendering.
+- [ ] M4 wizard and access review.
+- [ ] M5 component physical installation vertical slice.
+- [ ] M6 exact wire preparation.
+- [ ] M7 progressive wire insertion.
+- [ ] M8 twisting, board flip and solder dependencies.
+- [ ] M9 persistence, change review and 1:1 PDF.
+- [ ] M10 native full-build acceptance.
+
+The next development change on p9 is **M1**, not a toolbar, a mock animation or a separate app shell. This branch is intended for real implementation work after the plan, not just documentation.
