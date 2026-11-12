@@ -54,8 +54,7 @@ export function WindowChrome({ projectName, showDocument=true,nativeMac=false }:
       <div
         className={nativeMac?'window-drag-region macos-window-drag':'window-drag-region'}
         onMouseDown={dragHeader}
-        aria-label="Window title: drag to move, double-click to maximize"
-        title="Drag to move window · Double-click to maximize"
+        aria-label="Window title"
       >
         {nativeMac&&<span className="macos-title-logo"><CircuitBoard size={15}/> ProtoCAD</span>}
         {showDocument && (nativeMac

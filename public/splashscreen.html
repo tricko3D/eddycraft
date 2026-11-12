@@ -1,44 +1,69 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ProtoCAD loading</title>
-  <style>
-    :root{color-scheme:dark}
-    *{box-sizing:border-box}
-    html,body{margin:0;width:100%;height:100%;overflow:hidden}
-    body{display:flex;align-items:center;justify-content:center;
-      background:radial-gradient(ellipse at 50% 35%,#354964 0%,#202e42 62%,#192536 100%);
-      color:#f3f6fb;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
-      user-select:none;-webkit-user-select:none}
-    main{display:flex;flex-direction:column;align-items:center;text-align:center}
-    .mark{width:64px;height:64px;margin-bottom:20px;border:1px solid #84a7d4;border-radius:15px;
-      display:grid;place-items:center;background:#45699055;box-shadow:0 5px 24px #070e1970}
-    .mark svg{width:37px;height:37px}
-    h1{font-size:30px;letter-spacing:-.6px;font-weight:650;margin:0}
-    .subtitle{font-size:12px;color:#aec0d6;margin:7px 0 33px;letter-spacing:1.4px;text-transform:uppercase}
-    .track{width:220px;height:3px;background:#566c87;border-radius:3px;overflow:hidden}
-    .track:after{content:"";display:block;width:35%;height:100%;background:#a9d1ff;
-      border-radius:3px;animation:load 1.7s ease-in-out infinite}
-    .status{font-size:11px;color:#b0c2d5;margin-top:13px}
-    @keyframes load{from{transform:translateX(-105%)}to{transform:translateX(310%)}}
-    @media (prefers-reduced-motion: reduce){.track:after{animation:none;width:100%}}
-  </style>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ProtoCAD loading</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;width:100%;height:100%;overflow:hidden}
+  body{display:grid;place-items:center;background:#fafbfc;color:#2e4058;
+    font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    user-select:none;-webkit-user-select:none}
+  .circuit{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:.63}
+  .circuit path{fill:none;stroke:#bad3eb;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+  .circuit circle{fill:#fff;stroke:#8db5dd;stroke-width:1.4}
+  .circuit path.orange{stroke:#f0c8a1}
+  main{position:relative;z-index:2;display:flex;align-items:center;flex-direction:column}
+  .logo{height:64px;width:64px;display:grid;place-items:center;border-radius:14px;
+    color:#2868b3;background:#e6f1fd;border:1px solid #c3dcf6;
+    box-shadow:0 7px 24px #255d9b13}
+  .logo svg{width:35px;height:35px}
+  h1{margin:13px 0 3px;font-size:27px;letter-spacing:-.7px;font-weight:730}
+  .subtitle{font-size:10px;letter-spacing:1.8px;text-transform:uppercase;color:#8a9aab;margin:0 0 30px}
+  .track{width:210px;height:4px;border-radius:4px;overflow:hidden;background:#e5edf5}
+  .track:after{content:'';display:block;height:100%;width:30%;border-radius:4px;
+    background:linear-gradient(90deg,#6ea6dd,#3677bc);animation:scan 1.5s ease-in-out infinite}
+  .status{height:19px;margin-top:13px;color:#607b99;font-size:11.5px;font-weight:550}
+  @keyframes scan{from{transform:translateX(-110%)}to{transform:translateX(340%)}}
+  @media(prefers-reduced-motion:reduce){.track:after{animation:none;width:100%}}
+</style>
 </head>
 <body>
-  <main aria-label="ProtoCAD is loading">
-    <div class="mark" aria-hidden="true">
-      <svg viewBox="0 0 48 48" fill="none" stroke="#d4e9ff" stroke-width="2.4" stroke-linecap="round">
-        <rect x="10" y="10" width="28" height="28" rx="4"/>
-        <path d="M18 10V4M30 10V4M18 44V38M30 44V38M10 18H4M10 30H4M44 18H38M44 30H38"/>
-        <circle cx="18" cy="19" r="3"/><circle cx="30" cy="29" r="3"/>
-        <path d="M21 19h5v10h1"/>
-      </svg>
-    </div>
-    <h1>ProtoCAD</h1><div class="subtitle">Perfboard design studio</div>
-    <div class="track" aria-hidden="true"></div>
-    <div class="status">Preparing workspace</div>
-  </main>
+<svg class="circuit" viewBox="0 0 480 310" aria-hidden="true" preserveAspectRatio="xMidYMid slice">
+  <path d="M0 35H65Q75 35 75 45V82H123Q139 82 139 98V123"/>
+  <path d="M0 85H35V140Q35 156 51 156H88V186"/>
+  <path d="M0 260H55V235Q55 218 73 218H125"/>
+  <path d="M480 40H415Q403 40 403 52V80H352"/>
+  <path class="orange" d="M480 110H455V148Q455 163 440 163H385V191"/>
+  <path d="M480 280H410Q394 280 394 265V231H353"/>
+  <path class="orange" d="M210 0V28Q210 42 199 42H179"/>
+  <path d="M279 310V286Q279 270 290 270H319"/>
+  <circle cx="139" cy="123" r="4"/><circle cx="88" cy="186" r="4"/>
+  <circle cx="125" cy="218" r="4"/><circle cx="352" cy="80" r="4"/>
+  <circle cx="385" cy="191" r="4"/><circle cx="353" cy="231" r="4"/>
+  <circle cx="179" cy="42" r="4"/><circle cx="319" cy="270" r="4"/>
+</svg>
+<main aria-label="ProtoCAD is loading">
+  <div class="logo">
+    <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+      <rect x="10" y="10" width="28" height="28" rx="4"/>
+      <path d="M18 10V4M30 10V4M18 44V38M30 44V38M10 18H4M10 30H4M44 18H38M44 30H38"/>
+      <circle cx="18" cy="19" r="3"/><circle cx="30" cy="29" r="3"/><path d="M21 19h5v10h1"/>
+    </svg>
+  </div>
+  <h1>ProtoCAD</h1><div class="subtitle">Perfboard design studio</div>
+  <div class="track" aria-hidden="true"></div>
+  <div class="status" id="loading-status">Drilling holes…</div>
+</main>
+<script>
+  const lines=['Drilling holes…','Spooling wires…','Sorting tiny resistors…',
+    'Counting pads…','Teaching electrons the route…','Untangling jumpers…',
+    'Warming up the soldering iron…','Checking the continuity…'];
+  let index=0;
+  setInterval(()=>{
+    index=(index+1)%lines.length;
+    document.getElementById('loading-status').textContent=lines[index];
+  },750);
+</script>
 </body>
 </html>

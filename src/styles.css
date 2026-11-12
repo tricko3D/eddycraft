@@ -1689,3 +1689,27 @@ button.component-lock-icon:focus-visible {outline:2px solid #3478e8;outline-offs
 .app-header-macos .window-controls{display:none;}
 
 .app-header-macos .macos-title-logo{display:flex;align-items:center;gap:7px;}
+
+/* CAD-style white tooltips with a bounded, natural line length. */
+.custom-tooltip{
+  width:max-content!important;max-width:min(296px,calc(100vw - 24px))!important;
+  min-width:0;box-sizing:border-box;
+  color:#33455b!important;background:#fff!important;border:1px solid #d5dee9;
+  border-radius:7px!important;padding:9px 12px!important;
+  font-size:11px;line-height:1.55;font-weight:450;
+  overflow-wrap:break-word;word-break:normal;white-space:normal;
+  box-shadow:0 6px 22px #1a2b441f!important;
+}
+.custom-tooltip.above{transform:translate(-50%,-100%);}
+.cad-info-hint{color:#778ba2;}
+.command-strip{background:#fff;}
+/* Fixed square cells, independent of inspector panel width. */
+.net-color-palette{
+  grid-template-columns:repeat(auto-fill,30px)!important;
+  justify-content:start;gap:7px!important;
+}
+.net-color-option{width:30px!important;height:30px!important;
+  min-width:30px!important;max-width:30px;aspect-ratio:1/1;
+  transition:box-shadow .14s ease;
+}
+.net-color-option:hover{transform:none;box-shadow:0 0 0 2px #aec4df;}
