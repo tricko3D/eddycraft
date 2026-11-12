@@ -2820,7 +2820,7 @@ export function App() {
                 pointerEvents:activeTab==='assembly'?'auto':'none'}}>
               <Workspace3D readOnly={buildGuideMode}
                 visibility={buildGuideMode&&guideWorkspace.preparationOnly?guideWorkspace.visibility:assemblyView.visibility}
-                sceneContent={buildGuideMode?<GuideInstructionScene project={project} step={guideWorkspace.step} stage={guideWorkspace.stage} boardIndex={guideWorkspace.boardIndex}/>:undefined}
+                sceneContent={buildGuideMode?<GuideInstructionScene project={project} step={guideWorkspace.step} stage={guideWorkspace.stage}/>:undefined}
                 displayStyle={assemblyView.style} projection={assemblyView.projection}
                 viewSide={cameraViewSide} onFacingSideChange={setCameraFacingSide}
                 cameraCommand={cameraCommand}
