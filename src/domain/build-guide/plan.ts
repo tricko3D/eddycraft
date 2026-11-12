@@ -1,0 +1,254 @@
+import {closestSegmentDistance} from '../../wiring/engine/geometry';
+import {assemblyBoards,type ProjectDocument,type BoardInstance,type ComponentPlacement} from '../document';
+import {boardPhysicalSize} from '../board-assembly';
+import {boardToWorldXZ,worldToBoardXZ,boardHoleWorld} from '../geometry/board-frames';
+import {componentFrame,padWorldPositionForPad} from '../physical-placement';
+import {componentLeadAttachments} from '../component-leads';
+import {isStagedOffBoard} from '../placement-validation';
+import {buildBacksideFootprintLegend} from '../backside-footprint';
+import {exposedSegments} from '../../wiring/engine/stripping';
+import type {PhysicalWire,WireAnchor} from '../../wiring/model/wire';
+import type {Vec3} from '../geometry';
+import type {BuildGuideState,GuideJoint,GuidePlan,GuideQuestion,GuideSlide,GuideSubstep,WireAllowance,WirePreparation} from './types';
+export const mm=(n:number)=>n.toFixed(2).replace(/\.00$/,'');
+export const distance=(a:Vec3,b:Vec3)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+export function designSnapshot(p:ProjectDocument):string {
+  return JSON.stringify({id:p.id,board:p.board,boardInstances:p.boardInstances,placements:p.placements,
+    wires:p.wires,junctions:p.junctions,kicad:p.kicad?{components:p.kicad.components,footprints:p.kicad.footprints}:undefined});
+}
+export function newGuide(p:ProjectDocument):BuildGuideState {
+  return {version:1,baseline:designSnapshot(p),started:false,reviewed:false,disclaimerAccepted:false,
+    completed:[],activeStepId:'',answers:{},allowances:{}};
+}
+export function changedObjects(baseline:string,p:ProjectDocument):string[] {
+  try {
+    const b=JSON.parse(baseline) as ProjectDocument;
+    const ids=new Set<string>();
+    for(const key of ['wires','placements'] as const){
+      const before=new Map((b[key]??[]).map(x=>['id' in x?x.id:x.componentId,JSON.stringify(x)]));
+      for(const x of p[key]??[]){const id='id' in x?x.id:x.componentId;if(before.get(id)!==JSON.stringify(x))ids.add(id);before.delete(id);}
+      before.forEach((_,id)=>ids.add(id));
+    }
+    if(JSON.stringify(b.boardInstances??b.board)!==JSON.stringify(p.boardInstances??p.board))ids.add('Board geometry / orientation');
+    if(JSON.stringify(b.kicad)!==JSON.stringify(p.kicad?{components:p.kicad.components,footprints:p.kicad.footprints}:undefined))ids.add('Component / footprint source');
+    if(JSON.stringify(b.junctions)!==JSON.stringify(p.junctions))ids.add('Solder junctions');
+    return [...ids];
+  }catch{return ['Unrecognized build reference'];}
+}
+export function boardDot(board:BoardInstance):Vec3 {
+  const [w,d]=boardPhysicalSize(board.definition);
+  const [x,z]=boardToWorldXZ(board,-w/2+1,-d/2+1);return [x,.15,z];
+}
+export function placementGeometry(p:ProjectDocument,placement:ComponentPlacement){
+  const boards=assemblyBoards(p),board=boards.find(b=>b.id===(placement.boardId??boards[0].id));
+  const component=p.kicad?.components.find(c=>c.id===placement.componentId);
+  const footprint=component&&p.kicad?.footprints?.[component.footprint];
+  if(!board||!component||!footprint)return null;
+  const transform=(x:number,z:number):Vec3=>{
+    const local=padWorldPositionForPad(board.definition,placement,footprint,
+      {number:'',kind:'',shape:'',atMm:[x,z],rotationDeg:0,sizeMm:[0,0],drillMm:null,layers:[]});
+    const [wx,wz]=boardToWorldXZ(board,local[0],local[2]);return [wx,local[1],wz];
+  };
+  const frame=componentFrame(board.definition,placement,footprint);
+  const [x,z]=boardToWorldXZ(board,frame.position[0],frame.position[2]);
+  const legend=buildBacksideFootprintLegend(footprint,component);
+  const outlines=legend.outlines.map(line=>line.points.map(pt=>transform(...pt)));
+  const pads=footprint.pads.map(pad=>({number:pad.number,point:transform(...pad.atMm),sizeMm:pad.sizeMm}));
+  return {board,component,footprint,transform,outlines,pads,anchor:[x,frame.position[1],z] as unknown as Vec3};
+}
+export function prepareWire(w:PhysicalWire,allowance?:WireAllowance):WirePreparation {
+  // End allowances are explicit user measurements: the model contains no real cut-tail spec.
+  const a=allowance??{startMm:0,endMm:0,stripStartMm:0,stripEndMm:0};
+  const lengths=w.points.slice(1).map((pt,i)=>distance(pt,w.points[i]));
+  const offsets=[0];lengths.forEach(l=>offsets.push(offsets.at(-1)!+l));
+  const pathMm=offsets.at(-1)!;
+  const intervals=exposedSegments(w).map(i=>({fromMm:a.startMm+offsets[i.segmentIndex]+lengths[i.segmentIndex]*i.startT,
+    toMm:a.startMm+offsets[i.segmentIndex]+lengths[i.segmentIndex]*i.endT}));
+  const cutMm=pathMm+a.startMm+a.endMm;
+  if(w.construction==='bareWire')intervals.push({fromMm:0,toMm:cutMm});
+  else intervals.push({fromMm:0,toMm:a.stripStartMm},{fromMm:cutMm-a.stripEndMm,toMm:cutMm});
+  const exposed=intervals.filter(i=>i.toMm>i.fromMm).sort((x,y)=>x.fromMm-y.fromMm).reduce<typeof intervals>((all,i)=>{
+    const last=all.at(-1);if(last&&i.fromMm<=last.toMm+1e-6)last.toMm=Math.max(last.toMm,i.toMm);else all.push({...i});return all;
+  },[]);
+  const bends=lengths.slice(1).flatMap((length,i)=>{
+    const before=w.points[i],at=w.points[i+1],after=w.points[i+2],l=lengths[i];
+    if(length<1e-6||l<1e-6)return [];
+    const direction=after.map((v,k)=>(v-at[k])/length) as unknown as Vec3;
+    const dot=direction.reduce((sum,v,k)=>sum+v*(at[k]-before[k])/l,0);
+    const angleDeg=Math.acos(Math.max(-1,Math.min(1,dot)))*180/Math.PI;
+    return angleDeg<.01?[]:[{atMm:a.startMm+offsets[i+1],segmentMm:l,angleDeg,direction,point:at}];
+  });
+  return {pathMm,cutMm,startStripMm:exposed[0]?.fromMm===0?exposed[0].toMm:0,
+    endStripMm:exposed.at(-1)?.toMm===cutMm?cutMm-exposed.at(-1)!.fromMm:0,exposed,bends,allowance:a};
+}
+const jointKey=(a:WireAnchor)=>`${a.boardId}:${a.hole.column}:${a.hole.row}`;
+export function guideJoints(p:ProjectDocument):GuideJoint[]{
+  const sites=new Map<string,GuideJoint>(),boards=assemblyBoards(p);
+  const site=(a:WireAnchor)=>{
+    const key=jointKey(a),board=boards.find(b=>b.id===a.boardId);
+    let s=sites.get(key);if(!s){s={key,boardId:a.boardId,column:a.hole.column,row:a.hole.row,
+      ends:[],pins:[],componentIds:[],wireIds:[],jointKey:key,point:board?boardHoleWorld(board,a.hole):undefined};sites.set(key,s);}return s;
+  };
+  for(const w of p.wires){
+    const endpoints:{a:WireAnchor;end:'start'|'end'}[]=[{a:w.start,end:'start'}];
+    if(w.end.kind==='connected')endpoints.push({a:w.end.anchor,end:'end'});
+    if(w.solderBridgeStart)endpoints.push({a:w.solderBridgeStart,end:'start'});
+    for(const {a,end} of endpoints){const s=site(a);if(!s.ends.some(e=>e.wireId===w.id&&e.end===end))s.ends.push({wireId:w.id,end,face:a.face});if(!s.wireIds.includes(w.id))s.wireIds.push(w.id);}
+  }
+  for(const pl of p.placements??[]){
+    const g=placementGeometry(p,pl);if(!g)continue;
+    for(const lead of componentLeadAttachments(g.board.definition,pl,g.footprint)){
+      const s=site({boardId:g.board.id,hole:lead.hole,face:pl.side});
+      s.pins.push({componentId:pl.componentId,pin:lead.padNumber});if(!s.componentIds.includes(pl.componentId))s.componentIds.push(pl.componentId);
+    }
+  }
+  for(const junction of p.junctions??[])if(junction.kind==='solderedHole'&&p.wires.some(w=>w.id===junction.wireIds[0])){
+    const s=site({boardId:junction.boardId,hole:junction.hole,face:'top'});
+    if(!s.wireIds.includes(junction.wireIds[0]))s.wireIds.push(junction.wireIds[0]);
+  }
+  return [...sites.values()];
+}
+export interface GuideObstacle {componentId:string;min:Vec3;max:Vec3}
+/** Segment/slab overlap, conservative bounds used only to ask access questions. */
+export function segmentBox(a:Vec3,b:Vec3,min:Vec3,max:Vec3):boolean {
+  let enter=0,leave=1;
+  for(let k=0;k<3;k++){const d=b[k]-a[k];if(Math.abs(d)<1e-9){if(a[k]<min[k]||a[k]>max[k])return false;continue;}
+    const t0=(min[k]-a[k])/d,t1=(max[k]-a[k])/d;enter=Math.max(enter,Math.min(t0,t1));leave=Math.min(leave,Math.max(t0,t1));if(enter>leave)return false;}
+  return true;
+}
+export function accessQuestions(p:ProjectDocument,obstacles:readonly GuideObstacle[]=[]):GuideQuestion[]{
+  const questions:GuideQuestion[]=[];
+  for(const pl of p.placements??[]){const g=placementGeometry(p,pl);if(!g)continue;
+    questions.push({id:`mount:${pl.componentId}`,kind:'mounting',title:`Verify ${g.component.reference} on the ${pl.side==='top'?'component':'solder'} face`,
+      explanation:'Compare the real part, pin numbering and polarity with this orientation. Can you insert it from this face and reach its pins to solder? The model cannot establish tool access or the real part’s polarity.',componentIds:[pl.componentId],wireIds:[],boardId:g.board.id,point:g.anchor});
+    let boxes=obstacles.filter(o=>o.componentId===pl.componentId);
+    const modelKnown=boxes.length>0;
+    if(!modelKnown){
+      const [x0,z0,x1,z1]=g.footprint.boundsMm;
+      const corners=[[x0,z0],[x1,z0],[x1,z1],[x0,z1]].map(([x,z])=>g.transform(x,z));
+      boxes=[{componentId:pl.componentId,min:[Math.min(...corners.map(x=>x[0])),pl.side==='top'?0:-g.board.definition.thicknessMm-20,Math.min(...corners.map(x=>x[2]))],
+        max:[Math.max(...corners.map(x=>x[0])),pl.side==='top'?20:-g.board.definition.thicknessMm,Math.max(...corners.map(x=>x[2]))]}];
+    }
+    for(const w of p.wires){
+      const hits=w.points.slice(1).flatMap((b,i)=>boxes.some(box=>{
+        // Extend towards board surface to catch runs underneath raised modules.
+        const min=box.min.map((v,k)=>k===1?Math.min(v,pl.side==='top'?0:-g.board.definition.thicknessMm):v-2) as unknown as Vec3;
+        const max=box.max.map((v,k)=>k===1?Math.max(v,pl.side==='top'?0:-g.board.definition.thicknessMm):v+2) as unknown as Vec3;
+        return segmentBox(w.points[i],b,min,max);
+      })?[i]:[]);
+      if(!hits.length)continue;
+      const point=w.points[hits[0]];
+      questions.push({id:`access:${pl.componentId}:${w.id}`,kind:'access',title:`Wire ${p.wires.indexOf(w)+1} near ${g.component.reference}`,
+        explanation:`Segments ${hits.map(i=>i+1).join(', ')} pass beneath or close to this part on the ${pl.side==='top'?'component':'solder'} face. Can you insert the pre-bent wire after mounting it? ${modelKnown?'Conservative model bounds identify an access concern, not a proven collision.':'Model bounds are unavailable; this is a footprint-based access question with unknown body height.'} If no, this wire group is scheduled before the part. Reroute or increase board spacing if that is still impractical.`,componentIds:[pl.componentId],wireIds:[w.id],boardId:g.board.id,point});
+      for(const [idx,pt] of [[0,w.points[0]],[w.points.length-1,w.points.at(-1)!]] as [number,Vec3][]){
+        if(!boxes.some(box=>segmentBox(pt,pt,[box.min[0]-2,-100,box.min[2]-2],[box.max[0]+2,100,box.max[2]+2])))continue;
+        questions.push({id:`solder-access:${pl.componentId}:${w.id}:${idx}`,kind:'solder-access',title:`Solder access for wire ${p.wires.indexOf(w)+1} beside ${g.component.reference}`,
+          explanation:'This endpoint projects near the part. Can you reach the joint with the iron, including from the other board face, after all its leads and wires are inserted? Earlier wire insertion alone does not solve blocked solder access. If no, revise the route or placement, or use a larger board with more spacing.',componentIds:[pl.componentId],wireIds:[w.id],boardId:g.board.id,point:pt});
+      }
+    }
+  }
+  for(let i=0;i<p.wires.length;i++)for(let j=i+1;j<p.wires.length;j++){
+    const a=p.wires[i],b=p.wires[j];
+    const anchors=(w:PhysicalWire)=>[jointKey(w.start),...(w.end.kind==='connected'?[jointKey(w.end.anchor)]:[])];
+    if(anchors(a).some(k=>anchors(b).includes(k)))continue;
+    let best=Infinity,point:Vec3=a.points[0];
+    for(let u=0;u+1<a.points.length;u++)for(let v=0;v+1<b.points.length;v++){
+      const gap=closestSegmentDistance(a.points[u],a.points[u+1],b.points[v],b.points[v+1])-(a.diameterMm+b.diameterMm)/2;
+      if(gap<best){best=gap;point=a.points[u];}
+    }
+    if(best<1.5)questions.push({id:`wire-access:${[a.id,b.id].sort().join(':')}`,kind:'wire-access',
+      title:`Insertion clearance: wires ${i+1} and ${j+1}`,
+      explanation:`Modeled outside-surface separation is approximately ${mm(best)} mm. Can you insert the later pre-bent wire without trapping or damaging the earlier wire? Layers normally run low to high; shared-hole groups may span heights. A positive gap does not establish tool or insertion access. If no, revise the route or spacing.`,
+      componentIds:[],wireIds:[a.id,b.id],point});
+  }
+  return questions;
+}
+const refs=(componentIds:string[]=[],wireIds:string[]=[])=>({componentIds,wireIds});
+export function makeGuide(p:ProjectDocument,state:BuildGuideState,obstacles:readonly GuideObstacle[]=[]):GuidePlan {
+  const boards=assemblyBoards(p),joints=guideJoints(p),questions=accessQuestions(p,obstacles),blockers:string[]=[];
+  for(const joint of joints)if(joint.ends.length+joint.pins.length>1)questions.push({id:`fit:${joint.key}`,kind:'fit',...joint,
+    title:`Shared hole: ${boards.find(b=>b.id===joint.boardId)?.name}, column ${joint.column+1}, row ${joint.row+1}`,
+    explanation:`${joint.ends.length} wire ends and ${joint.pins.length} component pins share this ${mm((boards.find(b=>b.id===joint.boardId)?.definition.holeRadiusMm??0)*2)} mm hole. Verify the actual stripped conductors and pins fit together. Insulated outside diameter and footprint drill sizes do not establish metal bundle diameter. Twist only ends entering from the same face.`});
+  if(state.started&&state.reviewedQuestions)questions.splice(0,questions.length,...state.reviewedQuestions);
+  for(const q of questions){const answer=state.answers[q.id];if(!answer||answer==='unsure')blockers.push(`Review: ${q.title}`);else if(answer==='no'&&q.kind!=='access')blockers.push(`Revise the design: ${q.title}`);}
+  for(const c of p.kicad?.components??[])if(!(p.placements??[]).some(pl=>pl.componentId===c.id))blockers.push(`${c.reference} is not placed.`);
+  for(const pl of p.placements??[]){const g=placementGeometry(p,pl);if(!g)blockers.push(`Missing footprint for ${pl.componentId}.`);else if(isStagedOffBoard(g.board.definition,pl,g.footprint))blockers.push(`${g.component.reference} is staged off-board.`);}
+  for(const junction of p.junctions??[])if(junction.kind==='solderedTap')blockers.push('Free-standing solder taps require a custom assembly sequence; revise this junction before using the generated guide.');
+  for(const pl of p.placements??[]){const g=placementGeometry(p,pl);if(!g)continue;
+    const leads=componentLeadAttachments(g.board.definition,pl,g.footprint);
+    if(!leads.length||leads.length<g.footprint.pads.filter(pad=>pad.kind==='thru_hole').length)
+      blockers.push(`${g.component.reference}: not all component leads have verified board-hole attachments.`);
+  }
+  for(const w of p.wires){
+    if(w.end.kind==='open')blockers.push(`Wire ${p.wires.indexOf(w)+1} has an open end.`);
+    if(!(w.solderBridgeStart&&w.points.length===2)){
+      const a=state.allowances[w.id],prep=prepareWire(w,a);
+      if(!a)blockers.push(`Confirm insertion tails and strip lengths for wire ${p.wires.indexOf(w)+1}.`);
+      else if(w.construction!=='bareWire'&&(a.stripStartMm+a.stripEndMm>prep.cutMm||a.stripStartMm<a.startMm||a.stripEndMm<a.endMm))blockers.push(`Invalid strip / tail lengths for wire ${p.wires.indexOf(w)+1}.`);
+    }
+  }
+  const slides:GuideSlide[]=[];
+  const sub=(id:string,title:string,detail:string,kind:GuideSubstep['kind'],r:Partial<GuideSubstep>={},requires:string[]=[]):GuideSubstep=>({id,title,detail,kind,...refs(),...r,requires});
+  slides.push({id:'references',title:'Mark the physical references',phase:'Preparation',substeps:boards.map(b=>sub(`dot:${b.id}`,`Mark ${b.name}`,
+    'Draw a dot at the indicated corner on the component face. The dot stays on that physical face when you flip the board. Column 1 / row 1 is the first hole nearest this corner.', 'reference',{boardId:b.id,point:boardDot(b)}))});
+  // Union wires sharing holes, so every participating end is prepared before twisting/insertion.
+  const parent=new Map(p.wires.map(w=>[w.id,w.id]));
+  const root=(id:string):string=>{const r=parent.get(id)!;return r===id?id:root(r);};
+  for(const j of joints)for(const id of j.wireIds.slice(1))parent.set(root(id),root(j.wireIds[0]));
+  const groups=new Map<string,PhysicalWire[]>();for(const w of p.wires){const key=root(w.id);groups.set(key,[...(groups.get(key)??[]),w]);}
+  const groupList=[...groups.values()].map(ws=>ws.sort((a,b)=>a.id.localeCompare(b.id)));
+  const height=(w:PhysicalWire)=>Math.max(...w.points.map(pt=>w.start.face==='top'?Math.max(0,pt[1]):Math.max(0,-pt[1]-(boards.find(b=>b.id===w.start.boardId)?.definition.thicknessMm??0))));
+  groupList.sort((a,b)=>Number(!a.every(w=>w.solderBridgeStart&&w.points.length===2))-Number(!b.every(w=>w.solderBridgeStart&&w.points.length===2))||Math.max(...a.map(height))-Math.max(...b.map(height))||a[0].id.localeCompare(b[0].id));
+  const levels=[...new Set(p.wires.filter(w=>!(w.solderBridgeStart&&w.points.length===2)).map(w=>Math.round(height(w)*100)/100))].sort((a,b)=>a-b);
+  const early=new Set(groupList.filter(ws=>questions.some(q=>q.kind==='access'&&state.answers[q.id]==='no'&&q.wireIds.some(id=>ws.some(w=>w.id===id)))).map(ws=>ws[0].id));
+  const inserted=new Map<string,string>();
+  const makeGroup=(ws:PhysicalWire[])=>{
+    const gid=ws[0].id,ids=ws.map(w=>w.id),steps:GuideSubstep[]=[];
+    for(const w of ws){const n=p.wires.indexOf(w)+1,prefix=`wire:${w.id}`,prep=prepareWire(w,state.allowances[w.id]),ref={...refs([], [w.id]),boardId:w.start.boardId,point:w.points[0]};
+      if(w.solderBridgeStart&&w.points.length===2)continue;
+      steps.push(sub(`${prefix}:cut`,`Cut wire ${n}: ${mm(prep.cutMm)} mm`,`Model centerline ${mm(prep.pathMm)} mm + marked-end tail ${mm(prep.allowance.startMm)} mm + other tail ${mm(prep.allowance.endMm)} mm. Bend positions follow the modeled centerline; verify real bend radius and fit before cutting batches.`, 'cut',ref));
+      steps.push(sub(`${prefix}:strip`,`Strip and mark wire ${n}`,w.construction==='bareWire'?'Bare conductor: no insulation to remove. Mark the start end with a Sharpie.':`Strip ${mm(prep.startStripMm)} mm at the marked end and ${mm(prep.endStripMm)} mm at the other end. Exposed intervals measured from the marked end: ${prep.exposed.map(i=>`${mm(i.fromMm)}–${mm(i.toMm)} mm`).join(', ')||'none specified'}. Mark the start end with a Sharpie.`, 'strip',ref,[`${prefix}:cut`]));
+      prep.bends.forEach((bend,i)=>steps.push(sub(`${prefix}:bend:${i}`,`Wire ${n}, bend ${i+1}: ${mm(bend.angleDeg)}°`,
+        `At ${mm(bend.atMm)} mm from the marked end; preceding model segment ${mm(bend.segmentMm)} mm. Follow the numbered 3D path and outgoing arrow. CAD direction X ${mm(bend.direction[0])}, Y ${mm(bend.direction[2])}, Z ${mm(bend.direction[1])}. Keep the marked end and board reference in view when changing bending plane.`, 'bend',{...ref,point:bend.point,bendIndex:i},[i?`${prefix}:bend:${i-1}`:`${prefix}:strip`])));
+    }
+    const ready=steps.map(s=>s.id);
+    for(const j of joints.filter(j=>j.wireIds.some(id=>ids.includes(id))))for(const face of ['top','bottom'] as const){const ends=j.ends.filter(e=>ids.includes(e.wireId)&&e.face===face&&!p.wires.some(w=>w.id===e.wireId&&w.solderBridgeStart&&w.points.length===2));if(ends.length<2)continue;
+      steps.push(sub(`twist:${j.key}:${face}`,`Twist shared ends, column ${j.column+1}, row ${j.row+1}`,`Bring together ${ends.map(e=>`wire ${p.wires.findIndex(w=>w.id===e.wireId)+1} ${e.end==='start'?'marked':'unmarked'} end`).join(', ')} entering the ${face==='top'?'component':'solder'} face. Verify fit with any component pins. Do not solder yet.`, 'twist',j,ready));}
+    const bridges=ws.every(w=>w.solderBridgeStart&&w.points.length===2),insert=`insert:${gid}`;
+    const dependencies=[...steps.map(s=>s.id),...boards.map(b=>`dot:${b.id}`)];
+    steps.push(sub(insert,bridges?'Position solder bridges':'Insert the prepared wire group',
+      `${early.has(gid)?'Insert before the obstructing components. ':''}Follow the highlighted route and endpoints. ${bridges?'Create the bridges only when the subsequent joint steps permit soldering.':'Leave every shared joint unsoldered until its joint step: another wire or component pin may still be needed.'}`,
+      'insert',{...refs([],ids),point:ws[0].points[0],boardId:ws[0].start.boardId},dependencies));
+    ids.forEach(id=>inserted.set(id,insert));
+    const level=Math.max(...ws.map(height));
+    return {id:`group:${gid}`,title:bridges?'Solder bridges':`Wire${ws.length>1?'s':''} ${ws.map(w=>p.wires.indexOf(w)+1).join(', ')}`,phase:early.has(gid)?'Before components':bridges?'Bridges':`Wiring · layer ${levels.indexOf(Math.round(level*100)/100)+1} · ${ws[0].start.face==='top'?'component':'solder'} face · ${mm(level)} mm height`,substeps:steps};
+  };
+  const wireSlides=groupList.map(makeGroup);
+  slides.push(...wireSlides.filter(s=>early.has(s.id.slice(6))));
+  for(const pl of p.placements??[]){const g=placementGeometry(p,pl);if(!g)continue;
+    const c=pl.anchorHole.column,r=pl.anchorHole.row,pin1=g.pads.find(p=>p.number==='1'),first=g.pads.find(p=>p.number===g.footprint.anchorPad);
+    const orientation=(pin1??first);const pinLocal=orientation?worldToBoardXZ(g.board,orientation.point[0],orientation.point[2]):null;
+    const nearest=g.pads.slice().sort((a,b)=>distance(a.point,boardDot(g.board))-distance(b.point,boardDot(g.board)))[0];
+    const wait=joints.filter(j=>j.componentIds.includes(pl.componentId)&&j.wireIds.length).flatMap(j=>j.pins.filter(pin=>pin.componentId===pl.componentId).map(pin=>pin.pin));
+    slides.push({id:`part:${pl.componentId}`,title:`Place ${g.component.reference} · ${g.component.value}`,phase:'Components',substeps:[sub(`place:${pl.componentId}`,`Place on the ${pl.side==='top'?'component':'solder'} face`,
+      `Anchor: ${c} holes (${mm(c*g.board.definition.pitchMm)} mm) across and ${r} holes (${mm(r*g.board.definition.pitchMm)} mm) forward from the first hole beside the dot. ${orientation&&pinLocal?`Pin ${orientation.number} is highlighted; pin ${nearest?.number} is nearest the dot. Verify the real part’s pin numbering and polarity.`:'Pin orientation is unavailable: verify the real component before assembly.'} ${pl.freePositionMm?'This placement has a free offset: follow the exact dimension lines rather than its nominal hole address. ':''}${wait.length?`Do NOT solder pins ${[...new Set(wait)].join(', ')} yet; their holes still need wires.`:'Solder only at the following joint steps.'}`, 'place', {...refs([pl.componentId]),boardId:g.board.id,point:g.anchor},[`dot:${g.board.id}`,...wireSlides.filter(s=>early.has(s.id.slice(6))).map(s=>s.substeps.at(-1)!.id)])]});
+  }
+  slides.push(...wireSlides.filter(s=>!early.has(s.id.slice(6))));
+  // Insert solder operations immediately after the final prerequisite's slide.
+  const scheduled:{after:number;slide:GuideSlide}[]=[];
+  for(const j of joints){const requires=[...j.componentIds.map(id=>`place:${id}`),...new Set(j.wireIds.map(id=>inserted.get(id)!))];
+    const after=Math.max(0,...requires.map(id=>slides.findIndex(s=>s.substeps.some(t=>t.id===id))));
+    scheduled.push({after,slide:{id:`joint:${j.key}`,title:`Solder · C${j.column+1} R${j.row+1}`,phase:'Joint ready',substeps:[sub(`solder:${j.key}`,'Solder this joint',
+      `All ${j.wireIds.length} wires and ${j.pins.length} component pins must be inserted first. Check the highlighted hole on both faces. ${j.pins.map(pin=>`${p.kicad?.components.find(c=>c.id===pin.componentId)?.reference??pin.componentId} pin ${pin.pin}`).join(', ')}. Solder and inspect for unintended bridges.`, 'solder',j,requires)]}});
+  }
+  scheduled.sort((a,b)=>b.after-a.after||b.slide.id.localeCompare(a.slide.id)).forEach(x=>slides.splice(x.after+1,0,x.slide));
+  slides.push({id:'inspection',title:'Inspect before powering',phase:'Final inspection',substeps:[sub('inspect','Inspect both faces',
+    'Compare the physical board with the complete 3D assembly. Check every joint, unintended bridges, pin orientation and polarity. Verify connections and shorts with appropriate unpowered continuity checks before connecting power. The guide is not a guarantee of electrical correctness.', 'inspect',{},slides.flatMap(s=>s.substeps.map(t=>t.id)))]});
+  return {slides,questions,joints,blockers};
+}
+export function toggleCompletion(completed:string[],step:GuideSubstep,plan:GuidePlan):string[]{
+  const set=new Set(completed);
+  if(!set.has(step.id)){if(step.requires.some(id=>!set.has(id)))return completed;set.add(step.id);}
+  else{set.delete(step.id);let changed=true;while(changed){changed=false;for(const s of plan.slides.flatMap(s=>s.substeps))if(set.has(s.id)&&s.requires.some(id=>!set.has(id))){set.delete(s.id);changed=true;}}}
+  return [...set];
+}

@@ -48,6 +48,8 @@ export interface CameraCommand {
 export type BoardProjector = (clientX:number,clientY:number)=>BoardProjection|null;
 
 interface Workspace3DProps {
+  readOnly?:boolean;
+  sceneContent?:React.ReactNode;
   routePreview?: readonly PhysicalWire[];
   visibility: AssemblyVisibility;
   displayStyle: AssemblyDisplayStyle;
@@ -336,7 +338,7 @@ function CameraFaceObserver({onFacingChange}:{
 }
 
 function Scene({ visibility, displayStyle, projection, cameraCommand, navigationInput, viewSide,
-  onViewportReady, viewportEpoch, onComponentMenu, onProjector,zoomLocked,routePreview,onFacingChange }:
+  onViewportReady, viewportEpoch, onComponentMenu, onProjector,zoomLocked,routePreview,onFacingChange,readOnly,sceneContent }:
   Omit<Workspace3DProps,'onFacingSideChange'> & {
     onViewportReady:()=>void;viewportEpoch:string;zoomLocked:boolean;
     onFacingChange:(side:CameraViewSide)=>void}) {
@@ -354,18 +356,19 @@ function Scene({ visibility, displayStyle, projection, cameraCommand, navigation
       {visibility.grid && <gridHelper args={[250, 100, '#d5d9e1', '#e0e4ea']}
         position={[0,cameraGridY(viewSide),0]} />}
       {visibility.board && <BoardsScene displayStyle={displayStyle} showCopper={visibility.copper} showHoles={visibility.holes}/>}
-      {(visibility.wires||reviewingWireVertices) &&
+      {!readOnly && (visibility.wires||reviewingWireVertices) &&
         <Wires displayStyle={displayStyle} showSolder={visibility.solder}/>}
-      <ElectricalOverlay showAirwires={visibility.airwires} previewWires={routePreview}/>
+      {!readOnly&&<ElectricalOverlay showAirwires={visibility.airwires} previewWires={routePreview}/>}
       {routePreview?.length ? <AutoRoutePreview project={routingDocument}
         wires={routePreview}/> : null}
-      {(visibility.components || visibility.footprintComponentSide ||
+      {!readOnly && (visibility.components || visibility.footprintComponentSide ||
         visibility.footprintSolderSide) && <PlacedComponents
           displayStyle={displayStyle} showComponents={visibility.components}
           showSolder={visibility.solder}
           showFootprintComponentSide={visibility.footprintComponentSide}
           showFootprintSolderSide={visibility.footprintSolderSide}
           onComponentMenu={onComponentMenu}/>}
+      {sceneContent}
       <ProjectionController projection={projection}/>
       <SideAwareOrbitControls side={viewSide} topDown={cameraCommand.preset==='top'}
         projection={projection} navigationInput={navigationInput}
@@ -387,7 +390,7 @@ function Scene({ visibility, displayStyle, projection, cameraCommand, navigation
 }
 
 export function Workspace3D({ visibility, displayStyle, projection,viewSide,onFacingSideChange,
-  cameraCommand, navigationInput, onComponentMenu, onProjector,routePreview }: Workspace3DProps) {
+  cameraCommand, navigationInput, onComponentMenu, onProjector,routePreview,readOnly=false,sceneContent }: Workspace3DProps) {
   const preferWires=useEditor(state=>state.tool==='wire');
   const preferredWireId=useEditor(state=>state.tool==='wire'
     ?state.activeWireId??state.selectedWireId:null);
@@ -553,6 +556,7 @@ export function Workspace3D({ visibility, displayStyle, projection,viewSide,onFa
           pencilActive?PENCIL_CURSOR:undefined}}
         events={state=>({...fiberEvents(state),
           filter:hits=>{
+            if(readOnly)return [];
             const visible=visibleCadIntersections(hits,preferWires,preferredWireId);
             lastCandidates.current=cadCandidates(visible,preferWires,preferredWireId);
             return visible;
@@ -561,10 +565,10 @@ export function Workspace3D({ visibility, displayStyle, projection,viewSide,onFa
         camera={{ position: [62, 75, 74], fov: 45, near: 0.1, far: 1000 }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
         dpr={[1, 2]}
-        onPointerMissed={() => {dismissOverlap();useEditor.getState().clearSelection();}}
+        onPointerMissed={() => {if(!readOnly){dismissOverlap();useEditor.getState().clearSelection();}}}
         onCreated={({ gl }) => { gl.outputColorSpace = THREE.SRGBColorSpace; }}
       >
-        <Scene visibility={visibility} displayStyle={displayStyle}
+        <Scene readOnly={readOnly} sceneContent={sceneContent} visibility={visibility} displayStyle={displayStyle}
           projection={projection}
           cameraCommand={cameraCommand} navigationInput={navigationInput} viewSide={viewSide}
           onFacingChange={onFacingSideChange}
@@ -581,3 +585,4 @@ export function Workspace3D({ visibility, displayStyle, projection,viewSide,onFa
     </div>
   );
 }
+
