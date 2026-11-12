@@ -12,7 +12,9 @@ describe('build guide assembly dependencies',()=>{
     expect(joint.requires).toContain('place:part-a');expect(joint.requires).toContain(insert.id);
     expect(toggleCompletion([],joint,plan)).toEqual([]);
     expect(toggleCompletion(joint.requires,joint,plan)).toContain(joint.id);
-    expect(steps.find(s=>s.kind==='place')!.detail).toContain('Do NOT solder pins 1');
+    expect(steps.find(s=>s.kind==='place')!.detail).toContain('Pins 1 share holes with wires');
+    expect(plan.slides.some(s=>s.id.startsWith('joint:'))).toBe(false);
+    expect(plan.slides.some(s=>s.substeps.some(t=>t.kind==='flip')&&s.substeps.some(t=>t.kind==='solder'))).toBe(true);
   });
   it('invalidates physically dependent completion when an earlier operation is unchecked',()=>{
     const p=guideFixture(),plan=makeGuide(p,newGuide(p)),steps=plan.slides.flatMap(s=>s.substeps);
@@ -57,7 +59,7 @@ describe('build guide assembly dependencies',()=>{
   });
   it('retains progress in project files and detects geometry edits, not navigation',()=>{
     const p=guideFixture();p.buildGuide=newGuide(p);const original=designSnapshot(p);
-    p.buildGuide.activeStepId='inspect';p.buildGuide.completed=['dot:board-primary'];
+    p.buildGuide.activeStepId='inspect';p.buildGuide.completed=['place:part-a'];
     expect(designSnapshot(p)).toBe(original);expect(isProjectDocument(JSON.parse(JSON.stringify(p)))).toBe(true);
     p.wires[0]={...p.wires[0],diameterMm:.7};expect(changedObjects(original,p)).toContain('wire-a');
     p.buildGuide.answers={x:'garbage' as 'yes'};expect(isProjectDocument(p)).toBe(false);
