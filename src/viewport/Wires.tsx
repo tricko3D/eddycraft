@@ -80,17 +80,6 @@ void main() {
 `;
 
 
-/** Optional longitudinal secondary colour band on insulated wire. */
-const TWO_TONE_FRAGMENT=`
-varying vec2 vHatchUv;
-uniform vec3 uPrimary;
-uniform vec3 uSecondary;
-uniform float uAlpha;
-void main() {
-  gl_FragColor = vec4(vHatchUv.x > 0.73 ? uSecondary : uPrimary, uAlpha);
-}
-`;
-
 /** Red/white source mismatch stripe, independent of the normal net colour. */
 const SOURCE_WARNING_FRAGMENT = `
 varying vec2 vHatchUv;
@@ -106,7 +95,6 @@ void main() {
 
 interface WireSegmentProps {
   renderSurface?:boolean;
-  secondaryColor?:string;
   metal?:boolean;
   solderBridge?:boolean;
   start: Vec3;
@@ -127,7 +115,7 @@ interface WireSegmentProps {
 
 /** SolidWorks-style dark silhouettes from a slightly enlarged backface shell. */
 export function WireSegment({
-  start, end, color = '#F66B2F',secondaryColor, radius = 0.27,hitRadius=0.52, construction = false,
+  start, end, color = '#F66B2F', radius = 0.27,hitRadius=0.52, construction = false,
   mismatch = false,solderBridge=false,metal=false,
   displayStyle='shaded', onClick,onDoubleClick,pickTarget,onHover,onMove,renderSurface=true,
 }: WireSegmentProps) {
@@ -193,17 +181,7 @@ export function WireSegment({
           vertexShader={HATCH_VERTEX} fragmentShader={SOURCE_WARNING_FRAGMENT}
           uniforms={{ uLengthMm: { value: transform.length } }}
           depthTest depthWrite side={THREE.FrontSide}
-        />:secondaryColor&&!metal&&displayStyle!=='wireframe'?<shaderMaterial
-          vertexShader={HATCH_VERTEX} fragmentShader={TWO_TONE_FRAGMENT}
-          uniforms={{
-            uPrimary:{value:new THREE.Color(color)},
-            uSecondary:{value:new THREE.Color(secondaryColor)},
-            uAlpha:{value:displayStyle==='transparent-edges'?0.27:1},
-          }}
-          transparent={displayStyle==='transparent-edges'}
-          depthTest depthWrite={displayStyle!=='transparent-edges'}
-          side={displayStyle==='transparent-edges'?THREE.DoubleSide:THREE.FrontSide}/>
-        :<WireSurfaceMaterial displayStyle={displayStyle} color={color} metal={metal||solderBridge}/>}
+        />:<WireSurfaceMaterial displayStyle={displayStyle} color={color} metal={metal||solderBridge}/>}
       </mesh>}
       {construction && !mismatch && (
         <mesh raycast={()=>null}
@@ -341,17 +319,17 @@ function ExposedCopperSpan({start,end,radius,displayStyle,color='#C7894B'}:{
 
 /** A continuous copper conductor beneath separate, flat-terminated insulation sleeves.
  * The invisible canonical span meshes are still used for all picking and editing. */
-function ContinuousWireBody({wire,primary,secondary,selected,selectedSegments,
+function ContinuousWireBody({wire,primary,selected,selectedSegments,
   selectedWhole,mismatch,displayStyle,traced,constructionPreview}:{
-  wire:WirePath;primary:string;secondary?:string;selected:boolean;
+  wire:WirePath;primary:string;selected:boolean;
   selectedSegments:readonly number[];selectedWhole:boolean;mismatch:boolean;
   displayStyle:AssemblyDisplayStyle;traced:boolean;constructionPreview:boolean;
 }){
   const parts=useMemo(()=>buildCleanWireTube({
     ...wire,diameterMm:wire.diameterMm+(selected?.12:traced?.05:0),
-  },{primary,secondary,mismatch,constructionPreview,
+  },{primary,mismatch,constructionPreview,
     selectedSegments:selected?selectedSegments:[],selectedWhole:selected&&selectedWhole}),
-    [wire,primary,secondary,mismatch,constructionPreview,selected,selectedSegments,selectedWhole,traced]);
+    [wire,primary,mismatch,constructionPreview,selected,selectedSegments,selectedWhole,traced]);
   useEffect(()=>()=>parts.forEach(part=>part.geometry.dispose()),[parts]);
   if(!parts.length)return null;
   return <group>
@@ -429,7 +407,7 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
   return (
     <group>
       {!wire.solderBridgeStart&&<ContinuousWireBody wire={wire}
-        primary={color} secondary={netId?project.netSecondaryColors?.[netId]:undefined}
+        primary={color}
         selected={selected} selectedSegments={selectedSegments}
         selectedWhole={selectedWhole||bulkHighlighted} mismatch={mismatch}
         constructionPreview={tool==='wire'&&hoveredSegment!==null&&shiftHover&&
@@ -452,8 +430,6 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
               '#CBCFD6':piece.exposed?'#D79A60':color}
           construction={piece.construction ||(hoveredSegment===index&&!shiftHover)}
           mismatch={mismatch}
-          secondaryColor={!piece.exposed&&!selected&&!wire.solderBridgeStart&&netId
-            ?project.netSecondaryColors?.[netId]:undefined}
           displayStyle={displayStyle}
           pickTarget={{kind:'wire',id:wire.id,segmentIndex:index}}
           onHover={(value,shiftKey)=>{
