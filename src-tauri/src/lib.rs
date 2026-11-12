@@ -137,6 +137,7 @@ fn install_macos_menu(app:&mut tauri::App)->tauri::Result<()>{
         .item(&recent)
         .separator().item(&save_item).item(&save_as_item)
         .separator().text("refresh-kicad","Sync KiCad")
+        .text("settings","Settings…")
         .text("resolve-footprints","Resolve Missing Footprints…")
         .build()?;
     let edit=SubmenuBuilder::new(app,"Edit")
