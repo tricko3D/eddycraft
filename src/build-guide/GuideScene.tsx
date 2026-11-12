@@ -100,7 +100,8 @@ function SolderMotion({point}:{point:Vec3}){
 function FlipAssembly({enabled,pivot,children}:{enabled:boolean;pivot:Vec3;children:React.ReactNode}){
   const assembly=useRef<THREE.Group>(null),elapsed=useRef(0);
   useFrame((_,delta)=>{
-    if(!enabled||!assembly.current)return;
+    if(!enabled){elapsed.current=0;return;}
+    if(!assembly.current)return;
     elapsed.current+=delta;
     const t=Math.min(1,elapsed.current/2.5);
     const smooth=t*t*(3-2*t);
