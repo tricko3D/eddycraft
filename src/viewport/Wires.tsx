@@ -26,6 +26,7 @@ import {componentObstacles} from '../wiring/editor/component-obstacles';
 import {snapSingleWireCut,type SingleWireCut} from '../wiring/engine/single-cut';
 import {snapWireCut} from '../wiring/engine/cut-snap';
 import {conductorSpans} from './wire-appearance';
+import {projectStripBoundary} from './wire-strip-preview';
 import {buildCleanWireTube} from './wire-tube-clean';
 import {COPPER_METALNESS,COPPER_ROUGHNESS,COPPER_WIRE_COLOR} from './copper-material';
 import {SharedWireTwists} from './SharedWireTwists';
@@ -110,7 +111,7 @@ interface WireSegmentProps {
   onClick?: (event:ThreeEvent<MouseEvent>) => void;
   onDoubleClick?: (event:ThreeEvent<MouseEvent>)=>void;
   pickTarget?:CadPickTag;
-  onHover?:(hovered:boolean,shiftKey?:boolean)=>void;
+  onHover?:(hovered:boolean,shiftKey?:boolean,point?:Vec3)=>void;
   onMove?:(event:ThreeEvent<PointerEvent>)=>void;
 }
 
@@ -140,7 +141,8 @@ export function WireSegment({
       onClick={onClick?event=>{event.stopPropagation();onClick(event);}:undefined}
       onDoubleClick={onDoubleClick?event=>{event.stopPropagation();onDoubleClick(event);}:undefined}
       onPointerMove={onMove?event=>{event.stopPropagation();onMove(event);}:undefined}
-      onPointerOver={onHover?event=>{event.stopPropagation();onHover(true,event.nativeEvent.shiftKey);}:undefined}
+      onPointerOver={onHover?event=>{event.stopPropagation();onHover(true,event.nativeEvent.shiftKey,
+        [event.point.x,event.point.y,event.point.z]);}:undefined}
       onPointerOut={onHover?event=>{event.stopPropagation();onHover(false,false);}:undefined}>
       <mesh><boxGeometry args={[transform.length,.04,radius*2]}/>
         <WireSurfaceMaterial displayStyle={displayStyle} color={color} metal={metal||solderBridge}/></mesh>
@@ -154,7 +156,8 @@ export function WireSegment({
       userData={pickTarget?{cadPick:pickTarget}:{}}
       onDoubleClick={onDoubleClick?event=>{event.stopPropagation();onDoubleClick(event);}:undefined}
       onPointerMove={onMove?event=>{event.stopPropagation();onMove(event);}:undefined}
-      onPointerOver={onHover?event=>{event.stopPropagation();onHover(true,event.nativeEvent.shiftKey);}:undefined}
+      onPointerOver={onHover?event=>{event.stopPropagation();onHover(true,event.nativeEvent.shiftKey,
+        [event.point.x,event.point.y,event.point.z]);}:undefined}
       onPointerOut={onHover?event=>{event.stopPropagation();onHover(false,false);}:undefined}>
       {renderSurface&&(displayStyle==='shaded'||displayStyle==='transparent-edges') &&
         <mesh raycast={()=>null}
@@ -395,17 +398,25 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
     };
   },[hoveredSegment]);
   const [hoveredCut,setHoveredCut]=useState<SingleWireCut|null>(null);
+  const [hoveredStripBoundary,setHoveredStripBoundary]=useState<{
+    segmentIndex:number;point:Vec3;
+  }|null>(null);
   const existingDoubleCut=useEditor(st=>Boolean(st.wireCutFirst));
-  const cutPlane=useMemo(()=>{
-    if(!cutMode||!hoveredCut||hoveredSegment!==hoveredCut.segmentIndex)return null;
-    const from=wire.points[hoveredCut.segmentIndex];
-    const to=wire.points[hoveredCut.segmentIndex+1];
+  // Pliers and Shift+Strip share the same perpendicular plane indicator.
+  // Strip boundaries are continuous positions, not board-hole-snapped cuts.
+  const boundaryPlane=useMemo(()=>{
+    const hovered=cutMode?hoveredCut:
+      stripMode&&shiftHover&&!wire.solderBridgeStart?hoveredStripBoundary:null;
+    if(!hovered||hoveredSegment!==hovered.segmentIndex)return null;
+    const from=wire.points[hovered.segmentIndex];
+    const to=wire.points[hovered.segmentIndex+1];
     if(!from||!to)return null;
     const tangent=new THREE.Vector3(...to).sub(new THREE.Vector3(...from));
     if(tangent.lengthSq()<1e-8)return null;
-    return {point:hoveredCut.point,rotation:new THREE.Quaternion()
+    return {point:hovered.point,rotation:new THREE.Quaternion()
       .setFromUnitVectors(new THREE.Vector3(0,0,1),tangent.normalize())};
-  },[cutMode,hoveredCut,wire.points]);
+  },[cutMode,stripMode,shiftHover,hoveredCut,hoveredStripBoundary,
+    hoveredSegment,wire.points,wire.solderBridgeStart]);
   const diameter = wire.diameterMm;
   const color = netId?projectNetColor(project,netId):'#FE7439';
   return (
@@ -436,10 +447,17 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
           mismatch={mismatch}
           displayStyle={displayStyle}
           pickTarget={{kind:'wire',id:wire.id,segmentIndex:index}}
-          onHover={(value,shiftKey)=>{
+          onHover={(value,shiftKey,hit)=>{
             setHoveredSegment(value?index:current=>current===index?null:current);
             setShiftHover(value?Boolean(shiftKey):false);
+            if(value&&stripMode&&hit){
+              const point=projectStripBoundary(wire.points[index],
+                wire.points[index+1],hit);
+              setHoveredStripBoundary(point?{segmentIndex:index,point}:null);
+            }
             if(!value&&cutMode)setHoveredCut(current=>
+              current?.segmentIndex===index?null:current);
+            if(!value&&stripMode)setHoveredStripBoundary(current=>
               current?.segmentIndex===index?null:current);
             if(!value&&pencilMode)
               setHoveredWireInsertion(null);
@@ -455,6 +473,15 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
               current?.segmentIndex===next?.segmentIndex&&
               current&&next&&Math.hypot(...current.point.map((v,i)=>v-next.point[i]))<.03
                 ?current:next);
+          }:stripMode?event=>{
+            setShiftHover(event.nativeEvent.shiftKey);
+            const point=projectStripBoundary(wire.points[index],
+              wire.points[index+1],
+              [event.point.x,event.point.y,event.point.z]);
+            setHoveredStripBoundary(current=>
+              point&&(current?.segmentIndex!==index||
+                Math.hypot(...current.point.map((value,i)=>value-point[i]))>=.03)
+                ?{segmentIndex:index,point}:point?current:null);
           }:pencilMode?event=>{
             setHoveredWireInsertion(wire.id,index,
               [event.point.x,event.point.y,event.point.z]);
@@ -490,8 +517,8 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
         <WireVertex key={index} wire={wire} index={index}
           selected={selected&&(previewVertexIndices??selectedVertices).includes(index)}
           color={color}/>)}
-      {cutPlane&&<mesh position={cutPlane.point}
-        quaternion={cutPlane.rotation} renderOrder={15} raycast={()=>null}>
+      {boundaryPlane&&<mesh position={boundaryPlane.point}
+        quaternion={boundaryPlane.rotation} renderOrder={15} raycast={()=>null}>
         <planeGeometry args={[diameter*4.2,diameter*4.2]}/>
         <meshBasicMaterial color="#ed1b2f" transparent opacity={0.5}
           depthTest={false} depthWrite={false} side={THREE.DoubleSide}/>
