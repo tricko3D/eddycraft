@@ -19,7 +19,7 @@ const assembly=():ProjectDocument=>{
 };
 
 describe('Phase 6 editor transactions',()=>{
-  beforeEach(()=>useEditor.getState().setDocument(assembly(),'/saved/test.protocad'));
+  beforeEach(()=>useEditor.getState().setDocument(assembly(),'/saved/test.protobo'));
 
   it('accepts source changes atomically without resetting history or physical work',()=>{
     const editor=useEditor.getState();
@@ -45,7 +45,7 @@ describe('Phase 6 editor transactions',()=>{
     useEditor.getState().setDocument({
       ...before,
       componentBoardAssignments:{'component-uuid':'board-primary'},
-    },'/saved/test.protocad');
+    },'/saved/test.protobo');
     const editor=useEditor.getState();
     const original=editor.document;
     const newSource=source('R2');
@@ -73,7 +73,7 @@ describe('Phase 6 editor transactions',()=>{
         rotationQuarterTurns:0 as const,side:'top' as const}],
       componentBoardAssignments:{'component-uuid':'board-primary'},
     };
-    useEditor.getState().setDocument(positioned,'/saved/test.protocad');
+    useEditor.getState().setDocument(positioned,'/saved/test.protobo');
     const previous=useEditor.getState().document;
     const changed=source();changed.components=[];
     expect(useEditor.getState().applyKiCadRefresh(changed,['component:component-uuid'])).toBe(true);
@@ -100,7 +100,7 @@ describe('Phase 6 editor transactions',()=>{
       start:{boardId:'board-primary',hole:{column:1,row:1},face:'top'},
       points:[[0,0,0],[2.54,0,0]],end:{kind:'open'}}];
     project.sourceMismatchWireIds=['warn-wire'];
-    useEditor.getState().setDocument(project,'/saved/test.protocad');
+    useEditor.getState().setDocument(project,'/saved/test.protobo');
     useEditor.getState().acknowledgeWireSourceMismatch('warn-wire');
     expect(useEditor.getState().document.sourceMismatchWireIds).toEqual([]);
     expect(useEditor.getState().history).toHaveLength(1);

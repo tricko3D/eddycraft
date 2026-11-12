@@ -1,7 +1,7 @@
 # Botty Fisher routing benchmark
 
-`board.protocad` is the owner's **unchanged** upload
-`Botty_Fisher_Perfboard_V1(2).protocad`, supplied on 11 November 2026 and
+`board.protobo` is the owner's **unchanged** upload
+`Botty_Fisher_Perfboard_V1(2).protobo`, supplied on 11 November 2026 and
 explicitly authorized for inclusion in this repository. It is the source fixture
 for the new autorouter, not an already routed reference solution.
 
@@ -9,13 +9,13 @@ SHA-256: `f79dbe4bacf2ff1d88c50a3b0ca2f950e9a72126cbde3b680f15a796819284a6`
 
 ## Compact 7 x 9 cm layout
 
-[`compact-unrouted.protocad`](compact-unrouted.protocad) is the owner's compact
-layout from `auto-partial(2).protocad` (11 November 2026), with **all wires
+[`compact-unrouted.protobo`](compact-unrouted.protobo) is the owner's compact
+layout from `auto-partial(2).protobo` (11 November 2026), with **all wires
 removed**. Board definitions, all 11 placements, assignments and the KiCad import
 are unchanged. It has one 90 x 70 mm board, 31 x 26 holes and 45 missing links,
 with no missing contacts in the native request.
 
-Open it in ProtoCAD and select **2 levels** in Autorouting for a quick compact
+Open it in Protobo and select **2 levels** in Autorouting for a quick compact
 layout check. Models must finish loading to include their collision geometry.
 The file is an unrouted starting point, not a claim of full two-level completion.
 

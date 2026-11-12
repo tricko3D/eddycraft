@@ -204,7 +204,7 @@ pub fn inspect(
     // Signature includes file path, mtime and size, so second launch detects
     // new/updated models without rereading gigabytes of STEP geometry.
     let mut digest = Sha256::new();
-    digest.update(b"protocad-kicad-inventory-v1");
+    digest.update(b"protobo-kicad-inventory-v1");
     digest.update(version.as_bytes());
     for path in symbols.iter().chain(footprints.iter()).chain(
         models.iter().flat_map(|m| std::iter::once(&m.source).chain(m.aliases.iter()))) {
@@ -238,7 +238,7 @@ mod tests {
     use super::*;
     #[test]
     fn pairs_step_and_wrl_without_losing_aliases() {
-        let dir = env::temp_dir().join(format!("protocad-catalog-{}", std::process::id()));
+        let dir = env::temp_dir().join(format!("protobo-catalog-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         for name in ["U1.wrl", "U1.step", "U2.wrl", "U3.glb"] {
             fs::write(dir.join(name), "model").unwrap();

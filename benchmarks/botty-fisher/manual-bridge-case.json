@@ -1,5 +1,5 @@
 {
-  "description": "Extracted from user board.protocad and manual(1).protocad, 2026-11-11. Original two neighbouring cables remain fixed.",
+  "description": "Extracted from user board.protobo and manual(1).protobo, 2026-11-11. Original two neighbouring cables remain fixed.",
   "board": {
     "id": "perfboard-10x15",
     "label": "Perfboard 10 \u00d7 15 cm",

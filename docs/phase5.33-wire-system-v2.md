@@ -17,8 +17,8 @@
 
 Replace the legacy wiring implementation with one physically coherent, interactive wiring system. Treat the old source as an algorithm and behavior reference, **not** a framework to keep patching or run alongside V2.
 
-- **No legacy wire migration, compatibility layer or legacy state preservation.** ProtoCAD is in active development and there is no saved wire state worth retaining. Introduce the new document schema and remove obsolete wire data/contracts and tests at cutover. Do not add a parallel wire runtime.
-- Preserve the rest of ProtoCAD: Tauri/React/Three.js, read-only KiCad import, multi-board placements, component Move, native project workflow, and one application-level Accept/Discard/Undo/Redo contract.
+- **No legacy wire migration, compatibility layer or legacy state preservation.** Protobo is in active development and there is no saved wire state worth retaining. Introduce the new document schema and remove obsolete wire data/contracts and tests at cutover. Do not add a parallel wire runtime.
+- Preserve the rest of Protobo: Tauri/React/Three.js, read-only KiCad import, multi-board placements, component Move, native project workflow, and one application-level Accept/Discard/Undo/Redo contract.
 - The **physical assembly document** owns wire geometry, anchoring and explicit solder. The electrical graph is **derived**, never a second mutable netlist.
 - The **viewport** owns rendering and hit-testing, not validation or electrical identity. Every wire operation uses one validated proposal/preview/commit path.
 - The **green board substrate is render-only for viewport hit selection**. A board can still be selected from the Assembly Browser/editor. Board holes, copper pads and component pins remain individually pickable.
@@ -247,7 +247,7 @@ Run local TypeScript checking, frontend tests, Rust tests, production build and 
 7. **5.33.7** Derived electrical graph, correct Properties assignment and complete Nets hierarchy, no separate Wires tree.
 8. **5.33.8** Delete legacy runtime, consolidate tests/documentation, local verification and native acceptance.
 
-**Definition of done:** ProtoCAD has exactly one reliable viewport selection system and exactly one V2 physical wire system. A user can select, extrude, connect, disconnect, edit a segment's height, cut, inspect net membership, save/reopen and undo/redo without lost pad picking, invalid floating wires, accidental self-collision or leftover legacy wire behavior.
+**Definition of done:** Protobo has exactly one reliable viewport selection system and exactly one V2 physical wire system. A user can select, extrude, connect, disconnect, edit a segment's height, cut, inspect net membership, save/reopen and undo/redo without lost pad picking, invalid floating wires, accidental self-collision or leftover legacy wire behavior.
 
 ## Scope boundaries and planning notes
 

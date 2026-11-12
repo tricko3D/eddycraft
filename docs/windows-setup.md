@@ -1,6 +1,6 @@
 # Windows development setup
 
-ProtoCad is a **Tauri 2 desktop application**, not just a React project. `npm install` installs JavaScript dependencies but cannot install the Rust compiler or Microsoft native build tools.
+Protobo is a **Tauri 2 desktop application**, not just a React project. `npm install` installs JavaScript dependencies but cannot install the Rust compiler or Microsoft native build tools.
 
 The supported development platform is Windows 10/11.
 
@@ -49,7 +49,7 @@ Rust tools normally live in `%USERPROFILE%\.cargo\bin`.
 
 Tauri uses WebView2 on Windows. It is generally present on Windows 10/11. If missing, install the [Evergreen Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/).
 
-## Install and run ProtoCad
+## Install and run Protobo
 
 From PowerShell at the repository root:
 
@@ -113,11 +113,11 @@ Do not automatically use `npm audit fix --force`, because it can introduce major
 
 ## Application diagnostics
 
-ProtoCad writes important native and frontend warnings, import/model-conversion
+Protobo writes important native and frontend warnings, import/model-conversion
 failures, and uncaught UI errors to **one app-data `app.log`**. Help > Application
 log shows recent lines and can export the complete file. You do not need to
 find separate logs for KiCad, model conversion, or individual operations.
 
 The app imports relevant history from older log locations when upgrading.
-For failed Rust/TypeScript compilation *before ProtoCad starts*, the compiler
+For failed Rust/TypeScript compilation *before Protobo starts*, the compiler
 output remains in the terminal because the application cannot run its logger.

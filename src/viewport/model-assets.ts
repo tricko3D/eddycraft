@@ -1,5 +1,5 @@
 /** Transient native model resources. Geometry is NOT a source of truth for
- * component positions, and never belongs in the serialised .protocad file. */
+ * component positions, and never belongs in the serialised .protobo file. */
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { reportAppEvent } from '../app/app-logging';
 import {beginLoading} from '../app/loading-tasks';

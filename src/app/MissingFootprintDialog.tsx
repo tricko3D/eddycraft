@@ -120,7 +120,7 @@ export function MissingFootprintDialog({ source, onRepair, onClose }: {
                 <span>KiCad library</span><code>{active.id.split(':')[0]}</code>
               </div>
               <p className="footprint-repair-explanation">
-                ProtoCad searches KiCad's registered footprint libraries automatically.
+                Protobo searches KiCad's registered footprint libraries automatically.
                 If this custom library was moved or is not registered, locate its
                 <code>.pretty</code> folder or the individual <code>.kicad_mod</code> file.
                 The association will be remembered for the other components.

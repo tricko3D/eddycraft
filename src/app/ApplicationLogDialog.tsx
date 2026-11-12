@@ -30,8 +30,8 @@ export function ApplicationLogDialog({ onClose }: { onClose: () => void }) {
   const exportLog = async () => {
     try {
       const destination = await save({
-        title: 'Export ProtoCad application log',
-        defaultPath: 'protocad-app.log',
+        title: 'Export Protobo application log',
+        defaultPath: 'protobo-app.log',
         filters: [{ name: 'Application log', extensions: ['log', 'txt'] }],
       });
       if (typeof destination !== 'string') return;
@@ -44,10 +44,10 @@ export function ApplicationLogDialog({ onClose }: { onClose: () => void }) {
     if (e.target === e.currentTarget) onClose();
   }}>
     <section className="application-log-dialog" role="dialog" aria-modal="true"
-      aria-label="ProtoCad application log">
+      aria-label="Protobo application log">
       <header>
         <div><strong>Application log</strong>
-          <small>Warnings, errors and diagnostics from ProtoCad</small></div>
+          <small>Warnings, errors and diagnostics from Protobo</small></div>
         <button onClick={onClose} title="Close" aria-label="Close"><X size={17}/></button>
       </header>
       <div className="application-log-content">

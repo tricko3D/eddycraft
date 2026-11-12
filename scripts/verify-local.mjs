@@ -45,7 +45,7 @@ const git=spawnSync('git',['rev-parse','--short','HEAD'],{
   cwd:root,encoding:'utf8',windowsHide:true,
 });
 const revision=git.status===0?git.stdout.trim():'unknown';
-log('ProtoCAD local verification\n');
+log('Protobo local verification\n');
 log('Commit: '+revision+' | '+process.platform+' '+process.arch+
   ' | Node '+process.version+'\n');
 log('Started: '+started.toISOString()+'\n');
@@ -109,7 +109,7 @@ async function runStep([name,command,argv]){
 for(const command of commands)await runStep(command);
 const success=results.every(item=>item.ok);
 const markdown=[
-  '# ProtoCAD local verification',
+  '# Protobo local verification',
   '',
   '- Commit: `'+revision+'`',
   '- Platform: '+process.platform+' '+process.arch,

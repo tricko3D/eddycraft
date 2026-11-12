@@ -1,4 +1,4 @@
-# ProtoCAD consolidated native acceptance
+# Protobo consolidated native acceptance
 
 This is one end-to-end acceptance pass for the architecture refactor in PR #18.
 It is intentionally deferred until the branch has finished automated checks.
@@ -11,7 +11,7 @@ multiple components and several schematic sheets.
 |---|---|
 | Launch | Mandatory, non-dismissable New Project / Open Existing Project gate |
 | New | Pick a real `.kicad_pro`, successful import creates an assembly; cancelling stays at the gate |
-| Open | Existing `.protocad` loads document, schematic mapping, board names and placements |
+| Open | Existing `.protobo` loads document, schematic mapping, board names and placements |
 | New default | One 10 × 15 cm physical board, board selected, join edges visible |
 | Assembly & board | Independent editable names; board library changes physical type only |
 | Legacy UI | No Link/Unlink KiCad and no separate import command after startup |
@@ -61,7 +61,7 @@ multiple components and several schematic sheets.
 | Reopen selected KiCad | SVG sheet borders and symbol-to-component mapping remain coherent |
 | Modification indicator | Changes vs last *manual save* determine dirty status |
 | Unsaved document replacement | Confirmation before opening/new project or closing |
-| Recovery snapshot | Stored separately from the manually chosen `.protocad` path |
+| Recovery snapshot | Stored separately from the manually chosen `.protobo` path |
 | App log | Errors can be inspected and exported on native desktop |
 | React viewport failure | Rest of editor remains mounted; retry remounts 3D Canvas without losing project |
 | macOS bundle | `.app`/`.dmg` created using platform override, not Windows NSIS configuration |

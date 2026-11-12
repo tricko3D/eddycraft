@@ -1,4 +1,4 @@
-# ProtoCAD editor architecture audit and refactor RFC
+# Protobo editor architecture audit and refactor RFC
 
 **Date:** 2026-11-07  
 **Scope:** Entire current source tree on `feature/phase-4-board-library-diagnostics-placement`, compared with `main`; not only PR #11's newly added modules.  
@@ -10,7 +10,7 @@
 
 **Do not start Phase 5 routing features on this editor interaction architecture.**
 
-Keep the valuable existing domain operations and native import pipeline. Refactor **command orchestration, geometry/board coordinates, snapping, pointer input and gizmo rendering** around explicit contracts. The objective is *one source of truth per concern*, without discarding .protocad compatibility or rewriting working KiCad/Rust functionality.
+Keep the valuable existing domain operations and native import pipeline. Refactor **command orchestration, geometry/board coordinates, snapping, pointer input and gizmo rendering** around explicit contracts. The objective is *one source of truth per concern*, without discarding .protobo compatibility or rewriting working KiCad/Rust functionality.
 
 This is a **static source audit**, not an executed Tauri, Vitest or TypeScript verification. The Rust/native subsystem was inspected at module/interface level, not exhaustively audited for security or runtime correctness. Requirements below reflect the product and latest Phase 4 user feedback, even where earlier repository documentation states an older behavior.
 
@@ -84,8 +84,8 @@ The same problems span older and newer code: `main` already contains the large A
 - Browser drags, 3D arrow drags and wire drags share pointer lifecycle, cancellation, capture and camera-control suspension, while maintaining their domain-specific geometry calculations.
 - User input modes (mouse/trackpad navigation) must not suppress left-panel-to-viewport dragging, modal input, or right-click on an existing multi-selection.
 
-### 4.4 Preserve the rest of ProtoCAD
-- Keep KiCad files read-only, .protocad file backward compatibility, GLB cache and import, schematic mapping, physical pad/lead geometry, existing wires and solder, board catalog, project save/load/recovery, diagnostics, manual zoom/navigation and user view preferences.
+### 4.4 Preserve the rest of Protobo
+- Keep KiCad files read-only, .protobo file backward compatibility, GLB cache and import, schematic mapping, physical pad/lead geometry, existing wires and solder, board catalog, project save/load/recovery, diagnostics, manual zoom/navigation and user view preferences.
 - Do not infer electrical connectivity merely from 3D geometry. Changing board assignments never silently moves or reconnects existing wires.
 - Continue to allow incomplete work to be saved; clearly distinguish hard invalid transforms from warnings and intentionally staged components.
 

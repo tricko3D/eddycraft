@@ -88,4 +88,4 @@ future work; net names alone do not justify turning long wires bare.
 This policy follows the distinction between deliberate rails, suitable bare
 connections and insulated signals illustrated in M. J. Bauer's Nano Waveform
 Generator build (https://www.mjbauer.biz/Nano%20Wave%20Generator%20article.pdf).
-The three-pitch length limit is a ProtoCAD heuristic, not a rule from that source.
+The three-pitch length limit is a Protobo heuristic, not a rule from that source.

@@ -885,7 +885,7 @@ button svg { flex: 0 0 auto; }
   -webkit-user-select:text !important;
   user-select:text !important;
 }
-/* Schematic uses the same custom popup styling as the rest of ProtoCad. */
+/* Schematic uses the same custom popup styling as the rest of Protobo. */
 .schematic-context-menu {
   min-width:185px;
   font-size:12px;
@@ -1161,7 +1161,7 @@ button svg { flex: 0 0 auto; }
   bottom:10px;font-size:11px;color:#718198;pointer-events:none;}
 
 /* The on-board legend uses light silkscreen pigments. Render its transparent
- * source canvas against ProtoCAD's real substrate color, not near-white. */
+ * source canvas against Protobo's real substrate color, not near-white. */
 .place-all-footprint:not(.unavailable) {background:#176b53;}
 .place-all-footprint.unavailable {background:#f7f8fa;}
 .model-viewer-footprint-view {background:#176b53;}
@@ -1568,15 +1568,15 @@ button.component-lock-icon:focus-visible {outline:2px solid #3478e8;outline-offs
 .net-color-clear{background:#f7f8fb;color:#68788e;font-size:9px;}
 
 .cad-menu-item:disabled{opacity:.42;cursor:default;pointer-events:none;}
-.about-protocad-backdrop{position:fixed;inset:0;z-index:4000;background:#1e2c4088;
+.about-protobo-backdrop{position:fixed;inset:0;z-index:4000;background:#1e2c4088;
   display:grid;place-items:center;}
-.about-protocad-dialog{position:relative;width:320px;background:white;border-radius:10px;
+.about-protobo-dialog{position:relative;width:320px;background:white;border-radius:10px;
   padding:38px 20px;text-align:center;box-shadow:0 12px 32px #0002;}
-.about-protocad-dialog>.tiny-icon{position:absolute;right:12px;top:12px;}
-.about-protocad-dialog>svg{color:#3872b9;}
-.about-protocad-dialog h2{font-size:20px;color:#304660;margin:12px 0 6px;}
-.about-protocad-dialog p{font-size:12px;color:#68788b;}
-.about-protocad-dialog small{color:#8794a6;}
+.about-protobo-dialog>.tiny-icon{position:absolute;right:12px;top:12px;}
+.about-protobo-dialog>svg{color:#3872b9;}
+.about-protobo-dialog h2{font-size:20px;color:#304660;margin:12px 0 6px;}
+.about-protobo-dialog p{font-size:12px;color:#68788b;}
+.about-protobo-dialog small{color:#8794a6;}
 
 /* CAD launcher: recent files are primary, recovery is intentionally secondary. */
 .startup-dialog:not(.startup-history-view){width:min(710px,calc(100vw - 36px));padding:25px 28px;}

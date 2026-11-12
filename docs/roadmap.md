@@ -1,4 +1,4 @@
-# ProtoCAD development roadmap
+# Protobo development roadmap
 
 > **Canonical roadmap, updated 12 November 2026.** Phases 1–5, including Wire System V2 (5.33), are merged into `dev` and accepted by the project owner. Autorouting is owner-declared complete. The remaining major application work is Phase 9 (Simple Build Guide) and Phase 10 (Unsigned beta release preparation). Accounts, licensing and training-data infrastructure are deferred to a later date and are not prerequisites for completing this scope. Phase 6's documented acceptance/gaps remain to be reconciled.
 >
@@ -35,7 +35,7 @@ The accepted `dev` baseline includes:
 
 **Already present:** KiCad pin/net metadata, physical wiring geometry and solder visualization, a Problems panel, physical collision checks, and multi-board ownership.
 
-**Done when:** For representative single-board and joined-board projects, ProtoCAD can explain which KiCad connections exist, which are missing and which are electrically wrong. Graph, highlighting, airwires and DRC agree, and saved/reopened assemblies retain their meaning.
+**Done when:** For representative single-board and joined-board projects, Protobo can explain which KiCad connections exist, which are missing and which are electrically wrong. Graph, highlighting, airwires and DRC agree, and saved/reopened assemblies retain their meaning.
 
 ## Phase 5.33: Wire System V2 and Unified CAD Selection (consolidated into Phase 5)
 
@@ -43,7 +43,7 @@ The accepted `dev` baseline includes:
 
 ## Phase 6: KiCad synchronization and recovery
 
-> **In progress on [phase6-kicad-sync](https://github.com/tricko3D/protocad/tree/phase6-kicad-sync).** [Architecture, implemented checkpoint, native acceptance and known gaps](phase6-kicad-sync.md). First pass covers detection, comparison, review, guarded application and private recovery restoration. Native tests and product-owner acceptance are still pending.
+> **In progress on [phase6-kicad-sync](https://github.com/tricko3D/protobo/tree/phase6-kicad-sync).** [Architecture, implemented checkpoint, native acceptance and known gaps](phase6-kicad-sync.md). First pass covers detection, comparison, review, guarded application and private recovery restoration. Native tests and product-owner acceptance are still pending.
 
 **Goal:** Update the physical design when its source KiCad project changes, without silently discarding physical work.
 
@@ -76,7 +76,7 @@ The accepted `dev` baseline includes:
 
 **Already present:** Manual wire geometry, board/hole/world transforms, component placement and physical collision infrastructure. The Phase 5 electrical graph is the required new foundation.
 
-**Done when:** ProtoCAD can propose physically plausible, electrically valid connections for a placed KiCad assembly without using AI, including across joined boards, and users can inspect and edit the result.
+**Done when:** Protobo can propose physically plausible, electrically valid connections for a placed KiCad assembly without using AI, including across joined boards, and users can inspect and edit the result.
 
 ## Phase 8: Intentionally skipped
 
@@ -121,7 +121,7 @@ No work is assigned to this phase.
 
 ## Deferred: Accounts, licensing and routing intelligence infrastructure
 
-**Goal:** Prepare ProtoCAD to collect useful real-world routing decisions transparently and produce a controlled research dataset. This work is postponed to a later date, outside the current major-completion scope. The previously discussed trial/licensing model remains deferred with it.
+**Goal:** Prepare Protobo to collect useful real-world routing decisions transparently and produce a controlled research dataset. This work is postponed to a later date, outside the current major-completion scope. The previously discussed trial/licensing model remains deferred with it.
 
 ### Implement in order
 

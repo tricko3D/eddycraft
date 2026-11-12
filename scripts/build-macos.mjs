@@ -22,7 +22,7 @@ export function runMacBuild({
 } = {}) {
   const plan = macBuildPlan(platform);
   if (!plan) {
-    print('ProtoCad macOS .app/.dmg bundles must be built on a Mac.');
+    print('Protobo macOS .app/.dmg bundles must be built on a Mac.');
     return 1;
   }
   for (const [command, args] of plan) {

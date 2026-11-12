@@ -58,7 +58,7 @@ Six arrow handles are shown at the endpoint: forward and backward, left and righ
 
 The editor compares its current complete serialized ProjectDocument to the snapshot of the last successful manual Save or Open, not to a wire count. Undo may return it to the clean saved state. The saved file path is transient editor state and never embedded in the project JSON.
 
-After each document revision, including undo/redo, a 650 ms debounce schedules a private recovery file in the platform application-data directory at `recovery/<project-id>.protocad.recovery.json`. Native Rust validates the ID and schema, writes to a temporary file and atomically renames it. JavaScript serializes writes so older snapshots cannot overwrite newer ones. Recovery never overwrites a manually selected .protocad project, and no restore UI exists yet.
+After each document revision, including undo/redo, a 650 ms debounce schedules a private recovery file in the platform application-data directory at `recovery/<project-id>.protobo.recovery.json`. Native Rust validates the ID and schema, writes to a temporary file and atomically renames it. JavaScript serializes writes so older snapshots cannot overwrite newer ones. Recovery never overwrites a manually selected .protobo project, and no restore UI exists yet.
 
 New Assembly, Open and native Close require Save / Don't Save / Cancel when the document differs from the manually saved snapshot. Canceling Save or failing to save cancels the destructive action. On Don't Save, a final recovery snapshot is persisted before replacing the document. Successful manual Save stores its exact document snapshot and path, without resetting undo history.
 
@@ -68,9 +68,9 @@ Committed wire geometry always remains fully opaque, including the segment under
 
 ## Read-only KiCad integration, initial implementation
 
-Native Rust exports KiCad XML netlists and one SVG per schematic sheet with the installed `kicad-cli`, resolves the component references and pin-to-net assignments, and stores an independent source snapshot in the existing ProtoCad document. The CLI process is launched on a blocking worker so the desktop UI can continue drawing. Native conversion, library preprocessing, 3D component placement, schematic modification and file watching are deliberately excluded from this milestone.
+Native Rust exports KiCad XML netlists and one SVG per schematic sheet with the installed `kicad-cli`, resolves the component references and pin-to-net assignments, and stores an independent source snapshot in the existing Protobo document. The CLI process is launched on a blocking worker so the desktop UI can continue drawing. Native conversion, library preprocessing, 3D component placement, schematic modification and file watching are deliberately excluded from this milestone.
 
-The frontend's schematic tab displays inert SVG images rather than injecting SVG markup into the DOM. Unplaced components appear under the assembly browser and in the inspector. Existing V1 .protocad files without KiCad data remain readable, and imported data survives subsequent manual saves without modifying KiCad source files.
+The frontend's schematic tab displays inert SVG images rather than injecting SVG markup into the DOM. Unplaced components appear under the assembly browser and in the inspector. Existing V1 .protobo files without KiCad data remain readable, and imported data survives subsequent manual saves without modifying KiCad source files.
 
 ## Read-only schematic camera
 
@@ -93,7 +93,7 @@ geometric placement. Symbol bodies are approximated by the embedded library
 rectangle, polyline, circle and arc geometry, rotated and mirrored into sheet
 coordinates. The SVG page's physical dimensions/viewBox convert millimetres
 to normalized image locations, persisted under each imported sheet in the
-existing ProtoCad document. XML netlist component IDs retain ownership of
+existing Protobo document. XML netlist component IDs retain ownership of
 electrical identity, with UUID matching preferred over annotation text.
 Repeated hierarchical sheets without an unambiguous exported page/source
 match deliberately do not invent mappings; the import exposes diagnostics.

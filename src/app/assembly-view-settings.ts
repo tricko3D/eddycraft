@@ -1,5 +1,5 @@
 /** Per-device viewport display preferences, deliberately not embedded in the
- * KiCad/ProtoCad project document. Hidden objects remain part of the design. */
+ * KiCad/Protobo project document. Hidden objects remain part of the design. */
 export type AssemblyLayer = 'footprintComponentSide'|'footprintSolderSide'|'components'|'wires'|'airwires'|'board'|'copper'|'solder'|'grid'|'holes';
 import type {CameraProjection} from '../viewport/camera-projection';
 
@@ -10,7 +10,7 @@ export interface AssemblyViewSettings {
   style:AssemblyDisplayStyle;
   projection:CameraProjection;
 }
-export const ASSEMBLY_VIEW_KEY='protocad.assembly-view';
+export const ASSEMBLY_VIEW_KEY='protobo.assembly-view';
 export const DEFAULT_ASSEMBLY_VIEW:AssemblyViewSettings={
   visibility:{
     footprintComponentSide:false,

@@ -1,4 +1,4 @@
-# ProtoCad AI engineering contract
+# Protobo AI engineering contract
 
 > **Current status (8 November 2026):** Phases 1–4 and the architecture consolidation are merged into `dev` and owner-accepted. Do not treat legacy Phase 4 draft acceptance notes below as pending tasks. The canonical feature-delivery order is **Phase 5 electrical intelligence → Phase 6 KiCad synchronization/recovery → Phase 7 complete export/distribution → Phase 8 conventional autorouting → Phase 9 routing-data infrastructure**, followed by a separate open-source AI routing research project. See [docs/roadmap.md](docs/roadmap.md) and [docs/product.md](docs/product.md). Phase 5 connectivity/DRC and Phases 6–9 are not implemented merely because related foundations exist.
 
@@ -88,7 +88,7 @@ Read this file before modifying any code. The repository owner delegates technic
 - Crossing conductors do not electrically connect automatically. Soldered taps and through-hole transitions must be explicit.
 - Wire colour belongs to the electrical net when known.
 - KiCad files are read-only inputs. Rust owns KiCad parsing, model/footprint mapping, source snapshotting, project diffing and filesystem watching.
-- Source edits in KiCad cannot silently delete component placements or wires in ProtoCad; show a reviewable change set.
+- Source edits in KiCad cannot silently delete component placements or wires in Protobo; show a reviewable change set.
 - No autorouter in V1. Ordinary wire extrusion already supports power buses and branches.
 - Complete assembly GLB export preserving mesh hierarchy and materials is planned for Phase 7; individual model GLB conversion and caching already exist.
 - Coordinate units for physical data are millimetres. World axes: X and Z on board, +Y above the component face.
@@ -269,7 +269,7 @@ Read this file before modifying any code. The repository owner delegates technic
 - **Native WebView context menus are suppressed globally** outside text
   inputs, including the schematic canvas and editor panels, so users never
   see "Reload / Inspect Element". Do not block React right-click handlers,
-  since they open **ProtoCad-specific** context menus for components, wires,
+  since they open **Protobo-specific** context menus for components, wires,
   and schematic views. Text selection and native text context menus are
   permitted only in actual inputs (including readonly input/textarea),
   selects and editable text controls. All ordinary UI text is nonselectable
@@ -283,7 +283,7 @@ Read this file before modifying any code. The repository owner delegates technic
 
 - A document is dirty when any serialized field differs from the last successful manual Save/Open snapshot. Undo can make it clean again.
 - New, Open and Close must ask Save / Don't Save / Cancel if dirty, and failing or canceling manual Save must leave the document intact.
-- Automatically write a separate recovery snapshot in app data after every document mutation with a short debounce, using the stable project ID in its filename. Manual Save always remains a distinct operation to the selected .protocad file.
+- Automatically write a separate recovery snapshot in app data after every document mutation with a short debounce, using the stable project ID in its filename. Manual Save always remains a distinct operation to the selected .protobo file.
 - All native recovery filenames are validated server-side. No restore screen is implemented yet. Never silently overwrite a manually saved project with recovery data.
 
 ## KiCad first slice

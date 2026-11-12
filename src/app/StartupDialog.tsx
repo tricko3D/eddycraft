@@ -25,7 +25,7 @@ export function StartupDialog({busy,error,onNew,onOpen,recoveries=[],onRestore,o
       aria-describedby="startup-description">
       {view==='start'?<>
         <div className="startup-emblem"><CircuitBoard size={26}/></div>
-        <h1 id="startup-title">ProtoCAD</h1>
+        <h1 id="startup-title">Protobo</h1>
         <p id="startup-description">Recent projects</p>
         <div className="startup-main-actions">
           <button type="button" disabled={busy} onClick={onNew}><FolderPlus size={21}/> New Project</button>
@@ -64,7 +64,7 @@ export function StartupDialog({busy,error,onNew,onOpen,recoveries=[],onRestore,o
             key={projectId}>
             <div className="startup-history-project">
               <strong>{entries[0].name||'Untitled circuit'}</strong>
-              <small>ProtoCAD project ID: {projectId}</small>
+              <small>Protobo project ID: {projectId}</small>
             </div>
             {entries.map(entry=><div className="startup-recovery" key={entry.snapshotId}>
               <div><strong>{new Date(entry.modifiedAtMs).toLocaleString()}</strong>

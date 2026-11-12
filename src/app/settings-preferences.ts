@@ -1,4 +1,4 @@
-const KEY='protocad.kicad-auto-sync.v1';
+const KEY='protobo.kicad-auto-sync.v1';
 export function loadKiCadAutoSync():boolean{
   try{return localStorage.getItem(KEY)!=='false';}catch{return true;}
 }

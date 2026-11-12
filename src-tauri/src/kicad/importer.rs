@@ -232,7 +232,7 @@ fn import_kicad_project_blocking(path: String, app: Option<&AppHandle>) -> Resul
     let (cli, version) = kicad_cli()?;
     let nonce = SystemTime::now().duration_since(UNIX_EPOCH)
         .map_err(|error| error.to_string())?.as_nanos();
-    let folder = env::temp_dir().join(format!("protocad-kicad-{}-{nonce}", std::process::id()));
+    let folder = env::temp_dir().join(format!("protobo-kicad-{}-{nonce}", std::process::id()));
     fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
     let _temporary_export = TemporaryExport(folder.clone());
 
@@ -243,7 +243,7 @@ fn import_kicad_project_blocking(path: String, app: Option<&AppHandle>) -> Resul
     imported.schematic_path = schematic.to_string_lossy().to_string();
     // Import schematic even when a custom footprint library is unavailable.
     // Resolve complete alias registry from KiCad's global/project fp-lib-table
-    // and any saved ProtoCad repairs, with full diagnostics.
+    // and any saved Protobo repairs, with full diagnostics.
     if let Some(app) = app {
         let ids: Vec<_> = imported.components.iter()
             .map(|c| (c.footprint.clone(), vec![c.reference.clone()])).collect();
@@ -261,7 +261,7 @@ fn import_kicad_project_blocking(path: String, app: Option<&AppHandle>) -> Resul
     let svg_folder = folder.join("sheets");
     fs::create_dir_all(&svg_folder).map_err(|error| error.to_string())?;
     // Keep KiCad's sheet frame/title block visible as vector artwork, but
-    // omit the opaque SVG page fill so ProtoCad's canvas remains continuous.
+    // omit the opaque SVG page fill so Protobo's canvas remains continuous.
     cli_export(&cli, &["svg", "--no-background-color"], &svg_folder, &schematic)?;
     let mut sheets = Vec::new();
     let source_files = mapping::source_files(&schematic);

@@ -56,7 +56,7 @@ export interface BoardHole {
 export type WirePath = PhysicalWire;
 
 /** Read-only KiCad electrical source snapshot. It is independent of the editable
- * physical board and survives manual ProtoCad saves, including SVG pages. */
+ * physical board and survives manual Protobo saves, including SVG pages. */
 export interface KiCadComponent {
   id: string;
   reference: string;

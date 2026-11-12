@@ -142,7 +142,7 @@ mod tests {
     #[test]
     fn detects_local_schematic_changes_not_unrelated_files() {
         let root = std::env::temp_dir().join(format!(
-            "protocad-watch-{}-{}",std::process::id(),
+            "protobo-watch-{}-{}",std::process::id(),
             SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
         fs::create_dir_all(&root).unwrap();
         let source = root.join("example.kicad_sch");

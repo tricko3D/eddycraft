@@ -2,7 +2,7 @@ import { holePosition, type BoardDefinition, type ComponentPlacement, type Physi
 
 /** World-space position of a footprint-local point. The anchor pad, not the
  * model's bounds, always coincides with the selected perfboard hole.
- * KiCad local X/Y maps to ProtoCad world X/Z; Y is the board normal. */
+ * KiCad local X/Y maps to Protobo world X/Z; Y is the board normal. */
 export function componentFrame(
   board: BoardDefinition, placement: ComponentPlacement, footprint?: PhysicalFootprint,
 ) {

@@ -25,7 +25,7 @@ export const NET_COLOR_SWATCHES=[
   {name:'Brown',hex:'#795548',darkText:false},
   {name:'Copper',hex:'#bf7b38',darkText:false},
 ] as const;
-const KEY='protocad.custom-net-swatches.v1';
+const KEY='protobo.custom-net-swatches.v1';
 export function loadCustomNetSwatches():string[]{
   try{
     const value:unknown=JSON.parse(localStorage.getItem(KEY)??'[]');

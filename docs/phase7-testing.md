@@ -6,7 +6,7 @@ quality are for owner testing. Do not merge merely because compilation succeeds.
 
 ## Open this version on Windows
 
-From your existing ProtoCAD folder in PowerShell:
+From your existing Protobo folder in PowerShell:
 
 ```powershell
 git fetch origin
@@ -21,7 +21,7 @@ resolve that before continuing; these commands do not discard them. The new
 Rust dependency is local to this repository and needs no separate installation.
 The routing core is optimized even when running through `tauri:dev`.
 
-Open `benchmarks/botty-fisher/board.protocad` from this branch, or your original
+Open `benchmarks/botty-fisher/board.protobo` from this branch, or your original
 unchanged upload. Let the placed component models finish loading. If custom
 models cannot be found, use the app's existing model repair workflow. You can
 still export a session with missing models; their status is recorded explicitly.
@@ -71,7 +71,7 @@ showing its location. The session already records settings and counts.
 - Your notes, the current document after edits/Apply/Undo, selected candidate ID
   and current electrical graph.
 
-It includes project data and source/model paths, like the original `.protocad`
+It includes project data and source/model paths, like the original `.protobo`
 file. It does not embed the full STEP/WRL/GLB models. Exact exported obstacle
 boxes allow the captured router input to be replayed without those models.
 
@@ -91,7 +91,7 @@ This is available for diagnosing returned sessions; it is not required for your
 visual testing:
 
 ```powershell
-npm run benchmark:route -- "C:\path\protocad-routing-session.json" --run 1 --seconds 90 --output ".verification\replay.json"
+npm run benchmark:route -- "C:\path\protobo-routing-session.json" --run 1 --seconds 90 --output ".verification\replay.json"
 ```
 
 `--run` is one-based. Without it, replay uses the last run, or the current input

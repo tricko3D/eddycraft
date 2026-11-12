@@ -1,6 +1,6 @@
 /** Saved project paths only, local to the user's device. */
 export interface RecentProject {path:string;name:string;openedAt:number}
-const KEY='protocad.recent-projects.v1';
+const KEY='protobo.recent-projects.v1';
 export function loadRecentProjects():RecentProject[]{
   try{
     const value:unknown=JSON.parse(localStorage.getItem(KEY)??'[]');
@@ -16,12 +16,12 @@ export function recordRecentProject(path:string,name:string):void{
   try{
     const items=loadRecentProjects().filter(item=>item.path!==path);
     localStorage.setItem(KEY,JSON.stringify([{path,name,openedAt:Date.now()},...items].slice(0,24)));
-    window.dispatchEvent(new Event('protocad:recent-projects-changed'));
+    window.dispatchEvent(new Event('protobo:recent-projects-changed'));
   }catch{/* storage may be restricted */}
 }
 export function forgetRecentProject(path:string):void{
   try{
     localStorage.setItem(KEY,JSON.stringify(loadRecentProjects().filter(entry=>entry.path!==path)));
-    window.dispatchEvent(new Event('protocad:recent-projects-changed'));
+    window.dispatchEvent(new Event('protobo:recent-projects-changed'));
   }catch{/* storage may be restricted */}
 }
