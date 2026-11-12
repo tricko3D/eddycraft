@@ -531,7 +531,8 @@ function CommandStrip({ onCommand }: { onCommand: (id: CommandId) => void }) {
             aria-pressed={active}
             title={id==='delete-wire'&&multipleWiresSelected?'Delete selected wires':help||label}
             disabled={unavailable}
-            onClick={() => onCommand(id)}><Icon size={16} strokeWidth={1.75} />
+            onClick={() => onCommand(id)}><Icon size={16}
+              strokeWidth={id==='strip-wire'?1.65:1.75} />
             <span>{id==='delete-wire'&&multipleWiresSelected?'Delete Wires':label}</span></button>;
         })}
       </div>)}
