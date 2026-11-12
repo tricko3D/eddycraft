@@ -84,6 +84,8 @@ No work is assigned to this phase.
 
 ## Phase 9: Simple Build Guide
 
+> Implementation is available on `phase9-build-guide`; [scope, design and acceptance status](phase9-build-guide.md). Automated/frontend verification is separate from pending native and owner acceptance.
+
 **Goal:** Make a saved assembly practical to build, primarily through guidance in the existing 3D workspace, with a true-scale PDF placement template.
 
 ### Scope
@@ -147,3 +149,4 @@ The neural/AI routing engine is a **separate project**, not a hidden prerequisit
 The earlier export/distribution scope is consolidated into Phase 10, alongside performance, Problems and DRC reliability. Known Phase 6 gaps retain their documented status until reconciled during beta preparation. Each phase should integrate into the existing domain document and editing architecture. Do not introduce a parallel representation of nets, boards or physical wiring.
 
 Phase status follows product-owner acceptance; source code or a green frontend build alone is not proof of native/manufacturing correctness. Phase 5 DRC is essential before treating a generated electrical assembly as validated. Legacy planning details are available in Git history and the archived planning documents.
+

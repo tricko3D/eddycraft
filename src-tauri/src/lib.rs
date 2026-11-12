@@ -28,6 +28,18 @@ fn save_project(path: String, contents: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn save_build_guide_pdf(path: String, bytes: Vec<u8>) -> Result<(), String> {
+    let path = PathBuf::from(path);
+    if path.extension().and_then(|x| x.to_str()).map(|x| x.eq_ignore_ascii_case("pdf")) != Some(true) {
+        return Err("Choose a .pdf filename".into());
+    }
+    if bytes.len() > 25_000_000 || !bytes.starts_with(b"%PDF-") {
+        return Err("Invalid placement PDF".into());
+    }
+    fs::write(path, bytes).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 fn load_project(path: String) -> Result<String, String> {
     let contents = fs::read_to_string(&path).map_err(|error| error.to_string())?;
     let doc: serde_json::Value =
@@ -221,6 +233,7 @@ pub fn run() {
             open_proto_devtools,
             input_devices::detect_pointing_devices,
             save_project,
+            save_build_guide_pdf,
             load_project,
             recovery::write_recovery_snapshot,
             recovery::list_recovery_snapshots,
@@ -246,4 +259,5 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("error while running Protobo");
 }
+
 

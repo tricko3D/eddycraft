@@ -1,3 +1,5 @@
+import {designSnapshot} from '../domain/build-guide/plan';
+import type {BuildGuideState} from '../domain/build-guide/types';
 import { create } from 'zustand';
 import {
   createDocument, DEFAULT_WIRE_DIAMETER,
@@ -70,6 +72,12 @@ export function isDocumentDirty(state: Pick<EditorState, 'document' | 'savedSnap
 const initialDocument = createDocument();
 
 interface EditorState {
+  buildGuideMode:boolean;
+  buildEditWarning:boolean;
+  pendingBuildEdit:Partial<EditorState>|null;
+  setBuildGuideMode:(enabled:boolean)=>void;
+  updateBuildGuide:(guide:BuildGuideState)=>void;
+  resolveBuildEdit:(accept:boolean)=>void;
   document: ProjectDocument;
   /** Last successfully loaded or manually saved version, independent of recovery snapshots. */
   savedSnapshot: string;
@@ -334,7 +342,41 @@ function exitEditMode() {
   };
 }
 
-export const useEditor = create<EditorState>((set, get) => ({
+export const useEditor = create<EditorState>((rawSet, get) => {
+  // Guard the common mutation boundary, including undo, source sync and toolbar edits.
+  // Keep the proposed change outside the document until the builder acknowledges it.
+  const set=(update:Partial<EditorState>|((state:EditorState)=>Partial<EditorState>))=>{
+    const state=get();
+    if(state.pendingBuildEdit)return;
+    const next=typeof update==='function'?update(state):{...update};
+    if(next.document&&next.document.id===state.document.id&&state.document.buildGuide){
+      next.document={...next.document,buildGuide:state.document.buildGuide};
+    }
+    if((state.buildGuideMode||state.document.buildGuide?.started)&&
+      next.document&&next.document!==state.document&&next.document.id===state.document.id&&
+      designSnapshot(next.document)!==designSnapshot(state.document)){
+      if(state.buildGuideMode)return;
+      if(state.document.buildGuide?.started){rawSet({buildEditWarning:true,pendingBuildEdit:next});return;}
+    }
+    rawSet(next);
+  };
+  return ({
+  buildGuideMode:false,buildEditWarning:false,pendingBuildEdit:null,
+  setBuildGuideMode:(enabled)=>{
+    const state=get();
+    if(enabled&&(state.editSession||state.placementGesture||state.wireHandleDragging)){
+      rawSet({notice:'Accept or discard the current edit before opening the Build Guide.'});return;
+    }
+    rawSet({...exitEditMode(),buildGuideMode:enabled});
+  },
+  updateBuildGuide:(buildGuide)=>rawSet(state=>({document:{...state.document,buildGuide}})),
+  resolveBuildEdit:(accept)=>{
+    const state=get();const pending=state.pendingBuildEdit;
+    // Preserve the actual physical build record even when undo restores an older document.
+    rawSet({...((accept&&pending)?{...pending,document:pending.document?
+      {...pending.document,buildGuide:state.document.buildGuide}:state.document}:{}),
+      pendingBuildEdit:null,buildEditWarning:false,placementGesture:null,wireHandleDragging:false});
+  },
   document: initialDocument,
   savedSnapshot: JSON.stringify(initialDocument),
   projectPath: null,
@@ -2252,7 +2294,8 @@ export const useEditor = create<EditorState>((set, get) => ({
     }),
   setDocument: (document, path = null) => {
     const normalized=normalizeBoardOwnership(document);
-    set({
+    rawSet({
+    buildGuideMode:false,buildEditWarning:false,pendingBuildEdit:null,
     document:normalized, savedSnapshot: JSON.stringify(normalized), projectPath: path,
     saveMergeReview:null,
     assemblySelected:false,history: [], future: [], selectedComponentId: null, selectedComponentIds:[], selectedComponentOrigin:null, selectedWireId: null, selectedWireIds:[], selectedWireSegmentIndex:null,
@@ -2339,5 +2382,5 @@ export const useEditor = create<EditorState>((set, get) => ({
       selectedWireSegmentIndex:null,selectedWireSegmentIndices:[],selectedWholeWire:false,
     };
   }),
-}));
-
+});
+});

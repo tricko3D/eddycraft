@@ -1,3 +1,4 @@
+import {BuildGuide,BuildEditWarning} from '../build-guide/BuildGuide';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {requestSafeClose} from './window-close';
 import { invoke, isTauri } from '@tauri-apps/api/core';
@@ -1362,6 +1363,7 @@ function ContextMenu({ menu, onClose, onCommand }: {
 }
 
 export function App() {
+  const buildGuideMode=useEditor(s=>s.buildGuideMode);
   // A hidden native WebView may throttle requestAnimationFrame indefinitely.
   // Signal readiness after the React commit, with a brief timer fallback so
   // the splash never depends on animation frames from an invisible window.
@@ -2511,6 +2513,7 @@ export function App() {
 
   useEffect(() => {
     function onKeyboard(event: KeyboardEvent) {
+      if(useEditor.getState().buildGuideMode||useEditor.getState().buildEditWarning)return;
       if(startupOpen) return; // The startup gate cannot be dismissed by keyboard.
       if(sourceReview){
         if(event.key==='Escape'){event.preventDefault();setSourceReview(null);}
@@ -2668,8 +2671,11 @@ export function App() {
   const browserStyle = useMemo(() => ({ width: browserWidth }), [browserWidth]);
   const inspectorStyle = useMemo(() => ({ width: inspectorWidth }), [inspectorWidth]);
 
+  if(buildGuideMode)return <><BuildGuide navigationInput={navigationInput} onSave={()=>saveAssembly()}/><BuildEditWarning/></>;
+
   return (
     <div className={startupOpen?"cad-app startup-active":"cad-app"}>
+      <BuildEditWarning/>
       <CustomTooltipLayer/>
       {startupOpen && <StartupDialog
         busy={startupBusy} error={startupError} recoveries={recoveries}
@@ -2746,6 +2752,7 @@ export function App() {
         <section className="workspace-panel">
           <div className="document-tabs" aria-label="Workspace views">
             <div className="document-tab-list" role="tablist" aria-label="Workspace tabs">
+              <button className="document-tab" disabled={Boolean(editSession)} onClick={()=>useEditor.getState().setBuildGuideMode(true)}>Build Guide</button>
               <button className={activeTab === 'assembly' ? 'document-tab active' : 'document-tab'}
                 role="tab" aria-selected={activeTab === 'assembly'}
                 onClick={() => setActiveTab('assembly')}><Box size={15} /> 3D Circuit</button>
@@ -3159,4 +3166,5 @@ export function App() {
     </div>
   );
 }
+
 

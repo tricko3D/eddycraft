@@ -1,3 +1,4 @@
+import {validBuildGuide,type BuildGuideState} from './build-guide/types';
 import type {PhysicalWire} from '../wiring/model/wire';
 import { DEFAULT_WIRE_DIAMETER_MM, type Vec3 } from './geometry';
 import {PERFBOARD_PRESETS} from './perfboard-library';
@@ -175,6 +176,7 @@ export type ElectricalJunction =
 
 export interface ProjectDocument {
   schemaVersion: 2;
+  buildGuide?:BuildGuideState;
   id: string;
   name: string;
   board: BoardDefinition;
@@ -261,6 +263,7 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
   if (candidate.schemaVersion !== 2 || typeof candidate.id !== 'string'
     || typeof candidate.name !== 'string' || !candidate.board
     || !Array.isArray(candidate.wires)) return false;
+  if(candidate.buildGuide!==undefined&&!validBuildGuide(candidate.buildGuide))return false;
   const b = candidate.board;
   if (typeof b.id !== 'string' || typeof b.label !== 'string'
     || !Number.isInteger(b.columns) || !Number.isInteger(b.rows)
@@ -487,3 +490,4 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
           endpoint.anchor.hole.row<board.definition.rows))));
   });
 }
+
