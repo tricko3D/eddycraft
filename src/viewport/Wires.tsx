@@ -478,7 +478,7 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
           }:pencilMode?event=>{
             setHoveredWireInsertion(wire.id,index,
               [event.point.x,event.point.y,event.point.z]);
-          }:event=>{setShiftHover(event.nativeEvent.shiftKey);}
+          }:event=>{setShiftHover(event.nativeEvent.shiftKey);}}
           onClick={event=>{
             if(deleteMode){useEditor.getState().deleteWire(wire.id);return;}
             if(stripMode){
