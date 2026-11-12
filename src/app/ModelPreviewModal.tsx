@@ -26,16 +26,17 @@ function ResetOrientation({ revision }: { revision: number }) {
   }, [camera, controls, revision]);
   return null;
 }
-function ModelScene({ footprint, state, showFootprint, revision, resetRevision }: {
+function ModelScene({ footprint, state, showFootprint, revision, resetRevision,darkMode }: {
   footprint?: PhysicalFootprint;
   state?: ReturnType<typeof useModelAssets.getState>['records'][string];
   showFootprint: boolean;
   revision: number;
   resetRevision: number;
+  darkMode:boolean;
 }) {
   return (
     <>
-      <color attach="background" args={['#eef1f6']}/>
+      <color attach="background" args={[darkMode?'#2b2927':'#eef1f6']}/>
       <ambientLight intensity={1.65}/>
       <hemisphereLight args={['#ffffff','#8697aa',1.5]}/>
       <directionalLight position={[30,40,45]} intensity={2.0}/>
@@ -107,11 +108,12 @@ function FootprintPanel({component,footprint}:{
   </section>;
 }
 
-export function ModelPreviewModal({ component, footprint, onClose,initialTab='model' }: {
+export function ModelPreviewModal({ component, footprint, onClose,initialTab='model',darkMode=false }: {
   component: KiCadComponent;
   footprint?: PhysicalFootprint;
   onClose: () => void;
   initialTab?: 'model'|'footprint';
+  darkMode?:boolean;
 }) {
   const record = useModelAssets(state => state.records[component.footprint]);
   const resolvedFootprint = footprint ?? record?.footprint;
@@ -146,7 +148,7 @@ export function ModelPreviewModal({ component, footprint, onClose,initialTab='mo
         {tab==='model'?<>
           <div className="model-viewer-canvas" role="tabpanel" aria-label="3D model">
             <Canvas camera={{ position: [24,18,30], fov: 42, near: 0.01, far: 200000 }}>
-              <ModelScene footprint={resolvedFootprint} state={record} showFootprint={showFootprint}
+              <ModelScene darkMode={darkMode} footprint={resolvedFootprint} state={record} showFootprint={showFootprint}
                 revision={revision + (record?.parts.length ?? 0) * 100}
                 resetRevision={resetRevision}/>
             </Canvas>

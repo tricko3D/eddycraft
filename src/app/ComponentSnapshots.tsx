@@ -11,20 +11,21 @@ let renderer:THREE.WebGLRenderer|null=null;
 
 /** Render static thumbnails to a single shared offscreen WebGL canvas.
  * No interactive viewport and no context per component row. */
-function componentSnapshot(footprint:PhysicalFootprint,record?:ModelRecord):string|null {
-  const identity=footprint.id+':'+(record?.parts.map(p=>p.cacheKey).join(':')??'footprint');
+function componentSnapshot(footprint:PhysicalFootprint,record:ModelRecord|undefined,darkMode:boolean):string|null {
+  const identity=(darkMode?'dark:':'light:')+footprint.id+':'+(record?.parts.map(p=>p.cacheKey).join(':')??'footprint');
   const cached=snapshotCache.get(identity);
   if(cached)return cached;
   try {
+    const background=darkMode?'#2b2927':'#edf2f7';
     if(!renderer){
       renderer=new THREE.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true});
       renderer.setPixelRatio(1);
       renderer.outputColorSpace=THREE.SRGBColorSpace;
-      renderer.setClearColor('#edf2f7',1);
     }
     renderer.setSize(SIZE[0],SIZE[1],false);
+    renderer.setClearColor(background,1);
     const scene=new THREE.Scene();
-    scene.background=new THREE.Color('#edf2f7');
+    scene.background=new THREE.Color(background);
     scene.add(new THREE.AmbientLight('#ffffff',2));
     const sunlight=new THREE.DirectionalLight('#ffffff',2.6);
     sunlight.position.set(20,30,15);
@@ -93,15 +94,15 @@ function componentSnapshot(footprint:PhysicalFootprint,record?:ModelRecord):stri
   }
 }
 
-export function ComponentSnapshot({footprint,footprintName}:{
-  footprint?:PhysicalFootprint;footprintName:string;
+export function ComponentSnapshot({footprint,footprintName,darkMode=false}:{
+  footprint?:PhysicalFootprint;footprintName:string;darkMode?:boolean;
 }) {
   const record=useModelAssets(state=>state.records[footprintName]);
   const [image,setImage]=useState<string|null>(null);
   useEffect(()=>{
     if(!footprint){setImage(null);return;}
-    setImage(componentSnapshot(footprint,record));
-  },[footprint,record]);
+    setImage(componentSnapshot(footprint,record,darkMode));
+  },[footprint,record,darkMode]);
   return <div className="place-all-snapshot">
     {image?<img src={image} alt={record?.parts.length?'Static component 3D preview':'Static footprint-based 3D preview'}/>:
       <span>3D preview unavailable</span>}

@@ -6,8 +6,8 @@ import {useModelAssets} from '../viewport/model-assets';
 import {assemblyBoards,type ProjectDocument} from '../domain/document';
 import type {PlaceAllOptions} from '../domain/place-all';
 
-export function PlaceAllDialog({document,onClose,onPlace,onInspect}:{
-  document:ProjectDocument;onClose:()=>void;
+export function PlaceAllDialog({document,onClose,onPlace,onInspect,darkMode=false}:{
+  document:ProjectDocument;onClose:()=>void;darkMode?:boolean;
   onPlace:(options:PlaceAllOptions,replaceExisting:boolean)=>void;
   onInspect:(componentId:string,tab:'model'|'footprint')=>void;
 }) {
@@ -96,7 +96,7 @@ export function PlaceAllDialog({document,onClose,onPlace,onInspect}:{
                   title={`Inspect 3D model of ${component.reference}`}
                   aria-label={`Inspect 3D model of ${component.reference}`}
                   onClick={()=>onInspect(component.id,'model')}>
-                  <ComponentSnapshot footprint={document.kicad?.footprints?.[component.footprint]??
+                  <ComponentSnapshot darkMode={darkMode} footprint={document.kicad?.footprints?.[component.footprint]??
                     modelRecords[component.footprint]?.footprint}
                     footprintName={component.footprint}/>
                 </button>

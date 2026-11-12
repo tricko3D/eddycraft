@@ -26,7 +26,10 @@ export function resolveTheme(preference: ThemePreference, systemDark: boolean): 
 }
 
 export function applyThemePreference(preference: ThemePreference, systemDark: boolean): void {
-  document.documentElement.dataset.theme = resolveTheme(preference, systemDark);
+  const resolved=resolveTheme(preference,systemDark);
+  document.documentElement.dataset.theme = resolved;
+  document.querySelector('meta[name="theme-color"]')
+    ?.setAttribute('content',resolved==='dark'?'#34322f':'#f7f8fa');
 }
 
 export function currentSystemThemeIsDark(): boolean {
