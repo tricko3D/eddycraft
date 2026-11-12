@@ -13,6 +13,8 @@ describe('build guide assembly dependencies',()=>{
     expect(toggleCompletion([],joint,plan)).toEqual([]);
     expect(toggleCompletion(joint.requires,joint,plan)).toContain(joint.id);
     expect(steps.find(s=>s.kind==='place')!.detail).toContain('Pins 1 share holes with wires');
+    expect(steps.find(s=>s.id==='wire:wire-a:mark')).toBeDefined();
+    expect(steps.find(s=>s.id==='wire:wire-a:bend:0')?.requires).toContain('wire:wire-a:mark');
     expect(plan.slides.some(s=>s.id.startsWith('joint:'))).toBe(false);
     expect(plan.slides.some(s=>s.substeps.some(t=>t.kind==='flip')&&s.substeps.some(t=>t.kind==='solder'))).toBe(true);
   });
