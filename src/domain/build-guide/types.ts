@@ -14,6 +14,10 @@ export interface BuildGuideState {
   allowances:Record<string,WireAllowance>;
   /** Freeze the reviewed access questions once physical assembly starts. */
   reviewedQuestions?:GuideQuestion[];
+  /** Freeze actual access findings before physical work starts. */
+  reviewedAccessFindings?:GuideQuestion[];
+  /** Current preparation screen; browsing does not mark physical work complete. */
+  activeStage?:string;
 }
 export interface GuideReference {
   boardId?:string; componentIds:string[]; wireIds:string[]; jointKey?:string;
@@ -49,6 +53,8 @@ export function validBuildGuide(value:unknown):value is BuildGuideState {
     typeof v.started==='boolean'&&typeof v.reviewed==='boolean'&&typeof v.disclaimerAccepted==='boolean'&&
     typeof v.activeStepId==='string'&&Array.isArray(v.completed)&&v.completed.every(x=>typeof x==='string')&&
     record(v.answers)&&Object.values(v.answers).every(x=>['yes','no','unsure'].includes(x))&&
+    (v.activeStage===undefined||(typeof v.activeStage==='string'&&v.activeStage.length<100))&&
+    (v.reviewedAccessFindings===undefined||Array.isArray(v.reviewedAccessFindings))&&
     (v.reviewedQuestions===undefined||(Array.isArray(v.reviewedQuestions)&&v.reviewedQuestions.every(q=>
       q&&typeof q.id==='string'&&typeof q.title==='string'&&typeof q.explanation==='string'&&
       ['mounting','access','solder-access','fit','wire-access'].includes(q.kind)&&

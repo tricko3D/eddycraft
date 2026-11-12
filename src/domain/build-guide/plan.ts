@@ -173,6 +173,7 @@ export function makeGuide(p:ProjectDocument,state:BuildGuideState,obstacles:read
     title:`Shared hole: ${boards.find(b=>b.id===joint.boardId)?.name}, column ${joint.column+1}, row ${joint.row+1}`,
     explanation:`${joint.ends.length} wire ends and ${joint.pins.length} component pins share this ${mm((boards.find(b=>b.id===joint.boardId)?.definition.holeRadiusMm??0)*2)} mm hole. Verify the actual stripped conductors and pins fit together. Insulated outside diameter and footprint drill sizes do not establish metal bundle diameter. Twist only ends entering from the same face.`});
   const findings=[...questions];
+  const accessFindings=state.started&&state.reviewedAccessFindings?state.reviewedAccessFindings:findings.filter(q=>q.kind==='access');
   const combine=(id:string,kind:GuideQuestion['kind'],title:string,explanation:string,items:GuideQuestion[]):GuideQuestion=>({
     id,kind,title,explanation,componentIds:[...new Set(items.flatMap(q=>q.componentIds))],wireIds:[...new Set(items.flatMap(q=>q.wireIds))]});
   questions.splice(0,questions.length,
@@ -211,7 +212,9 @@ export function makeGuide(p:ProjectDocument,state:BuildGuideState,obstacles:read
   const height=(w:PhysicalWire)=>Math.max(...w.points.map(pt=>w.start.face==='top'?Math.max(0,pt[1]):Math.max(0,-pt[1]-(boards.find(b=>b.id===w.start.boardId)?.definition.thicknessMm??0))));
   groupList.sort((a,b)=>Number(!a.every(w=>w.solderBridgeStart&&w.points.length===2))-Number(!b.every(w=>w.solderBridgeStart&&w.points.length===2))||Math.max(...a.map(height))-Math.max(...b.map(height))||a[0].id.localeCompare(b[0].id));
   const levels=[...new Set(p.wires.filter(w=>!(w.solderBridgeStart&&w.points.length===2)).map(w=>Math.round(height(w)*100)/100))].sort((a,b)=>a-b);
-  const early=new Set(groupList.filter(ws=>findings.some(q=>q.kind==='access'&&(state.answers['review:early']==='yes'||state.answers[q.id]==='no')&&q.wireIds.some(id=>ws.some(w=>w.id===id)))).map(ws=>ws[0].id));
+  // A potential under-component access conflict schedules the relevant wires first.
+  // There is no global option or unexplained checkbox for this physical dependency.
+  const early=new Set(groupList.filter(ws=>accessFindings.some(q=>q.wireIds.some(id=>ws.some(w=>w.id===id)))).map(ws=>ws[0].id));
   const inserted=new Map<string,string>();
   const makeGroup=(ws:PhysicalWire[])=>{
     const gid=ws[0].id,ids=ws.map(w=>w.id),steps:GuideSubstep[]=[];
@@ -260,7 +263,7 @@ export function makeGuide(p:ProjectDocument,state:BuildGuideState,obstacles:read
   }
   slides.push({id:'inspection',title:'Inspect before powering',phase:'Final inspection',substeps:[sub('inspect','Inspect both faces',
     'Compare the physical board with the complete 3D assembly. Check every joint, unintended bridges, pin orientation and polarity. Verify connections and shorts with appropriate unpowered continuity checks before connecting power. The guide is not a guarantee of electrical correctness.', 'inspect',{},slides.flatMap(s=>s.substeps.map(t=>t.id)))]});
-  return {slides,questions,accessFindings:findings.filter(q=>q.kind==='access'),joints,blockers};
+  return {slides,questions,accessFindings,joints,blockers};
 }
 export function toggleCompletion(completed:string[],step:GuideSubstep,plan:GuidePlan):string[]{
   const set=new Set(completed);
