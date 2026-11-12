@@ -47,7 +47,7 @@ function Sharpie({point}:{point:Vec3}){
 function PlacementMotion({side,active,children}:{side:'top'|'bottom';active:boolean;children:React.ReactNode}){
   const ref=useRef<THREE.Group>(null),elapsed=useRef(0);
   useFrame((_,delta)=>{
-    if(!ref.current)return;
+    if(!active||!ref.current)return;
     elapsed.current+=delta;
     const t=elapsed.current%4.5;
     const travel=active?(t<1.8?Math.pow(1-t/1.8,2):t<3.8?0:Math.min(1,(t-3.8)/.7))*12:0;
@@ -96,8 +96,8 @@ function SolderMotion({point}:{point:Vec3}){
   </group>;
 }
 
-export function GuideScene({project,guide,plan,focus,step,showAll,visibility,preparationOnly=false,referenceMark=false}:{project:ProjectDocument;guide:BuildGuideState;
-  plan:GuidePlan;focus:GuideReference;step?:GuideSubstep;showAll:boolean;visibility:AssemblyVisibility;preparationOnly?:boolean;referenceMark?:boolean}){
+export function GuideScene({project,guide,plan,focus,step,showAll,visibility,preparationOnly=false,referenceMark=false,prepColor}:{project:ProjectDocument;guide:BuildGuideState;
+  plan:GuidePlan;focus:GuideReference;step?:GuideSubstep;showAll:boolean;visibility:AssemblyVisibility;preparationOnly?:boolean;referenceMark?:boolean;prepColor?:string}){
   const records=useModelAssets(s=>s.records),boards=assemblyBoards(project);
   const completed=new Set(guide.completed);
   const visibleWires=useMemo(()=>{
@@ -107,6 +107,7 @@ export function GuideScene({project,guide,plan,focus,step,showAll,visibility,pre
   },[project,focus,plan,guide.completed,showAll,visibility.wires]);
   const wireProject=useMemo(()=>({...project,wires:[]}),[project.board,project.boardInstances,project.placements,project.kicad,project.junctions,project.netColors]);
   const prepWire=preparationOnly&&step?project.wires.find(w=>w.id===step.wireIds[0]):undefined;
+  const demoColor=prepWire?.construction==='bareWire'?'#d79a60':prepColor??'#54708c';
   const wirePrep=prepWire?prepareWire(prepWire,guide.allowances[prepWire.id]):undefined;
   const demoCenter:Vec3=focus.point??prepWire?.points[0]??[0,0,0];
   const demoStart:Vec3=wirePrep?[demoCenter[0]-wirePrep.cutMm/2,demoCenter[1],demoCenter[2]]:demoCenter;
@@ -150,13 +151,14 @@ export function GuideScene({project,guide,plan,focus,step,showAll,visibility,pre
     {!preparationOnly&&<AutoRoutePreview project={wireProject} wires={visibleWires}/>}
     {prepWire&&wirePrep&&step&&<group>
       {step.kind==='bend'&&step.bendIndex!==undefined?
-        <BendMotion key={step.id} wire={prepWire} bendIndex={step.bendIndex} color="#54708c"/>:
-        <><Line points={[demoStart,demoEnd]} color="#54708c" lineWidth={9}/>
+        <BendMotion key={step.id} wire={prepWire} bendIndex={step.bendIndex} color={demoColor}/>:
+        <><Line points={[demoStart,demoEnd]} color={demoColor} lineWidth={9}/>
           {step.kind==='mark'&&<Sharpie point={demoStart}/>}
           {step.kind==='strip'&&<><mesh position={demoStart}><sphereGeometry args={[.72,14,10]}/><meshStandardMaterial color="#d79a60" metalness={.65}/></mesh>
             <mesh position={demoEnd}><sphereGeometry args={[.72,14,10]}/><meshStandardMaterial color="#d79a60" metalness={.65}/></mesh></>}
         </>}
       {step.kind==='mark'&&<Label point={demoStart}>MARK THIS END WITH SHARPIE</Label>}
+      {step.kind==='bend'&&<><mesh position={prepWire.points[0]}><sphereGeometry args={[.95,12,8]}/><meshBasicMaterial color="#181d20"/></mesh><Label point={prepWire.points[0]}>SHARPIE-MARKED END</Label></>}
       {step.kind==='cut'&&<Label point={demoCenter}>{mm(wirePrep.cutMm)} mm total cut length</Label>}
       {step.kind==='bend'&&step.bendIndex!==undefined&&<Label point={wirePrep.bends[step.bendIndex]?.point??demoCenter}>
         Bend {step.bendIndex+1} · {mm(wirePrep.bends[step.bendIndex]?.angleDeg??0)}° · {mm(wirePrep.bends[step.bendIndex]?.atMm??0)} mm from marked end

@@ -54,7 +54,11 @@ export function validBuildGuide(value:unknown):value is BuildGuideState {
     typeof v.activeStepId==='string'&&Array.isArray(v.completed)&&v.completed.every(x=>typeof x==='string')&&
     record(v.answers)&&Object.values(v.answers).every(x=>['yes','no','unsure'].includes(x))&&
     (v.activeStage===undefined||(typeof v.activeStage==='string'&&v.activeStage.length<100))&&
-    (v.reviewedAccessFindings===undefined||Array.isArray(v.reviewedAccessFindings))&&
+    (v.reviewedAccessFindings===undefined||(Array.isArray(v.reviewedAccessFindings)&&v.reviewedAccessFindings.every(q=>
+      q&&typeof q.id==='string'&&typeof q.title==='string'&&typeof q.explanation==='string'&&
+      Array.isArray(q.componentIds)&&q.componentIds.every(x=>typeof x==='string')&&
+      Array.isArray(q.wireIds)&&q.wireIds.every(x=>typeof x==='string')&&
+      (q.point===undefined||(Array.isArray(q.point)&&q.point.length===3&&q.point.every(Number.isFinite))))))&&
     (v.reviewedQuestions===undefined||(Array.isArray(v.reviewedQuestions)&&v.reviewedQuestions.every(q=>
       q&&typeof q.id==='string'&&typeof q.title==='string'&&typeof q.explanation==='string'&&
       ['mounting','access','solder-access','fit','wire-access'].includes(q.kind)&&

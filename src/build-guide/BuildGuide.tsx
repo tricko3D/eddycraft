@@ -1,7 +1,7 @@
 import {WindowChrome} from '../app/WindowChrome';
 import {isTauri} from '@tauri-apps/api/core';
 import {useEffect,useMemo,useState} from 'react';
-import {ArrowLeft,ArrowRight,Check,Download,Eye,Play,RotateCcw,Save,TriangleAlert,X,SlidersHorizontal,RefreshCcw} from 'lucide-react';
+import {ArrowLeft,ArrowRight,Check,Download,Eye,RotateCcw,Save,TriangleAlert,X,SlidersHorizontal,RefreshCcw} from 'lucide-react';
 import {useEditor} from '../app/store';
 import {useModelAssets} from '../viewport/model-assets';
 import {componentObstacles} from '../wiring/editor/component-obstacles';
@@ -136,7 +136,7 @@ export function BuildGuide({navigationInput,onSave}:{navigationInput:NavigationI
     else moveStage(plan.accessFindings.length?'review:early':'review:access');
   };
   const nextDisabled=stage==='terms'?!guide.disclaimerAccepted:
-    stage==='review:orientation'||stage==='review:access'?guide.answers[stage]!=='yes':
+    stage==='review:orientation'||stage==='review:access'?guide.answers[stage]!=='yes'||(stage==='review:access'&&!plan.accessFindings.length&&!canStart):
     stage==='review:early'?!canStart:
     stage===null?currentIndex>=steps.length-1&&!guide.completed.includes('inspect'):stage==='finished';
   const nextLabel=stage==='review:early'||(stage==='review:access'&&!plan.accessFindings.length)?
@@ -209,7 +209,7 @@ export function BuildGuide({navigationInput,onSave}:{navigationInput:NavigationI
             cameraCommand={camera} navigationInput={navigationInput}
             sceneContent={<GuideScene key={replay} project={project} guide={guide} plan={plan} focus={focus}
               step={stage===null?step:undefined} showAll={showAll} visibility={visibility}
-              preparationOnly={isPrep} referenceMark={isReference}/>}/>
+              preparationOnly={isPrep} referenceMark={isReference} prepColor={wireColor}/>}/>
           <span className="guide-orbit-hint">{isPrep?'Only this wire is shown. All measurements start from its Sharpie-marked end.':
             'Orbit, zoom, switch faces and hide individual layers to inspect.'}</span>
         </div>
@@ -242,6 +242,7 @@ export function BuildGuide({navigationInput,onSave}:{navigationInput:NavigationI
               </button>)}
             </div>
             {guide.answers[question.id]==='no'&&<p className="guide-note">Return to the editor to correct the placement or routing before proceeding. <button onClick={()=>setMode(false)}>Open editor</button></p>}
+            {stage==='review:access'&&plan.blockers.length>0&&guide.answers[question.id]==='yes'&&<details><summary>Remaining items blocking assembly</summary><ul>{plan.blockers.map((b,i)=><li key={i}>{b}</li>)}</ul></details>}
           </>:stage==='review:early'?<>
             <div className="guide-eyebrow">PREPARATION · CONSTRUCTION ACCESS</div>
             <h1>Some wires need to go in before their components</h1>
