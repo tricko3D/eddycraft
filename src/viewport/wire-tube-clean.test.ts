@@ -1,31 +1,58 @@
 import {describe,expect,it} from 'vitest';
 import * as THREE from 'three';
 import type {WirePath} from '../domain/document';
-import {buildCleanWireTube} from './wire-tube-clean';
+import {buildCleanWireTube,terminalLeadLayout} from './wire-tube-clean';
 
-function wire(construction:'insulated'|'bareWire'='insulated'):WirePath{
+function wire(points:WirePath['points'],construction:'insulated'|'bareWire'='insulated'):WirePath{
   return {id:'end-test',diameterMm:1,construction,
     start:{boardId:'a',hole:{column:0,row:0},face:'bottom'},
-    end:{kind:'open'},points:[[0,0,0],[12,0,0]]};
+    end:{kind:'open'},points};
 }
-describe('clean cut wire sleeves',()=>{
-  it('shows distinct copper core and flat cut insulation faces',()=>{
-    const document=wire();
-    const before=JSON.stringify(document);
-    const parts=buildCleanWireTube(document,{primary:'#ff0000',secondary:'#0000ff'});
-    expect(parts[0]?.geometry).toBeInstanceOf(THREE.TubeGeometry);
+describe('straight copper downleads and clean insulation stops',()=>{
+  it('preserves a flat sleeve termination with copper leading vertically down',()=>{
+    const path:WirePath['points']=[[0,-.06,0],[0,2,0],[10,2,0],[10,-.06,0]];
+    const doc=wire(path);
+    const original=JSON.stringify(doc);
+    const layout=terminalLeadLayout(doc);
+    expect(layout.startLead).toBe(true);
+    expect(layout.endLead).toBe(true);
+    expect(layout.insulationStart).toBeGreaterThan(layout.startTrim);
+    expect(layout.insulationEnd).toBeLessThan(layout.total-layout.endTrim);
+    const parts=buildCleanWireTube(doc,{primary:'#212121'});
+    expect(parts.filter(p=>p.metal&&p.geometry instanceof THREE.CylinderGeometry))
+      .toHaveLength(2);
+    expect(parts.filter(p=>p.metal&&p.geometry instanceof THREE.SphereGeometry))
+      .toHaveLength(2);
     const sleeves=parts.filter(p=>!p.metal);
     expect(sleeves.some(p=>p.geometry instanceof THREE.TubeGeometry)).toBe(true);
     expect(sleeves.filter(p=>p.geometry instanceof THREE.RingGeometry)).toHaveLength(2);
-    // A collar is a flat face perpendicular to the core, not a shrinking tube ring.
-    const collar=sleeves.find(p=>p.geometry instanceof THREE.RingGeometry)?.geometry;
-    expect(collar?.getAttribute('position').count).toBeGreaterThan(0);
-    expect(JSON.stringify(document)).toBe(before);
-    for(const part of parts)part.geometry.dispose();
+    expect(JSON.stringify(doc)).toBe(original);
+    parts.forEach(p=>p.geometry.dispose());
   });
-  it('omits insulation completely for bare-wire construction',()=>{
-    const parts=buildCleanWireTube(wire('bareWire'),{primary:'#ff0000'});
-    expect(parts.every(p=>p.metal)).toBe(true);
-    for(const part of parts)part.geometry.dispose();
+  it('makes a pure vertical conductor one straight capped 32-sided post',()=>{
+    const parts=buildCleanWireTube(wire([[0,2,0],[0,0,0]]),{primary:'#212121'});
+    expect(parts).toHaveLength(1);
+    expect(parts[0].geometry).toBeInstanceOf(THREE.CylinderGeometry);
+    const position=parts[0].geometry.getAttribute('position');
+    expect(position.count).toBeGreaterThan(60);
+    for(const n of position.array)expect(Number.isFinite(n)).toBe(true);
+    parts.forEach(p=>p.geometry.dispose());
+  });
+  it('does not create an insulating sheath on bare conductor',()=>{
+    const parts=buildCleanWireTube(wire([[0,0,0],[12,0,0]],'bareWire'),{primary:'#212121'});
+    expect(parts.every(part=>part.metal)).toBe(true);
+    parts.forEach(p=>p.geometry.dispose());
+  });
+  it('does not add extra materials or a second insulation colour',()=>{
+    const parts=buildCleanWireTube(wire([[0,0,0],[12,0,0]]),{primary:'#212121'});
+    const sleeve=parts.find(p=>!p.metal&&p.geometry instanceof THREE.TubeGeometry);
+    expect(sleeve).toBeDefined();
+    const color=sleeve!.geometry.getAttribute('color');
+    const sampled=new Set<string>();
+    for(let i=0;i<color.count;i++){
+      sampled.add([color.getX(i),color.getY(i),color.getZ(i)].map(n=>n.toFixed(4)).join(','));
+    }
+    expect(sampled.size).toBe(1);
+    parts.forEach(p=>p.geometry.dispose());
   });
 });
