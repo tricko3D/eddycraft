@@ -6,7 +6,7 @@ Protobo is an engineering workspace, not a neon dashboard. The dot-matrix brand 
 
 Dark surfaces use neutral gray RGB channels, with no green cast: app `#191B1D`, panels `#242629`, raised areas `#27292C`, hover `#303337`, and dividing lines `#414449`. Primary text is `#E6E7E9`, muted text `#B6BAC0`. The accent in dark mode is desaturated `#89A693`; reserve it for small active indicators, selected edges, and focus states rather than painting surfaces green.
 
-The 3D viewport is part of the theme, not a separate white canvas: background `#242629`, major grid `#46494D`, minor grid `#34373B`. In light mode the original pale viewport and grid remain. A theme switch updates the rendered Three.js scene without remounting Canvas, preserving camera and editor context.
+The 3D viewport is part of the theme, not a separate white canvas: background `#202225`, major grid `#44474B`, minor grid `#303337`. In light mode the original pale viewport and grid remain. A theme switch updates the rendered Three.js scene without remounting Canvas, preserving camera and editor context.
 
 Electrical semantics retain their own colors. Never recolor component materials, copper pads, routing net colors, errors, or physical board materials as part of generic UI theming.
 
@@ -45,3 +45,5 @@ The first PR draft used three large rounded cards, glowing selection indicators 
 
 ### Implementation critique
 Options keep real radio inputs for keyboard and assistive-technology use. Checked state is discernible without color, focus styles are visible, the preview thumbnails communicate light/dark neutrals, and System follows live OS changes. This requires local native visual and keyboard review before merge, particularly alongside complex property inspectors and diagnostic states.
+
+The final workbench is slightly darker than adjacent panels, helping the 3D board remain the visual focal point. Settings opens on Display so the appearance control is directly discoverable, without changing the dedicated KiCad model-settings shortcut.

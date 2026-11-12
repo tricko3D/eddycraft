@@ -6,7 +6,7 @@ import type {ThemePreference} from './theme-preferences';
 
 type Page='display'|'navigation'|'kicad'|'models';
 export function SettingsDialog({onClose,theme,onSetTheme,navigation,onSetNavigation,sourcePath,
-  autoSync,onSetAutoSync,onLocateSource,onSyncKiCad,onCacheCleared,initialPage='navigation'}:{
+  autoSync,onSetAutoSync,onLocateSource,onSyncKiCad,onCacheCleared,initialPage='display'}:{
   onClose:()=>void;theme:ThemePreference;onSetTheme:(value:ThemePreference)=>void;
   navigation:NavigationPreference;
   onSetNavigation:(value:NavigationPreference)=>void;
