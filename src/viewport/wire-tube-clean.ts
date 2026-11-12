@@ -19,7 +19,7 @@ function ranges(wire:WirePath){
       if(span.exposed)continue;
       const a=wire.points[span.segmentIndex],b=wire.points[span.segmentIndex+1];
       const length=lengths[span.segmentIndex],offset=offsets[span.segmentIndex];
-      const fraction=(p:number[])=>length<1e-7?0:Math.max(0,Math.min(1,
+      const fraction=(p:readonly number[])=>length<1e-7?0:Math.max(0,Math.min(1,
         ((p[0]-a[0])*(b[0]-a[0])+(p[1]-a[1])*(b[1]-a[1])+
           (p[2]-a[2])*(b[2]-a[2]))/(length*length)));
       const start=offset+length*fraction(span.start);
