@@ -33,6 +33,7 @@ export function roundedWireCurve(points:readonly Vec3[]):THREE.CurvePath<THREE.V
 export interface TubeLook{
   primary:string;secondary?:string;mismatch?:boolean;
   selectedSegments?:readonly number[];selectedWhole?:boolean;
+  constructionPreview?:boolean;
 }
 /** Single continuous tube. Its colours map onto original segments without
  * changing electrical geometry, stripping intervals or picking positions.
