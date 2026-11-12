@@ -16,7 +16,7 @@ const V=(p:Vec3)=>new THREE.Vector3(...p);
 const tuple=(v:THREE.Vector3):Vec3=>[v.x,v.y,v.z];
 function Pen({point,progress}:{point:Vec3;progress:number}){
   const lifted=progress<.28?1-progress/.28:progress<.82?0:(progress-.82)/.18;
-  return <group position={[point[0],point[1]+1+lifted*5,point[2]]} rotation={[0,0,.16]}>
+  return <group position={[point[0],point[1]+.6+lifted*5,point[2]]} rotation={[0,0,.16]}>
     <mesh position={[0,3.4,0]}><cylinderGeometry args={[.50,.50,5.7,12]}/><meshStandardMaterial color="#24272b" roughness={.65}/></mesh>
     <mesh position={[0,6.4,0]}><cylinderGeometry args={[.53,.53,.4,12]}/><meshStandardMaterial color="#c2c5c6" metalness={.65} roughness={.3}/></mesh>
     <mesh position={[0,.1,0]}><coneGeometry args={[.4,1.35,14]}/><meshStandardMaterial color="#161a1b" roughness={.75}/></mesh>
@@ -90,8 +90,8 @@ function isolatedWire(project:ProjectDocument,step:GuideSubstep,progress:number)
     stripStart,stripEnd};
 }
 
-export function GuideInstructionScene({project,step,stage,boardIndex=0}:{
-  project:ProjectDocument;step?:GuideSubstep;stage:string;boardIndex?:number;
+export function GuideInstructionScene({project,step,stage}:{
+  project:ProjectDocument;step?:GuideSubstep;stage:string;
 }){
   const {elapsed,duration}=useGuidePlayback();
   const progress=duration?Math.min(1,elapsed/duration):1;
@@ -102,7 +102,6 @@ export function GuideInstructionScene({project,step,stage,boardIndex=0}:{
   const net=activeWire?graph.wireNets[activeWire.id]:null;
   const color=net?projectNetColor(project,net):'#353a3d';
   const boards=assemblyBoards(project);
-  const dot=boards[boardIndex]?boardDot(boards[boardIndex]):undefined;
   const target=step?.point;
   const jointBoard=step?.boardId?boards.find(b=>b.id===step.boardId):undefined;
   const solder=stage==='assembly'&&step?.kind==='solder'&&target&&jointBoard;
@@ -123,12 +122,15 @@ export function GuideInstructionScene({project,step,stage,boardIndex=0}:{
           <ringGeometry args={[1.4,1.55,32]}/><meshBasicMaterial color="#c77b34" side={THREE.DoubleSide}/></mesh>
       </group>}
     </group>}
-    {stage.startsWith('reference:')&&dot&&<>
-      <mesh position={[dot[0],dot[1]+.08,dot[2]]} rotation={[-Math.PI/2,0,0]}
-        scale={[.01+placeAt(progress)*.99,.01+placeAt(progress)*.99,1]}>
-        <circleGeometry args={[.55,32]}/><meshBasicMaterial color="#101315" side={THREE.DoubleSide}/></mesh>
-      <Pen point={dot} progress={progress}/>
-    </>}
+    {!preparing&&stage!=='terms'&&boards.map((board,i)=>{
+      const dot=boardDot(board),marking=stage==='reference:'+i;
+      const size=marking?.01+placeAt(progress)*.99:1;
+      return <group key={board.id}>
+        <mesh position={[dot[0],dot[1]+.08,dot[2]]} rotation={[-Math.PI/2,0,0]} scale={[size,size,1]}>
+          <circleGeometry args={[.55,32]}/><meshBasicMaterial color="#101315" side={THREE.DoubleSide}/></mesh>
+        {marking&&<Pen point={dot} progress={progress}/>}
+      </group>;
+    })}
     {solder&&<>
       <mesh position={[target[0],solderSurface+(step!.targetFace==='bottom'?-0.035:0.035),target[2]]}
         rotation={[-Math.PI/2,0,0]}>
