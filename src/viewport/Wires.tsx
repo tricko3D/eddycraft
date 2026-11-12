@@ -380,6 +380,7 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
   const selectedSegment=useEditor(s=>s.selectedWireSegmentIndex);
   const selectedSegments=useEditor(s=>s.selectedWireSegmentIndices);
   const selectedWhole=useEditor(s=>s.selectedWholeWire);
+  const bulkHighlighted=useEditor(s=>!s.selectedWireId&&s.selectedWireIds.includes(wire.id));
   const selectedVertices=useEditor(s=>s.selectedWireVertexIndices);
   const tool=useEditor(s=>s.tool);
   const cutMode=useEditor(s=>s.wireCutMode);
@@ -411,7 +412,7 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
       {!wire.solderBridgeStart&&<ContinuousWireBody wire={wire}
         primary={color} secondary={netId?project.netSecondaryColors?.[netId]:undefined}
         selected={selected} selectedSegments={selectedSegments}
-        selectedWhole={selectedWhole} mismatch={mismatch}
+        selectedWhole={selectedWhole||bulkHighlighted} mismatch={mismatch}
         displayStyle={displayStyle} traced={traced}/>}
       {conductorSpans(wire).map(span=>({
         ...span,from:span.start,to:span.end,
@@ -778,6 +779,10 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
   const redundant=useMemo(()=>redundantWireVertices(project),[project]);
   const activeId = useEditor((state) => state.activeWireId);
   const selectedId = useEditor((state) => state.selectedWireId);
+  const groupSelectedIds=useEditor(state=>state.selectedWireIds);
+  const groupSelectionActive=useEditor(state=>
+    !state.selectedComponentIds.length&&!state.selectedNetId&&!state.selectedHole&&
+    !state.boardSelectionActive&&!state.assemblySelected);
   const active = wires.find(wire => wire.id === activeId);
   const selectedSegmentIndex=useEditor(state=>state.selectedWireSegmentIndex);
   const selectedSegmentIndices=useEditor(state=>state.selectedWireSegmentIndices);
@@ -875,7 +880,8 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
         const renderWire = preview?.id === wire.id ? preview : wire;
         return <WireMesh key={wire.id} wire={renderWire} project={project}
           originalWire={preview?.id === wire.id ? wire : undefined}
-          selected={wire.id === selectedId} editing={editing}
+          selected={wire.id === selectedId||
+            (groupSelectionActive&&groupSelectedIds.includes(wire.id))} editing={editing}
           previewVertexIndices={preview?.id===wire.id
             ?livePreviewVertices??undefined:undefined}
           netId={electrical.wireNets[wire.id]??null}

@@ -8,6 +8,8 @@ export interface CommandContext {
   history:number;
   future:number;
   selectedWireId:string|null;
+  selectedWireIds?:readonly string[];
+  wireCount?:number;
   activeWireId:string|null;
   selectedComponentId:string|null;
   placedComponent:boolean;
@@ -23,9 +25,9 @@ export interface CommandContext {
  * than from any unlocked member. The projection is pure and testable. */
 export interface CommandStateSnapshot {
   history:readonly unknown[];future:readonly unknown[];
-  selectedWireId:string|null;activeWireId:string|null;
+  selectedWireId:string|null;selectedWireIds?:readonly string[];activeWireId:string|null;
   selectedComponentId:string|null;selectedComponentIds:readonly string[];
-  document:Pick<ProjectDocument,'placements'|'kicad'>;
+  document:Pick<ProjectDocument,'placements'|'kicad'>&Partial<Pick<ProjectDocument,'wires'>>;
   editSession:{kind:'move'|'wire'|'board-join';undoHistory?:readonly unknown[];redoHistory?:readonly unknown[]}|null;
   placementGesture:unknown|null;wireHandleDragging:boolean;
 }
@@ -37,7 +39,8 @@ export function commandContextFromState(state:CommandStateSnapshot):CommandConte
   return {
     history:state.editSession?(state.editSession.undoHistory?.length??0):state.history.length,
     future:state.editSession?(state.editSession.redoHistory?.length??0):state.future.length,
-    selectedWireId:state.selectedWireId,activeWireId:state.activeWireId,
+    selectedWireId:state.selectedWireId,selectedWireIds:state.selectedWireIds,
+    wireCount:state.document.wires?.length??0,activeWireId:state.activeWireId,
     selectedComponentId:state.selectedComponentId,
     placedComponent:chosen.some(p=>!p.locked),
     lockedPlacement:chosen.length>0&&chosen.every(p=>Boolean(p.locked)),
@@ -60,6 +63,7 @@ export function commandAvailable(id:string|undefined,c:CommandContext):boolean {
     'unplace-component':'unplace',
     'place-all':'place-all',
     'select-all-components':'select-components',
+    'select-all-wires':'select-wire',
     'undo':'undo','redo':'redo',
     'delete-wire':'delete-wire','finish-wire':'accept',
     'board-library':'modify-board',
@@ -73,7 +77,8 @@ export function commandAvailable(id:string|undefined,c:CommandContext):boolean {
   switch(id) {
     case 'undo':return c.history>0;
     case 'redo':return c.future>0;
-    case 'delete-wire':return Boolean(c.selectedWireId);
+    case 'delete-wire':return Boolean(c.selectedWireId||c.selectedWireIds?.length);
+    case 'select-all-wires':return Boolean(c.wireCount)&&!c.activeWireId;
     case 'finish-wire':return mode==='wire-edit';
     // Pliers also switches safely from an unfinished tip to cutting.
     case 'delete-wire-tool':case 'cut-wire':case 'pencil-wire':case 'strip-wire':case 'bridge-wire':
