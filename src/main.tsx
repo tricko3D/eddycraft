@@ -5,7 +5,9 @@ import { installAppErrorReporting } from './app/app-logging';
 import { installNativeContextMenuGuard } from './app/native-context-menu';
 import { installDevtoolsShortcut } from './app/devtools-shortcut';
 import './styles.css';
+import {initializeTheme} from './app/theme-preferences';
 
+initializeTheme();
 installAppErrorReporting();
 const disposeInspectorShortcut=installDevtoolsShortcut();
 const disposeContextMenuGuard=installNativeContextMenuGuard();

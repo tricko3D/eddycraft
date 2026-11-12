@@ -10,19 +10,19 @@
     font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
     user-select:none;-webkit-user-select:none}
   .circuit{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:.63}
-  .circuit path{fill:none;stroke:#bad3eb;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
-  .circuit circle{fill:#fff;stroke:#8db5dd;stroke-width:1.4}
+  .circuit path{fill:none;stroke:#b0d8c4;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+  .circuit circle{fill:#fff;stroke:#78b69e;stroke-width:1.4}
   .circuit path.orange{stroke:#f0c8a1}
   main{position:relative;z-index:2;display:flex;align-items:center;flex-direction:column}
   .logo{height:64px;width:64px;display:grid;place-items:center;border-radius:14px;
-    color:#2868b3;background:#e6f1fd;border:1px solid #c3dcf6;
-    box-shadow:0 7px 24px #255d9b13}
-  .logo svg{width:35px;height:35px}
+    color:#078459;background:#e4f3ed;border:1px solid #a6d9bd;
+    box-shadow:0 7px 24px #004a361a}
+  .logo img{width:64px;height:64px;display:block;border-radius:14px}
   h1{margin:13px 0 3px;font-size:27px;letter-spacing:-.7px;font-weight:730}
   .subtitle{font-size:10px;letter-spacing:1.8px;text-transform:uppercase;color:#8a9aab;margin:0 0 30px}
   .track{width:210px;height:4px;border-radius:4px;overflow:hidden;background:#e5edf5}
   .track:after{content:'';display:block;height:100%;width:30%;border-radius:4px;
-    background:linear-gradient(90deg,#6ea6dd,#3677bc);animation:scan 1.5s ease-in-out infinite}
+    background:linear-gradient(90deg,#40b78a,#056b4b);animation:scan 1.5s ease-in-out infinite}
   .status{height:19px;margin-top:13px;color:#607b99;font-size:11.5px;font-weight:550}
   @keyframes scan{from{transform:translateX(-110%)}to{transform:translateX(340%)}}
   @media(prefers-reduced-motion:reduce){.track:after{animation:none;width:100%}}
@@ -45,11 +45,8 @@
 </svg>
 <main aria-label="Protobo is loading">
   <div class="logo">
-    <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-      <rect x="10" y="10" width="28" height="28" rx="4"/>
-      <path d="M18 10V4M30 10V4M18 44V38M30 44V38M10 18H4M10 30H4M44 18H38M44 30H38"/>
-      <circle cx="18" cy="19" r="3"/><circle cx="30" cy="29" r="3"/><path d="M21 19h5v10h1"/>
-    </svg>
+    <img src="protobo-icon.svg" alt="" aria-hidden="true">
+
   </div>
   <h1>Protobo</h1><div class="subtitle">Perfboard design studio</div>
   <div class="track" aria-hidden="true"></div>

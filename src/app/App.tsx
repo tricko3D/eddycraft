@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {requestSafeClose} from './window-close';
+import {applyThemePreference,currentSystemThemeIsDark,loadThemePreference,saveThemePreference,type ThemePreference} from './theme-preferences';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { message, open, save } from '@tauri-apps/plugin-dialog';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -334,7 +335,7 @@ async function confirmReplacingModifiedDocument(): Promise<boolean> {
 function Brand() {
   return (
     <div className="brand">
-      <div className="brand-icon" aria-hidden="true"><CircuitBoard size={20} strokeWidth={1.8} /></div>
+      <div className="brand-icon" aria-hidden="true"><img src="/protobo-icon.svg" alt="" /></div>
       <span>Protobo</span>
       <span className="brand-version">0.1</span>
     </div>
@@ -1605,7 +1606,20 @@ export function App() {
   },[saveMergeReview]);
   const [schematicFocus, setSchematicFocus] = useState<SchematicFocusRequest | null>(null);
   const [modelSettingsOpen, setModelSettingsOpen] = useState(false);
-  const [settingsInitialPage,setSettingsInitialPage]=useState<'navigation'|'kicad'|'models'>('navigation');
+  const [settingsInitialPage,setSettingsInitialPage]=useState<'display'|'navigation'|'kicad'|'models'>('navigation');
+  const [themePreference,setThemePreference]=useState<ThemePreference>(loadThemePreference);
+  useEffect(()=>{
+    const media=window.matchMedia('(prefers-color-scheme: dark)');
+    const sync=()=>applyThemePreference(themePreference,media.matches);
+    sync();
+    media.addEventListener('change',sync);
+    saveThemePreference(themePreference);
+    return ()=>media.removeEventListener('change',sync);
+  },[themePreference]);
+  const changeTheme=(next:ThemePreference)=>{
+    applyThemePreference(next,currentSystemThemeIsDark());
+    setThemePreference(next);
+  };
   const [autoSyncKiCad,setAutoSyncKiCad]=useState(loadKiCadAutoSync);
   useEffect(()=>saveKiCadAutoSync(autoSyncKiCad),[autoSyncKiCad]);
   const [appLogOpen, setAppLogOpen] = useState(false);
@@ -3068,6 +3082,7 @@ export function App() {
       {modelSettingsOpen && <SettingsDialog
         initialPage={settingsInitialPage}
         onClose={()=>setModelSettingsOpen(false)}
+        theme={themePreference} onSetTheme={changeTheme}
         navigation={navigationPreference} onSetNavigation={setNavigationPreference}
         sourcePath={kicad?.sourcePath??null} autoSync={autoSyncKiCad}
         onSetAutoSync={setAutoSyncKiCad} onLocateSource={()=>void locateKiCadSource()}
@@ -3125,8 +3140,7 @@ export function App() {
           aria-label="About Protobo">
           <button type="button" className="tiny-icon" title="Close"
             onClick={()=>setAboutOpen(false)}><X size={18}/></button>
-          <CircuitBoard size={35}/>
-          <h2>Protobo</h2>
+          <img className="about-brand" src="/protobo-logo.svg" alt="Protobo" />
           <p>Version 0.1.0</p>
           <small>3D-first perfboard design</small>
         </section>
