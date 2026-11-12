@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import {CircuitBoard,MousePointer2,Box,X,FolderOpen,RefreshCcw,Monitor,Sun,Moon} from 'lucide-react';
+import {CircuitBoard,MousePointer2,Box,X,FolderOpen,RefreshCcw,Monitor} from 'lucide-react';
 import {KiCadAssetSetup} from './KiCadAssetSetup';
 import type {NavigationPreference} from './navigation-input';
 import type {ThemePreference} from './theme-preferences';
@@ -33,21 +33,29 @@ export function SettingsDialog({onClose,theme,onSetTheme,navigation,onSetNavigat
               {names[item]}</button>)}
         </nav>
         <div className="settings-main">
-          {page==='display'&&<section className="settings-section">
-            <h3>Display</h3>
-            <p className="settings-description">Choose how Protobo looks. System tracks your device appearance automatically.</p>
+          {page==='display'&&<section className="settings-section settings-display">
+            <h3>Appearance</h3>
+            <p className="settings-description">Choose the interface that works best for your workspace.</p>
             <div className="theme-options" role="radiogroup" aria-label="Appearance">
-              {(['system','light','dark'] as const).map(value=><label key={value}
-                className={theme===value?'theme-option active':'theme-option'}>
-                <input type="radio" name="appearance-theme" value={value}
-                  checked={theme===value} onChange={()=>onSetTheme(value)}/>
-                <span className="theme-option-icon">{value==='system'?<Monitor size={21}/>:
-                  value==='light'?<Sun size={21}/>:<Moon size={21}/>}</span>
-                <span className="theme-option-label">{value==='system'?'System':
-                  value==='light'?'Light':'Dark'}</span>
+              {([
+                {value:'system',label:'System',detail:'Match your device appearance'},
+                {value:'light',label:'Light',detail:'Light panels and workspace'},
+                {value:'dark',label:'Dark',detail:'Graphite panels and workspace'},
+              ] as const).map(option=><label key={option.value}
+                className={theme===option.value?'theme-option active':'theme-option'}>
+                <span className={`theme-option-preview is-${option.value}`} aria-hidden="true">
+                  <span className="theme-preview-sidebar"/>
+                  <span className="theme-preview-workspace"><i/><i/><i/><i/></span>
+                </span>
+                <span className="theme-option-label">
+                  <strong>{option.label}</strong>
+                  <small>{option.detail}</small>
+                </span>
+                <input type="radio" name="appearance-theme" value={option.value}
+                  checked={theme===option.value} onChange={()=>onSetTheme(option.value)}/>
               </label>)}
             </div>
-            <p className="settings-description">This preference applies to the editor and is saved on this device, independently of your projects.</p>
+            <p className="settings-description">Updates the editor and 3D viewport immediately. Your choice is saved on this device.</p>
           </section>}
           {page==='navigation'&&<section className="settings-section">
             <h3>Navigation</h3>
