@@ -94,7 +94,7 @@ export function buildWireTubeGeometry(wire:WirePath,look:TubeLook):THREE.TubeGeo
     }
   }
   geometry.setAttribute('color',new THREE.BufferAttribute(rgb,3));
-  positions.needsUpdate=true;
+  // Newly created geometry uploads all modified positions on first render.
   geometry.computeVertexNormals();
   return geometry;
 }
