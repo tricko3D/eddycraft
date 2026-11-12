@@ -44,11 +44,12 @@ fn show_main_window(app: tauri::AppHandle) -> Result<(), String> {
     use tauri::Manager;
     let main=app.get_webview_window("main")
         .ok_or_else(|| "Main window is unavailable".to_string())?;
+    main.show().map_err(|error|error.to_string())?;
+    main.set_focus().map_err(|error|error.to_string())?;
     if let Some(splash)=app.get_webview_window("splashscreen") {
         let _=splash.close();
     }
-    main.show().map_err(|error|error.to_string())?;
-    main.set_focus().map_err(|error|error.to_string())
+    Ok(())
 }
 
 #[tauri::command]
@@ -67,6 +68,51 @@ fn open_proto_devtools(app: tauri::AppHandle) -> Result<(), String> {
 }
 
 
+/// Update the native macOS File > Open Recent submenu from the local project history.
+/// The actual file paths remain in the frontend; menu entries use only indices.
+#[tauri::command]
+fn set_macos_recent_menu(app: tauri::AppHandle, names: Vec<String>) -> Result<(), String> {
+    #[cfg(target_os="macos")]
+    {
+        use tauri::Manager;
+        use tauri::menu::{MenuItem, MenuItemKind};
+        let menu=app.menu().ok_or("No application menu is installed")?;
+        let file=menu.get("file-menu")
+            .and_then(|item|match item {
+                MenuItemKind::Submenu(submenu)=>Some(submenu),
+                _=>None,
+            }).ok_or("File menu is unavailable")?;
+        let recent=file.get("recent-menu")
+            .and_then(|item|match item {
+                MenuItemKind::Submenu(submenu)=>Some(submenu),
+                _=>None,
+            }).ok_or("Open Recent submenu is unavailable")?;
+        for _ in 0..recent.items().map_err(|error|error.to_string())?.len() {
+            recent.remove_at(0).map_err(|error|error.to_string())?;
+        }
+        for (index,name) in names.iter().take(5).enumerate() {
+            let item=MenuItem::with_id(&app,format!("recent-item-{index}"),
+                name.chars().take(90).collect::<String>(),true,None::<&str>)
+                .map_err(|error|error.to_string())?;
+            recent.append(&item).map_err(|error|error.to_string())?;
+        }
+        if !names.is_empty() {
+            let divider=tauri::menu::PredefinedMenuItem::separator(&app)
+                .map_err(|error|error.to_string())?;
+            recent.append(&divider).map_err(|error|error.to_string())?;
+        }
+        let more=MenuItem::with_id(&app,"recent-more","See More…",true,None::<&str>)
+            .map_err(|error|error.to_string())?;
+        recent.append(&more).map_err(|error|error.to_string())?;
+        return Ok(());
+    }
+    #[cfg(not(target_os="macos"))]
+    {
+        let _=(app,names);
+        Ok(())
+    }
+}
+
 #[cfg(target_os="macos")]
 fn install_macos_menu(app:&mut tauri::App)->tauri::Result<()>{
     use tauri::menu::{MenuBuilder,SubmenuBuilder,MenuItem};
@@ -83,9 +129,12 @@ fn install_macos_menu(app:&mut tauri::App)->tauri::Result<()>{
     let open_item=MenuItem::with_id(app,"open","Open…",true,Some("Cmd+O"))?;
     let save_item=MenuItem::with_id(app,"save","Save",true,Some("Cmd+S"))?;
     let save_as_item=MenuItem::with_id(app,"save-as","Save As…",true,Some("Cmd+Shift+S"))?;
-    let file=SubmenuBuilder::new(app,"File")
+    let recent=SubmenuBuilder::with_id(app,"recent-menu","Open Recent")
+        .text("recent-more","See More…")
+        .build()?;
+    let file=SubmenuBuilder::with_id(app,"file-menu","File")
         .item(&new_item).item(&open_item)
-        .text("open-recent","Open Recent…")
+        .item(&recent)
         .separator().item(&save_item).item(&save_as_item)
         .separator().text("refresh-kicad","Sync KiCad")
         .text("resolve-footprints","Resolve Missing Footprints…")
@@ -150,10 +199,10 @@ pub fn run() {
                     std::thread::sleep(std::time::Duration::from_secs(12));
                     if let Some(main)=fallback.get_webview_window("main") {
                         if let Ok(false)=main.is_visible() {
+                            let _=main.show();
                             if let Some(splash)=fallback.get_webview_window("splashscreen") {
                                 let _=splash.close();
                             }
-                            let _=main.show();
                         }
                     }
                 });
@@ -166,6 +215,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             app_health,
             show_main_window,
+            set_macos_recent_menu,
             routing::run_autorouter,
             routing::cancel_autorouter,
             routing::routing_cache_save,
