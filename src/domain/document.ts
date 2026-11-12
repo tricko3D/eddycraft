@@ -191,8 +191,6 @@ export interface ProjectDocument {
   junctions?: ElectricalJunction[];
   /** Per-assembly net display colours, independent of the read-only KiCad source. */
   netColors?: Record<string,string>;
-  /** Secondary longitudinal stripe on insulated wires, by net. */
-  netSecondaryColors?: Record<string,string>;
   /** Prevent inadvertent colour changes on this net. */
   netColorLocks?: Record<string,boolean>;
   /** Optional for existing 0.1 projects saved before physical placement. */
@@ -338,11 +336,6 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
      Array.isArray(candidate.netColors)||
      !Object.values(candidate.netColors).every(color=>
        typeof color==='string' && /^#[0-9a-f]{6}$/i.test(color))))return false;
-  if(candidate.netSecondaryColors!==undefined &&
-    (!candidate.netSecondaryColors||typeof candidate.netSecondaryColors!=='object'||
-     Array.isArray(candidate.netSecondaryColors)||
-     !Object.values(candidate.netSecondaryColors).every(color=>
-       typeof color==='string'&&/^#[0-9a-f]{6}$/i.test(color))))return false;
   if(candidate.netColorLocks!==undefined &&
     (!candidate.netColorLocks||typeof candidate.netColorLocks!=='object'||
      Array.isArray(candidate.netColorLocks)||

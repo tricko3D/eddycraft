@@ -102,7 +102,6 @@ interface EditorState {
   selectedNetId: string | null;
   selectNet: (id:string)=>void;
   setNetColor:(netId:string,color:string|null)=>boolean;
-  setNetSecondaryColor:(netId:string,color:string|null)=>boolean;
   setNetColorLocked:(netId:string,locked:boolean)=>boolean;
   pinLocator:{componentId:string;padNumber:string;revision:number}|null;
   locatePin:(componentId:string,padNumber:string)=>void;
@@ -878,30 +877,12 @@ export const useEditor = create<EditorState>((set, get) => ({
       netColorLocks:Object.keys(nextLocks).length?nextLocks:undefined}),notice:null});
     return true;
   },
-  setNetSecondaryColor:(netId,color)=>{
-    const state=get();
-    if(!isRoutableKiCadNet(netId)||
-      !state.document.kicad?.components.some(c=>Object.values(c.pins).includes(netId))||
-      (color!==null&&!/^#[0-9a-f]{6}$/i.test(color)))return false;
-    const next={...state.document.netSecondaryColors};
-    if(color===null)delete next[netId];
-    else {
-      const owner=reservedColourOwner(state.document,color,netId);
-      if(owner){set({notice:'Colour reserved for '+owner+'. Unlock it there first.'});return false;}
-      next[netId]=color.toLowerCase();
-    }
-    if(JSON.stringify(next)===JSON.stringify(state.document.netSecondaryColors??{}))return true;
-    set({...pushDocument(state,{...state.document,
-      netSecondaryColors:Object.keys(next).length?next:undefined}),notice:null});
-    return true;
-  },
   setNetColorLocked:(netId,locked)=>{
     const state=get();
     if(!isRoutableKiCadNet(netId))return false;
     const next={...state.document.netColorLocks};
     const colour=state.document.netColors?.[netId]??electricalNetColor(netId);
     const colors={...state.document.netColors};
-    const secondaries={...state.document.netSecondaryColors};
     let released=0;
     if(locked){
       const owner=reservedColourOwner(state.document,colour,netId);
@@ -914,18 +895,12 @@ export const useEditor = create<EditorState>((set, get) => ({
           delete colors[id];released++;
         }
       }
-      for(const [id,value] of Object.entries(secondaries)){
-        if(id!==netId&&value?.toLowerCase()===colour.toLowerCase()){
-          delete secondaries[id];released++;
-        }
-      }
     }else delete next[netId];
     if(JSON.stringify(next)===JSON.stringify(state.document.netColorLocks??{})&&
       JSON.stringify(colors)===JSON.stringify(state.document.netColors??{}))return true;
     set({...pushDocument(state,{...state.document,
       netColorLocks:Object.keys(next).length?next:undefined,
-      netColors:Object.keys(colors).length?colors:undefined,
-      netSecondaryColors:Object.keys(secondaries).length?secondaries:undefined}),
+      netColors:Object.keys(colors).length?colors:undefined}),
       notice:released?'Colour reserved. '+released+' conflicting assignment(s) reset.':null});
     return true;
   },
