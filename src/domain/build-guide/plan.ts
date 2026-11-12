@@ -221,9 +221,14 @@ export function makeGuide(p:ProjectDocument,state:BuildGuideState,obstacles:read
     for(const w of ws){const n=p.wires.indexOf(w)+1,prefix=`wire:${w.id}`,prep=prepareWire(w,state.allowances[w.id]),ref={...refs([], [w.id]),boardId:w.start.boardId,point:w.points[0]};
       if(w.solderBridgeStart&&w.points.length===2)continue;
       steps.push(sub(`${prefix}:cut`,`Cut wire ${n}: ${mm(prep.cutMm)} mm`,`Take the wire shown in the colour swatch and cut it to ${mm(prep.cutMm)} mm. This includes joining length at both ends; trim excess after fitting. Prepare this wire before moving to the next.`, 'cut',ref));
-      steps.push(sub(`${prefix}:strip`,`Strip and mark wire ${n}`,w.construction==='bareWire'?'Bare conductor: no insulation to remove. Mark the start end with a Sharpie.':`Strip ${mm(prep.startStripMm)} mm at the marked end and ${mm(prep.endStripMm)} mm at the other end. Exposed intervals measured from the marked end: ${prep.exposed.map(i=>`${mm(i.fromMm)}–${mm(i.toMm)} mm`).join(', ')||'none specified'}. Mark the start end with a Sharpie.`, 'strip',ref,[`${prefix}:cut`]));
+      if(w.construction!=='bareWire')steps.push(sub(`${prefix}:strip`,`Strip wire ${n}`,
+        `Remove ${mm(prep.startStripMm)} mm of insulation from one end and ${mm(prep.endStripMm)} mm from the other. Exposed intervals: ${prep.exposed.map(i=>`${mm(i.fromMm)}–${mm(i.toMm)} mm`).join(', ')||'none specified'}.`,
+        'strip',ref,[`${prefix}:cut`]));
+      steps.push(sub(`${prefix}:mark`,`Mark one end of wire ${n}`,
+        'Use a Sharpie to colour one end of this wire. This is your marked starting end, used for every bend measurement and for identifying which end goes into each hole.',
+        'mark',ref,[w.construction==='bareWire'?`${prefix}:cut`:`${prefix}:strip`]));
       prep.bends.forEach((bend,i)=>steps.push(sub(`${prefix}:bend:${i}`,`Wire ${n}, bend ${i+1}: ${mm(bend.angleDeg)}°`,
-        `At ${mm(bend.atMm)} mm from the marked end; preceding model segment ${mm(bend.segmentMm)} mm. Follow the numbered 3D path and outgoing arrow. CAD direction X ${mm(bend.direction[0])}, Y ${mm(bend.direction[2])}, Z ${mm(bend.direction[1])}. Keep the marked end and board reference in view when changing bending plane.`, 'bend',{...ref,point:bend.point,bendIndex:i},[i?`${prefix}:bend:${i-1}`:`${prefix}:strip`])));
+        `At ${mm(bend.atMm)} mm from the marked end; preceding model segment ${mm(bend.segmentMm)} mm. Follow the numbered 3D path and outgoing arrow. CAD direction X ${mm(bend.direction[0])}, Y ${mm(bend.direction[2])}, Z ${mm(bend.direction[1])}. Keep the marked end and board reference in view when changing bending plane.`, 'bend',{...ref,point:bend.point,bendIndex:i},[i?`${prefix}:bend:${i-1}`:`${prefix}:mark`])));
     }
     const ready=steps.map(s=>s.id);
     for(const j of joints.filter(j=>j.wireIds.some(id=>ids.includes(id))))for(const face of ['top','bottom'] as const){const ends=j.ends.filter(e=>ids.includes(e.wireId)&&e.face===face&&!p.wires.some(w=>w.id===e.wireId&&w.solderBridgeStart&&w.points.length===2));if(ends.length<2)continue;

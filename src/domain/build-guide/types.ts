@@ -29,7 +29,7 @@ export interface GuideQuestion extends GuideReference {
 }
 export interface GuideSubstep extends GuideReference {
   id:string; title:string; detail:string; requires:string[];
-  kind:'reference'|'place'|'cut'|'strip'|'bend'|'twist'|'insert'|'flip'|'solder'|'inspect';
+  kind:'reference'|'place'|'cut'|'strip'|'mark'|'bend'|'twist'|'insert'|'flip'|'solder'|'inspect';
   bendIndex?:number;
 }
 export interface GuideSlide {id:string; title:string; phase:string; substeps:GuideSubstep[]}
