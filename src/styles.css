@@ -14,6 +14,8 @@
   --muted: light-dark(#64766c, #c6bfb5);
   --faint: light-dark(#87978c, #a29b92);
   --accent: light-dark(#087851, #88ae92);
+  --accent-ink: light-dark(#087851, #a6d2b0);
+  --accent-ink-hover: light-dark(#06663f, #b8e2c1);
   --accent-soft: light-dark(#e5f4ec, #48453f);
   --accent-border: light-dark(#a1d2b7, #6e947b);
   --mono: "JetBrains Mono", "IBM Plex Mono", "Cascadia Code", "Consolas", monospace;
@@ -2170,4 +2172,100 @@ button.component-lock-icon:focus-visible {outline:2px solid light-dark(#2fc37b,#
 :root[data-theme="dark"] .header-icon:hover:not(:disabled),
 :root[data-theme="dark"] .tiny-icon:hover:not(:disabled) {
   background:var(--surface-hover);color:var(--text);
+}
+
+/* Dark mode: restore purposeful PCB-green affordances from the light interface.
+   Text uses a lighter green for legibility on warm graphite; buttons with
+   green fills retain warm off-white labels. Backgrounds remain neutral. */
+:root[data-theme="dark"] .command-tool.active,
+:root[data-theme="dark"] .manager-tab.active,
+:root[data-theme="dark"] .document-tab.active,
+:root[data-theme="dark"] .tree-line.selected,
+:root[data-theme="dark"] .ribbon-action.active,
+:root[data-theme="dark"] .settings-navigation button.active {
+  color:var(--accent-ink);
+}
+:root[data-theme="dark"] .command-tool.active svg,
+:root[data-theme="dark"] .manager-tab.active svg,
+:root[data-theme="dark"] .document-tab.active svg,
+:root[data-theme="dark"] .tree-line.selected svg,
+:root[data-theme="dark"] .ribbon-action.active svg,
+:root[data-theme="dark"] .settings-navigation button.active svg {
+  color:var(--accent-ink);
+}
+:root[data-theme="dark"] .theme-option.active .theme-option-label strong {
+  color:var(--accent-ink);
+}
+:root[data-theme="dark"] .cad-menu-trigger:hover,
+:root[data-theme="dark"] .cad-menu-trigger.open,
+:root[data-theme="dark"] .cad-menu-item:hover:not(:disabled),
+:root[data-theme="dark"] .palette-item:hover,
+:root[data-theme="dark"] .panel-edge-tab:hover,
+:root[data-theme="dark"] .property-net-open:hover,
+:root[data-theme="dark"] .document-camera-button:hover,
+:root[data-theme="dark"] .document-camera-button[aria-pressed="true"] {
+  color:var(--accent-ink);
+}
+:root[data-theme="dark"] .cad-menu-item:hover:not(:disabled),
+:root[data-theme="dark"] .palette-item:hover,
+:root[data-theme="dark"] .panel-edge-tab:hover,
+:root[data-theme="dark"] .document-camera-button:hover {
+  background:var(--surface-hover);
+}
+:root[data-theme="dark"] .settings-actions button:not(:disabled),
+:root[data-theme="dark"] .startup-main-actions button:not(:disabled),
+:root[data-theme="dark"] .startup-recent-heading button,
+:root[data-theme="dark"] .startup-recent-list strong,
+:root[data-theme="dark"] .asset-setup-progress-header strong,
+:root[data-theme="dark"] .asset-setup-metrics strong,
+:root[data-theme="dark"] .route-progress-header strong,
+:root[data-theme="dark"] .route-progress-stats,
+:root[data-theme="dark"] .route-result-status.complete {
+  color:var(--accent-ink);
+}
+:root[data-theme="dark"] .settings-actions button:not(:disabled):hover,
+:root[data-theme="dark"] .startup-main-actions button:not(:disabled):hover,
+:root[data-theme="dark"] .startup-recent-heading button:hover {
+  color:var(--accent-ink-hover);
+  border-color:var(--accent-border);
+}
+:root[data-theme="dark"] .startup-main-actions button:not(:disabled):hover {
+  background:var(--surface-hover);
+}
+:root[data-theme="dark"] .primary-action,
+:root[data-theme="dark"] .asset-setup-primary {
+  background:#456e52;
+  border-color:#6d9478;
+  color:#f5f2eb;
+}
+:root[data-theme="dark"] .primary-action:hover:not(:disabled),
+:root[data-theme="dark"] .asset-setup-primary:hover:not(:disabled) {
+  background:#3c674a;
+  border-color:#7ba987;
+  color:#f5f2eb;
+}
+:root[data-theme="dark"] .cad-loading-track > div,
+:root[data-theme="dark"] .asset-setup-progress div {
+  background:var(--accent);
+}
+:root[data-theme="dark"] .route-progress progress,
+:root[data-theme="dark"] .settings-radio input,
+:root[data-theme="dark"] .settings-toggle input,
+:root[data-theme="dark"] .theme-option input {
+  accent-color:var(--accent);
+}
+:root[data-theme="dark"] .cad-toast {
+  border-left-color:var(--accent);
+}
+:root[data-theme="dark"] .panel-bottom-dot,
+:root[data-theme="dark"] .ready-indicator {
+  background:var(--accent);
+}
+
+/* The 3D model setup button has an older important border declaration. */
+:root[data-theme="dark"] .asset-setup-primary {
+  border-color:#6d9478!important;
+}
+:root[data-theme="dark"] .asset-setup-primary:hover:not(:disabled) {
+  border-color:#7ba987!important;
 }
