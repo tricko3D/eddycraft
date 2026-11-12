@@ -82,7 +82,7 @@ export function BuildGuide({navigationInput,onSave}:{navigationInput:NavigationI
     stage==='review:early'?earlyFocus:question??(stage?emptyFocus:step??emptyFocus);
   const isPrep=stage===null&&Boolean(step&&['cut','strip','mark','bend'].includes(step.kind));
   const visibility=isPrep?Object.fromEntries(ASSEMBLY_LAYERS.map(k=>[k,false])) as typeof layers:
-    {...layers,airwires:false};
+    {...layers,board:layers.board&&step?.kind!=='flip',airwires:false};
   const wireNets=useMemo(()=>electricalForProject(project).wireNets,[project.wires,project.placements,project.kicad,project.junctions,project.board,project.boardInstances]);
   const currentWire=step?.wireIds.length===1?project.wires.find(w=>w.id===step.wireIds[0]):undefined;
   const wireColor=currentWire?(wireNets[currentWire.id]?projectNetColor(project,wireNets[currentWire.id]):'#FE7439'):undefined;
@@ -97,7 +97,7 @@ export function BuildGuide({navigationInput,onSave}:{navigationInput:NavigationI
     if(stage==='terms'||stage==='finished')return;
     if(focus.point)setCamera(c=>({...c,focus:[...focus.point!] as [number,number,number],revision:c.revision+1}));
     if(stage===null&&step?.kind==='flip'){
-      setViewSide('solder');setCamera(c=>({preset:'bottom',focus:focus.point?[...focus.point] as [number,number,number]:undefined,revision:c.revision+1}));
+      setViewSide('component');setCamera(c=>({preset:'isometric',focus:focus.point?[...focus.point] as [number,number,number]:undefined,revision:c.revision+1}));
     }else if(stage===null&&step?.kind==='solder'){
       setViewSide('solder');
     }else if(stage===null&&step?.kind==='place'){
@@ -149,7 +149,7 @@ export function BuildGuide({navigationInput,onSave}:{navigationInput:NavigationI
     };
     window.addEventListener('keydown',onKeyDown);
     return ()=>window.removeEventListener('keydown',onKeyDown);
-  },[stage,nextDisabled,stale,guide.activeStepId,guide.answers,guide.completed]);
+  },[previous,next,nextDisabled,stale]);
   const nextLabel=stage==='review:early'||(stage==='review:access'&&!plan.accessFindings.length)?
     'Start physical assembly':stage===null&&currentIndex>=steps.length-1?'Finish guide':'Next';
   const run=async(action:()=>Promise<unknown>,success:string)=>{
@@ -258,7 +258,8 @@ export function BuildGuide({navigationInput,onSave}:{navigationInput:NavigationI
             <div className="guide-eyebrow">PREPARATION · CONSTRUCTION ACCESS</div>
             <h1>Some wires need to go in before their components</h1>
             <p>Protobo found {plan.accessFindings.length} possible access conflicts between wire routes and nearby component bodies. These wires are placed first, while the space above them is still clear. Their shared solder joints will remain unsoldered until all required component pins and wires have been installed.</p>
-            <p>Inspect the highlighted routes and component positions together using the normal viewport controls. The routing order is automatically adjusted for the affected wires, not for every wire in the project.</p>
+            <p>Inspect the affected routes and components using the normal viewport controls. The routing order is adjusted only for these wires.</p>
+            {plan.accessFindings.map(f=><p key={f.id}><strong>{f.title}:</strong> This wire may be difficult to fit after the nearby component has been mounted. Protobo schedules it before that component; leave any shared hole unsoldered until the later joint step.</p>)}
             <p className="guide-note">These checks are conservative. If the real part prevents insertion or soldering even in this order, the design needs a physical adjustment before building.</p>
           </>:stage==='finished'?<>
             <div className="guide-eyebrow">ASSEMBLY COMPLETE</div><h1>Recorded assembly complete</h1>

@@ -261,7 +261,7 @@ export function makeGuide(p:ProjectDocument,state:BuildGuideState,obstacles:read
     const owner=slides[after];if(!owner)continue;
     const flipId=`flip:${owner.id}`;
     if(!owner.substeps.some(s=>s.id===flipId))owner.substeps.push(sub(flipId,'Turn the board over',
-      'Turn the physical board over to reach the solder pads. The reference dot stays on the original component face. Follow the animated rotation, then locate the highlighted hole.', 'flip',j,requires));
+      'Turn the physical board over to reach the solder pads. The reference dot stays on the original component face. Watch the 3D board rotate, then locate the highlighted hole.', 'flip',j,requires));
     owner.substeps.push(sub(`solder:${j.key}`,`Solder C${j.column+1}, R${j.row+1}`,
       `All ${j.wireIds.length} wires and ${j.pins.length} component pins must be inserted first. Check the highlighted hole on both faces. ${j.pins.map(pin=>`${p.kicad?.components.find(c=>c.id===pin.componentId)?.reference??pin.componentId} pin ${pin.pin}`).join(', ')}. Solder this joint and inspect for unintended bridges.`,
       'solder',j,[...requires,flipId]));
