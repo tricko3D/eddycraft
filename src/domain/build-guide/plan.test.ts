@@ -24,7 +24,7 @@ describe('build guide assembly dependencies',()=>{
   it('schedules inaccessible wires before parts without declaring their shared joints ready',()=>{
     const p=guideFixture();p.placements![0].side='bottom';
     const state=newGuide(p),initial=makeGuide(p,state);
-    const q=initial.questions.find(q=>q.kind==='access')!;expect(q).toBeDefined();state.answers[q.id]='no';
+    expect(initial.questions).toHaveLength(2);state.answers['review:early']='yes';
     const plan=makeGuide(p,state),steps=plan.slides.flatMap(s=>s.substeps);
     expect(steps.findIndex(s=>s.kind==='insert')).toBeLessThan(steps.findIndex(s=>s.kind==='place'));
     expect(steps.findIndex(s=>s.id==='solder:board-primary:2:2')).toBeGreaterThan(steps.findIndex(s=>s.kind==='place'));
@@ -35,12 +35,15 @@ describe('build guide assembly dependencies',()=>{
     const later=makeGuide(p,state,[{componentId:'part-a',min:[-100,-100,-100],max:[100,100,100]}]);
     expect(later.questions).toEqual(review);
   });
-  it('does not hide unresolved solder access, shared-hole fit or unknown tail lengths',()=>{
-    const p=guideFixture();p.placements![0].side='bottom';const state=newGuide(p),plan=makeGuide(p,state);
-    const q=plan.questions.find(q=>q.kind==='solder-access')!;state.answers[q.id]='no';
+  it('uses two broad reviews instead of individual confirmations or measurement forms',()=>{
+    const p=guideFixture(),state=newGuide(p),plan=makeGuide(p,state);
+    expect(plan.questions.map(q=>q.id)).toEqual(['review:orientation','review:access']);
+    expect(plan.questions[1].wireIds.length).toBeGreaterThan(0);
+    expect(plan.blockers.some(b=>b.includes('strip lengths'))).toBe(false);
+    state.answers['review:orientation']='yes';state.answers['review:access']='yes';
+    expect(makeGuide(p,state).blockers.filter(b=>b.includes('Check')||b.includes('Double-check'))).toEqual([]);
+    state.answers['review:access']='no';
     expect(makeGuide(p,state).blockers.some(b=>b.startsWith('Revise the design:'))).toBe(true);
-    expect(plan.questions.some(q=>q.kind==='fit')).toBe(true);
-    expect(plan.blockers.some(b=>b.includes('strip lengths'))).toBe(true);
   });
   it('treats opposite-face ends as one hole but never twists them across the substrate',()=>{
     const p=guideFixture();p.wires[1].start.face='top';
@@ -67,8 +70,8 @@ describe('physical measurements and references',()=>{
     expect(prep.pathMm).toBe(30);expect(prep.cutMm).toBe(35);expect(prep.startStripMm).toBe(5);expect(prep.endStripMm).toBe(4);
     expect(prep.bends[0]).toMatchObject({atMm:12,segmentMm:10,angleDeg:90,direction:[0,0,1]});
   });
-  it('does not mistake display-only end stripping for a physical specification',()=>{
-    const w=guideFixture().wires[0];w.exposedIntervals=[];expect(prepareWire(w).startStripMm).toBe(0);
+  it('provides standard preparation without asking for allowance inputs',()=>{
+    const w=guideFixture().wires[0];w.exposedIntervals=[];const prep=prepareWire(w);expect(prep.startStripMm).toBe(5);expect(prep.cutMm).toBe(prep.pathMm+6);
   });
   it('preserves bare conductor tails as exposed',()=>{
     const w=guideFixture().wires[0];w.construction='bareWire';const prep=prepareWire(w,{startMm:2,endMm:3,stripStartMm:0,stripEndMm:0});
