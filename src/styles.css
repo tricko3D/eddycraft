@@ -1868,3 +1868,62 @@ button.component-lock-icon:focus-visible {outline:2px solid #3478e8;outline-offs
 .route-confirm-actions button.route-delete-all:focus-visible{
   outline:2px solid #d85d61;outline-offset:2px;
 }
+
+
+/* Build Guide is a mode of the native CAD workspace, not another application shell.
+   Reuse the original resizable browser, document tabs, 3D canvas, toolbar and inspector. */
+.guide-browser { flex:1; min-height:0; overflow-y:auto; background:var(--surface); scrollbar-width:thin; }
+.guide-browser-heading { position:sticky;top:0;z-index:1;background:var(--surface-alt);
+  padding:12px 13px;border-bottom:1px solid var(--edge);font-size:10px;
+  font-weight:700;letter-spacing:.1em;color:var(--muted); }
+.guide-browser-item { width:100%; min-height:48px; display:flex;align-items:flex-start;gap:8px;text-align:left;
+  border:0;border-bottom:1px solid var(--edge-soft);padding:11px 12px;background:transparent;cursor:pointer;color:var(--text); }
+.guide-browser-item:hover {background:var(--surface-hover);}
+.guide-browser-item.selected{background:var(--blue-soft);box-shadow:inset 3px 0 0 var(--blue);}
+.guide-browser-item:disabled{opacity:.55;cursor:default;}
+.guide-browser-item>span:first-child:not(.guide-browser-number){font-weight:650;}
+.guide-browser-number{color:var(--muted);font-size:11px;min-width:22px;font-variant-numeric:tabular-nums;}
+.guide-browser-text{font-size:11px;line-height:1.45;font-weight:600;overflow-wrap:anywhere;}
+.guide-browser-item small{display:block;font-size:10px;font-weight:400;color:var(--muted);margin-top:3px;line-height:1.4;}
+.guide-inline-panel {flex:0 0 auto;display:flex;flex-direction:column;background:var(--surface);
+  border-top:1px solid var(--edge);min-height:175px;max-height:38vh;overflow:hidden;}
+.guide-playback{height:39px;flex:0 0 39px;display:flex;align-items:center;gap:10px;
+  padding:5px 15px;border-bottom:1px solid var(--edge-soft);}
+.guide-playback-spacer{height:8px;flex:0 0 8px;}
+.guide-playback button,.guide-inline-navigation button {display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  min-height:29px;padding:4px 9px;background:var(--surface);border:1px solid var(--edge);
+  border-radius:4px;cursor:pointer;color:var(--text);}
+.guide-playback button:hover,.guide-inline-navigation button:hover:not(:disabled){background:var(--surface-hover);}
+.guide-playback input[type=range]{flex:1;min-width:80px;accent-color:var(--blue);}
+.guide-playback>span{min-width:62px;white-space:nowrap;font-size:10px;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums;}
+.guide-inline-instructions {padding:9px 16px 7px;flex:1;min-height:70px;overflow-y:auto;font-size:11px;line-height:1.5;}
+.guide-inline-instructions strong{display:block;font-size:12px;margin-bottom:4px;}
+.guide-inline-instructions p{margin:3px 0 6px;max-width:980px;}
+.guide-inline-instructions label{display:flex;align-items:center;gap:8px;cursor:pointer;}
+.guide-inline-instructions input[type=checkbox]{accent-color:var(--blue);}
+.guide-inline-instructions small{color:var(--muted);}
+.guide-inline-heading{display:flex;align-items:baseline;gap:11px;flex-wrap:wrap;}
+.guide-inline-heading small{font-weight:600;color:var(--muted);}
+.guide-inline-heading strong{font-size:13px;}
+.guide-review-answers{display:flex;gap:7px;flex-wrap:wrap;margin-top:7px;}
+.guide-review-answers button{background:#fff;border:1px solid var(--edge);border-radius:4px;padding:5px 10px;cursor:pointer;}
+.guide-review-answers button[aria-pressed=true]{border-color:var(--blue);background:var(--blue-soft);}
+.guide-warning{color:#ab4a22;font-weight:600;}
+.guide-inline-navigation{display:flex;align-items:center;justify-content:center;gap:9px;
+  padding:7px 13px;border-top:1px solid var(--edge-soft);background:var(--surface-alt);flex-wrap:wrap;}
+.guide-inline-navigation>span{min-width:87px;text-align:center;color:var(--muted);font-size:11px;}
+.guide-inline-navigation button:disabled{opacity:.42;cursor:not-allowed;}
+.guide-inline-navigation .guide-next{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:600;}
+.guide-inline-navigation .guide-next:hover:not(:disabled){background:#1b55ce;color:#fff;}
+.guide-inline-navigation .guide-physical-done{margin-left:auto;}
+.guide-modal-backdrop{position:fixed;inset:0;z-index:400;display:grid;place-items:center;background:#14233a76;padding:18px;}
+.guide-warning-dialog{width:min(440px,94vw);padding:22px;background:#fff;border:1px solid var(--edge);
+  border-radius:9px;box-shadow:0 15px 60px #1117;}
+.guide-warning-dialog svg{color:#c57824;}
+.guide-warning-dialog h2{font-size:17px;}
+.guide-warning-dialog p{line-height:1.55;color:var(--muted);}
+.guide-warning-dialog>div{display:flex;justify-content:flex-end;gap:9px;margin-top:18px;}
+.guide-warning-dialog button{padding:8px 13px;border:1px solid var(--edge);border-radius:5px;cursor:pointer;}
+.guide-warning-dialog .guide-danger{background:#b52439;color:#fff;border-color:#b52439;}
+@media(max-width:850px){.guide-inline-navigation .guide-physical-done{margin-left:0;}
+  .guide-inline-panel{max-height:44vh;} .guide-browser-item{min-height:43px;}}
