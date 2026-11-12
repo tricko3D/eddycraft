@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { MouseEvent } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { CircuitBoard, Copy, Minus, Square, X } from 'lucide-react';
+import { Copy, Minus, Square, X } from 'lucide-react';
 import { isDocumentDirty, useEditor } from './store';
 
 /**
@@ -56,7 +56,7 @@ export function WindowChrome({ projectName, showDocument=true,nativeMac=false }:
         onMouseDown={dragHeader}
         aria-label="Window title"
       >
-        {nativeMac&&<span className="macos-title-logo"><CircuitBoard size={15}/> Protobo</span>}
+        {nativeMac&&<span className="macos-title-logo"><img className="macos-brand-icon" src="/protobo-icon.svg" alt="" /> Protobo</span>}
         {showDocument && (nativeMac
           ?<span className="document-name macos-document-name" title={nativeFilename}>
             {nativeFilename}{modified&&' *'}

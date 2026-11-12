@@ -38,8 +38,7 @@
     ]
   },
   "bundle": {
-    "targets": [
-      "dmg"
-    ]
+    "targets": ["dmg"],
+    "icon": ["icons/icon.icns"]
   }
 }

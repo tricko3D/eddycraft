@@ -22,9 +22,9 @@ function PreviewCamera({distance}:{distance:number}) {
   return null;
 }
 
-export function BoardLibraryDialog({current,onClose,onApply,mode='add'}:{
+export function BoardLibraryDialog({current,onClose,onApply,mode='add',darkMode=false}:{
   current:BoardDefinition;onClose:()=>void;onApply:(board:BoardDefinition)=>boolean;
-  mode?:'add'|'change';
+  mode?:'add'|'change';darkMode?:boolean;
 }) {
   const [preset,setPreset]=useState(PERFBOARD_PRESETS.some(p=>p.id===current.id)?current.id:'custom');
   const [columns,setColumns]=useState(current.columns);
@@ -76,7 +76,7 @@ export function BoardLibraryDialog({current,onClose,onApply,mode='add'}:{
             {preview?<Canvas
               camera={{position:[distance*.6,distance,distance*.8],fov:45,near:.1,far:4000}}
               gl={{antialias:true}}>
-              <color attach="background" args={['#f1f4f8']}/>
+              <color attach="background" args={[darkMode?'#2b2927':'#f1f4f8']}/>
               <ambientLight intensity={2}/>
               <directionalLight position={[50,90,70]} intensity={2}/>
               <Board definition={preview} interactive={false}/>

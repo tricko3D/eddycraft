@@ -46,15 +46,15 @@ export function OverlapPicker({state,project,popupRef,onHover,onActivate}:{
   const left=Math.max(8,Math.min(state.x+12,window.innerWidth-width-8));
   const top=Math.max(8,Math.min(state.y+12,window.innerHeight-menuHeight-8));
 
-  return <div ref={popupRef} role="listbox" aria-label="Overlapping CAD selection"
+  return <div ref={popupRef} role="listbox" aria-label="Overlapping CAD selection" className="cad-overlap-picker"
     style={{position:'fixed',left,top,width,zIndex:120,pointerEvents:'auto',
-      borderRadius:8,background:'rgba(247,249,252,.98)',
-      border:'1px solid #94a3b8',boxShadow:'0 5px 18px rgba(0,0,0,.2)',
-      padding:5,fontSize:12,color:'#233346',maxHeight:'55vh',overflowY:'auto'}}>
+      borderRadius:8,background:'var(--surface)',
+      border:'1px solid var(--edge)',boxShadow:'0 5px 18px rgba(0,0,0,.2)',
+      padding:5,fontSize:12,color:'var(--text)',maxHeight:'55vh',overflowY:'auto'}}>
     {state.candidates.map((candidate,index)=>{
       const active=index===state.index;
       const label=labelFor(candidate,project);
-      return <button key={candidate.kind+':'+index} type="button" role="option"
+      return <button key={candidate.kind+':'+index} type="button" role="option" className="cad-overlap-option"
         ref={element=>{items.current[index]=element;}}
         aria-selected={active} title={label}
         onPointerEnter={()=>onHover(index)}
@@ -63,10 +63,10 @@ export function OverlapPicker({state,project,popupRef,onHover,onActivate}:{
           onActivate(index);
         }}
         style={{display:'flex',alignItems:'center',gap:9,width:'100%',height:33,
-          padding:'0 9px',border:0,borderRadius:5,outline:'none',
+          padding:'0 9px',border:0,borderRadius:5,
           font:'inherit',textAlign:'left',appearance:'none',cursor:'pointer',
-          background:active?'#dbeafe':'transparent',
-          color:active?'#164f87':'#314257',fontWeight:active?650:400}}>
+          background:active?'var(--surface-strong)':'transparent',
+          color:active?'var(--accent-ink)':'var(--text)',fontWeight:active?650:400}}>
         <span style={{display:'flex',alignItems:'center',justifyContent:'center',
           width:18,flexShrink:0}}><CandidateIcon selection={candidate}/></span>
         <span style={{minWidth:0,flex:1,whiteSpace:'nowrap',overflow:'hidden',

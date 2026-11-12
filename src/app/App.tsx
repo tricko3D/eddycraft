@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {requestSafeClose} from './window-close';
+import {applyThemePreference,currentSystemThemeIsDark,loadThemePreference,resolveTheme,saveThemePreference,type ThemePreference} from './theme-preferences';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { message, open, save } from '@tauri-apps/plugin-dialog';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -334,7 +335,7 @@ async function confirmReplacingModifiedDocument(): Promise<boolean> {
 function Brand() {
   return (
     <div className="brand">
-      <div className="brand-icon" aria-hidden="true"><CircuitBoard size={20} strokeWidth={1.8} /></div>
+      <div className="brand-icon" aria-hidden="true"><img src="/protobo-icon.svg" alt="" /></div>
       <span>Protobo</span>
       <span className="brand-version">0.1</span>
     </div>
@@ -385,11 +386,11 @@ const menus: Record<MenuName, MenuItem[]> = {
   ],
 };
 const toolsGroups: { title: string; actions: RibbonAction[] }[] = [
-  { title: 'Selection and tools', actions: allActions.filter(action =>
+  { title: 'Tools', actions: allActions.filter(action =>
     ['select','wire','move-component'].includes(action.id)) },
   { title: 'Wiring', actions: allActions.filter(action =>
     ['select-all-wires','finish-wire', 'delete-wire', 'cut-wire', 'pencil-wire', 'strip-wire', 'bridge-wire', 'delete-wire-tool'].includes(action.id)) },
-  { title: 'Edit wire', actions: allActions.filter(action =>
+  { title: 'Wire edits', actions: allActions.filter(action =>
     ['edit-wire', 'bend-wire', 'junction'].includes(action.id)) },
   { title: 'Inspect', actions: allActions.filter(action =>
     ['measure', 'highlight-net'].includes(action.id)) },
@@ -535,6 +536,7 @@ function CommandStrip({ onCommand }: { onCommand: (id: CommandId) => void }) {
               strokeWidth={id==='strip-wire'?1.65:1.75} />
             <span>{id==='delete-wire'&&multipleWiresSelected?'Delete Wires':label}</span></button>;
         })}
+        <span className="command-group-caption" aria-hidden="true">{group.title}</span>
       </div>)}
     </div>
   );
@@ -1605,7 +1607,25 @@ export function App() {
   },[saveMergeReview]);
   const [schematicFocus, setSchematicFocus] = useState<SchematicFocusRequest | null>(null);
   const [modelSettingsOpen, setModelSettingsOpen] = useState(false);
-  const [settingsInitialPage,setSettingsInitialPage]=useState<'navigation'|'kicad'|'models'>('navigation');
+  const [settingsInitialPage,setSettingsInitialPage]=useState<'display'|'navigation'|'kicad'|'models'>('display');
+  const [themePreference,setThemePreference]=useState<ThemePreference>(loadThemePreference);
+  const [systemDark,setSystemDark]=useState(currentSystemThemeIsDark);
+  const isDarkTheme=resolveTheme(themePreference,systemDark)==='dark';
+  useEffect(()=>{
+    const media=window.matchMedia('(prefers-color-scheme: dark)');
+    const sync=()=>setSystemDark(media.matches);
+    sync();
+    media.addEventListener('change',sync);
+    return ()=>media.removeEventListener('change',sync);
+  },[]);
+  useEffect(()=>{
+    applyThemePreference(themePreference,systemDark);
+    saveThemePreference(themePreference);
+  },[themePreference,systemDark]);
+  const changeTheme=(next:ThemePreference)=>{
+    applyThemePreference(next,currentSystemThemeIsDark());
+    setThemePreference(next);
+  };
   const [autoSyncKiCad,setAutoSyncKiCad]=useState(loadKiCadAutoSync);
   useEffect(()=>saveKiCadAutoSync(autoSyncKiCad),[autoSyncKiCad]);
   const [appLogOpen, setAppLogOpen] = useState(false);
@@ -2359,7 +2379,7 @@ export function App() {
       case 'manage-models':
         setSettingsInitialPage('models');setModelSettingsOpen(true);break;
       case 'settings':
-        setSettingsInitialPage('navigation');setModelSettingsOpen(true);break;
+        setSettingsInitialPage('display');setModelSettingsOpen(true);break;
       case 'navigation-auto': setNavigationPreference('auto'); break;
       case 'navigation-mouse': setNavigationPreference('mouse'); break;
       case 'navigation-trackpad': setNavigationPreference('trackpad'); break;
@@ -2696,12 +2716,12 @@ export function App() {
                 <button type="button" role="tab" aria-selected={managerTab==='circuit'}
                   className={managerTab==='circuit'?'manager-tab active':'manager-tab'}
                   onClick={()=>switchManager('circuit')}>
-                  <CircuitBoard size={14}/> CircuitManager
+                  <CircuitBoard size={14}/> Circuit
                 </button>
                 <button type="button" role="tab" aria-selected={managerTab==='routing'}
                   className={managerTab==='routing'?'manager-tab active':'manager-tab'}
                   onClick={()=>switchManager('routing')}>
-                  <GitBranch size={14}/> RoutingManager
+                  <GitBranch size={14}/> Routing
                 </button>
               </div>
               {managerTab==='circuit'?<ProjectTree showBoard={showBoard} onToggleBoard={() => toggleLayer('board')}
@@ -2796,7 +2816,7 @@ export function App() {
             <div className="assembly-viewport-layer"
               style={{visibility:activeTab==='assembly'?'visible':'hidden',
                 pointerEvents:activeTab==='assembly'?'auto':'none'}}>
-              <Workspace3D visibility={assemblyView.visibility}
+              <Workspace3D darkMode={isDarkTheme} visibility={assemblyView.visibility}
                 displayStyle={assemblyView.style} projection={assemblyView.projection}
                 viewSide={cameraViewSide} onFacingSideChange={setCameraFacingSide}
                 cameraCommand={cameraCommand}
@@ -3014,7 +3034,7 @@ export function App() {
           setActiveTab('assembly');
         }
       }}/>
-      {boardLibraryOpen && <BoardLibraryDialog
+      {boardLibraryOpen && <BoardLibraryDialog darkMode={isDarkTheme}
         mode={boardLibraryTargetId?'change':'add'}
         current={assemblyBoards(project).find(b=>b.id===boardLibraryTargetId)?.definition??
           assemblyBoards(project)[0].definition}
@@ -3023,7 +3043,7 @@ export function App() {
           if(boardLibraryTargetId)return useEditor.getState().setBoardType(boardLibraryTargetId,board);
           useEditor.getState().addBoard(board);return true;
         }}/>}
-      {placeAllOpen && <PlaceAllDialog document={project}
+      {placeAllOpen && <PlaceAllDialog darkMode={isDarkTheme} document={project}
         onClose={()=>setPlaceAllOpen(false)}
         onInspect={(id,tab)=>{
           setModelPreviewInitialTab(tab);
@@ -3068,6 +3088,7 @@ export function App() {
       {modelSettingsOpen && <SettingsDialog
         initialPage={settingsInitialPage}
         onClose={()=>setModelSettingsOpen(false)}
+        theme={themePreference} onSetTheme={changeTheme}
         navigation={navigationPreference} onSetNavigation={setNavigationPreference}
         sourcePath={kicad?.sourcePath??null} autoSync={autoSyncKiCad}
         onSetAutoSync={setAutoSyncKiCad} onLocateSource={()=>void locateKiCadSource()}
@@ -3082,7 +3103,7 @@ export function App() {
           onClose={() => setRepairDialogOpen(false)} />}
       {modelPreviewId && kicad && (() => {
         const component = kicad.components.find(c => c.id === modelPreviewId);
-        return component ? <ModelPreviewModal key={component.id+':'+modelPreviewInitialTab}
+        return component ? <ModelPreviewModal darkMode={isDarkTheme} key={component.id+':'+modelPreviewInitialTab}
           initialTab={modelPreviewInitialTab}
           component={component} footprint={kicad.footprints?.[component.footprint]}
           onClose={() => setModelPreviewId(null)} /> : null;
@@ -3125,8 +3146,7 @@ export function App() {
           aria-label="About Protobo">
           <button type="button" className="tiny-icon" title="Close"
             onClick={()=>setAboutOpen(false)}><X size={18}/></button>
-          <CircuitBoard size={35}/>
-          <h2>Protobo</h2>
+          <img className="about-brand" src="/protobo-logo.svg" alt="Protobo" />
           <p>Version 0.1.0</p>
           <small>3D-first perfboard design</small>
         </section>
