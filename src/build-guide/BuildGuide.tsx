@@ -95,7 +95,8 @@ export function BuildGuide({navigationInput,onSave}:{navigationInput:NavigationI
   const focusCurrent=()=>{if(focus.point)setCamera(c=>({...c,focus:[...focus.point!] as [number,number,number],revision:c.revision+1}));};
   useEffect(()=>{
     if(stage==='terms'||stage==='finished')return;
-    if(focus.point)setCamera(c=>({...c,focus:[...focus.point!] as [number,number,number],revision:c.revision+1}));
+    if(focus.point)setCamera(c=>({...c,focus:[...focus.point!] as [number,number,number],
+      distance:isPrep&&prep?Math.max(48,prep.cutMm*1.25):undefined,revision:c.revision+1}));
     if(stage===null&&step?.kind==='flip'){
       setViewSide('component');setCamera(c=>({preset:'isometric',focus:focus.point?[...focus.point] as [number,number,number]:undefined,revision:c.revision+1}));
     }else if(stage===null&&step?.kind==='solder'){

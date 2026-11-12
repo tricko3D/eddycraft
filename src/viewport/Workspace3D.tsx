@@ -43,6 +43,8 @@ export interface CameraCommand {
   revision: number;
   /** When provided, focus this world-space point without changing orbit orientation. */
   focus?: [number, number, number];
+  /** Optional distance for isolated guide demonstrations; CAD default remains unchanged. */
+  distance?: number;
 }
 
 export type BoardProjector = (clientX:number,clientY:number)=>BoardProjection|null;
@@ -165,7 +167,8 @@ function CameraController({ command }: { command: CameraCommand }) {
       const offset = camera.position.clone()
         .sub(orbit?.target ?? new THREE.Vector3());
       if (offset.lengthSq() < 1) offset.set(...CAMERA_POSITIONS[command.preset]);
-      offset.setLength(Math.min(offset.length(), 48));
+      offset.setLength(command.distance && Number.isFinite(command.distance) && command.distance>0
+        ? command.distance : Math.min(offset.length(), 48));
       camera.position.copy(target).add(offset);
     } else {
       const [x, y, z] = CAMERA_POSITIONS[command.preset];
