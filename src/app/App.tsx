@@ -1,4 +1,5 @@
-import {BuildGuide,BuildEditWarning} from '../build-guide/BuildGuide';
+import {BuildEditWarning,GuideSidebar,GuideWorkspacePanel,useBuildGuideWorkspace} from '../build-guide/GuideWorkspace';
+import {GuideInstructionScene} from '../build-guide/GuideInstructionScene';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {requestSafeClose} from './window-close';
 import { invoke, isTauri } from '@tauri-apps/api/core';
@@ -2668,13 +2669,12 @@ export function App() {
     startupOpen,saveMergeReview,sourceReview,discardDialogOpen,requestDiscardEditSession,
     performContextualW]);
 
+  const guideWorkspace=useBuildGuideWorkspace(project,buildGuideMode);
   const browserStyle = useMemo(() => ({ width: browserWidth }), [browserWidth]);
   const inspectorStyle = useMemo(() => ({ width: inspectorWidth }), [inspectorWidth]);
 
-  if(buildGuideMode)return <><BuildGuide navigationInput={navigationInput} onSave={()=>saveAssembly()}/><BuildEditWarning/></>;
-
   return (
-    <div className={startupOpen?"cad-app startup-active":"cad-app"}>
+    <div className={(startupOpen?"cad-app startup-active":"cad-app")+(buildGuideMode?" guide-active":"")}>
       <BuildEditWarning/>
       <CustomTooltipLayer/>
       {startupOpen && <StartupDialog
@@ -2698,7 +2698,7 @@ export function App() {
         {browserOpen && (
           <>
             <div className="browser-column" style={browserStyle}>
-              <div className="manager-tabs" role="tablist" aria-label="Editor managers">
+              {buildGuideMode?<GuideSidebar controller={guideWorkspace}/>:<><div className="manager-tabs" role="tablist" aria-label="Editor managers">
                 <button type="button" role="tab" aria-selected={managerTab==='circuit'}
                   className={managerTab==='circuit'?'manager-tab active':'manager-tab'}
                   onClick={()=>switchManager('circuit')}>
@@ -2741,7 +2741,7 @@ export function App() {
                   onGenerate={()=>startRouteGeneration()} busy={routeBusy}
                   progress={routeProgress} onCancel={cancelRouteGeneration}
                   nets={netsForBrowser(project).filter(n=>n.kind==='net').map(n=>n.id)}
-                  missingModelCount={missingRouteModels}/>}
+                  missingModelCount={missingRouteModels}/>}</>}
             </div>
             <ResizeGrip direction="left" onResize={setBrowserWidth} />
           </>
@@ -2752,11 +2752,11 @@ export function App() {
         <section className="workspace-panel">
           <div className="document-tabs" aria-label="Workspace views">
             <div className="document-tab-list" role="tablist" aria-label="Workspace tabs">
-              <button className="document-tab" disabled={Boolean(editSession)} onClick={()=>useEditor.getState().setBuildGuideMode(true)}>Build Guide</button>
-              <button className={activeTab === 'assembly' ? 'document-tab active' : 'document-tab'}
-                role="tab" aria-selected={activeTab === 'assembly'}
-                onClick={() => setActiveTab('assembly')}><Box size={15} /> 3D Circuit</button>
-              {kicad && <button className={activeTab === 'schematic' ? 'document-tab active' : 'document-tab'}
+              <button className={'document-tab'+(buildGuideMode?' active':'')} disabled={Boolean(editSession)} onClick={()=>{setActiveTab('assembly');useEditor.getState().clearSelection();useEditor.getState().setBuildGuideMode(true);}}>Build Guide</button>
+              <button className={!buildGuideMode&&activeTab === 'assembly' ? 'document-tab active' : 'document-tab'}
+                role="tab" aria-selected={!buildGuideMode&&activeTab === 'assembly'}
+                onClick={() => {useEditor.getState().setBuildGuideMode(false);setActiveTab('assembly');}}><Box size={15} /> 3D Circuit</button>
+              {kicad && !buildGuideMode && <button className={activeTab === 'schematic' ? 'document-tab active' : 'document-tab'}
                 role="tab" aria-selected={activeTab === 'schematic'}
                 onClick={() => setActiveTab('schematic')}><CircuitBoard size={15} /> Schematic</button>}
             </div>
@@ -2803,7 +2803,9 @@ export function App() {
             <div className="assembly-viewport-layer"
               style={{visibility:activeTab==='assembly'?'visible':'hidden',
                 pointerEvents:activeTab==='assembly'?'auto':'none'}}>
-              <Workspace3D visibility={assemblyView.visibility}
+              <Workspace3D readOnly={buildGuideMode}
+                visibility={buildGuideMode&&guideWorkspace.preparationOnly?guideWorkspace.visibility:assemblyView.visibility}
+                sceneContent={buildGuideMode?<GuideInstructionScene project={project} step={guideWorkspace.step} stage={guideWorkspace.stage} boardIndex={guideWorkspace.boardIndex}/>:undefined}
                 displayStyle={assemblyView.style} projection={assemblyView.projection}
                 viewSide={cameraViewSide} onFacingSideChange={setCameraFacingSide}
                 cameraCommand={cameraCommand}
@@ -2901,6 +2903,7 @@ export function App() {
               <button title="Dismiss message" onClick={() => setNotice(null)}><X size={14} /></button>
             </div>}
           </div>
+          {buildGuideMode&&<GuideWorkspacePanel controller={guideWorkspace} onSave={()=>saveAssembly()}/>}
         </section>
         {inspectorOpen && (
           <>

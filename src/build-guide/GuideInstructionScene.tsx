@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import type {ProjectDocument,WirePath} from '../domain/document';
 import {assemblyBoards} from '../domain/document';
 import {boardHoleWorld} from '../domain/geometry/board-frames';
-import {boardDot,prepareWire,mm} from '../domain/build-guide/plan';
+import {boardDot,prepareWire} from '../domain/build-guide/plan';
 import type {GuideSubstep} from '../domain/build-guide/types';
 import type {Vec3} from '../domain/geometry';
 import {buildCleanWireTube} from '../viewport/wire-tube-clean';
@@ -75,7 +75,6 @@ function isolatedWire(project:ProjectDocument,step:GuideSubstep,progress:number)
   // Present a real conductor with its original diameter, exposed copper and sleeve geometry.
   const start=points[0],end=points.at(-1)!;
   const segments=points.slice(1).map((p,i)=>V(p).distanceTo(V(points[i])));
-  const total=segments.reduce((a,b)=>a+b,0);
   const stripStart=step.kind==='cut'?0:prep.startStripMm;
   const stripEnd=step.kind==='cut'?0:prep.endStripMm;
   const intervals=wire.construction==='bareWire'?
@@ -133,7 +132,7 @@ export function GuideInstructionScene({project,step,stage,boardIndex=0}:{
         color="#e77924" lineWidth={1.8} depthTest={false}/>
       <Line points={[[target[0],solderSurface,target[2]-2.4],[target[0],solderSurface,target[2]+2.4]]}
         color="#e77924" lineWidth={1.8} depthTest={false}/>
-      <DimensionLines start={boardHoleWorld(jointBoard,{column:0,row:0})} end={[target[0],solderSurface,target[2]]} offset={3}/>
+      <DimensionLines start={boardHoleWorld(jointBoard!,{column:0,row:0})} end={[target[0],solderSurface,target[2]]} offset={3}/>
       {progress>.50&&<mesh position={[target[0],solderSurface,target[2]]}
         scale={[.8*Math.min(1,(progress-.50)*2),.14,.8*Math.min(1,(progress-.50)*2)]}>
         <sphereGeometry args={[1,20,12]}/><meshStandardMaterial color="#CBCFD6" metalness={.78} roughness={.29}/></mesh>}

@@ -1,11 +1,11 @@
 import {useEffect,useMemo} from 'react';
-import {ArrowLeft,ArrowRight,Check,Download,Pause,Play,RotateCcw} from 'lucide-react';
+import {ArrowLeft,ArrowRight,Check,Download,Pause,Play,RotateCcw,TriangleAlert} from 'lucide-react';
 import {create} from 'zustand';
 import {useEditor} from '../app/store';
 import {useModelAssets} from '../viewport/model-assets';
 import {componentObstacles} from '../wiring/editor/component-obstacles';
 import {assemblyBoards,type ProjectDocument} from '../domain/document';
-import {boardDot,newGuide,makeGuide,mm,prepareWire,toggleCompletion,designSnapshot} from '../domain/build-guide/plan';
+import {boardDot,newGuide,makeGuide,toggleCompletion,designSnapshot} from '../domain/build-guide/plan';
 import type {BuildGuideState,GuidePlan,GuideSubstep,GuideSlide,GuideReference} from '../domain/build-guide/types';
 import type {AssemblyVisibility} from '../app/assembly-view-settings';
 import {DEFAULT_ASSEMBLY_VIEW} from '../app/assembly-view-settings';
@@ -35,7 +35,7 @@ export interface GuideWorkspaceController {
   boardIndex:number;reference?:GuideReference;preparationOnly:boolean;
   visibility:AssemblyVisibility;
   progress:number;total:number;stale:boolean;ready:boolean;
-  goTo:(id:string)=>void;next:()=>void;previous:()=>void;
+  goTo:(id:string)=>void;showPreparation:()=>void;next:()=>void;previous:()=>void;
   nextDisabled:boolean;previousDisabled:boolean;nextLabel:string;
   setAccepted:(value:boolean)=>void;answer:(value:'yes'|'no'|'unsure')=>void;
   toggleDone:()=>void;restart:()=>void;
@@ -122,7 +122,7 @@ export function useBuildGuideWorkspace(project:ProjectDocument,enabled:boolean):
     return ()=>window.removeEventListener('keydown',handle);
   },[enabled,stage,guide,step?.id,nextDisabled,previousDisabled]);
   return {stage,guide,plan,slides,step,slide,boardIndex,reference,preparationOnly,visibility,
-    progress,total:steps.length,stale,ready,goTo,next,previous,nextDisabled,previousDisabled,nextLabel,
+    progress,total:steps.length,stale,ready,goTo,showPreparation:()=>stageTo('terms'),next,previous,nextDisabled,previousDisabled,nextLabel,
     setAccepted,answer,toggleDone:()=>{toggleDone();},restart};
 }
 
@@ -130,7 +130,7 @@ export function GuideSidebar({controller:c}:{controller:GuideWorkspaceController
   return <div className="guide-browser">
     <div className="guide-browser-heading">BUILD GUIDE · ASSEMBLY SEQUENCE</div>
     <button className={'guide-browser-item'+(c.stage!=='assembly'?' selected':'')}
-      onClick={()=>c.goTo(c.step?.id??'')} disabled={false}>
+      onClick={c.showPreparation}>
       <span>Preparation</span><small>Reference mark and design review</small>
     </button>
     {c.slides.map((slide,i)=><button key={slide.id}
@@ -173,7 +173,6 @@ export function GuidePlaybackBar(){
 export function GuideWorkspacePanel({controller:c,onSave}:{
   controller:GuideWorkspaceController;onSave:()=>Promise<boolean>;
 }){
-  const [notice,setNotice]=useMemo(()=>[null as string|null, (_:string|null)=>{}],[]);
   const step=c.step,stage=c.stage;
   const currentSlide=c.slide;
   const within=currentSlide?Math.max(0,currentSlide.substeps.findIndex(s=>s.id===step?.id))+1:0;
@@ -210,4 +209,14 @@ export function GuideWorkspacePanel({controller:c,onSave}:{
       <button type="button" onClick={()=>void onSave()}>Save</button>
     </div>
   </div>;
+}
+
+export function BuildEditWarning(){
+  const warning=useEditor(s=>s.buildEditWarning),resolve=useEditor(s=>s.resolveBuildEdit);
+  if(!warning)return null;
+  return <div className="guide-modal-backdrop"><section className="guide-warning-dialog" role="alertdialog" aria-modal="true" aria-labelledby="build-edit-title">
+    <TriangleAlert size={36}/><h2 id="build-edit-title">Your physical assembly has already started</h2>
+    <p>This edit can make the project different from the board you are building. Completed work will not automatically match the new design.</p>
+    <div><button autoFocus onClick={()=>resolve(false)}>Cancel edit</button><button className="guide-danger" onClick={()=>resolve(true)}>Apply edit and review the build</button></div>
+  </section></div>;
 }

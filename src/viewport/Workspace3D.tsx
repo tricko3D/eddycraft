@@ -359,12 +359,12 @@ function Scene({ visibility, displayStyle, projection, cameraCommand, navigation
       {visibility.grid && <gridHelper args={[250, 100, '#d5d9e1', '#e0e4ea']}
         position={[0,cameraGridY(viewSide),0]} />}
       {visibility.board && <BoardsScene displayStyle={displayStyle} showCopper={visibility.copper} showHoles={visibility.holes}/>}
-      {!readOnly && (visibility.wires||reviewingWireVertices) &&
+      {(visibility.wires||(!readOnly&&reviewingWireVertices)) &&
         <Wires displayStyle={displayStyle} showSolder={visibility.solder}/>}
       {!readOnly&&<ElectricalOverlay showAirwires={visibility.airwires} previewWires={routePreview}/>}
       {routePreview?.length ? <AutoRoutePreview project={routingDocument}
         wires={routePreview}/> : null}
-      {!readOnly && (visibility.components || visibility.footprintComponentSide ||
+      {(visibility.components || visibility.footprintComponentSide ||
         visibility.footprintSolderSide) && <PlacedComponents
           displayStyle={displayStyle} showComponents={visibility.components}
           showSolder={visibility.solder}
