@@ -27,6 +27,7 @@ import {snapSingleWireCut,type SingleWireCut} from '../wiring/engine/single-cut'
 import {snapWireCut} from '../wiring/engine/cut-snap';
 import {conductorSpans} from './wire-appearance';
 import {buildCleanWireTube} from './wire-tube-clean';
+import {COPPER_METALNESS,COPPER_ROUGHNESS,COPPER_WIRE_COLOR} from './copper-material';
 import {SharedWireTwists} from './SharedWireTwists';
 
 
@@ -48,7 +49,7 @@ function WireSurfaceMaterial({displayStyle,color,metal=false}:{
   displayStyle:AssemblyDisplayStyle;color:string;metal?:boolean;
 }) {
   if(displayStyle==='shaded') return <meshStandardMaterial color={color}
-    roughness={metal?0.28:0.42} metalness={metal?0.77:0.06}
+    roughness={metal?COPPER_ROUGHNESS:0.42} metalness={metal?COPPER_METALNESS:0.06}
     emissive={metal?undefined:color} emissiveIntensity={metal?0:0.12}/>;
   if(displayStyle==='unshaded') return <meshBasicMaterial color={color}/>;
   if(displayStyle==='wireframe') return <meshBasicMaterial color={color} wireframe/>;
@@ -297,7 +298,7 @@ function WireVertex({wire,index,selected,color}:{
 
 /** Copper appears as a real visible metal sleeve. It cannot steal pointer
  * events from the underlying canonical segment or imply an electrical tap. */
-function ExposedCopperSpan({start,end,radius,displayStyle,color='#C7894B'}:{
+function ExposedCopperSpan({start,end,radius,displayStyle,color=COPPER_WIRE_COLOR}:{
   start:Vec3;end:Vec3;radius:number;displayStyle:AssemblyDisplayStyle;
   color?:string;
 }){
@@ -333,9 +334,12 @@ function ContinuousWireBody({wire,primary,selected,selectedSegments,
   useEffect(()=>()=>parts.forEach(part=>part.geometry.dispose()),[parts]);
   if(!parts.length)return null;
   return <group>
-    {parts.map(({geometry},i)=><mesh key={i} geometry={geometry} raycast={()=>null}>
+    {parts.map(({geometry,metal},i)=><mesh key={i} geometry={geometry} raycast={()=>null}>
       {displayStyle==='shaded'
-        ?<meshStandardMaterial vertexColors roughness={.46} metalness={.04} side={THREE.DoubleSide}/>
+        ?<meshStandardMaterial vertexColors
+          roughness={metal?COPPER_ROUGHNESS:0.46}
+          metalness={metal?COPPER_METALNESS:0.04}
+          side={THREE.DoubleSide}/>
         :displayStyle==='wireframe'
         ?<meshBasicMaterial vertexColors wireframe side={THREE.DoubleSide}/>
         :displayStyle==='transparent-edges'
@@ -427,7 +431,7 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
             ?0.09:traced?0.025:0)}
           color={selected&&(selectedWhole||selectedSegments.includes(index)||
             selectedSegment===index)?'#3cbcff':wire.solderBridgeStart&&index===wire.points.length-2?
-              '#CBCFD6':piece.exposed?'#D79A60':color}
+              '#CBCFD6':piece.exposed?COPPER_WIRE_COLOR:color}
           construction={piece.construction ||(hoveredSegment===index&&!shiftHover)}
           mismatch={mismatch}
           displayStyle={displayStyle}
@@ -503,7 +507,7 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
             else selectWire(wire.id);
           }}>
           <sphereGeometry args={[diameter * 0.32, 16, 12]} />
-          <WireSurfaceMaterial displayStyle={displayStyle} color="#D79A60" metal/>
+          <WireSurfaceMaterial displayStyle={displayStyle} color={COPPER_WIRE_COLOR} metal/>
         </mesh>
       )}
     </group>

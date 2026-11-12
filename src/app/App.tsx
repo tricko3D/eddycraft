@@ -83,10 +83,11 @@ import {
   type NavigationInput, type NavigationPreference, type PointingDevices,
 } from './navigation-input';
 
+/** Exact paths from the user-approved anges.svg. */
 const StripToolIcon=createLucideIcon('StripTool',[
-  ['path',{d:'M3 12h18',key:'core'}],
-  ['path',{d:'M5 8h4l2 4c-2-5-1-7-4-9',key:'peel-upper'}],
-  ['path',{d:'M15 12c1 5 0 7 4 9M15 12l2-4h4',key:'peel-lower'}],
+  ['path',{d:'M10 3.5H6.5V7.6L19 20.5',key:'left-jaw'}],
+  ['path',{d:'M14 3.5H17.5V7.6L5 20.5',key:'right-jaw'}],
+  ['path',{d:'M15.3 10H21.5M21.5 7.8V12.2',key:'screw'}],
 ]);
 const BendToolIcon=createLucideIcon('BendTool',[
   ['path',{d:'M5 19 V5 H18 V12',key:'bend'}],
@@ -1053,7 +1054,7 @@ function Inspector({onChangeBoard,onRotateBoard,onCollapse}:{
                       <button className="property-net-open" type="button"
                         aria-label="View net properties" title="View net properties"
                         onClick={()=>useEditor.getState().selectNet(electrical.wireNets[wire.id]!)}>
-                        <PanelRightOpen size={14}/>
+                        <Search size={14}/>
                       </button>
                     </>
                     :<span className="property-net-name">Unassigned</span>}
@@ -2925,14 +2926,19 @@ export function App() {
         onPointerDown={event=>event.stopPropagation()}>
         <section role="dialog" aria-modal="true" aria-labelledby="reroute-title" className="route-confirm-card">
           <h3 id="reroute-title">All connections are routed</h3>
-          <p>Delete some wires manually, or clear every wire and solder bridge to start again. Deletion can be undone.</p>
+          <p>Remove all wires and solder bridges. You can undo the deletion.</p>
           <div className="route-confirm-actions">
-            <button onClick={()=>setReroutePrompt(false)}>Cancel</button>
-            <button onClick={()=>{setReroutePrompt(false);setRouteRun(null);setRouteOnDisk(false);setRouteApplied(null);setRouteSelectedId(null);setManagerTab('circuit');
-              setActiveTab('assembly');if(!useEditor.getState().wireDeleteMode)useEditor.getState().toggleWireDeleteMode();}}>Delete some wires</button>
-            <button onClick={()=>{if(useEditor.getState().clearAllWires()){
-              setReroutePrompt(false);setRouteApplied(null);setRouteSelectedId(null);startRouteGeneration();
-            }else setNotice('Accept or discard the active edit mode before clearing all wires.');}}>Delete all and reroute</button>
+            <button type="button" onClick={()=>setReroutePrompt(false)}>Cancel</button>
+            <button type="button" className="route-delete-all"
+              onClick={()=>{
+                if(useEditor.getState().clearAllWires()){
+                  setReroutePrompt(false);
+                  setRouteRun(null);
+                  setRouteOnDisk(false);
+                  setRouteApplied(null);
+                  setRouteSelectedId(null);
+                }else setNotice('Accept or discard the active edit mode before clearing all wires.');
+              }}>Delete all wires</button>
           </div>
         </section>
       </div>}

@@ -5,6 +5,7 @@ import { useEditor } from '../app/store';
 import { holePosition, type BoardDefinition, type BoardHole } from '../domain/document';
 import type { AssemblyDisplayStyle } from '../app/assembly-view-settings';
 import { FEATURE_EDGE_MATERIAL, featureEdgesFor } from './display-material';
+import {COPPER_METALNESS,COPPER_ROUGHNESS,COPPER_PAD_COLOR} from './copper-material';
 import {boardPhysicalSize,boardMountingHoles,boardSolderFingers,MOUNTING_HOLE_RADIUS_MM} from '../domain/board-assembly';
 import {padPickY,padHaloY,type PadFace} from './board-pad-picking';
 import {useCadPick} from '../cad-interaction/pick-context';
@@ -99,10 +100,10 @@ function BoardBody({ board, displayStyle, editable, onSelect, showHoles }: {
  * of a buffer still used by the other face when the mode changes. */
 function BoardPadMaterial({displayStyle}:{displayStyle:AssemblyDisplayStyle}) {
   if(displayStyle==='shaded') return <meshStandardMaterial
-    color="#d1aa73" metalness={0.75} roughness={0.29}
+    color={COPPER_PAD_COLOR} metalness={COPPER_METALNESS} roughness={COPPER_ROUGHNESS}
     side={THREE.DoubleSide}/>;
   return <meshBasicMaterial
-    color={displayStyle==='wireframe'?'#ad9874':'#d1aa73'}
+    color={displayStyle==='wireframe'?'#ad9874':COPPER_PAD_COLOR}
     wireframe={displayStyle==='wireframe'}
     transparent={displayStyle==='transparent-edges'}
     opacity={displayStyle==='transparent-edges'?0.32:1}

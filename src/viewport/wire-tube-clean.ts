@@ -3,6 +3,7 @@ import type {WirePath} from '../domain/document';
 import type {Vec3} from '../domain/geometry';
 import {conductorSpans} from './wire-appearance';
 import {roundedWireCurve,type TubeLook} from './wire-tube';
+import {COPPER_WIRE_COLOR} from './copper-material';
 
 export interface WireTubePart {geometry:THREE.BufferGeometry;metal:boolean}
 type Range={start:number;end:number};
@@ -76,7 +77,7 @@ function solidColour(geometry:THREE.BufferGeometry,hex:string){
 function copperColour(look:TubeLook,segment:number){
   return look.selectedWhole||look.selectedSegments?.includes(segment)?'#3cbcff':
     look.constructionPreview?'#e7ce25':
-    look.mismatch?'#f12333':'#C7894B';
+    look.mismatch?'#f12333':COPPER_WIRE_COLOR;
 }
 function paint(geometry:THREE.TubeGeometry,
   from:number,to:number,offsets:number[],look:TubeLook,metal:boolean){
@@ -84,7 +85,7 @@ function paint(geometry:THREE.TubeGeometry,
   const rings=attr.count/(RADIAL+1)-1;
   const rgb=new Float32Array(attr.count*3);
   const primary=new THREE.Color(look.primary);
-  const copper=new THREE.Color('#C7894B');
+  const copper=new THREE.Color(COPPER_WIRE_COLOR);
   const cyan=new THREE.Color('#3cbcff'),red=new THREE.Color('#f12333');
   const white=new THREE.Color('#fff'),yellow=new THREE.Color('#e7ce25');
   const black=new THREE.Color('#26292d');

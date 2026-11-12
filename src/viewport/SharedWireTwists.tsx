@@ -1,6 +1,8 @@
 import {useMemo} from 'react';
 import * as THREE from 'three';
 import {sharedWireEnds} from './wire-appearance';
+import {COPPER_METALNESS,COPPER_ROUGHNESS,COPPER_WIRE_COLOR,
+  COPPER_TWIST_HIGHLIGHT_COLOR} from './copper-material';
 import type {PhysicalWire} from '../wiring/model/wire';
 import type {AssemblyDisplayStyle} from '../app/assembly-view-settings';
 function Twist({height,sign,style,preview}:{height:number;sign:number;style:AssemblyDisplayStyle;preview:boolean}){
@@ -9,7 +11,8 @@ function Twist({height,sign,style,preview}:{height:number;sign:number;style:Asse
       return new THREE.Vector3(.15*Math.cos(angle),sign*(.08+t*height),.15*Math.sin(angle));}))),[height,sign]);
   return <>{curves.map((curve,i)=><mesh key={i} raycast={()=>null} renderOrder={preview?302:0}>
     <tubeGeometry args={[curve,40,.095,8,false]}/>
-    {style==='shaded'?<meshStandardMaterial color={i?'#E4AF78':'#C88446'} metalness={.78} roughness={.25}
+    {style==='shaded'?<meshStandardMaterial color={i?COPPER_TWIST_HIGHLIGHT_COLOR:COPPER_WIRE_COLOR}
+      metalness={COPPER_METALNESS} roughness={COPPER_ROUGHNESS}
       depthTest={!preview} depthWrite={!preview}/>:<meshBasicMaterial color="#D79A60"
       wireframe={style==='wireframe'} transparent={style==='transparent-edges'} opacity={style==='transparent-edges'?.35:1}
       depthTest={!preview} depthWrite={!preview}/>}
