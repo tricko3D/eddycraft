@@ -24,7 +24,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "protocad-routing"
+name = "protobo-routing"
 version = "0.1.0"
 dependencies = [
  "serde",

@@ -697,7 +697,7 @@ mod tests {
     }
     #[test]
     fn clearing_generated_cache_preserves_configuration_and_diagnostics() {
-        let base = std::env::temp_dir().join(format!("protocad-clear-{}", std::process::id()));
+        let base = std::env::temp_dir().join(format!("protobo-clear-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
         fs::create_dir_all(base.join("models")).unwrap();
         fs::create_dir_all(base.join("projects")).unwrap();
@@ -717,7 +717,7 @@ mod tests {
 
     #[test]
     fn hash_changes_for_modified_source_content() {
-        let path = std::env::temp_dir().join(format!("protocad-model-hash-{}.step", std::process::id()));
+        let path = std::env::temp_dir().join(format!("protobo-model-hash-{}.step", std::process::id()));
         fs::write(&path, b"first").unwrap();
         let first = hashed_source(&path, "10").unwrap();
         fs::write(&path, b"second").unwrap();

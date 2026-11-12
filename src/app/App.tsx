@@ -215,7 +215,7 @@ function wireLength(wire: WirePath) {
   }, 0);
 }
 
-const DONT_ASK_DISCARD_EDIT_KEY='protocad:discardEdit:skipConfirmation:v1';
+const DONT_ASK_DISCARD_EDIT_KEY='protobo:discardEdit:skipConfirmation:v1';
 function skipDiscardEditConfirmation():boolean {
   try{return window.localStorage.getItem(DONT_ASK_DISCARD_EDIT_KEY)==='true';}
   catch{return false;}
@@ -237,7 +237,7 @@ function closeSaveMergeReview(confirmed:boolean):void {
  * The Wire edit checkmark independently reviews redundant vertices.
  */
 async function saveAssembly(forceSaveAs=false): Promise<boolean> {
-  if (!isTauri()) throw new Error('Saving requires the ProtoCad desktop application.');
+  if (!isTauri()) throw new Error('Saving requires the Protobo desktop application.');
   const initial = useEditor.getState();
   if(initial.wireHandleDragging||initial.placementGesture){
     initial.setNotice('Finish the active drag before saving.');
@@ -246,15 +246,15 @@ async function saveAssembly(forceSaveAs=false): Promise<boolean> {
   let path = forceSaveAs?null:initial.projectPath;
   if (!path) {
     path = await save({
-      title: 'Save ProtoCad circuit',
-      filters: [{ name: 'ProtoCad circuit', extensions: ['protocad'] }],
-      defaultPath: forceSaveAs&&initial.projectPath?initial.projectPath:`${initial.document.name}.protocad`,
+      title: 'Save Protobo circuit',
+      filters: [{ name: 'Protobo circuit', extensions: ['protobo'] }],
+      defaultPath: forceSaveAs&&initial.projectPath?initial.projectPath:`${initial.document.name}.protobo`,
     });
   }
   if (!path) return false;
   const document = useEditor.getState().document;
   // Opening an older circuit remains supported, but obsolete dual-colour
-  // data is no longer written into newly saved ProtoCAD projects.
+  // data is no longer written into newly saved Protobo projects.
   await invoke('save_project',{path,contents:JSON.stringify(document,
     (key,value)=>key==='netSecondaryColors'?undefined:value,2)});
   if(useEditor.getState().document!==document){
@@ -272,23 +272,23 @@ async function saveAssembly(forceSaveAs=false): Promise<boolean> {
 }
 
 async function openAssembly(recentPath?:string): Promise<boolean> {
-  if (!isTauri()) throw new Error('Opening files requires the ProtoCad desktop application.');
+  if (!isTauri()) throw new Error('Opening files requires the Protobo desktop application.');
   const path = recentPath??await open({
-    title: 'Open ProtoCad circuit',
+    title: 'Open Protobo circuit',
     multiple: false,
     directory: false,
-    filters: [{ name: 'ProtoCad circuit', extensions: ['protocad'] }],
+    filters: [{ name: 'Protobo circuit', extensions: ['protobo'] }],
   });
   if (typeof path !== 'string') return false;
-  const loading=beginLoading('Opening ProtoCAD circuit',{priority:25,blocking:true});
+  const loading=beginLoading('Opening Protobo circuit',{priority:25,blocking:true});
   let transferred=false;
   try {
     const contents=await invoke<string>('load_project',{path});
     const value:unknown=JSON.parse(contents);
     if(!isProjectDocument(value))
-      throw new Error('Not a supported ProtoCad circuit.');
+      throw new Error('Not a supported Protobo circuit.');
     if(!value.kicad?.sourcePath)
-      throw new Error('This circuit has no KiCad project. ProtoCAD requires a linked KiCad source.');
+      throw new Error('This circuit has no KiCad project. Protobo requires a linked KiCad source.');
     // Native file completion does not mean that the 3D scene is ready.
     // Show loading *before* the synchronous document hydration begins,
     // then transfer ownership to the shared scene/model coordinator.
@@ -335,7 +335,7 @@ function Brand() {
   return (
     <div className="brand">
       <div className="brand-icon" aria-hidden="true"><CircuitBoard size={20} strokeWidth={1.8} /></div>
-      <span>ProtoCad</span>
+      <span>Protobo</span>
       <span className="brand-version">0.1</span>
     </div>
   );
@@ -381,7 +381,7 @@ const menus: Record<MenuName, MenuItem[]> = {
     { title: 'Controls and shortcuts', id: 'help' },
     { title: 'Documentation', disabled:true },
     { separator: true },
-    { title: 'About ProtoCAD', id: 'about' },
+    { title: 'About Protobo', id: 'about' },
   ],
 };
 const toolsGroups: { title: string; actions: RibbonAction[] }[] = [
@@ -1316,7 +1316,7 @@ function CommandPalette({ query, onQuery, onClose, onCommand }: {
     <div className="palette-backdrop" onMouseDown={(event) => {
       if (event.target === event.currentTarget) onClose();
     }}>
-      <div className="command-palette" role="dialog" aria-label="Search ProtoCad commands" aria-modal="true">
+      <div className="command-palette" role="dialog" aria-label="Search Protobo commands" aria-modal="true">
         <div className="palette-search"><Search size={18} />
           <input ref={input} placeholder="Search commands..." value={query}
             onChange={(event) => onQuery(event.target.value)}
@@ -1336,7 +1336,7 @@ function CommandPalette({ query, onQuery, onClose, onCommand }: {
             </button>
           )) : <div className="palette-empty">No matching available commands</div>}
         </div>
-        <div className="palette-footer"><Command size={13} /> ProtoCad commands · Planned tools are excluded</div>
+        <div className="palette-footer"><Command size={13} /> Protobo commands · Planned tools are excluded</div>
       </div>
     </div>
   );
@@ -1403,8 +1403,8 @@ export function App() {
   const [recentProjectsOpen,setRecentProjectsOpen]=useState(false);
   useEffect(()=>{
     const update=()=>setRecentProjects(loadRecentProjects());
-    window.addEventListener('protocad:recent-projects-changed',update);
-    return ()=>window.removeEventListener('protocad:recent-projects-changed',update);
+    window.addEventListener('protobo:recent-projects-changed',update);
+    return ()=>window.removeEventListener('protobo:recent-projects-changed',update);
   },[]);
   useEffect(()=>{
     if(!isTauri()||!startupOpen)return;
@@ -1467,7 +1467,7 @@ export function App() {
         .finally(() => { pending = false; });
     };
     refreshDevices();
-    // A mouse may be attached or disconnected while ProtoCad is open.
+    // A mouse may be attached or disconnected while Protobo is open.
     // Refresh when the app regains focus without continuous HID polling.
     window.addEventListener('focus', refreshDevices);
     return () => {
@@ -1630,7 +1630,7 @@ export function App() {
   // project document or undo history. Only ten candidates stay in memory.
   const [routeSettings,setRouteSettings]=useState<RouteSettings>(() => {
     try {
-      const saved=window.localStorage.getItem('protocad.route.preferences.v3');
+      const saved=window.localStorage.getItem('protobo.route.preferences.v3');
       if(saved){
         const parsed=JSON.parse(saved) as Partial<RouteSettings>;
         if(parsed.side&&Number.isFinite(parsed.budgetSeconds)&&
@@ -1640,7 +1640,7 @@ export function App() {
     return {...DEFAULT_ROUTE_SETTINGS};
   });
   useEffect(()=>{
-    window.localStorage.setItem('protocad.route.preferences.v3',JSON.stringify(routeSettings));
+    window.localStorage.setItem('protobo.route.preferences.v3',JSON.stringify(routeSettings));
   },[routeSettings]);
   const routeKey=useMemo(()=>JSON.stringify([physicalRoutingKey(project),routeSettings]),
     [project,routeSettings]);
@@ -2054,7 +2054,7 @@ export function App() {
     setStartupBusy(true);
     importInProgress.current=true;
     try{
-      if(!isTauri())throw new Error('Project creation requires the ProtoCAD desktop application.');
+      if(!isTauri())throw new Error('Project creation requires the Protobo desktop application.');
       const chosen=await open({title:'Select a KiCad project',
         multiple:false,directory:false,
         filters:[{name:'KiCad Project',extensions:['kicad_pro']}]});
@@ -2128,7 +2128,7 @@ export function App() {
       const contents=await readRecoverySnapshot(snapshotId);
       const value:unknown=JSON.parse(contents);
       if(!isProjectDocument(value))
-        throw new Error('Recovery snapshot is not a valid ProtoCAD circuit.');
+        throw new Error('Recovery snapshot is not a valid Protobo circuit.');
       task.setLabel('Preparing recovered circuit');
       await allowLoadingPaint();
       useEditor.getState().restoreRecoveryDocument(value);
@@ -2395,7 +2395,7 @@ export function App() {
   useEffect(()=>{
     if(!isTauri()||!/mac/i.test(navigator.platform))return;
     let live=true,unlisten:(()=>void)|null=null;
-    void listen<string>('protocad:native-menu',event=>{
+    void listen<string>('protobo:native-menu',event=>{
       if(!live)return;
       if(event.payload==='recent-more'){setRecentProjectsOpen(true);return;}
       const item=event.payload.match(/^recent-item-(\d+)$/);
@@ -3119,14 +3119,14 @@ export function App() {
           placed={placed} locked={locked} staged={staged} hasSchematicLocation={mapped}
           onAction={componentAction} onClose={() => setComponentMenu(null)} />;
       })()}
-      {aboutOpen&&<div className="about-protocad-backdrop" role="presentation"
+      {aboutOpen&&<div className="about-protobo-backdrop" role="presentation"
         onPointerDown={event=>{if(event.target===event.currentTarget)setAboutOpen(false);}}>
-        <section className="about-protocad-dialog" role="dialog" aria-modal="true"
-          aria-label="About ProtoCAD">
+        <section className="about-protobo-dialog" role="dialog" aria-modal="true"
+          aria-label="About Protobo">
           <button type="button" className="tiny-icon" title="Close"
             onClick={()=>setAboutOpen(false)}><X size={18}/></button>
           <CircuitBoard size={35}/>
-          <h2>ProtoCAD</h2>
+          <h2>Protobo</h2>
           <p>Version 0.1.0</p>
           <small>3D-first perfboard design</small>
         </section>
@@ -3134,7 +3134,7 @@ export function App() {
       {helpOpen && <div className="help-overlay" onMouseDown={(event) => {
         if (event.target === event.currentTarget) setHelpOpen(false);
       }}>
-        <div className="help-dialog" role="dialog" aria-modal="true" aria-label="ProtoCad controls">
+        <div className="help-dialog" role="dialog" aria-modal="true" aria-label="Protobo controls">
           <div className="help-title"><strong>Workspace controls</strong>
             <button className="tiny-icon" onClick={() => setHelpOpen(false)} title="Close help"><X size={16} /></button>
           </div>

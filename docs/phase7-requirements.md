@@ -63,6 +63,6 @@ congestion, particular graph structures, crate layout and earlier heuristics are
 possible engineering choices, not owner requirements. Select and justify them
 with evidence against the behaviour above.
 
-The benchmark source is [the owner's unmodified save](../benchmarks/botty-fisher/board.protocad).
+The benchmark source is [the owner's unmodified save](../benchmarks/botty-fisher/board.protobo).
 See [its manifest and limitations](../benchmarks/botty-fisher/README.md) before
 claiming a complete result or comparing historical connection counts.

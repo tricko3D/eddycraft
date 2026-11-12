@@ -59,11 +59,11 @@ physical wiring correctness.
 
 The welcome dialog has three fixed choices: New, Open, and **Recover a
 Previous Save**. Recovery history is a separate scrollable view grouped by
-ProtoCAD project UUID and displayed project name; no KiCad source or KiCad ID
-is required to restore a standalone ProtoCAD assembly.
+Protobo project UUID and displayed project name; no KiCad source or KiCad ID
+is required to restore a standalone Protobo assembly.
 
 Native snapshots remain private under app-data/recovery/, **not** in manually
-saved .protocad files. Autosaves debounce document revisions and coalesce
+saved .protobo files. Autosaves debounce document revisions and coalesce
 updates into a two-minute bucket, preserving earlier buckets as independent
 history entries. The history view uses a non-shrinking, vertically scrollable
 project-group list so even dozens of snapshots keep their names and actions
@@ -72,7 +72,7 @@ timestamped checkpoint. Native listing and writes delete entries whose file
 modification time is older than seven days. A user can discard an individual
 snapshot without touching any manually saved assembly.
 
-Snapshot names embed the ProtoCAD document ID, not a KiCad identity.
+Snapshot names embed the Protobo document ID, not a KiCad identity.
 Reading validates filename/project ID, schema and size. Restore sets the
 project path to null and forces dirty Save As, so saving the recovered
 assembly cannot automatically overwrite the previously saved original.

@@ -1,4 +1,4 @@
-import compactSource from '../../benchmarks/botty-fisher/compact-unrouted.protocad?raw';
+import compactSource from '../../benchmarks/botty-fisher/compact-unrouted.protobo?raw';
 import terminalSource from '../../benchmarks/botty-fisher/compact-terminal-case.json';
 import {describe,it,expect,afterEach} from 'vitest';
 import * as THREE from 'three';

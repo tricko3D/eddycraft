@@ -1,6 +1,6 @@
-# ProtoCAD
+# Protobo
 
-ProtoCAD is a Windows-first, native, 3D-first electronics prototyping CAD application. **KiCad defines the circuit; ProtoCAD defines its physical construction.**
+Protobo is a Windows-first, native, 3D-first electronics prototyping CAD application. **KiCad defines the circuit; Protobo defines its physical construction.**
 
 ## Status (8 November 2026)
 
@@ -18,7 +18,7 @@ The implemented workspace includes read-only KiCad project/schematic import, foo
 
 See the [current roadmap](docs/roadmap.md) for implementation order, existing foundations and completion criteria, and the [product contract](docs/product.md) for boundaries and ownership.
 
-**Electrical safety:** Physical collision checks and imported KiCad net metadata are **not** electrical connectivity validation or manufacturing DRC. Until Phase 5 is implemented and verified, do not rely on ProtoCAD alone to establish that a physical wiring assembly is electrically correct.
+**Electrical safety:** Physical collision checks and imported KiCad net metadata are **not** electrical connectivity validation or manufacturing DRC. Until Phase 5 is implemented and verified, do not rely on Protobo alone to establish that a physical wiring assembly is electrically correct.
 
 ## Windows setup
 

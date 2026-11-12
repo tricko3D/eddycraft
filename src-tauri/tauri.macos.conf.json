@@ -3,7 +3,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "ProtoCad",
+        "title": "Protobo",
         "width": 1440,
         "height": 900,
         "minWidth": 900,
@@ -20,7 +20,7 @@
       },
       {
         "label": "splashscreen",
-        "title": "ProtoCAD",
+        "title": "Protobo",
         "width": 480,
         "height": 310,
         "minWidth": 480,

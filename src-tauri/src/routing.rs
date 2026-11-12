@@ -1,7 +1,7 @@
 //! Desktop transport for the standalone physical routing core.
 //! The routing cache is a disposable temporary file. It never retains a full
 //! solution set in the Tauri state or any user project file.
-pub use protocad_routing::{Candidate, Request, ResultSet};
+pub use protobo_routing::{Candidate, Request, ResultSet};
 use serde::{Deserialize,Serialize};
 use std::{fs,path::PathBuf,sync::{Arc,Mutex,atomic::{AtomicU64,Ordering}},
     time::{SystemTime,UNIX_EPOCH}};
@@ -19,7 +19,7 @@ impl RoutingRuntime {
             let nonce=SystemTime::now().duration_since(UNIX_EPOCH)
                 .map(|time|time.as_nanos()).unwrap_or_default();
             std::env::temp_dir().join(format!(
-                "protocad-routing-{}-{nonce}.json",std::process::id()))
+                "protobo-routing-{}-{nonce}.json",std::process::id()))
         }).clone()
     }
     fn discard(&self){
@@ -46,13 +46,13 @@ pub struct RoutingCache {
 }
 pub fn solve(input:Request,app:Option<AppHandle>,token:Arc<AtomicU64>,run_id:u64)->ResultSet {
     let request_id=input.request_id;
-    protocad_routing::solve(input,token,run_id,|event|{
+    protobo_routing::solve(input,token,run_id,|event|{
         let Some(app)=&app else{return};
         match event {
-            protocad_routing::Event::Progress(progress)=>{
+            protobo_routing::Event::Progress(progress)=>{
                 let _=app.emit("routing:native-progress",serde_json::json!({"requestId":request_id,"progress":progress}));
             },
-            protocad_routing::Event::Candidate(candidate)=>{
+            protobo_routing::Event::Candidate(candidate)=>{
                 let _=app.emit("routing:native-candidate",serde_json::json!({"requestId":request_id,"candidate":candidate}));
             },
         }

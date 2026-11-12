@@ -2,7 +2,7 @@
 
 **Status:** Approved direction for the next implementing agent. **Design/implementation brief, not a completed implementation.** The user requested that this be recorded on GitHub so another assistant can take the lead. Do not claim V2 is working until built, measured and verified locally.
 
-**Repository:** \`tricko3D/protocad\`. The active short development branch is \`p7f\`, draft PR **#26** targeting \`p7\`. Keep branch names short if another branch is necessary. Work in Rust for *all* search, scoring, congestion negotiation and physical route generation. TypeScript remains UI, serialization and independent acceptance validation.
+**Repository:** \`tricko3D/protobo\`. The active short development branch is \`p7f\`, draft PR **#26** targeting \`p7\`. Keep branch names short if another branch is necessary. Work in Rust for *all* search, scoring, congestion negotiation and physical route generation. TypeScript remains UI, serialization and independent acceptance validation.
 
 ## The user’s decision
 

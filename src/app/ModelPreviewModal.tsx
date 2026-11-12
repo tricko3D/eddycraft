@@ -102,7 +102,7 @@ function FootprintPanel({component,footprint}:{
       <span>No imported KiCad footprint drawing available.</span>}
     <div className="model-viewer-footprint-caption">
       {snapshot?`Source: ${snapshot.source} · Same footprint artwork as the placed component`
-        :'No source geometry available. ProtoCAD will not invent a footprint outline.'}
+        :'No source geometry available. Protobo will not invent a footprint outline.'}
     </div>
   </section>;
 }

@@ -43,7 +43,7 @@ pub(super) fn model_board_text(model: &Path) -> Result<String, String> {
   (net 0 "")
   (gr_rect (start -0.5 -0.5) (end 0.5 0.5)
     (stroke (width 0.05) (type default)) (fill none) (layer "Edge.Cuts"))
-  (footprint "ProtoCad:Model"
+  (footprint "Protobo:Model"
     (layer "F.Cu")
     (at 0 0)
     (property "Reference" "REF**"
@@ -169,7 +169,7 @@ mod tests {
     use super::*;
     #[test]
     fn cancelled_conversion_does_not_write_a_cache_file() {
-        let dir = std::env::temp_dir().join(format!("protocad-cancel-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("protobo-cancel-{}", std::process::id()));
         let target = dir.join("model.glb");
         let cancel = AtomicBool::new(true);
         let result = convert_model_cancellable(
@@ -179,7 +179,7 @@ mod tests {
     }
     #[test]
     fn ignores_invalid_and_empty_glb_files() {
-        let path = std::env::temp_dir().join(format!("protocad-empty-model-{}.glb", std::process::id()));
+        let path = std::env::temp_dir().join(format!("protobo-empty-model-{}.glb", std::process::id()));
         fs::write(&path, b"glTF").unwrap();
         assert!(validate_glb(&path).is_err());
         fs::remove_file(&path).unwrap();
@@ -191,7 +191,7 @@ mod tests {
     #[test]
     fn refuses_glb_with_an_empty_mesh_list() {
         let path = std::env::temp_dir().join(format!(
-            "protocad-empty-primitives-{}.glb", std::process::id()));
+            "protobo-empty-primitives-{}.glb", std::process::id()));
         let mut json = br#"{"asset":{"version":"2.0"},"meshes":[{}]}"#.to_vec();
         while json.len() % 4 != 0 { json.push(b' '); }
         let total = (20 + json.len()) as u32;
@@ -207,11 +207,11 @@ mod tests {
     }
     #[test]
     fn writes_single_footprint_scene_without_pads_or_wires() {
-        let path = std::env::temp_dir().join(format!("protocad-model-{}.step", std::process::id()));
+        let path = std::env::temp_dir().join(format!("protobo-model-{}.step", std::process::id()));
         fs::write(&path, "ISO-10303-21").unwrap();
         let board = model_board_text(&path).unwrap();
         assert!(board.contains("(model \""));
-        assert!(board.contains("(footprint \"ProtoCad:Model\""));
+        assert!(board.contains("(footprint \"Protobo:Model\""));
         assert!(!board.contains("(pad "));
         fs::remove_file(path).unwrap();
     }

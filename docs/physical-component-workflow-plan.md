@@ -14,7 +14,7 @@ This document records the agreed target experience and **ordered work items**. K
 - **One component browser:** All imported components appear in a single tree/list, with a subtle icon showing *placed* or *unplaced*. Do not split them into two sections.
 - **Single click selects only:** Clicking a component in the assembly browser must not switch to the schematic. Navigation happens only through explicit context-menu commands.
 - **Properties are descriptive, not a second toolbar:** Remove the stray arrow icon in the component detail bar and the improvised `Move on board`, `Rotate 90°`, `Unplace`, and placement buttons from component properties.
-- **Contextual actions:** Browser right-click menu exposes `Find in schematic`, `Find in board`, `Place on board`, `View 3D model` (enable only applicable options). Right-clicking a placed component in the 3D viewport exposes `Find in schematic`, `Find in assembly browser`, `View 3D model`, `Flip to other side`, `Unplace` and relevant `Delete` actions. *Deleting a KiCad-imported component from the source schematic is not allowed*: `Unplace` removes only its physical instance. Reserve `Delete` for independent ProtoCad-owned objects.
+- **Contextual actions:** Browser right-click menu exposes `Find in schematic`, `Find in board`, `Place on board`, `View 3D model` (enable only applicable options). Right-clicking a placed component in the 3D viewport exposes `Find in schematic`, `Find in assembly browser`, `View 3D model`, `Flip to other side`, `Unplace` and relevant `Delete` actions. *Deleting a KiCad-imported component from the source schematic is not allowed*: `Unplace` removes only its physical instance. Reserve `Delete` for independent Protobo-owned objects.
 - **Full models:** Use actual imported 3D geometry and materials in both the viewport and isolated model viewer. If no 3D model exists, show the verified footprint and pads instead of fabricating a device body.
 - **Constrained manipulation:** Drag / move only in board X/Z; rotate only around board-normal Y, no pitch/roll or free vertical motion. Offer a separate adjacent flip-side control. Components should remain correctly oriented to the board on either side, including when the camera views the underside.
 - **Drag preview:** Dragging from the browser presents a translucent model aligned to the pointer with a footprint-aware hole snap. Release commits; Escape cancels; invalid positions show visual feedback. Dragging an already placed item does not lose its old position until commit.
@@ -34,7 +34,7 @@ Import pad numbers/identities, types (through-hole, surface mount, NPTH), drill 
 
 **2. Define the physical component model**
 
-Create a versioned, serializable shape for a logical component with one footprint, multiple 3D meshes, material references, local transformations, optional subassemblies, explicit top/bottom mounting and board-plane anchor. Keep the logical component independent of rendering meshes. Preserve existing `.protocad` assemblies through a documented migration / compatibility path.
+Create a versioned, serializable shape for a logical component with one footprint, multiple 3D meshes, material references, local transformations, optional subassemblies, explicit top/bottom mounting and board-plane anchor. Keep the logical component independent of rendering meshes. Preserve existing `.protobo` assemblies through a documented migration / compatibility path.
 
 **3. Prepare referenced models on project open/import**
 
@@ -61,7 +61,7 @@ The existing feature branch now provides:
 
 **Manual verification required:** Verify right-click model picking with real imported GLB parts, correct context-menu placement at screen edges, navigation after switching tabs, selection/filter behaviour, flip/unplace undo and reopening assemblies. GitHub Actions remain paused at user request; use `npm run tauri:dev:checked` on Windows.
 
-**Known separate issue:** [#9](https://github.com/tricko3D/protocad/issues/9) tracks a real 3D model floating above the board and pins not entering holes. Phase 2 does not change the model transform or claim that this geometry issue is solved.
+**Known separate issue:** [#9](https://github.com/tricko3D/protobo/issues/9) tracks a real 3D model floating above the board and pins not entering holes. Phase 2 does not change the model transform or claim that this geometry issue is solved.
 
 ### Phase 2: Browser and navigation
 
@@ -157,13 +157,13 @@ Add browser context actions: `Find in schematic`, `Find in board`, `Place on boa
 
 - The standard WebView **Reload / Inspect Element** context menu is
   prevented throughout the application, without stopping right-click
-  propagation to ProtoCad's own menus. Native selection and text-field
+  propagation to Protobo's own menus. Native selection and text-field
   context menus remain available in inputs, including readonly controls,
   and text-editable regions. Ordinary app labels and schematic artwork
   cannot be selected, including under macOS WebKit.
 - Right-clicking a **mapped KiCad schematic symbol** opens the existing
-  custom ProtoCad component context menu. Right-clicking blank sheet
-  space opens a compact ProtoCad Fit schematic / Zoom in / Zoom out menu.
+  custom Protobo component context menu. Right-clicking blank sheet
+  space opens a compact Protobo Fit schematic / Zoom in / Zoom out menu.
   Previously the native WebView menu appeared on the sheet.
 - Dragging any **active wire's six direction arrows** temporarily disables
   OrbitControls, even in Trackpad mode where left-drag otherwise rotates
@@ -234,7 +234,7 @@ The new feature branch implements items 9–11:
 - Pads without numbers (e.g. NPTH mounting holes) are validated individually, not by the first matching pad number. Direct place/move/rotate/flip operations also use the validator.
 - New Vitest cases cover snapping, all four rotations, both board faces, drill and pitch mismatches, edge overhang, approximate collisions, wire intersection, duplicate unnumbered pads, transient cancellation, commit history and undo/redo.
 
-**Limits:** This is not precise 3D mesh-mesh collision detection and does not establish electrical connectivity. Full mesh/side intersection can only be reliably checked against physically calibrated model transforms, so the known floating-pins issue [#9](https://github.com/tricko3D/protocad/issues/9) remains separate. Full collision/placement acceptance still requires running `npm run tauri:dev:checked` on Windows and testing actual imported KiCad footprints from top and underside. GitHub Actions remain disabled by user request.
+**Limits:** This is not precise 3D mesh-mesh collision detection and does not establish electrical connectivity. Full mesh/side intersection can only be reliably checked against physically calibrated model transforms, so the known floating-pins issue [#9](https://github.com/tricko3D/protobo/issues/9) remains separate. Full collision/placement acceptance still requires running `npm run tauri:dev:checked` on Windows and testing actual imported KiCad footprints from top and underside. GitHub Actions remain disabled by user request.
 
 **macOS build support (unverified):** `npm run build:mac` runs toolchain checks, generates macOS icons, runs JS/Rust tests and builds `.app` + `.dmg` on a Mac. `docs/macos-setup.md` documents requirements. The macOS Tauri bundle targets and KiCad application/SharedSupport/config path detection have been added; no Apple hardware build or signing/notarization has been verified yet.
 
@@ -296,7 +296,7 @@ Unresolved footprints produce a modal that lists missing IDs and references.
 A selected `.pretty` directory maps its KiCad nickname to the folder, so
 all members of that library can resolve in one pass. An individual
 `.kicad_mod` can also be mapped explicitly. These preferences live only in
-ProtoCad's application data; source KiCad tables and files are not rewritten.
+Protobo's application data; source KiCad tables and files are not rewritten.
 Repairs update the imported component geometry without reimporting the
 schematic, and can be reopened through File > Resolve missing footprints.
 

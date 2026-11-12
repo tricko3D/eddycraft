@@ -1,5 +1,5 @@
 /** View-only orientation of the physical board normal.
- * ProtoCAD keeps world Y unchanged: +Y is the component side, -Y solder.
+ * Protobo keeps world Y unchanged: +Y is the component side, -Y solder.
  * The camera toggles its up pole and reflects its pose across its orbit
  * target, while the reference grid switches to the opposite board face.
  */

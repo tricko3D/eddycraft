@@ -276,7 +276,7 @@ describe('nested Undo/Redo within edit sessions',()=>{
     const original=useEditor.getState().document;
     const wire=original.wires[0];
     expect(wire).toBeDefined();
-    useEditor.getState().markSaved(original,'fixture.protocad');
+    useEditor.getState().markSaved(original,'fixture.protobo');
     useEditor.getState().selectWire(wire.id);
     useEditor.getState().setTool('wire');
     expect(useEditor.getState().editSession?.kind).toBe('wire');

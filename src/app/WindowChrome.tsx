@@ -6,7 +6,7 @@ import { CircuitBoard, Copy, Minus, Square, X } from 'lucide-react';
 import { isDocumentDirty, useEditor } from './store';
 
 /**
- * ProtoCad's single Windows title bar. Only blank space and the project
+ * Protobo's single Windows title bar. Only blank space and the project
  * title initiate window dragging; the CAD menus and window buttons do not.
  */
 export function WindowChrome({ projectName, showDocument=true,nativeMac=false }: {
@@ -15,7 +15,7 @@ export function WindowChrome({ projectName, showDocument=true,nativeMac=false }:
   const [maximized, setMaximized] = useState(false);
   const modified = useEditor(isDocumentDirty);
   const projectPath=useEditor(state=>state.projectPath);
-  const nativeFilename=projectPath?.split(/[\\/]/).pop()??projectName+'.protocad';
+  const nativeFilename=projectPath?.split(/[\\/]/).pop()??projectName+'.protobo';
   const appWindow = useMemo(() => isTauri() ? getCurrentWindow() : null, []);
 
   useEffect(() => {
@@ -56,7 +56,7 @@ export function WindowChrome({ projectName, showDocument=true,nativeMac=false }:
         onMouseDown={dragHeader}
         aria-label="Window title"
       >
-        {nativeMac&&<span className="macos-title-logo"><CircuitBoard size={15}/> ProtoCAD</span>}
+        {nativeMac&&<span className="macos-title-logo"><CircuitBoard size={15}/> Protobo</span>}
         {showDocument && (nativeMac
           ?<span className="document-name macos-document-name" title={nativeFilename}>
             {nativeFilename}{modified&&' *'}
@@ -64,7 +64,7 @@ export function WindowChrome({ projectName, showDocument=true,nativeMac=false }:
           :<span className="document-name"
             title={modified ? `${projectName} (unsaved changes)` : projectName}>
             {projectName}{modified&&<span title="Unsaved changes"> *</span>}
-            <span className="doc-extension">.protocad</span>
+            <span className="doc-extension">.protobo</span>
           </span>)}
       </div>
       {!nativeMac&&<div className="window-controls" aria-label="Window controls">

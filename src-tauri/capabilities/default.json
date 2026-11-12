@@ -1,6 +1,6 @@
 {
   "identifier": "main-capability",
-  "description": "Minimal permissions for the main ProtoCad window",
+  "description": "Minimal permissions for the main Protobo window",
   "windows": [
     "main"
   ],

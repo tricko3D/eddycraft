@@ -16,7 +16,7 @@ function fakeTarget(matches:boolean, readOnly=false):EventTarget {
   } as unknown as EventTarget;
 }
 
-describe('ProtoCad desktop context menu policy',()=>{
+describe('Protobo desktop context menu policy',()=>{
   it('blocks native Reload / Inspect Element on canvas, schematic and normal UI',()=>{
     for(const target of [fakeTarget(false),null,{} as EventTarget]){
       let prevented=0;
@@ -33,7 +33,7 @@ describe('ProtoCad desktop context menu policy',()=>{
       expect(allowsNativeTextContext(target)).toBe(true);
     }
   });
-  it('allows ProtoCad React context menu handlers to still receive the same event',()=>{
+  it('allows Protobo React context menu handlers to still receive the same event',()=>{
     let prevented=0;
     let handlerReached=false;
     const event={target:fakeTarget(false),preventDefault:()=>{prevented++;}};

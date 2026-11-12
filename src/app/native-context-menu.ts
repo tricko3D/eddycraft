@@ -18,7 +18,7 @@ export function blockNativeContextMenu(
 }
 
 /** Capture first, prevent only the native menu. Do not stop propagation:
- * schematic/browser/3D React handlers still need to open ProtoCad menus. */
+ * schematic/browser/3D React handlers still need to open Protobo menus. */
 export function installNativeContextMenuGuard(): () => void {
   window.addEventListener('contextmenu', blockNativeContextMenu, true);
   return () => window.removeEventListener('contextmenu', blockNativeContextMenu, true);

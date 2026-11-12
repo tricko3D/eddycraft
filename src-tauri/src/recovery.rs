@@ -1,5 +1,5 @@
 //! Private, versioned recovery snapshots. Never writes to manually saved files.
-//! An assembly's ProtoCAD ID is independent of KiCad source identity.
+//! An assembly's Protobo ID is independent of KiCad source identity.
 use std::{fs, path::{Path, PathBuf}, time::{Duration, SystemTime, UNIX_EPOCH}};
 use tauri::Manager;
 
@@ -23,7 +23,7 @@ fn snapshot_identity(snapshot_id: &str) -> Result<&str, String> {
 }
 pub(crate) fn snapshot_path(root: &Path, snapshot_id: &str) -> Result<PathBuf, String> {
     snapshot_identity(snapshot_id)?;
-    Ok(root.join("recovery").join(format!("{snapshot_id}.protocad.recovery.json")))
+    Ok(root.join("recovery").join(format!("{snapshot_id}.protobo.recovery.json")))
 }
 fn current_interval() -> u128 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis()
@@ -52,13 +52,13 @@ fn stale(metadata: &fs::Metadata) -> bool {
         .and_then(|modified| SystemTime::now().duration_since(modified).ok())
         .is_some_and(|age| age > RETENTION)
 }
-/// Remove expired *private* entries, never any .protocad projects elsewhere.
+/// Remove expired *private* entries, never any .protobo projects elsewhere.
 pub(crate) fn prune_snapshots(root: &Path) -> Result<(), String> {
     let dir = root.join("recovery");
     if !dir.exists() { return Ok(()); }
     for item in fs::read_dir(dir).map_err(|error| error.to_string())? {
         let Ok(item) = item else { continue };
-        if !item.file_name().to_string_lossy().ends_with(".protocad.recovery.json") {
+        if !item.file_name().to_string_lossy().ends_with(".protobo.recovery.json") {
             continue;
         }
         let Ok(metadata) = item.metadata() else { continue };
@@ -131,7 +131,7 @@ pub(crate) fn list_snapshots(root: &Path) -> Result<Vec<RecoveryEntry>, String> 
         let Ok(item) = item else { continue };
         let filename = item.file_name();
         let Some(id) = filename.to_str()
-            .and_then(|name| name.strip_suffix(".protocad.recovery.json")) else { continue };
+            .and_then(|name| name.strip_suffix(".protobo.recovery.json")) else { continue };
         let Ok(contents) = read_snapshot(root, id) else { continue };
         let Ok(data) = serde_json::from_str::<serde_json::Value>(&contents) else { continue };
         let name = data.get("name").and_then(|v| v.as_str()).unwrap_or("Recovered circuit");
@@ -180,13 +180,13 @@ mod tests {
     use super::*;
     fn test_dir() -> PathBuf {
         let suffix = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
-        std::env::temp_dir().join(format!("protocad-recovery-{}-{suffix}",std::process::id()))
+        std::env::temp_dir().join(format!("protobo-recovery-{}-{suffix}",std::process::id()))
     }
     #[test]
     fn independent_history_does_not_touch_manual_saves() {
         let root = test_dir();
         fs::create_dir_all(&root).unwrap();
-        let manual = root.join("my-assembly.protocad");
+        let manual = root.join("my-assembly.protobo");
         fs::write(&manual, "user saved contents").unwrap();
         let first = r#"{"schemaVersion":2,"id":"project-1","name":"Draft","wires":[]}"#;
         let second = r#"{"schemaVersion":2,"id":"project-1","name":"Updated","wires":[]}"#;

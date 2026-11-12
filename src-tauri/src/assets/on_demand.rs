@@ -143,7 +143,7 @@ mod tests {
 
     #[test]
     fn prefers_step_sibling_over_wrl() {
-        let root = env::temp_dir().join(format!("protocad-demand-{}", std::process::id()));
+        let root = env::temp_dir().join(format!("protobo-demand-{}", std::process::id()));
         fs::create_dir_all(&root).unwrap();
         let wrl = root.join("test.wrl");
         let step = root.join("test.step");

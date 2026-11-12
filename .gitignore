@@ -11,4 +11,4 @@ src-tauri/gen/
 .vscode/
 .idea/
 .DS_Store
-*.protocad.autosave
+*.protobo.autosave

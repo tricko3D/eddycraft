@@ -37,7 +37,7 @@ pub struct FootprintRepair {
 }
 fn base(app: &AppHandle) -> Result<PathBuf, String> {
     app.path().app_data_dir().map(|p| p.join("kicad"))
-        .map_err(|e| format!("Cannot locate ProtoCad settings: {e}"))
+        .map_err(|e| format!("Cannot locate Protobo settings: {e}"))
 }
 fn overrides_path(base: &Path) -> PathBuf { base.join("footprint-locations.json") }
 fn stored_overrides(app: &AppHandle) -> Result<LibraryOverrides, String> {
@@ -381,7 +381,7 @@ mod tests {
     }
     #[test]
     fn reads_project_library_table_and_resolves_relative_uri() {
-        let dir = env::temp_dir().join(format!("protocad-fp-table-{}",std::process::id()));
+        let dir = env::temp_dir().join(format!("protobo-fp-table-{}",std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("custom.pretty")).unwrap();
         fs::write(dir.join("fp-lib-table"),r#"(fp_lib_table (lib (name "Custom") (type "KiCad") (uri "${KIPRJMOD}/custom.pretty") (options "") (descr "")))"#).unwrap();
@@ -398,15 +398,15 @@ mod tests {
     }
     #[test]
     fn expands_configured_path_variables_from_kicad_common_json() {
-        let dir = env::temp_dir().join(format!("protocad-config-vars-{}",std::process::id()));
+        let dir = env::temp_dir().join(format!("protobo-config-vars-{}",std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("custom.pretty")).unwrap();
         fs::write(dir.join("kicad_common.json"),r#"{
-            "environment":{"vars":{"PROTOCAD_TEST_FOOTPRINT_LIBRARY":"custom.pretty"}}
+            "environment":{"vars":{"PROTOBO_TEST_FOOTPRINT_LIBRARY":"custom.pretty"}}
         }"#).unwrap();
         fs::write(dir.join("fp-lib-table"),r#"(fp_lib_table
             (lib (name "TestConfig") (type "KiCad")
-                (uri "${PROTOCAD_TEST_FOOTPRINT_LIBRARY}") (options "") (descr "")))"#).unwrap();
+                (uri "${PROTOBO_TEST_FOOTPRINT_LIBRARY}") (options "") (descr "")))"#).unwrap();
         fs::write(dir.join("custom.pretty").join("Part.kicad_mod"),
             r#"(footprint "Part" (pad "1" thru_hole circle
                 (at 0 0) (size 1.6 1.6) (drill 0.8)))"#).unwrap();
@@ -422,7 +422,7 @@ mod tests {
     }
     #[test]
     fn nested_tables_resolve_library_nicknames() {
-        let dir = env::temp_dir().join(format!("protocad-nested-fp-{}",std::process::id()));
+        let dir = env::temp_dir().join(format!("protobo-nested-fp-{}",std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("nested.pretty")).unwrap();
         fs::write(dir.join("fp-lib-table"),r#"(fp_lib_table
@@ -446,7 +446,7 @@ mod tests {
     }
     #[test]
     fn respects_manual_library_alias_mapping() {
-        let dir = env::temp_dir().join(format!("protocad-fp-mapping-{}",std::process::id()));
+        let dir = env::temp_dir().join(format!("protobo-fp-mapping-{}",std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("Part.kicad_mod"),r#"(footprint "Part")"#).unwrap();

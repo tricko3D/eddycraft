@@ -10,7 +10,7 @@ export interface PointingDevices {
   hasTrackpad: boolean;
   available: boolean;
 }
-export const NAVIGATION_INPUT_KEY = 'protocad.navigation-input';
+export const NAVIGATION_INPUT_KEY = 'protobo.navigation-input';
 
 export function defaultNavigationInput(platform: string): NavigationInput {
   return /mac/i.test(platform) ? 'trackpad' : 'mouse';

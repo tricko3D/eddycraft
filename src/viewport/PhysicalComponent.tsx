@@ -10,7 +10,7 @@ import type { AssemblyDisplayStyle } from '../app/assembly-view-settings';
 import { FEATURE_EDGE_MATERIAL, featureEdgesFor, makeDisplayMaterial } from './display-material';
 
 const RAD = Math.PI / 180;
-// GLB/glTF uses metres; ProtoCad's CAD world uses millimetres.
+// GLB/glTF uses metres; Protobo's CAD world uses millimetres.
 const GLTF_METRES_TO_MM = 1000;
 
 export function footprintAnchor(footprint: PhysicalFootprint): [number, number] {

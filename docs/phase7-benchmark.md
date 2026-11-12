@@ -2,12 +2,12 @@
 
 | Fixture | Board | Starting state |
 | --- | --- | --- |
-| [Original Botty Fisher](../benchmarks/botty-fisher/board.protocad) | 100 x 150 mm, 35 x 55 holes | Original unmodified owner save |
-| [Compact Botty Fisher](../benchmarks/botty-fisher/compact-unrouted.protocad) | 90 x 70 mm, 31 x 26 holes | All wires removed, 11 original placements preserved |
+| [Original Botty Fisher](../benchmarks/botty-fisher/board.protobo) | 100 x 150 mm, 35 x 55 holes | Original unmodified owner save |
+| [Compact Botty Fisher](../benchmarks/botty-fisher/compact-unrouted.protobo) | 90 x 70 mm, 31 x 26 holes | All wires removed, 11 original placements preserved |
 
 Both fixtures expose 45 missing links after the bent-lead attachment fix.
 The [fixture README](../benchmarks/botty-fisher/README.md) records their provenance
-and limits. Open the compact fixture directly in ProtoCAD for a quick test and
+and limits. Open the compact fixture directly in Protobo for a quick test and
 select **2 levels**. Wait for placed models to load so obstacles are included.
 Full two-level completion is a benchmark goal, not an asserted result.
 
