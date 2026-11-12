@@ -337,7 +337,7 @@ function CameraFaceObserver({onFacingChange}:{
 
 function Scene({ visibility, displayStyle, projection, cameraCommand, navigationInput, viewSide,
   onViewportReady, viewportEpoch, onComponentMenu, onProjector,zoomLocked,routePreview,onFacingChange }:
-  Workspace3DProps & {
+  Omit<Workspace3DProps,'onFacingSideChange'> & {
     onViewportReady:()=>void;viewportEpoch:string;zoomLocked:boolean;
     onFacingChange:(side:CameraViewSide)=>void}) {
   const manipulating = useEditor(state => Boolean(state.placementGesture));
