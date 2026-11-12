@@ -6,9 +6,9 @@ beforeEach(()=>{
   const doc=createDocument();
   doc.wires=['a','b','c'].map((id,index)=>({
     id,diameterMm:.8,
-    start:{boardId:'board-primary',hole:{column:index,row:3},face:'bottom'},
-    end:{kind:'open'},
-    points:[[index*2.54,-1.66,0],[index*2.54,-2.66,0]],
+    start:{boardId:'board-primary',hole:{column:index,row:3},face:'bottom' as const},
+    end:{kind:'open' as const},
+    points:[[index*2.54,-1.66,0],[index*2.54,-2.66,0]] as [number,number,number][],
   }));
   useEditor.getState().setDocument(doc);
 });
