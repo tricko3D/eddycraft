@@ -31,6 +31,8 @@ export interface GuideSubstep extends GuideReference {
   id:string; title:string; detail:string; requires:string[];
   kind:'reference'|'place'|'cut'|'strip'|'mark'|'bend'|'twist'|'insert'|'flip'|'solder'|'inspect';
   bendIndex?:number;
+  /** Physical board face on which this joint is soldered. */
+  targetFace?:'top'|'bottom';
 }
 export interface GuideSlide {id:string; title:string; phase:string; substeps:GuideSubstep[]}
 export interface GuideJoint extends GuideReference {

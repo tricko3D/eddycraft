@@ -98,9 +98,10 @@ export function BuildGuide({navigationInput,onSave}:{navigationInput:NavigationI
     if(focus.point)setCamera(c=>({...c,focus:[...focus.point!] as [number,number,number],
       distance:isPrep&&prep?Math.max(48,prep.cutMm*1.25):undefined,revision:c.revision+1}));
     if(stage===null&&step?.kind==='flip'){
-      setViewSide('component');setCamera(c=>({preset:'isometric',focus:focus.point?[...focus.point] as [number,number,number]:undefined,revision:c.revision+1}));
+      setViewSide(step.targetFace==='top'?'solder':'component');
+      setCamera(c=>({preset:'isometric',focus:focus.point?[...focus.point] as [number,number,number]:undefined,revision:c.revision+1}));
     }else if(stage===null&&step?.kind==='solder'){
-      setViewSide('solder');
+      setViewSide(step.targetFace==='top'?'component':'solder');
     }else if(stage===null&&step?.kind==='place'){
       const placement=project.placements?.find(p=>p.componentId===step.componentIds[0]);
       setViewSide(placement?.side==='bottom'?'solder':'component');
@@ -276,7 +277,7 @@ export function BuildGuide({navigationInput,onSave}:{navigationInput:NavigationI
               <WireRuler prep={prep}/>
               {step.kind==='mark'&&<p className="guide-note">Colour just one end with the Sharpie. All bend distances and wire-insertion references use this marked end, not the other end.</p>}
             </>}
-            {step.kind==='flip'&&<p className="guide-note">The real board turns over. Use the reference dot to retain its orientation; the solder face is now in view.</p>}
+            {step.kind==='flip'&&<p className="guide-note">The complete assembly rotates in 3D. Keep track of the reference dot and find the indicated solder face of your real board.</p>}
             {pending.length>0&&<details><summary>{pending.length} physical operations required before completion</summary><ul>
               {pending.map(id=><li key={id}><button onClick={()=>choose(id)}>{steps.find(s=>s.id===id)?.title??id}</button></li>)}
             </ul></details>}
