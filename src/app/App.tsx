@@ -1606,7 +1606,7 @@ export function App() {
   },[saveMergeReview]);
   const [schematicFocus, setSchematicFocus] = useState<SchematicFocusRequest | null>(null);
   const [modelSettingsOpen, setModelSettingsOpen] = useState(false);
-  const [settingsInitialPage,setSettingsInitialPage]=useState<'display'|'navigation'|'kicad'|'models'>('navigation');
+  const [settingsInitialPage,setSettingsInitialPage]=useState<'display'|'navigation'|'kicad'|'models'>('display');
   const [themePreference,setThemePreference]=useState<ThemePreference>(loadThemePreference);
   const [systemDark,setSystemDark]=useState(currentSystemThemeIsDark);
   const isDarkTheme=resolveTheme(themePreference,systemDark)==='dark';
@@ -2378,7 +2378,7 @@ export function App() {
       case 'manage-models':
         setSettingsInitialPage('models');setModelSettingsOpen(true);break;
       case 'settings':
-        setSettingsInitialPage('navigation');setModelSettingsOpen(true);break;
+        setSettingsInitialPage('display');setModelSettingsOpen(true);break;
       case 'navigation-auto': setNavigationPreference('auto'); break;
       case 'navigation-mouse': setNavigationPreference('mouse'); break;
       case 'navigation-trackpad': setNavigationPreference('trackpad'); break;

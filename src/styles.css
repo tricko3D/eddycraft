@@ -1968,7 +1968,7 @@ button.component-lock-icon:focus-visible {outline:2px solid light-dark(#2fc37b,#
   outline-color:var(--accent);
 }
 :root[data-theme="dark"] .viewport-wrap {
-  background:#242629;
+  background:#202225;
 }
 :root[data-theme="dark"] .schematic-viewport-layer {
   background:#242629;
@@ -1979,3 +1979,6 @@ button.component-lock-icon:focus-visible {outline:2px solid light-dark(#2fc37b,#
 
 /* The navigation marker must remain visible after dark-mode overrides. */
 :root[data-theme="dark"] .settings-navigation button.active {border-left-color:var(--accent);}
+
+/* The 3D workbench is one tone deeper than surrounding charcoal panels. */
+:root[data-theme="dark"] .cad-canvas { background:#202225; }
