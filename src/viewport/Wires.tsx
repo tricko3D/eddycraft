@@ -479,7 +479,7 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
               wire.points[index+1],
               [event.point.x,event.point.y,event.point.z]);
             setHoveredStripBoundary(current=>
-              point&&(current?.segmentIndex!==index||
+              point&&(!current||current.segmentIndex!==index||
                 Math.hypot(...current.point.map((value,i)=>value-point[i]))>=.03)
                 ?{segmentIndex:index,point}:point?current:null);
           }:pencilMode?event=>{
