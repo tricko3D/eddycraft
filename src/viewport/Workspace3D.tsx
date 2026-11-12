@@ -115,8 +115,9 @@ function SideAwareOrbitControls({side,topDown,projection,navigationInput,enabled
     onChange={()=>{if(orbitRef.current)target.current.copy(orbitRef.current.target);}}
     mouseButtons={cameraMouseButtons(navigationInput)}
     zoomSpeed={-1}
-    minDistance={12}
+    minDistance={2.5}
     maxDistance={260}
+    maxZoom={80}
     {...CAMERA_ORBIT}
   />;
 }
