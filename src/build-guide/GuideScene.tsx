@@ -13,6 +13,7 @@ import {BacksideFootprint} from '../viewport/BacksideFootprint';
 import {trimmedComponentRecord} from '../viewport/model-pin-trimming';
 import {useModelAssets} from '../viewport/model-assets';
 import {AutoRoutePreview} from '../viewport/AutoRoutePreview';
+import {BoardsScene} from '../viewport/BoardsScene';
 import type {AssemblyVisibility} from '../app/assembly-view-settings';
 import type {PhysicalWire} from '../wiring/model/wire';
 function Label({point,children}:{point:Vec3;children:React.ReactNode}){
@@ -96,6 +97,21 @@ function SolderMotion({point}:{point:Vec3}){
   </group>;
 }
 
+function FlipAssembly({enabled,pivot,children}:{enabled:boolean;pivot:Vec3;children:React.ReactNode}){
+  const assembly=useRef<THREE.Group>(null),elapsed=useRef(0);
+  useFrame((_,delta)=>{
+    if(!enabled||!assembly.current)return;
+    elapsed.current+=delta;
+    const t=Math.min(1,elapsed.current/2.5);
+    const smooth=t*t*(3-2*t);
+    assembly.current.rotation.x=Math.PI*smooth;
+  });
+  if(!enabled)return <>{children}</>;
+  return <group position={pivot}><group ref={assembly}><group position={[-pivot[0],-pivot[1],-pivot[2]]}>
+    {children}
+  </group></group></group>;
+}
+
 export function GuideScene({project,guide,plan,focus,step,showAll,visibility,preparationOnly=false,referenceMark=false,prepColor}:{project:ProjectDocument;guide:BuildGuideState;
   plan:GuidePlan;focus:GuideReference;step?:GuideSubstep;showAll:boolean;visibility:AssemblyVisibility;preparationOnly?:boolean;referenceMark?:boolean;prepColor?:string}){
   const records=useModelAssets(s=>s.records),boards=assemblyBoards(project);
@@ -103,8 +119,8 @@ export function GuideScene({project,guide,plan,focus,step,showAll,visibility,pre
   const visibleWires=useMemo(()=>{
     const ids=new Set(focus.wireIds);
     for(const slide of plan.slides)for(const sub of slide.substeps)if(sub.kind==='insert'&&guide.completed.includes(sub.id))sub.wireIds.forEach(id=>ids.add(id));
-    return project.wires.filter(w=>visibility.wires&&(showAll||ids.has(w.id)));
-  },[project,focus,plan,guide.completed,showAll,visibility.wires]);
+    return project.wires.filter(w=>visibility.wires&&(showAll||step?.kind==='flip'||ids.has(w.id)));
+  },[project,focus,plan,guide.completed,showAll,visibility.wires,step?.kind]);
   const wireProject=useMemo(()=>({...project,wires:[]}),[project.board,project.boardInstances,project.placements,project.kicad,project.junctions,project.netColors]);
   const prepWire=preparationOnly&&step?project.wires.find(w=>w.id===step.wireIds[0]):undefined;
   const demoColor=prepWire?.construction==='bareWire'?'#d79a60':prepColor??'#54708c';
@@ -112,14 +128,20 @@ export function GuideScene({project,guide,plan,focus,step,showAll,visibility,pre
   const demoCenter:Vec3=focus.point??prepWire?.points[0]??[0,0,0];
   const demoStart:Vec3=wirePrep?[demoCenter[0]-wirePrep.cutMm/2,demoCenter[1],demoCenter[2]]:demoCenter;
   const demoEnd:Vec3=wirePrep?[demoCenter[0]+wirePrep.cutMm/2,demoCenter[1],demoCenter[2]]:demoCenter;
-  return <group>
-    {!preparationOnly&&visibility.board&&boards.map(board=><Fragment key={board.id}>
+  const flipping=step?.kind==='flip';
+  const center:Vec3=boards.length?[
+    boards.reduce((s,b)=>s+b.positionMm[0],0)/boards.length,
+    -boards[0].definition.thicknessMm/2,
+    boards.reduce((s,b)=>s+b.positionMm[1],0)/boards.length]:[0,0,0];
+  return <FlipAssembly enabled={flipping} pivot={center}>
+    {flipping&&<BoardsScene displayStyle="shaded" showCopper={visibility.copper} showHoles={visibility.holes}/>}
+    {!preparationOnly&&(visibility.board||flipping)&&boards.map(board=><Fragment key={board.id}>
       <mesh position={boardDot(board)}><sphereGeometry args={[.65,16,12]}/><meshBasicMaterial color="#17242d" depthTest={false}/></mesh>
       {referenceMark&&focus.boardId===board.id&&<><Sharpie point={boardDot(board)}/><Label point={boardDot(board)}>{board.name} · MARK HERE · component face, forward corner</Label></>}
     </Fragment>)}
     {!preparationOnly&&visibility.components&&(project.placements??[]).map(pl=>{
       const current=focus.componentIds.includes(pl.componentId),done=completed.has(`place:${pl.componentId}`);
-      if(!showAll&&!current&&!done)return null;
+      if(!showAll&&!flipping&&!current&&!done)return null;
       const g=placementGeometry(project,pl);if(!g)return null;
       const frame=componentFrame(g.board.definition,pl,g.footprint);
       const board=g.board,record=trimmedComponentRecord(records[g.component.footprint],g.footprint,board.definition,pl);
@@ -179,5 +201,5 @@ export function GuideScene({project,guide,plan,focus,step,showAll,visibility,pre
     })}
     {!preparationOnly&&step?.kind==='solder'&&focus.point&&<SolderMotion key={step.id} point={focus.point}/>}
     {!preparationOnly&&step?.kind==='flip'&&focus.point&&<Label point={focus.point}>FLIP TO SOLDER FACE</Label>}
-  </group>;
+  </FlipAssembly>;
 }
