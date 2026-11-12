@@ -2338,12 +2338,25 @@ export function App() {
     let live=true,unlisten:(()=>void)|null=null;
     void listen<string>('protocad:native-menu',event=>{
       if(!live)return;
-      if(event.payload==='open-recent'){setRecentProjectsOpen(true);return;}
+      if(event.payload==='recent-more'){setRecentProjectsOpen(true);return;}
+      const item=event.payload.match(/^recent-item-(\d+)$/);
+      if(item){
+        const project=loadRecentProjects()[Number(item[1])];
+        if(project)void openRecentProject(project.path);
+        return;
+      }
       runCommand(event.payload as CommandId);
     }).then(dispose=>{if(live)unlisten=dispose;else dispose();})
       .catch(error=>reportAppEvent('WARN','macos-menu-listener',error));
     return()=>{live=false;unlisten?.();};
-  },[runCommand]);
+  },[runCommand,openRecentProject]);
+
+  useEffect(()=>{
+    if(!isTauri()||!/mac/i.test(navigator.platform))return;
+    void invoke('set_macos_recent_menu',{
+      names:recentProjects.slice(0,5).map(project=>project.name),
+    }).catch(error=>reportAppEvent('WARN','macos-recent-menu',error));
+  },[recentProjects]);
 
   /** Escape from an active tool is separate from discarding its edit session.
    * Warn only if the document changed since this session began. */
@@ -2549,7 +2562,7 @@ export function App() {
       } else if ((event.ctrlKey || event.metaKey) && key === 'y') {
         event.preventDefault(); runCommand('redo');
       } else if ((event.ctrlKey || event.metaKey) && key === 's') {
-        event.preventDefault(); runCommand('save');
+        event.preventDefault(); runCommand(event.shiftKey?'save-as':'save');
       } else if ((event.ctrlKey || event.metaKey) && key === 'o') {
         event.preventDefault(); runCommand('open');
       } else if ((event.ctrlKey || event.metaKey) && key === 'n') {
