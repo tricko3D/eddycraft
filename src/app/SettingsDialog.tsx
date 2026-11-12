@@ -40,7 +40,7 @@ export function SettingsDialog({onClose,theme,onSetTheme,navigation,onSetNavigat
               {([
                 {value:'system',label:'System',detail:'Match your device appearance'},
                 {value:'light',label:'Light',detail:'Light panels and workspace'},
-                {value:'dark',label:'Dark',detail:'Graphite panels and workspace'},
+                {value:'dark',label:'Dark',detail:'Warm graphite panels and workspace'},
               ] as const).map(option=><label key={option.value}
                 className={theme===option.value?'theme-option active':'theme-option'}>
                 <span className={`theme-option-preview is-${option.value}`} aria-hidden="true">
