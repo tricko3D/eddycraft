@@ -1,8 +1,88 @@
 # Protobo AI engineering contract
 
-> **Current status (8 November 2026):** Phases 1–4 and the architecture consolidation are merged into `dev` and owner-accepted. Do not treat legacy Phase 4 draft acceptance notes below as pending tasks. The canonical feature-delivery order is **Phase 5 electrical intelligence → Phase 6 KiCad synchronization/recovery → Phase 7 complete export/distribution → Phase 8 conventional autorouting → Phase 9 routing-data infrastructure**, followed by a separate open-source AI routing research project. See [docs/roadmap.md](docs/roadmap.md) and [docs/product.md](docs/product.md). Phase 5 connectivity/DRC and Phases 6–9 are not implemented merely because related foundations exist.
+> **Current development focus (12 November 2026):** Phase 9 is the **Interactive Build Guide**, developed on branch `p9` starting from `dev`. The canonical current scope is [docs/roadmap.md](docs/roadmap.md), the complete [Phase 9 requirements](docs/phase9/requirements.md), and the [Phase 9 implementation plan](docs/phase9/implementation-plan.md). Some historical phase names and acceptance notes below reflect earlier plans; do not mistake them for the current Phase 9 scope.
 
 Read this file before modifying any code. The repository owner delegates technical development, but ownership does not excuse untested claims.
+
+
+## Phase 9 execution contract (p9 branch)
+
+**Scope:** These instructions control Phase 9 Build Guide work on `p9`. Keep the broader editor invariants in the rest of this file. Where old phase numbering or historical notes disagree with the current Phase 9 documents, the canonical Phase 9 requirements and implementation plan control Phase 9 scope. Do not rewrite unrelated editor behaviour.
+
+### Required reading, in order, before a Phase 9 change
+
+1. [docs/phase9/requirements.md](docs/phase9/requirements.md), all 19 sections and 217 requirements. This is the product acceptance contract.
+2. [docs/phase9/implementation-plan.md](docs/phase9/implementation-plan.md), especially sections 1-7 (invariants, boundaries, source data and animations), section 11 (M0-M10 gates), section 12 (traceability), and section 16 (current checkpoint).
+3. The **existing `dev`-derived source modules relevant to the current milestone**. Read the implementation and tests, not merely file names, before changing them.
+4. [docs/local-verification.md](docs/local-verification.md) and package.json scripts for the verification commands available in this checkout.
+
+Start from the present `p9` checkout, whose baseline is `dev`. **Do not consult, reuse, compare, cherry-pick, or port the earlier Phase 9 implementation branch.** Existing editor code inherited from `dev` is the only starting point.
+
+### Session start and continuation protocol
+
+- Check the active branch before any write. If not on `p9`, do not write Phase 9 work to the checked-out branch. Never commit or merge into `dev` as part of a Phase 9 coding task without explicit owner authorization.
+- Check the implementation plan's **Current checkpoint** and prior milestone records. Identify the first incomplete prerequisite. Review any open blockers and unverified acceptance claims.
+- Select **one milestone** and define the smallest useful, testable increment of it. Name the requirements it satisfies, the exact source modules it will reuse, the files likely to change and the verification evidence expected.
+- Inspect affected code and tests fully enough to understand existing contracts. Prefer extending or parameterising a shared source function over copying or recreating it.
+- Implement the increment and its tests. Keep committed code focused. If a proposed dependency is unavailable, record the limitation and adjust the plan openly instead of writing a shortcut that imitates a finished feature.
+- Verify the changed behaviour and editor regressions. Record actual command results and, where applicable, native screenshots/video for animation steps.
+- At the end, update the milestone record and **Current checkpoint** in the implementation plan with exact completed scope, changed files, verification results, remaining problems and next safe increment. Preserve these notes for another agent/session.
+- A milestone is complete only when **its stated gate passes**. Do not mark downstream milestones complete or skip their foundations because a UI demo appears convincing.
+
+### Fixed architectural boundaries
+
+- **Original design:** `ProjectDocument` is the authoritative final design. Do not mutate it to play an animation. Use real `PhysicalWire.points`, `diameterMm`, `construction`, `exposedIntervals`, endpoint anchors, component placements, board transforms, solder sites and KiCad electrical graph.
+- **Source fidelity:** `exposedSegments` in `src/wiring/engine/stripping.ts` represents persisted source stripping. `conductorSpans` in `src/viewport/wire-appearance.ts` adds small **display-only** exposed tips. Never infer a cut/strip length from these visual additions. Never invent extra allowances, a 20 mm stripped end, fabricated bends or pin dimensions.
+- **Planning:** Pure `src/domain/build-guide` modules derive deterministic major tasks, physical substeps, exact identities and dependency edges from the design and reviewed access findings. One component or wire is one major visible task. Shared joints are dependencies, not merged "Wires 28, 41" tasks.
+- **Physical build record:** Only explicitly completed operations install, twist or solder objects. Navigation, playback and design review do not perform construction or change completion.
+- **Projection:** A pure function exposes the installed components, installed wires, completed twists and completed solder joints from the build record, plus one transient current-operation preview. An empty board builds progressively into the final source scene. Never render future installed objects during early tasks.
+- **Presentation:** Reuse the existing `App.tsx` CAD frame, `Workspace3D`, `Wires`, `PlacedComponents`, board and component renderers, `ComponentSolder` and `SharedWireTwists`. Refactor their input boundaries minimally to accept a guide projection. No second app shell, no second Canvas, no duplicate CAD controls or mismatched materials.
+- **Animation:** Use one deterministic, seekable timeline with clear start, intermediate and end frames. The sequence physically shows component alignment, actual pin insertion, assembled-board flip, pin soldering; and accurate wire cut, source-defined strip, insulation Sharpie mark, meaningful ordered bends, installation, twist and solder. Both the animation and final frame must match the original source geometry.
+- **Review:** Every access finding names and visibly highlights the **actual** wires/components and their location in the normal CAD viewport. Distinguish confirmed geometry from conservative risk. Only confirmed, specific obstacles move particular wires earlier than components.
+- **Persistence/export:** Persist physical build progress as a versioned optional project field without breaking older projects or editor save/undo/recovery. The 1:1 printable placement mask uses original board/pad geometry and scale-verification measurements.
+
+These boundaries are intentionally **systemic**: do not add a "working" animation by substituting spheres, simplified lines, HTML label clouds, hidden completed objects, or an extra renderer for the underlying source and physical-state problem.
+
+### Milestone order and what may be implemented
+
+Follow the concrete deliverables and acceptance gates in [section 11](docs/phase9/implementation-plan.md#11-incremental-milestones-and-acceptance-gates).
+
+- **M0:** Requirements, implementation architecture and acceptance gates (documentation established).
+- **M1:** Pure source contracts: exact wire lengths, stripping, bend classification, pins, joints, net labels.
+- **M2:** Pure dependency planner, physical completion ledger and visible-scene projection.
+- **M3:** Reusable read-only projection in the existing CAD renderer, with editor regression coverage.
+- **M4:** Integrated wizard, reference dot, per-finding access review, native panels and central substep navigation.
+- **M5:** One complete component physical build: alignment, pins into holes, board flip and eligible solder, with timeline.
+- **M6:** Exact source-driven wire preparation: straightened wire, cutting, stripping, insulation mark, meaningful bends.
+- **M7:** Progressive wire insertion into actual holes with earlier completed objects still visible.
+- **M8:** Shared-hole twists, deferred solder and board-face-dependent physical actions.
+- **M9:** Save/resume, design-change review, correct printable 1:1 PDF.
+- **M10:** Integrated full-build verification and native animation/UI regression acceptance.
+
+M1 and M2 must be proven with **pure tests before** building the visual system upon them. Each later milestone must preserve earlier behaviour. New features may require refinements to the milestone decomposition, but changing a source-data invariant requires updating the plan and explicit owner review, not an unrecorded workaround.
+
+### What counts as verified
+
+- Prefer focused unit tests for each source computation and graph operation, using real project fixtures when available; add fixtures for missing physical scenarios. Do not use an **unrouted** benchmark as evidence of wire-assembly correctness.
+- For TypeScript/frontend verification, run `npm run verify:local:frontend` when dependencies and a runnable checkout are available. Run `npm run verify:local` for full verification where the native Rust toolchain is available. See [docs/local-verification.md](docs/local-verification.md). Focused `npm test -- <file>` and `npm run typecheck` may help during iteration but do not replace the milestone gate.
+- An animation acceptance check requires actual native viewport observation at time 0, an intermediate frame and time 1, plus Replay/scrubbing and camera controls. Inspect physically installed object visibility **before and after** the operation.
+- Build/test tools may not be available to every connected agent. If a tool cannot run, record **NOT RUN** with the reason. Never call a task tested, fully integrated or accepted when its actual verification was not executed.
+- No milestone is accepted solely because files were committed, a widget appeared or a compile succeeded. State the known limitations directly and preserve the pending acceptance check.
+
+### Commit and handoff discipline
+
+Commit only the scoped milestone code, tests and accompanying progress record on `p9`; avoid unrelated refactors. Prefer several small, auditable, reversible changes over a large speculative rewrite. Never claim "finished" after a partial vertical slice.
+
+For each handoff or resumed session, record in [docs/phase9/implementation-plan.md](docs/phase9/implementation-plan.md):
+
+- The current milestone and exact finished subfeatures, with requirement section references.
+- Changed files and any deliberate deviation from the recorded architecture.
+- Commands executed, their **actual** results, and outstanding native visual validation.
+- Open blockers/unknown source data, unresolved bugs, and the precise next increment.
+- The branch and commit SHA supporting that record.
+
+**The first incomplete milestone at the present planning checkpoint is M1.** Do not begin by adding a wizard, toolbar or mock animation. Prove the exact physical source contracts first.
+
 
 ## Product invariants
 
