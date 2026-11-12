@@ -1657,14 +1657,41 @@ button.component-lock-icon:focus-visible {outline:2px solid #3478e8;outline-offs
   border-radius:0;box-shadow:none;}
 .asset-setup-embedded .asset-setup-brand{display:none;}
 
-/* Live camera-facing board orientation, bottom left of the 3D viewport. */
-.cad-viewport-face-label{
-  position:absolute;left:15px;bottom:13px;z-index:4;
+/* Orientation and camera actions belong to the document strip, not the viewport.
+ * Keep its centre label independent of left/right toolbar group widths. */
+.document-tabs{position:relative;}
+.document-face-label{
+  position:absolute;
+  left:50%;top:50%;
+  transform:translate(-50%,-50%);
   pointer-events:none;user-select:none;
-  padding:5px 9px;border:1px solid #d6dee8;border-radius:4px;
-  background:#ffffffdd;color:#52657c;
-  font-size:11px;font-weight:600;letter-spacing:.1px;
-  box-shadow:0 1px 4px #1b2a3b10;
+  white-space:nowrap;
+  color:#64758a;
+  font-size:10.5px;font-weight:650;letter-spacing:.15px;
+}
+.document-camera-controls{
+  display:flex;align-items:center;gap:3px;
+  padding:0 3px 0 1px;
+  border-left:1px solid #dce2eb;
+  flex:0 0 auto;
+  position:relative;z-index:2;
+}
+.document-camera-button{
+  display:grid;place-items:center;
+  width:29px;height:29px;padding:0;
+  border:1px solid transparent;border-radius:4px;
+  background:transparent;color:#627080;
+  cursor:pointer;
+}
+.document-camera-button:hover{
+  border-color:#d2e0f5;background:#e6edf9;color:#235fca;
+}
+.document-camera-button:focus-visible{
+  outline:2px solid #508aea;outline-offset:1px;
+}
+.document-camera-button[aria-pressed="true"]{color:#235fca;background:#edf3fc;}
+@container (max-width:460px){
+  .document-face-label{display:none;}
 }
 
 /* Native macOS overlay titlebar: OS traffic lights remain on the left. */

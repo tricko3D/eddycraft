@@ -2,7 +2,6 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { Canvas, events as fiberEvents, useThree, useFrame } from '@react-three/fiber';
 import { GizmoHelper, GizmoViewport, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
-import { Box, Scan } from 'lucide-react';
 import {convertCameraProjection,resizeOrthographicCamera,
   type CameraProjection} from './camera-projection';
 import { BoardsScene } from './BoardsScene';
@@ -29,7 +28,7 @@ import {assemblyBoards} from '../domain/document';
 import {boardPhysicalSize,boardWorldSize} from '../domain/board-assembly';
 import {componentObstacles} from '../wiring/editor/component-obstacles';
 import {cameraMouseButtons,CAMERA_ORBIT} from './camera-navigation';
-import {cameraGridY,cameraUpY,reflectCameraHeight,toggleCameraViewSide,
+import {cameraGridY,cameraUpY,reflectCameraHeight,
   cameraFacingSide,type CameraViewSide} from './camera-view-side';
 import { useEditor } from '../app/store';
 import type {BoardProjection} from '../domain/placement-validation';
@@ -53,7 +52,8 @@ interface Workspace3DProps {
   visibility: AssemblyVisibility;
   displayStyle: AssemblyDisplayStyle;
   projection:CameraProjection;
-  onToggleProjection:()=>void;
+  viewSide:CameraViewSide;
+  onFacingSideChange:(side:CameraViewSide)=>void;
   cameraCommand: CameraCommand;
   navigationInput: NavigationInput;
   onComponentMenu?: (id: string, x: number, y: number) => void;
@@ -337,7 +337,7 @@ function CameraFaceObserver({onFacingChange}:{
 
 function Scene({ visibility, displayStyle, projection, cameraCommand, navigationInput, viewSide,
   onViewportReady, viewportEpoch, onComponentMenu, onProjector,zoomLocked,routePreview,onFacingChange }:
-  Omit<Workspace3DProps,'onToggleProjection'> & {viewSide:CameraViewSide;
+  Workspace3DProps & {
     onViewportReady:()=>void;viewportEpoch:string;zoomLocked:boolean;
     onFacingChange:(side:CameraViewSide)=>void}) {
   const manipulating = useEditor(state => Boolean(state.placementGesture));
@@ -386,10 +386,8 @@ function Scene({ visibility, displayStyle, projection, cameraCommand, navigation
   );
 }
 
-export function Workspace3D({ visibility, displayStyle, projection, onToggleProjection,
+export function Workspace3D({ visibility, displayStyle, projection,viewSide,onFacingSideChange,
   cameraCommand, navigationInput, onComponentMenu, onProjector,routePreview }: Workspace3DProps) {
-  const [viewSide,setViewSide]=useState<CameraViewSide>('component');
-  const [facingSide,setFacingSide]=useState<CameraViewSide>('component');
   const preferWires=useEditor(state=>state.tool==='wire');
   const preferredWireId=useEditor(state=>state.tool==='wire'
     ?state.activeWireId??state.selectedWireId:null);
@@ -532,7 +530,6 @@ export function Workspace3D({ visibility, displayStyle, projection, onToggleProj
       if(second)cancelAnimationFrame(second);
     };
   },[activeProjectEpoch,project,readyModels,placedModels,renderedEpoch,viewportEpoch]);
-  const onToggleSide=useCallback(()=>setViewSide(toggleCameraViewSide),[]);
   const handleProjector = useCallback((fn:BoardProjector|null) => {
     onProjector?.(fn);
   },[onProjector]);
@@ -570,41 +567,16 @@ export function Workspace3D({ visibility, displayStyle, projection, onToggleProj
         <Scene visibility={visibility} displayStyle={displayStyle}
           projection={projection}
           cameraCommand={cameraCommand} navigationInput={navigationInput} viewSide={viewSide}
-          onFacingChange={setFacingSide}
+          onFacingChange={onFacingSideChange}
           onViewportReady={()=>onViewportReady(viewportEpoch)}
           viewportEpoch={viewportEpoch} zoomLocked={Boolean(overlap)}
           onComponentMenu={onComponentMenu}
           onProjector={handleProjector} routePreview={routePreview} />
       </Canvas>
       </ViewportErrorBoundary>
-      <div className="cad-viewport-face-label" role="status" aria-live="off">
-        {facingSide==='solder'?'Solder Side':'Component Side'}
-      </div>
       {overlap&&<OverlapPicker state={overlap} project={project}
         popupRef={overlapPopupRef} onHover={hoverOverlap}
         onActivate={activateOverlap}/>}
-      <button type="button" className="cad-projection-toggle"
-        aria-label="Toggle perspective and orthographic projection"
-        aria-pressed={projection==='orthographic'}
-        title={projection==='perspective'?'Switch to orthographic projection':
-          'Switch to perspective projection'}
-        onClick={onToggleProjection}>
-        {projection==='perspective'?<Box size={20}/>:<Scan size={20}/>} 
-      </button>
-      <button type="button" className="cad-side-toggle"
-        aria-label={viewSide==='component'?'View solder side':'View component side'}
-        aria-pressed={viewSide==='solder'}
-        title={viewSide==='component'?'Flip to solder side':'Flip to component side'}
-        onClick={onToggleSide}>
-        <svg width="20" height="20" viewBox="0 0 24 24"
-          fill="none" stroke="currentColor" strokeWidth="1.8"
-          strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <rect x="4" y="10.5" width="16" height="3" rx=".65"/>
-          {viewSide==='component'
-            ?<path d="M12 9V3m-3 3 3-3 3 3"/>
-            :<path d="M12 15v6m-3-3 3 3 3-3"/>}
-        </svg>
-      </button>
       </CadPickContext.Provider>
     </div>
   );
