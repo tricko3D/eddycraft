@@ -1,0 +1,117 @@
+# On-demand Docker GitHub Actions runner for p9
+
+This is the fastest supported testing path for the Phase 9 Build Guide. It runs GitHub Actions inside a **Linux container on your Windows PC**, without installing Node, Rust or Tauri dependencies directly on Windows. You still run the native Protobo app yourself for visual acceptance.
+
+**Target:** https://github.com/tricko3D/protocad, branch `p9` only.
+
+**Files:**
+- `.github/runner/Dockerfile`: Node 24, Rust, Linux Tauri test prerequisites and the pinned official GitHub Actions runner.
+- `.github/runner/entrypoint.sh`: one-time runner registration followed by the foreground agent.
+- `.github/runner/compose.yml`: non-root, bounded Docker service and persistent registration volume.
+- `scripts/p9-runner.ps1`: Windows start, stop and status commands.
+- `.github/workflows/p9-verify.yml`: automatically verifies each trusted push to `p9` and uploads logs.
+
+## First-time setup
+
+1. Install [Docker Desktop for Windows](https://docs.docker.com/desktop/setup/install/windows-install/) if needed and start it. Use the **Linux containers** backend (WSL2 works).
+2. Clone this repository locally (or update your existing clone) and switch to `p9`:
+
+   ```powershell
+   git fetch origin
+   git switch p9
+   git pull
+   ```
+
+3. Open the repository root in PowerShell and run:
+
+   ```powershell
+   .\scripts\p9-runner.ps1 start
+   ```
+
+   The script builds the image and checks whether the runner is already registered. On first launch it will ask for a **one-time GitHub runner registration token**.
+
+4. Open **Repository Settings > Actions > Runners > New self-hosted runner** at [this page](https://github.com/tricko3D/protocad/settings/actions/runners/new). Choose **Linux / x64**. GitHub shows a command similar to `./config.sh --url ... --token ...`. Copy **only the registration token value** into the PowerShell prompt. Do not run GitHub's installation commands on Windows; the script performs registration inside Docker.
+
+5. Wait for the terminal to show the runner is listening for jobs. Check [Settings > Actions > Runners](https://github.com/tricko3D/protocad/settings/actions/runners). The runner should appear online under the name `protobo-p9-docker`, with custom label `protobo-p9-docker`.
+
+A registration token normally expires after one hour. It is needed **only on the first setup**. If the registration fails, obtain a fresh token through the same GitHub page. The PowerShell script does not save the token to a file. After registration, GitHub runner credentials are stored inside a **Docker named volume**, not in the host source directory.
+
+The image includes Linux dependencies for `cargo test` on both `routing-core` and `src-tauri`. The full verification might still reveal a missing system package or an upstream dependency problem; if so, the failing job log is the evidence needed to adjust this image.
+
+## Normal daily usage
+
+**Start**, in a PowerShell terminal opened at the repository root:
+
+```powershell
+.\scripts\p9-runner.ps1 start
+```
+
+After the first registration, this does not ask for a token. Keep that terminal open. Press **Ctrl+C** to stop the foreground runner once the job finishes.
+
+**Stop from another terminal** (for normal `docker compose up` sessions):
+
+```powershell
+.\scripts\p9-runner.ps1 stop
+```
+
+**Check container status:**
+
+```powershell
+.\scripts\p9-runner.ps1 status
+```
+
+GitHub leaves the registered runner visible as **offline** when stopped. No auto-start Windows service is installed, no ports are published, and the Docker container does not need inbound port forwarding.
+
+The workflow triggers on **push to `p9` only**, not on pull requests or changes to `dev`. This means my commits to `p9` can queue automated verification even if your runner is currently offline. GitHub does not keep queued self-hosted jobs indefinitely, so start the runner when we're actively working. A failed job can be rerun in the GitHub Actions UI or with the connected GitHub integration where allowed. The newest p9 push cancels older pending/running checks to avoid testing obsolete commits.
+
+The workflow uses the existing project script:
+
+```bash
+npm ci --no-audit --no-fund
+npm run verify:local
+```
+
+The verification script runs tooling self-tests, TypeScript, Vitest, frontend bundling, routing-core Rust tests and Tauri Rust unit tests. It uploads `.verification/report.md` and `.verification/last-run.log` as a GitHub Actions artifact, including when the test step fails. Review results in the repository's **Actions** tab. This environment is **Linux**, so it cannot produce a Windows `.exe` installer or replace native Windows GUI animation testing.
+
+## What is isolated and what is not
+
+**Protections configured:**
+
+- Docker runs the Linux runner as user `runner`, not root.
+- The service drops Linux capabilities and disallows privilege escalation.
+- No `--privileged`, Docker socket mount, host drive, source tree, user home directory, SSH directory or desktop path is mounted into the container.
+- Only a Docker-managed `runner_state` volume persists registration files and the runner's workspace across restarts.
+- A memory limit (8 GB), CPU limit (4 CPUs) and process limit (512) reduce resource contention.
+- Workflows use a GitHub token restricted to repository content read, and `actions/checkout` does not persist Git credentials.
+- CI triggers only for `p9` pushes. No `pull_request`, `pull_request_target`, `workflow_run` or untrusted fork events.
+
+**Remaining risks:** Docker is isolation, **not a perfect security sandbox**. Jobs can make outbound network connections, and depending on Docker Desktop network settings can still reach services on your local network. Container escapes, malicious dependency-install scripts, a compromised trusted branch, and runner credential theft remain possible. Treat code that reaches this runner as trusted. The persistent Docker volume contains runner credentials and previous job data, so anyone with Docker administrator access can access those. Do not store secrets in the workflow. Keep Docker Desktop and the runner image updated. The downloaded official runner binary is checked against GitHub's published SHA-256 value.
+
+For stronger isolation later, a disposable Windows VM or dedicated server remains an option. GitHub recommends ephemeral runners for stronger separation between jobs, but this setup deliberately uses a persistent runner for the simplest on/off workflow.
+
+## Troubleshooting
+
+**Docker command not found:** Install/start Docker Desktop. Ensure Linux containers are enabled. The image uses linux/amd64 and expects a Windows x64 host; ARM hosts would require emulation or a separate build.
+
+**Docker reports insufficient resources:** Docker Desktop needs enough free disk and memory to compile the Linux Tauri dependencies. Adjust `mem_limit` and `cpus` in `.github/runner/compose.yml` only if necessary.
+
+**Runner never goes online:** Verify the correct repo registration token, GitHub Actions repository permissions, outbound network access and that the runner is still listed under Settings > Actions > Runners.
+
+**Job stays queued:** Confirm the container shows `Listening for Jobs`, GitHub says the runner is online and the labels include `self-hosted`, `Linux`, `X64`, and `protobo-p9-docker`. A workflow pushed only on `p9` does not enable the manual **Run workflow** button on `dev`; use a new `p9` push or rerun an existing run.
+
+**Image or runner needs upgrading:** Update the pinned `RUNNER_VERSION` and matching official SHA-256 in `.github/runner/Dockerfile`. A named volume preserves the already-installed runner binary, so after an upgrade you may need to remove the old registration and create a clean volume. Do not run `docker compose down -v` casually, it deletes saved runner state.
+
+**Remove the runner permanently:** Stop the runner, remove its entry in GitHub Settings > Actions > Runners, then remove the Docker Compose resources and volume explicitly:
+
+```powershell
+docker compose -f .github/runner/compose.yml down --volumes
+```
+
+This deletes the runner registration and workspace cache, not your source repository. Register again with a new token if you later want to use it.
+
+## References
+
+- [GitHub: adding self-hosted runners](https://docs.github.com/en/actions/hosting-your-own-runners/managing-self-hosted-runners/adding-self-hosted-runners)
+- [GitHub: self-hosted runner security](https://docs.github.com/en/actions/reference/security/secure-use)
+- [Official runner release 2.337.0](https://github.com/actions/runner/releases/tag/v2.337.0)
+- [Tauri v2 Linux prerequisites](https://v2.tauri.app/start/prerequisites/)

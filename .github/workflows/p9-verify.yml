@@ -1,0 +1,59 @@
+name: P9 Docker verification
+
+# Only trusted commits pushed to p9 are eligible.
+# No pull_request, pull_request_target or workflow_run trigger.
+on:
+  push:
+    branches:
+      - p9
+
+permissions:
+  contents: read
+
+# Keep only the newest p9 verification pending, particularly while offline.
+concurrency:
+  group: p9-docker-verification
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    if: github.repository == 'tricko3D/protocad' && github.ref == 'refs/heads/p9'
+    runs-on: [self-hosted, Linux, X64, protobo-p9-docker]
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout p9 without persisted Git credentials
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Identify tools and revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/p9"
+          test "$GITHUB_REPOSITORY" = "tricko3D/protocad"
+          git rev-parse HEAD
+          node --version
+          npm --version
+          rustc --version
+          cargo --version
+
+      - name: Install locked JavaScript dependencies
+        run: npm ci --no-audit --no-fund
+        timeout-minutes: 20
+
+      - name: Full Protobo verification
+        run: npm run verify:local
+        timeout-minutes: 90
+
+      - name: Upload verification report and logs
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: p9-verification
+          path: |
+            .verification/report.md
+            .verification/last-run.log
+          if-no-files-found: warn
+          retention-days: 7

@@ -66,6 +66,12 @@ Follow the concrete deliverables and acceptance gates in [section 11](docs/phase
 
 M1 and M2 must be proven with **pure tests before** building the visual system upon them. Each later milestone must preserve earlier behaviour. New features may require refinements to the milestone decomposition, but changing a source-data invariant requires updating the plan and explicit owner review, not an unrecorded workaround.
 
+### On-demand Docker verification environment
+
+- The owner can run an on-demand, Docker-isolated Linux GitHub Actions runner on their Windows PC. Instructions: [docs/phase9/docker-runner.md](docs/phase9/docker-runner.md). The workflow is `.github/workflows/p9-verify.yml`, restricted to trusted pushes to `p9`, using label `protobo-p9-docker`.
+- After committing testable code on `p9`, inspect the latest GitHub Actions job and its uploaded verification report/log when a runner has executed it. An offline runner or merely queued job is **NOT RUN**, not a pass.
+- The Linux runner checks TypeScript, Vitest, frontend build and Rust unit tests. It does not certify Windows installers or the native Windows GUI. Continue requesting owner-run visual checks at specified animation steps.
+
 ### What counts as verified
 
 - Prefer focused unit tests for each source computation and graph operation, using real project fixtures when available; add fixtures for missing physical scenarios. Do not use an **unrouted** benchmark as evidence of wire-assembly correctness.
