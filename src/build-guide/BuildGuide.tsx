@@ -106,6 +106,7 @@ export function BuildGuide({navigationInput,onSave}:{navigationInput:NavigationI
     }else if(isReference)setViewSide('component');
   },[stage,step?.id,focus.point?.[0],focus.point?.[1],focus.point?.[2]]);
   const startAssembly=()=>{
+    if(guide.started){setStage(null);amend({activeStage:'assembly'});return;}
     if(!canStart)return;
     amend({started:true,reviewed:true,reviewedQuestions:plan.questions,
       reviewedAccessFindings:plan.accessFindings,activeStepId:steps[0]?.id??'',activeStage:'assembly'});

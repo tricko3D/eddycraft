@@ -228,7 +228,7 @@ export function makeGuide(p:ProjectDocument,state:BuildGuideState,obstacles:read
         'Use a Sharpie to colour one end of this wire. This is your marked starting end, used for every bend measurement and for identifying which end goes into each hole.',
         'mark',ref,[w.construction==='bareWire'?`${prefix}:cut`:`${prefix}:strip`]));
       prep.bends.forEach((bend,i)=>steps.push(sub(`${prefix}:bend:${i}`,`Wire ${n}, bend ${i+1}: ${mm(bend.angleDeg)}°`,
-        `At ${mm(bend.atMm)} mm from the marked end; preceding model segment ${mm(bend.segmentMm)} mm. Follow the numbered 3D path and outgoing arrow. CAD direction X ${mm(bend.direction[0])}, Y ${mm(bend.direction[2])}, Z ${mm(bend.direction[1])}. Keep the marked end and board reference in view when changing bending plane.`, 'bend',{...ref,point:bend.point,bendIndex:i},[i?`${prefix}:bend:${i-1}`:`${prefix}:mark`])));
+        `Measure ${mm(bend.atMm)} mm from the Sharpie-marked end. Make a ${mm(bend.angleDeg)}° bend here, following the animated wire and the numbered bend marker. The other end remains unmarked.`, 'bend',{...ref,point:bend.point,bendIndex:i},[i?`${prefix}:bend:${i-1}`:`${prefix}:mark`])));
     }
     const ready=steps.map(s=>s.id);
     for(const j of joints.filter(j=>j.wireIds.some(id=>ids.includes(id))))for(const face of ['top','bottom'] as const){const ends=j.ends.filter(e=>ids.includes(e.wireId)&&e.face===face&&!p.wires.some(w=>w.id===e.wireId&&w.solderBridgeStart&&w.points.length===2));if(ends.length<2)continue;
