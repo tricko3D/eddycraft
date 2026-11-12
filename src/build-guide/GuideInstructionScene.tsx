@@ -79,12 +79,19 @@ function isolatedWire(project:ProjectDocument,step:GuideSubstep,progress:number)
   const segments=points.slice(1).map((p,i)=>V(p).distanceTo(V(points[i])));
   const stripStart=step.kind==='cut'?0:prep.startStripMm;
   const stripEnd=step.kind==='cut'?0:prep.endStripMm;
-  const intervals=wire.construction==='bareWire'?
-    segments.map((_,segmentIndex)=>({segmentIndex,startT:0,endT:1})):
-    [
-      ...(segments[0]>0&&stripStart>0?[{segmentIndex:0,startT:0,endT:Math.min(1,stripStart/segments[0])}]:[]),
-      ...(segments.at(-1)!>0&&stripEnd>0?[{segmentIndex:segments.length-1,startT:Math.max(0,1-stripEnd/segments.at(-1)!),endT:1}]:[])
-    ];
+  const total=segments.reduce((sum,part)=>sum+part,0);
+  let offset=0;
+  const intervals=segments.flatMap((segmentLength,segmentIndex)=>{
+    const ranges=wire.construction==='bareWire'?[[0,total]]:
+      [[0,stripStart],[total-stripEnd,total]];
+    const spans=ranges.flatMap(([from,to])=>{
+      const a=Math.max(offset,from),b=Math.min(offset+segmentLength,to);
+      return b-a>1e-5&&segmentLength>1e-5?
+        [{segmentIndex,startT:(a-offset)/segmentLength,endT:(b-offset)/segmentLength}]:[];
+    });
+    offset+=segmentLength;
+    return spans;
+  });
   const path:WirePath={...wire,points,exposedIntervals:intervals};
   return {path,markedEnd:start,dimensionStart:[-length/2,0,0],dimensionEnd:[length/2,0,0],
     stripStart,stripEnd};
@@ -105,7 +112,7 @@ export function GuideInstructionScene({project,step,stage}:{
   const target=step?.point;
   const jointBoard=step?.boardId?boards.find(b=>b.id===step.boardId):undefined;
   const solder=stage==='assembly'&&step?.kind==='solder'&&target&&jointBoard;
-  const solderSurface=solder?(step.targetFace==='bottom'?-jointBoard.definition.thicknessMm-.17:.17):0;
+  const solderSurface=solder?(step!.targetFace==='bottom'?-jointBoard!.definition.thicknessMm-.17:.17):0;
   const placeAt=(progress:number)=>Math.max(0,Math.min(1,progress));
   return <group name="build-guide-instructions" raycast={()=>null}>
     {preparing&&active&&<group>
@@ -124,7 +131,7 @@ export function GuideInstructionScene({project,step,stage}:{
     </group>}
     {!preparing&&stage!=='terms'&&boards.map((board,i)=>{
       const dot=boardDot(board),marking=stage==='reference:'+i;
-      const size=marking?.01+placeAt(progress)*.99:1;
+      const size=marking ? 0.01+placeAt(progress)*0.99 : 1;
       return <group key={board.id}>
         <mesh position={[dot[0],dot[1]+.08,dot[2]]} rotation={[-Math.PI/2,0,0]} scale={[size,size,1]}>
           <circleGeometry args={[.55,32]}/><meshBasicMaterial color="#101315" side={THREE.DoubleSide}/></mesh>
