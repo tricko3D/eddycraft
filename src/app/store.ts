@@ -438,7 +438,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     if(state.editSession||state.wireHandleDragging||state.placementGesture)return false;
     if(!state.document.wires.length)return true;
     set({...pushDocument(state,{...state.document,wires:[],junctions:[]}),
-      selectedWireId:null,activeWireId:null,selectedWireSegmentIndex:null,
+      selectedWireId:null,selectedWireIds:[],activeWireId:null,selectedWireSegmentIndex:null,
       selectedWireSegmentIndices:[],selectedWireVertexIndex:null,selectedWireVertexIndices:[],
       selectedWholeWire:false,pendingDisconnectHole:null,
       notice:'All wires deleted. Undo with Ctrl+Z.'});return true;
@@ -746,7 +746,8 @@ export const useEditor = create<EditorState>((set, get) => ({
   selectAllWires:()=>set(state=>{
     const decision=editorDecision(state,'select-wire');
     if(decision.kind==='reject')return {notice:decision.reason};
-    if(state.activeWireId)return {notice:'Finish the active wire before selecting all wires.'};
+    if(state.editSession||state.activeWireId)
+      return {notice:'Accept or discard the active editing mode before selecting all wires.'};
     if(!state.document.wires.length)return {notice:'No wires to select.'};
     return {...selectTarget({kind:'none'}),selectedWireIds:state.document.wires.map(w=>w.id),
       selectedWireSegmentIndex:null,selectedWireSegmentIndices:[],
@@ -2206,7 +2207,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     if(state.tool!=='wire')return {};
     const decision=editorDecision(state,'finish-current-wire');
     if(decision.kind==='reject')return {notice:decision.reason};
-    return {activeWireId:null,selectedWireId:null,
+    return {activeWireId:null,selectedWireId:null,selectedWireIds:[],
       selectedWireSegmentIndex:null,selectedWireSegmentIndices:[],
       selectedWireVertexIndices:[],selectedWireVertexIndex:null,
       selectedWholeWire:false,shortcutOpen:false,notice:null};
@@ -2233,7 +2234,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     set({
     document:normalized, savedSnapshot: JSON.stringify(normalized), projectPath: path,
     saveMergeReview:null,
-    assemblySelected:false,history: [], future: [], selectedComponentId: null, selectedComponentIds:[], selectedComponentOrigin:null, selectedWireId: null, selectedWireSegmentIndex:null,
+    assemblySelected:false,history: [], future: [], selectedComponentId: null, selectedComponentIds:[], selectedComponentOrigin:null, selectedWireId: null, selectedWireIds:[], selectedWireSegmentIndex:null,
     selectedWireSegmentIndices:[],selectedWholeWire:false,placementGesture: null,
     selectedWireVertexIndices:[],selectedWireVertexIndex:null,
     pendingWireVertex:null,hoveredWireInsertion:null,

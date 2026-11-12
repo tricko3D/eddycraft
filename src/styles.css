@@ -1568,16 +1568,6 @@ button.component-lock-icon:focus-visible {outline:2px solid #3478e8;outline-offs
 .net-color-clear{background:#f7f8fb;color:#68788e;font-size:9px;}
 
 .cad-menu-item:disabled{opacity:.42;cursor:default;pointer-events:none;}
-.protocad-mascot-track{position:relative;width:100%;height:100%;overflow:hidden;pointer-events:none;}
-.protocad-mascot-snake{position:absolute;display:flex;align-items:center;gap:4px;top:4px;
-  animation:protocad-snake-across 9s linear infinite;transform:translateX(-140px);}
-.protocad-mascot-snake .mascot-head{display:grid;place-items:center;border-radius:10px;
-  width:28px;height:28px;background:#dbeafa;color:#36689e;animation:protocad-snake-bob .85s ease-in-out infinite alternate;}
-.protocad-mascot-snake i{width:10px;height:10px;border-radius:4px;background:#7aa6d1;
-  display:block;animation:protocad-snake-bob .85s ease-in-out infinite alternate;}
-.protocad-mascot-snake i:nth-child(2n){animation-delay:-.42s;background:#b7d4ec;}
-@keyframes protocad-snake-across{from{left:-10%;}to{left:110%;}}
-@keyframes protocad-snake-bob{from{transform:translateY(-5px);}to{transform:translateY(5px);}}
 .about-protocad-backdrop{position:fixed;inset:0;z-index:4000;background:#1e2c4088;
   display:grid;place-items:center;}
 .about-protocad-dialog{position:relative;width:320px;background:white;border-radius:10px;

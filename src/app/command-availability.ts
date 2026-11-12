@@ -78,7 +78,7 @@ export function commandAvailable(id:string|undefined,c:CommandContext):boolean {
     case 'undo':return c.history>0;
     case 'redo':return c.future>0;
     case 'delete-wire':return Boolean(c.selectedWireId||c.selectedWireIds?.length);
-    case 'select-all-wires':return Boolean(c.wireCount)&&!c.activeWireId;
+    case 'select-all-wires':return Boolean(c.wireCount)&&!c.activeWireId&&mode==='idle';
     case 'finish-wire':return mode==='wire-edit';
     // Pliers also switches safely from an unfinished tip to cutting.
     case 'delete-wire-tool':case 'cut-wire':case 'pencil-wire':case 'strip-wire':case 'bridge-wire':
