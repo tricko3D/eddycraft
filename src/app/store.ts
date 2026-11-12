@@ -865,6 +865,12 @@ export const useEditor = create<EditorState>((set, get) => ({
       const owner=reservedColourOwner(state.document,color,netId);
       if(owner){set({notice:'Colour reserved for '+owner+'. Unlock it there first.'});return false;}
       next[netId]=color.toLowerCase();
+      if(nextLocks[netId]){
+        for(const [otherNet,otherColor] of Object.entries(next)){
+          if(otherNet!==netId&&!nextLocks[otherNet]&&
+            otherColor?.toLowerCase()===color.toLowerCase())delete next[otherNet];
+        }
+      }
     }else{
       delete next[netId];
       // Automatic colours cannot be reserved: clearing a swatch also clears its lock.
