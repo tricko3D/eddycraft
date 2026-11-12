@@ -1693,13 +1693,62 @@ button.component-lock-icon:focus-visible {outline:2px solid #3478e8;outline-offs
 .custom-tooltip.above{transform:translate(-50%,-100%);}
 .cad-info-hint{color:#778ba2;}
 .command-strip{background:#fff;}
-/* Fixed square cells, independent of inspector panel width. */
+/* Compact CAD insulation palette: bounded scrolling and consistent small cells. */
+.net-color-heading{
+  margin:6px 0 3px;
+  min-height:19px;
+  gap:5px;
+  font-size:10px;
+  font-weight:600;
+  line-height:1.25;
+  color:#56687a;
+}
+.net-color-heading .net-color-lock{
+  min-height:19px;
+  padding:2px 5px;
+  border-radius:3px;
+  font-size:10px;
+  line-height:1;
+  box-shadow:none;
+}
+.net-color-heading .net-color-lock svg{width:11px;height:11px;}
 .net-color-palette{
-  grid-template-columns:repeat(auto-fill,30px)!important;
-  justify-content:start;gap:7px!important;
+  display:grid;
+  grid-template-columns:repeat(auto-fill,23px);
+  grid-auto-rows:23px;
+  justify-content:start;
+  align-content:start;
+  gap:4px;
+  padding:2px 3px 3px;
+  max-height:85px;
+  overflow-y:auto;
+  overflow-x:hidden;
+  scrollbar-width:thin;
+  scrollbar-color:#c2ccd8 transparent;
+  overscroll-behavior:contain;
 }
-.net-color-option{width:30px!important;height:30px!important;
-  min-width:30px!important;max-width:30px;aspect-ratio:1/1;
-  transition:box-shadow .14s ease;
+.net-color-option{
+  width:23px;height:23px;min-width:23px;max-width:23px;
+  aspect-ratio:1/1;
+  border-radius:3px;
+  border:1px solid rgba(32,47,65,.26);
+  transition:none;
+  box-shadow:none;
 }
-.net-color-option:hover{transform:none;box-shadow:0 0 0 2px #aec4df;}
+.net-color-option svg{width:12px;height:12px;}
+.net-color-option:hover:not(:disabled){
+  transform:none;
+  box-shadow:inset 0 0 0 1px #fff9;
+  outline:1px solid #6489b1;
+  outline-offset:0;
+}
+.net-color-option[aria-pressed="true"]{
+  outline:2px solid #2e69ac;
+  outline-offset:0;
+}
+.net-color-option:focus-visible{outline-offset:0;}
+.net-color-clear{font-size:10px;}
+.property-section-body:has(> .net-color-heading){
+  padding-top:6px;
+  padding-bottom:8px;
+}
