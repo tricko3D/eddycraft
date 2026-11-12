@@ -1836,3 +1836,6 @@ button.component-lock-icon:focus-visible {outline:2px solid #3478e8;outline-offs
   display:grid;place-items:center;border:0;border-radius:2px;
   background:transparent;color:#54708a;cursor:pointer;padding:0;}
 .property-net-open:hover{background:#e4edf8;color:#1e5b9b;}
+
+/* Container-scoped centring avoids collisions in a narrow 3D document bar. */
+.workspace-panel{container-type:inline-size;}
