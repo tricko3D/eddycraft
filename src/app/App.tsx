@@ -386,11 +386,11 @@ const menus: Record<MenuName, MenuItem[]> = {
   ],
 };
 const toolsGroups: { title: string; actions: RibbonAction[] }[] = [
-  { title: 'Selection and tools', actions: allActions.filter(action =>
+  { title: 'Tools', actions: allActions.filter(action =>
     ['select','wire','move-component'].includes(action.id)) },
   { title: 'Wiring', actions: allActions.filter(action =>
     ['select-all-wires','finish-wire', 'delete-wire', 'cut-wire', 'pencil-wire', 'strip-wire', 'bridge-wire', 'delete-wire-tool'].includes(action.id)) },
-  { title: 'Edit wire', actions: allActions.filter(action =>
+  { title: 'Wire edits', actions: allActions.filter(action =>
     ['edit-wire', 'bend-wire', 'junction'].includes(action.id)) },
   { title: 'Inspect', actions: allActions.filter(action =>
     ['measure', 'highlight-net'].includes(action.id)) },
@@ -536,6 +536,7 @@ function CommandStrip({ onCommand }: { onCommand: (id: CommandId) => void }) {
               strokeWidth={id==='strip-wire'?1.65:1.75} />
             <span>{id==='delete-wire'&&multipleWiresSelected?'Delete Wires':label}</span></button>;
         })}
+        <span className="command-group-caption" aria-hidden="true">{group.title}</span>
       </div>)}
     </div>
   );
@@ -2715,12 +2716,12 @@ export function App() {
                 <button type="button" role="tab" aria-selected={managerTab==='circuit'}
                   className={managerTab==='circuit'?'manager-tab active':'manager-tab'}
                   onClick={()=>switchManager('circuit')}>
-                  <CircuitBoard size={14}/> CircuitManager
+                  <CircuitBoard size={14}/> Circuit
                 </button>
                 <button type="button" role="tab" aria-selected={managerTab==='routing'}
                   className={managerTab==='routing'?'manager-tab active':'manager-tab'}
                   onClick={()=>switchManager('routing')}>
-                  <GitBranch size={14}/> RoutingManager
+                  <GitBranch size={14}/> Routing
                 </button>
               </div>
               {managerTab==='circuit'?<ProjectTree showBoard={showBoard} onToggleBoard={() => toggleLayer('board')}
