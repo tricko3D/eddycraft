@@ -184,7 +184,7 @@ export function GuideWorkspacePanel({controller:c}:{controller:GuideWorkspaceCon
     <GuidePlaybackBar/>
     <div className="guide-inline-instructions">
       {stage==='terms'?<><strong>Before you build</strong><p>Verify the physical parts, polarity, electrical safety, and geometry against the project. Protobo assists construction but cannot guarantee a working or safe circuit.</p>
-        <label><input type="checkbox" checked={c.guide.disclaimerAccepted} onChange={e=>c.setAccepted(e.target.checked)}/> I understand and accept responsibility for verifying my build.</label></>:
+        <label><input type="checkbox" checked={c.guide.disclaimerAccepted} disabled={c.guide.started} onChange={e=>c.setAccepted(e.target.checked)}/> I understand and accept responsibility for verifying my build.</label></>:
         stage.startsWith('reference:')?<><strong>Mark the reference dot on {boards[c.boardIndex]?.name}</strong><p>Mark the forward corner on the component face. The small black ink circle stays on the physical board when it is turned over.</p></>:
         question?<><strong>{question.title}</strong><p>{question.explanation}</p>
           <div className="guide-review-answers">{(['yes','no','unsure'] as const).map(value=>
