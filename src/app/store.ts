@@ -749,8 +749,9 @@ export const useEditor = create<EditorState>((set, get) => ({
     if(decision.kind==='reject')return {notice:decision.reason};
     if(state.editSession||state.activeWireId)
       return {notice:'Accept or discard the active editing mode before selecting all wires.'};
-    if(!state.document.wires.length)return {notice:'No wires to select.'};
-    return {...selectTarget({kind:'none'}),selectedWireIds:state.document.wires.map(w=>w.id),
+    const selectable=state.document.wires.filter(w=>!w.solderBridgeStart);
+    if(!selectable.length)return {notice:'No wires to select.'};
+    return {...selectTarget({kind:'none'}),selectedWireIds:selectable.map(w=>w.id),
       selectedWireSegmentIndex:null,selectedWireSegmentIndices:[],
       selectedWireVertexIndex:null,selectedWireVertexIndices:[],
       selectedWholeWire:false,tool:'select' as const,pendingMoveTarget:false,notice:null};

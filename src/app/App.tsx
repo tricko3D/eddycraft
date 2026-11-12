@@ -478,7 +478,9 @@ function Header({ onCommand, showGrid, browserOpen, inspectorOpen, navigationPre
                   }}>
                   <span className="cad-menu-check">{checked(item.id) ? '✓' : ''}</span>
                   <span className="cad-menu-label">{item.id === 'navigation-auto'
-                    ? `Automatic navigation (${navigationInput})` : item.title}</span>
+                    ? `Automatic navigation (${navigationInput})` :
+                    item.id==='delete-wire'&&(availability.selectedWireIds?.length??0)>1
+                      ?'Delete wires':item.title}</span>
                   {item.shortcut && <span className="cad-menu-shortcut">{item.shortcut}</span>}
                 </button>
               ))}
@@ -500,6 +502,7 @@ function CommandStrip({ onCommand }: { onCommand: (id: CommandId) => void }) {
   const wireDeleteMode=useEditor(state=>state.wireDeleteMode);
   const inWiringMode=useEditor(state=>state.editSession?.kind==='wire');
   const availability=useCommandContext();
+  const multipleWiresSelected=(availability.selectedWireIds?.length??0)>1;
   const visibleGroups=toolsGroups.map(group=>({
     ...group,actions:group.actions.filter(action=>
       !action.disabled &&
@@ -522,8 +525,11 @@ function CommandStrip({ onCommand }: { onCommand: (id: CommandId) => void }) {
             || (id==='delete-wire-tool' && wireDeleteMode)
             || (id==='bridge-wire' && wireBridgeMode);
           return <button key={id} className={active ? 'command-tool active' : 'command-tool'}
-            aria-pressed={active} title={help||label} disabled={unavailable}
-            onClick={() => onCommand(id)}><Icon size={16} strokeWidth={1.75} /><span>{label}</span></button>;
+            aria-pressed={active}
+            title={id==='delete-wire'&&multipleWiresSelected?'Delete selected wires':help||label}
+            disabled={unavailable}
+            onClick={() => onCommand(id)}><Icon size={16} strokeWidth={1.75} />
+            <span>{id==='delete-wire'&&multipleWiresSelected?'Delete Wires':label}</span></button>;
         })}
       </div>)}
     </div>
@@ -572,7 +578,7 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
   const [expandedWireIds,setExpandedWireIds]=useState<Set<string>>(()=>new Set());
   const [filter, setFilter] = useState('');
   const [flatNets,setFlatNets]=useState(false);
-  const [pinFilter,setPinFilter]=useState<'all'|'connected'|'unconnected'>('all');
+  const [pinFilter,setPinFilter]=useState<'all'|'connected'|'unconnected'|'wires'>('all');
   const selectionOrigin=useEditor(state=>state.selectedComponentOrigin);
   useEffect(() => {
     if (!focusComponent) return;
@@ -737,15 +743,20 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
             <button type="button" className="tree-disclosure"
               title={flatNets?'Show nested net hierarchy':'Show flat pin list'}
               aria-label={flatNets?'Show nested net hierarchy':'Show flat pin list'}
+              disabled={pinFilter==='wires'}
               onClick={()=>setFlatNets(current=>!current)}>
               {flatNets?<ListTree size={15}/>:<List size={15}/>}
             </button>
-            <CadSelect ariaLabel="Filter net pins" className="net-pin-filter"
+            <CadSelect ariaLabel="Filter net contents" className="net-pin-filter"
               value={pinFilter}
-              onChange={value=>setPinFilter(value as 'all'|'connected'|'unconnected')}
-              options={[{value:'all',label:'All pins'},
+              onChange={value=>{
+                setPinFilter(value as 'all'|'connected'|'unconnected'|'wires');
+                if(value==='wires')setFlatNets(false);
+              }}
+              options={[{value:'all',label:'All'},
                 {value:'connected',label:'Connected'},
-                {value:'unconnected',label:'Unconnected'}]}/>
+                {value:'unconnected',label:'Unconnected'},
+                {value:'wires',label:'Wires only'}]}/>
           </div>
           {expanded.nets&&flatNets&&filteredPinEntries.map(({netId,pin,unconnected})=>
             <div key={netId+':'+pin.componentId+':'+pin.number}
@@ -778,11 +789,11 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
               pin.componentId+':'+pin.number));
             const visibleLoosePins=net.pins.filter(pin=>{
               const key=pin.componentId+':'+pin.number;
-              if(wirePinIds.has(key))return false;
+              if(pinFilter==='wires'||wirePinIds.has(key))return false;
               const unconnected=unconnectedIds.has(key);
               return pinFilter==='all'||(pinFilter==='unconnected')===unconnected;
             });
-            if(pinFilter!=='all'&&real&&!visibleWires.length&&
+            if(pinFilter!=='all'&&!visibleWires.length&&
               !visibleLoosePins.length)return null;
             return <Fragment key={net.id}>
               <div className={selectedNetId===net.id
@@ -810,7 +821,7 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
                       selectWire(wire.id);
                       onWireMenu(wire.id,event.clientX,event.clientY);
                     }}>
-                    {wire.pins.length>0?
+                    {pinFilter!=='wires'&&wire.pins.length>0?
                       <TreeToggle open={expandedWire} onClick={()=>
                         setExpandedWireIds(previous=>{
                           const next=new Set(previous);
@@ -826,7 +837,7 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
                     <span className="wire-open">{member&&wireEndIsSoldered(document,wire.id)
                       ?'CONNECTED':'OPEN'}</span>
                   </div>
-                  {expandedWire&&wire.pins.map(pin=><div
+                  {pinFilter!=='wires'&&expandedWire&&wire.pins.map(pin=><div
                     key={wire.id+':'+pin.componentId+':'+pin.number}
                     className="tree-line depth-4 net-pin" style={{paddingLeft:72}}>
                     <span className="net-pin-dot"/>
@@ -854,7 +865,8 @@ function ProjectTree({ showBoard, onToggleBoard, onWireMenu, onComponentMenu,
           {expanded.nets&&((flatNets&&filteredPinEntries.length===0)||
             (!flatNets&&filteredNets.length===0))&&
             <div className="tree-message">
-              {nets.length?'No matching nets or pins':'No electrical connections or wires'}
+              {pinFilter==='wires'?'No matching wires':
+                nets.length?'No matching nets or pins':'No electrical connections or wires'}
             </div>}
 
         </div>
@@ -938,6 +950,9 @@ function Inspector({onChangeBoard,onRotateBoard,onCollapse}:{
   const boardSelectionActive=useEditor(state=>state.boardSelectionActive);
   const assignComponentBoard=useEditor(state=>state.assignComponentBoard);
   const wire = document.wires.find((item) => item.id === selectedWireId);
+  const wireNumber=wire&&!wire.solderBridgeStart?
+    document.wires.filter(item=>!item.solderBridgeStart).findIndex(item=>item.id===wire.id)+1:0;
+  const selectedSegmentIndex=useEditor(state=>state.selectedWireSegmentIndex);
   const wireSelectionCount=!selectedWireId&&!selectedNetId&&!selectedComponentId&&
     !selectedHole&&!boardSelectionActive
     ?selectedWireIds.filter(id=>document.wires.some(w=>w.id===id)).length:0;
@@ -971,10 +986,12 @@ function Inspector({onChangeBoard,onRotateBoard,onCollapse}:{
           {component ? <Box size={19} /> : wire||wireSelectionCount ? <Cable size={19} /> : netDetails?<GitBranch size={19}/>: selectedHole ? <Grid2X2 size={19} /> : boardSelectionActive?<CircuitBoard size={19}/>:<Box size={19}/>}
           <div>
             <strong>{component ? `${component.reference} · ${component.value}` :
-              wire ? `Wire ${String(document.wires.indexOf(wire) + 1).padStart(3, '0')}` :
+              wire ? wire.solderBridgeStart?'Solder bridge':
+                `Wire ${String(wireNumber).padStart(3,'0')}${selectedSegmentIndex!==null?':'+(selectedSegmentIndex+1):''}` :
               wireSelectionCount ? wireSelectionCount+' wire'+(wireSelectionCount===1?'':'s')+' selected' :
               netDetails ? displayKiCadNetName(netDetails.id) : selectedHole ? `Hole ${selectedHole.column + 1}, ${selectedHole.row + 1}` : boardSelectionActive?activeBoard.name:document.name}</strong>
-            <small>{component ? 'KiCad component' : wire||wireSelectionCount ? 'Physical wire selection' :
+            <small>{component ? 'KiCad component' : wire?.solderBridgeStart?'Solder bridge':
+              wire||wireSelectionCount ? 'Physical wire selection' :
               netDetails?'KiCad electrical net': selectedHole ? 'Board hole' : boardSelectionActive?'Perfboard instance':'Circuit'}</small>
           </div>
         </div>
@@ -1017,8 +1034,26 @@ function Inspector({onChangeBoard,onRotateBoard,onCollapse}:{
         ) : wire ? (
           <>
             <PropertySection title="General">
-              <PropertyRow label="Net" value={electrical.wireNets[wire.id]
-                ?displayKiCadNetName(electrical.wireNets[wire.id]!):'Unassigned'} />
+              <div className="property-row">
+                <span>Net</span>
+                <div className="property-net-value">
+                  {electrical.wireNets[wire.id]
+                    ?<>
+                      <span className="net-swatch" aria-hidden="true"
+                        style={{backgroundColor:projectNetColor(document,electrical.wireNets[wire.id])}}/>
+                      <span className="property-net-name"
+                        title={displayKiCadNetName(electrical.wireNets[wire.id]!)}>
+                        {displayKiCadNetName(electrical.wireNets[wire.id]!)}
+                      </span>
+                      <button className="property-net-open" type="button"
+                        aria-label="View net properties" title="View net properties"
+                        onClick={()=>useEditor.getState().selectNet(electrical.wireNets[wire.id]!)}>
+                        <PanelRightOpen size={14}/>
+                      </button>
+                    </>
+                    :<span className="property-net-name">Unassigned</span>}
+                </div>
+              </div>
               <PropertyRow label="Diameter" value={`${formatMm(wire.diameterMm ?? DEFAULT_WIRE_DIAMETER)} mm`} mono />
               <PropertyRow label="Status" value={wireEndIsSoldered(document,wire.id)?"Soldered endpoint":"Open endpoint"} />
               <PropertyRow label="Object ID" value={wire.id.slice(0, 8)} mono />
