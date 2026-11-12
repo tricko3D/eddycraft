@@ -84,8 +84,9 @@ const TWO_TONE_FRAGMENT=`
 varying vec2 vHatchUv;
 uniform vec3 uPrimary;
 uniform vec3 uSecondary;
+uniform float uAlpha;
 void main() {
-  gl_FragColor = vec4(vHatchUv.x > 0.73 ? uSecondary : uPrimary, 1.0);
+  gl_FragColor = vec4(vHatchUv.x > 0.73 ? uSecondary : uPrimary, uAlpha);
 }
 `;
 
@@ -192,8 +193,14 @@ export function WireSegment({
           depthTest depthWrite side={THREE.FrontSide}
         />:secondaryColor&&!metal&&displayStyle!=='wireframe'?<shaderMaterial
           vertexShader={HATCH_VERTEX} fragmentShader={TWO_TONE_FRAGMENT}
-          uniforms={{uPrimary:{value:new THREE.Color(color)},uSecondary:{value:new THREE.Color(secondaryColor)}}}
-          depthTest depthWrite side={THREE.FrontSide}/>
+          uniforms={{
+            uPrimary:{value:new THREE.Color(color)},
+            uSecondary:{value:new THREE.Color(secondaryColor)},
+            uAlpha:{value:displayStyle==='transparent-edges'?0.27:1},
+          }}
+          transparent={displayStyle==='transparent-edges'}
+          depthTest depthWrite={displayStyle!=='transparent-edges'}
+          side={displayStyle==='transparent-edges'?THREE.DoubleSide:THREE.FrontSide}/>
         :<WireSurfaceMaterial displayStyle={displayStyle} color={color} metal={metal||solderBridge}/>}
       </mesh>
       {construction && !mismatch && (
