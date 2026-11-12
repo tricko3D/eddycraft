@@ -2670,6 +2670,21 @@ export function App() {
     performContextualW]);
 
   const guideWorkspace=useBuildGuideWorkspace(project,buildGuideMode);
+  // Frame a newly selected wire exactly once. Subsequent bend substeps leave the
+  // native OrbitControls in the user's hands instead of fighting manual orbit.
+  const lastGuideWireFrame=useRef('');
+  useEffect(()=>{
+    const slideId=buildGuideMode&&guideWorkspace.preparationOnly?guideWorkspace.slide?.id??'':'';
+    if(!slideId){lastGuideWireFrame.current='';return;}
+    if(lastGuideWireFrame.current===slideId)return;
+    lastGuideWireFrame.current=slideId;
+    const wire=project.wires.find(w=>w.id===guideWorkspace.step?.wireIds[0]);
+    if(!wire)return;
+    const length=wire.points.slice(1).reduce((total,point,i)=>
+      total+Math.hypot(point[0]-wire.points[i][0],point[1]-wire.points[i][1],point[2]-wire.points[i][2]),6);
+    setCameraCommand(previous=>({preset:'isometric',focus:[0,0,0],
+      distance:Math.max(55,Math.min(240,length*1.6)),revision:previous.revision+1}));
+  },[buildGuideMode,guideWorkspace.preparationOnly,guideWorkspace.slide?.id]);
   const browserStyle = useMemo(() => ({ width: browserWidth }), [browserWidth]);
   const inspectorStyle = useMemo(() => ({ width: inspectorWidth }), [inspectorWidth]);
 
