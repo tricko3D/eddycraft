@@ -338,8 +338,8 @@ function Brand() {
 }
 
 
-type MenuName = 'File' | 'Edit' | 'View' | 'Tools' | 'Help';
-const menuNames: MenuName[] = ['File', 'Edit', 'View', 'Tools', 'Help'];
+type MenuName = 'File' | 'Edit' | 'View' | 'Help';
+const menuNames: MenuName[] = ['File', 'Edit', 'View', 'Help'];
 interface MenuItem { title?: string; id?: CommandId; shortcut?: string; separator?: boolean; planned?: boolean; disabled?:boolean }
 const menus: Record<MenuName, MenuItem[]> = {
   File: [
@@ -372,16 +372,6 @@ const menus: Record<MenuName, MenuItem[]> = {
     { title: 'Show grid', id: 'toggle-grid' },
     { title: 'Circuit browser', id: 'toggle-browser' },
     { title: 'Properties inspector', id: 'toggle-inspector' },
-  ],
-  Tools: [
-    { title: 'Wiring', id: 'wire', shortcut: 'W' },
-    { title: 'Accept Wire edit', id: 'finish-wire', shortcut: 'Space' },
-    { title: 'Delete wire', id: 'delete-wire', shortcut: 'Delete' },
-    { separator: true },
-    { title: 'Measure', id: 'measure', planned: true },
-    { title: 'Solder junction', id: 'junction' },
-    { separator: true },
-
   ],
   Help: [
     { title: 'Controls and shortcuts', id: 'help' },

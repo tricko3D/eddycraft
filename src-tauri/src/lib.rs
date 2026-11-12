@@ -162,18 +162,13 @@ fn install_macos_menu(app:&mut tauri::App)->tauri::Result<()>{
         .text("toggle-browser","Circuit Browser")
         .text("toggle-inspector","Properties Inspector")
         .build()?;
-    let tools=SubmenuBuilder::new(app,"Tools")
-        .text("wire","Wiring")
-        .text("finish-wire","Accept Wire Edit")
-        .text("delete-wire-tool","Delete Wire Tool")
-        .build()?;
     let documentation=MenuItem::with_id(app,"documentation","Documentation",false,None::<&str>)?;
     let help=SubmenuBuilder::new(app,"Help")
         .text("help","Controls and Shortcuts")
         .item(&documentation)
         .text("about","About ProtoCAD")
         .build()?;
-    let menu=MenuBuilder::new(app).items(&[&app_menu,&file,&edit,&view,&tools,&help]).build()?;
+    let menu=MenuBuilder::new(app).items(&[&app_menu,&file,&edit,&view,&help]).build()?;
     app.set_menu(menu)?;
     app.on_menu_event(move|app,event|{
         if event.id().0=="quit"{
