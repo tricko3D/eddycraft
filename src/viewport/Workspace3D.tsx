@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import {convertCameraProjection,resizeOrthographicCamera,
   type CameraProjection} from './camera-projection';
 import { BoardsScene } from './BoardsScene';
+import {viewportPalette} from './viewport-theme';
 import { Wires } from './Wires';
 import {AutoRoutePreview} from './AutoRoutePreview';
 import type {PhysicalWire} from '../wiring/model/wire';
@@ -48,6 +49,7 @@ export interface CameraCommand {
 export type BoardProjector = (clientX:number,clientY:number)=>BoardProjection|null;
 
 interface Workspace3DProps {
+  darkMode: boolean;
   routePreview?: readonly PhysicalWire[];
   visibility: AssemblyVisibility;
   displayStyle: AssemblyDisplayStyle;
@@ -335,7 +337,7 @@ function CameraFaceObserver({onFacingChange}:{
   return null;
 }
 
-function Scene({ visibility, displayStyle, projection, cameraCommand, navigationInput, viewSide,
+function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, navigationInput, viewSide,
   onViewportReady, viewportEpoch, onComponentMenu, onProjector,zoomLocked,routePreview,onFacingChange }:
   Omit<Workspace3DProps,'onFacingSideChange'> & {
     onViewportReady:()=>void;viewportEpoch:string;zoomLocked:boolean;
@@ -344,14 +346,15 @@ function Scene({ visibility, displayStyle, projection, cameraCommand, navigation
   const wireHandleDragging=useEditor(state=>state.wireHandleDragging);
   const reviewingWireVertices=useEditor(state=>Boolean(state.saveMergeReview));
   const routingDocument=useEditor(state=>state.document);
+  const palette=viewportPalette(darkMode);
   return (
     <>
-      <color attach="background" args={['#f1f3f6']} />
+      <color attach="background" args={[palette.background]} />
       <ambientLight intensity={1.8} />
       <hemisphereLight args={['#ffffff', '#a3a9b2', 1.0]} />
       <directionalLight position={[30, 55, 35]} intensity={2.5} />
       <directionalLight position={[-25, 18, -15]} intensity={0.8} />
-      {visibility.grid && <gridHelper args={[250, 100, '#d5d9e1', '#e0e4ea']}
+      {visibility.grid && <gridHelper args={[250, 100, palette.gridMajor, palette.gridMinor]}
         position={[0,cameraGridY(viewSide),0]} />}
       {visibility.board && <BoardsScene displayStyle={displayStyle} showCopper={visibility.copper} showHoles={visibility.holes}/>}
       {(visibility.wires||reviewingWireVertices) &&
@@ -386,7 +389,7 @@ function Scene({ visibility, displayStyle, projection, cameraCommand, navigation
   );
 }
 
-export function Workspace3D({ visibility, displayStyle, projection,viewSide,onFacingSideChange,
+export function Workspace3D({ darkMode, visibility, displayStyle, projection,viewSide,onFacingSideChange,
   cameraCommand, navigationInput, onComponentMenu, onProjector,routePreview }: Workspace3DProps) {
   const preferWires=useEditor(state=>state.tool==='wire');
   const preferredWireId=useEditor(state=>state.tool==='wire'
@@ -564,7 +567,7 @@ export function Workspace3D({ visibility, displayStyle, projection,viewSide,onFa
         onPointerMissed={() => {dismissOverlap();useEditor.getState().clearSelection();}}
         onCreated={({ gl }) => { gl.outputColorSpace = THREE.SRGBColorSpace; }}
       >
-        <Scene visibility={visibility} displayStyle={displayStyle}
+        <Scene darkMode={darkMode} visibility={visibility} displayStyle={displayStyle}
           projection={projection}
           cameraCommand={cameraCommand} navigationInput={navigationInput} viewSide={viewSide}
           onFacingChange={onFacingSideChange}

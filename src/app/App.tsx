@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {requestSafeClose} from './window-close';
-import {applyThemePreference,currentSystemThemeIsDark,loadThemePreference,saveThemePreference,type ThemePreference} from './theme-preferences';
+import {applyThemePreference,currentSystemThemeIsDark,loadThemePreference,resolveTheme,saveThemePreference,type ThemePreference} from './theme-preferences';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { message, open, save } from '@tauri-apps/plugin-dialog';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -1608,14 +1608,19 @@ export function App() {
   const [modelSettingsOpen, setModelSettingsOpen] = useState(false);
   const [settingsInitialPage,setSettingsInitialPage]=useState<'display'|'navigation'|'kicad'|'models'>('navigation');
   const [themePreference,setThemePreference]=useState<ThemePreference>(loadThemePreference);
+  const [systemDark,setSystemDark]=useState(currentSystemThemeIsDark);
+  const isDarkTheme=resolveTheme(themePreference,systemDark)==='dark';
   useEffect(()=>{
     const media=window.matchMedia('(prefers-color-scheme: dark)');
-    const sync=()=>applyThemePreference(themePreference,media.matches);
+    const sync=()=>setSystemDark(media.matches);
     sync();
     media.addEventListener('change',sync);
-    saveThemePreference(themePreference);
     return ()=>media.removeEventListener('change',sync);
-  },[themePreference]);
+  },[]);
+  useEffect(()=>{
+    applyThemePreference(themePreference,systemDark);
+    saveThemePreference(themePreference);
+  },[themePreference,systemDark]);
   const changeTheme=(next:ThemePreference)=>{
     applyThemePreference(next,currentSystemThemeIsDark());
     setThemePreference(next);
@@ -2810,7 +2815,7 @@ export function App() {
             <div className="assembly-viewport-layer"
               style={{visibility:activeTab==='assembly'?'visible':'hidden',
                 pointerEvents:activeTab==='assembly'?'auto':'none'}}>
-              <Workspace3D visibility={assemblyView.visibility}
+              <Workspace3D darkMode={isDarkTheme} visibility={assemblyView.visibility}
                 displayStyle={assemblyView.style} projection={assemblyView.projection}
                 viewSide={cameraViewSide} onFacingSideChange={setCameraFacingSide}
                 cameraCommand={cameraCommand}
