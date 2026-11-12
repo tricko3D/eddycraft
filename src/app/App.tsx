@@ -252,7 +252,10 @@ async function saveAssembly(forceSaveAs=false): Promise<boolean> {
   }
   if (!path) return false;
   const document = useEditor.getState().document;
-  await invoke('save_project',{path,contents:JSON.stringify(document,null,2)});
+  // Opening an older circuit remains supported, but obsolete dual-colour
+  // data is no longer written into newly saved ProtoCAD projects.
+  await invoke('save_project',{path,contents:JSON.stringify(document,
+    (key,value)=>key==='netSecondaryColors'?undefined:value,2)});
   if(useEditor.getState().document!==document){
     useEditor.getState().setNotice('Project changed while saving. Save again to capture the latest edits.');
     return false;
@@ -1097,7 +1100,7 @@ function Inspector({onChangeBoard,onRotateBoard,onCollapse}:{
           <>
             <PropertySection title="Electrical net">
               <PropertyRow label="Name" value={displayKiCadNetName(netDetails.id)} mono/>
-              <div className="net-color-heading"><span>Primary wire colour</span>
+              <div className="net-color-heading"><span>Wire colour</span>
                 <button type="button" className="net-color-lock"
                   aria-pressed={Boolean(document.netColorLocks?.[netDetails.id])}
                   title={document.netColorLocks?.[netDetails.id]?'Release reserved colour':'Reserve this colour for this net only'}
