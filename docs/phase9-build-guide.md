@@ -6,7 +6,7 @@ The assembly tab exposes Build Guide, a separate read-only workspace with a slid
 
 ## Construction sequence
 
-Preparation presents full-project review separately from the disclaimer, followed by exactly two broad visual reviews: placement/orientation and wiring/assembly access. Conservative findings highlight the relevant parts and wires together in 3D without per-wire confirmations. A single option schedules under-component wire groups before components. No/Not sure keeps review pending. Component meshes stay opaque; footprint/pin/dimension labels are limited to the current placement step, and bend labels to bend steps.
+Preparation runs as a linear wizard: responsibility acceptance, animated board reference-dot marking, then two broad visual reviews: placement/orientation and wiring/assembly access. Conservative findings highlight the relevant parts and wires together in 3D without per-wire confirmations. A single option schedules under-component wire groups before components. No/Not sure keeps review pending. Component meshes stay opaque; footprint/pin/dimension labels are limited to the current placement step, and bend labels to bend steps.
 
 Components normally precede wires. Wiring sorts bridges first, then groups by their maximum height above their board face. A shared-hole group can span heights and is deliberately prepared together. Each wire has cut, strip/mark and numbered bend substeps; same-face ends sharing a hole are twisted together before insertion. Solder readiness belongs to the joint and depends on every participating insertion and component placement. Shared component pins are explicitly left unsoldered. Completion cannot advance over unmet physical prerequisites, and unchecking a prerequisite clears dependent completion. Free-standing solder taps currently block starting the generated guide because their assembly sequence needs separate design.
 
@@ -27,3 +27,18 @@ The guide exports a vector PDF of footprints over the board outline and hole gri
 Automated coverage exercises joint dependencies, deferred soldering, early wire insertion, shared-hole fit, wire measurements, rotated board references, completion invalidation, persisted progress, edit protection and PDF structure/tiling. All 526 tests pass across 97 suites; production frontend compilation passes. A generated fixture PDF was rendered and visually inspected; its A4 media box, print scaling preference and vector coordinates were checked.
 
 Interactive Chromium validation is blocked in the current execution environment by a socket permission error. Windows/macOS native execution, native PDF save, real model rendering and physical print-scale/assembly acceptance remain pending. No signing/notarization or Phase 10 performance/DRC overhaul is included, and this implementation is not claimed to be owner-accepted.
+
+
+## Wizard and assembly demonstrations (12 November follow-up)
+
+The revised guide uses an explicit linear flow. Accepting responsibility enables the central **Next** control, which progresses through reference-dot marking, orientation review, wiring/access review, and conditional under-component wire explanation. The left sidebar is optional navigation; central Previous/Next and left/right keyboard arrows can traverse the screens. Normal material shading remains in reviews, with a full visibility menu. Physical completion is recorded separately from browsing.
+
+A specific wire-overlap access finding automatically schedules the affected group before its obstructing component. The former global "install wires beneath components" checkbox is removed. Access findings are saved when assembly starts so late model loading cannot silently change the order.
+
+Wire cut, stripping, Sharpie marking and bending steps render **only the current wire**, with all boards, components, other wires, and grids hidden. Marking one end is a dedicated operation, and each bend is measured from that marked end. The cut view is straight and the bend animation progressively rotates the subsequent segment. The wire's normal colour is retained.
+
+Component placement, solder application and physical board flips have animated guide overlays. Flip substeps rotate the **actual board, component, and wire scene together** using the existing board geometry and selected component models. Each solder operation is a unique dependent substep nested within the relevant component/wire task, not a standalone sidebar slide. Solder-side choice and joint indicator height depend on which face the leads enter.
+
+The 1:1 PDF exporter, physical completion guard, saved progress, and design-staleness warning remain in place.
+
+**Validation status:** The 526-test/97-suite result documented above applies to the earlier Phase 9 baseline before this follow-up. New code and updated tests were committed but could not be executed in the current connected GitHub-only environment (Actions has no runs on this branch). A current frontend build, Windows/macOS native launch, and direct interactive visual/physical acceptance are outstanding. This branch stays a draft and is not considered owner-accepted.
