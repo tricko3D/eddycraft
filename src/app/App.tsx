@@ -392,9 +392,9 @@ const menus: Record<MenuName, MenuItem[]> = {
 };
 const toolsGroups: { title: string; actions: RibbonAction[] }[] = [
   { title: 'Selection and tools', actions: allActions.filter(action =>
-    ['select','wire','move-component','select-all-wires'].includes(action.id)) },
+    ['select','wire','move-component'].includes(action.id)) },
   { title: 'Wiring', actions: allActions.filter(action =>
-    ['finish-wire', 'delete-wire', 'cut-wire', 'pencil-wire', 'strip-wire', 'bridge-wire', 'delete-wire-tool'].includes(action.id)) },
+    ['select-all-wires','finish-wire', 'delete-wire', 'cut-wire', 'pencil-wire', 'strip-wire', 'bridge-wire', 'delete-wire-tool'].includes(action.id)) },
   { title: 'Edit wire', actions: allActions.filter(action =>
     ['edit-wire', 'bend-wire', 'junction'].includes(action.id)) },
   { title: 'Inspect', actions: allActions.filter(action =>
@@ -513,13 +513,14 @@ function CommandStrip({ onCommand }: { onCommand: (id: CommandId) => void }) {
     ...group,actions:group.actions.filter(action=>
       !action.disabled &&
       (!['cut-wire','pencil-wire','strip-wire','bridge-wire','delete-wire-tool'].includes(action.id)||inWiringMode) &&
-      commandAvailable(action.id,availability)),
+      (action.id==='select-all-wires'||commandAvailable(action.id,availability))),
   })).filter(group=>group.actions.length>0);
   return (
     <div className="command-strip" role="toolbar" aria-label="CAD tools">
 
       {visibleGroups.map(group => <div className="command-group" key={group.title} aria-label={group.title}>
         {group.actions.map(({ id, label, icon: Icon, help }) => {
+          const unavailable=!commandAvailable(id,availability);
           const active=(id==='select' && tool==='select' && !pendingMoveTarget)
             || (id==='wire' && tool==='wire' && !wireCutMode&&!wireVertexMode&&
               !wireStripMode&&!wireBridgeMode&&!wireDeleteMode)
@@ -530,7 +531,7 @@ function CommandStrip({ onCommand }: { onCommand: (id: CommandId) => void }) {
             || (id==='delete-wire-tool' && wireDeleteMode)
             || (id==='bridge-wire' && wireBridgeMode);
           return <button key={id} className={active ? 'command-tool active' : 'command-tool'}
-            aria-pressed={active} title={help||label}
+            aria-pressed={active} title={help||label} disabled={unavailable}
             onClick={() => onCommand(id)}><Icon size={16} strokeWidth={1.75} /><span>{label}</span></button>;
         })}
       </div>)}
@@ -1126,7 +1127,7 @@ function Inspector({onChangeBoard,onRotateBoard,onCollapse}:{
                 <button type="button" className="net-color-option net-color-clear"
                   aria-pressed={!document.netSecondaryColors?.[netDetails.id]}
                   title="No secondary colour"
-                  onClick={()=>setNetSecondaryColor(netDetails.id,null)}>None</button>
+                  onClick={()=>setNetSecondaryColor(netDetails.id,null)}><X size={12}/></button>
               </div>
             </PropertySection>
             <PropertySection title="Connectivity">
