@@ -95,6 +95,9 @@ interface EditorState {
   wireHandleDragging: boolean;
   setWireHandleDragging: (dragging:boolean) => void;
   selectedWireId: string | null;
+  selectedWireIds:string[];
+  selectAllWires:()=>void;
+  deleteSelectedWires:()=>void;
   selectedNetId: string | null;
   selectNet: (id:string)=>void;
   setNetColor:(netId:string,color:string|null)=>boolean;
@@ -319,7 +322,7 @@ function exitEditMode() {
     placementGesture:null, wireHandleDragging:false,
     pendingEdgeJoin:null, boardSelectionActive:false, assemblySelected:false,
     selectedComponentId:null, selectedComponentIds:[],
-    activeWireId:null, selectedWireId:null, selectedNetId:null, pinLocator:null, selectedWireSegmentIndex:null,
+    activeWireId:null, selectedWireId:null, selectedWireIds:[],selectedNetId:null, pinLocator:null, selectedWireSegmentIndex:null,
     selectedWireSegmentIndices:[],selectedWireVertexIndices:[],
     selectedWireVertexIndex:null,selectedWholeWire:false,
     hoveredWireInsertion:null,pendingWireVertex:null,
@@ -635,6 +638,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       activeWireId:null,wireCutFirst:null,notice:null});
   },
   selectedWireId: null,
+  selectedWireIds:[],
   selectedNetId: null,
   pinLocator:null,
   selectedWireSegmentIndex: null,
@@ -739,12 +743,38 @@ export const useEditor = create<EditorState>((set, get) => ({
       tool:state.tool==='move'?'select' as const:state.tool,
       notice:null};
   }),
+  selectAllWires:()=>set(state=>{
+    const decision=editorDecision(state,'select-wire');
+    if(decision.kind==='reject')return {notice:decision.reason};
+    if(state.activeWireId)return {notice:'Finish the active wire before selecting all wires.'};
+    if(!state.document.wires.length)return {notice:'No wires to select.'};
+    return {...selectTarget({kind:'none'}),selectedWireIds:state.document.wires.map(w=>w.id),
+      selectedWireSegmentIndex:null,selectedWireSegmentIndices:[],
+      selectedWireVertexIndex:null,selectedWireVertexIndices:[],
+      selectedWholeWire:false,tool:'select' as const,pendingMoveTarget:false,notice:null};
+  }),
+  deleteSelectedWires:()=>set(state=>{
+    const decision=editorDecision(state,'delete-wire');
+    if(decision.kind==='reject')return {notice:decision.reason};
+    if(state.activeWireId)return {notice:'Finish the active wire before deleting the selection.'};
+    const existing=new Set(state.document.wires.map(w=>w.id));
+    const ids=state.selectedWireIds.filter(id=>existing.has(id));
+    if(!ids.length)return {};
+    const removed=new Set(ids);
+    return {...pushDocument(state,{...state.document,
+      wires:state.document.wires.filter(w=>!removed.has(w.id)),
+      junctions:(state.document.junctions??[]).filter(j=>j.wireIds.every(id=>!removed.has(id)))}),
+      ...selectTarget({kind:'none'}),selectedWireIds:[],activeWireId:null,
+      selectedWireSegmentIndex:null,selectedWireSegmentIndices:[],
+      selectedWireVertexIndex:null,selectedWireVertexIndices:[],selectedWholeWire:false,
+      notice:ids.length+' wire'+(ids.length===1?'':'s')+' deleted. Undo to restore.'};
+  }),
   selectAllComponents:()=>set(state=>{
     const decision=editorDecision(state,'select-components');
     if(decision.kind==='reject')return {notice:decision.reason};
     const ids=state.document.kicad?.components.map(c=>c.id)??[];
     if(!ids.length)return {};
-    return {...selectTarget({kind:'components',ids}),
+    return {...selectTarget({kind:'components',ids}),selectedWireIds:[],
       selectedComponentOrigin:'component' as const,
       tool:state.editSession?.kind==='move'?'move' as const:'select' as const,
       notice:null};
@@ -759,7 +789,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     const ids=current.includes(id)?current.filter(item=>item!==id):[...current,id];
     // A Move session was rejected above, so this selection always returns
     // to Select. Do not compare against an already-narrowed mode.
-    return {...selectTarget({kind:'components',ids}),
+    return {...selectTarget({kind:'components',ids}),selectedWireIds:[],
       selectedComponentOrigin:'component' as const,
       tool:'select' as const,notice:null};
   }),
@@ -888,7 +918,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     const decision=editorDecision(state,'clear-selection');
     if(decision.kind==='reject')return {notice:decision.reason};
     if(state.activeWireId)return {};
-    return {...selectTarget({kind:'none'}),placementGesture:null,
+    return {...selectTarget({kind:'none'}),placementGesture:null,selectedWireIds:[],
       selectedWireSegmentIndex:null,selectedWireSegmentIndices:[],
       selectedWireVertexIndices:[],selectedWireVertexIndex:null,selectedWholeWire:false,
       pendingWireVertex:null,hoveredWireInsertion:null,
@@ -1887,7 +1917,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     const primary=all?null:
       indices.includes(segmentIndex!)?segmentIndex!:indices.at(-1)??null;
     return {
-      ...selectTarget({kind:'wire',id}),pendingMoveTarget:false,
+      ...selectTarget({kind:'wire',id}),selectedWireIds:[id],pendingMoveTarget:false,
       tool:state.tool==='move'?'select':state.tool,
       activeWireId:state.activeWireId===id?id:null,
       selectedWireSegmentIndex:primary,
@@ -2104,6 +2134,7 @@ export const useEditor = create<EditorState>((set, get) => ({
         junctions:(state.document.junctions??[]).filter(j=>!j.wireIds.includes(id)),
       }),
       selectedWireId: state.selectedWireId === id ? null : state.selectedWireId,
+      selectedWireIds:state.selectedWireIds.filter(item=>item!==id),
       selectedWireSegmentIndex:state.selectedWireId===id?null:state.selectedWireSegmentIndex,
       selectedWireSegmentIndices:state.selectedWireId===id?[]:state.selectedWireSegmentIndices,
       selectedWireVertexIndices:state.selectedWireId===id?[]:state.selectedWireVertexIndices,
