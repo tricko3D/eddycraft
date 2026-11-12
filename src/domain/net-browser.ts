@@ -72,7 +72,11 @@ export function netsForBrowser(project:ProjectDocument,
     if(item)item.missingLinks++;
   }
   const unassigned:NetBrowserWire[]=[];
-  for(const [index,wire] of project.wires.entries()){
+  let index=0;
+  for(const wire of project.wires){
+    // A solder bridge is a copper joint, not a discrete physical wire.
+    if(wire.solderBridgeStart)continue;
+    const wireIndex=index++;
     const net=graph.wireNets[wire.id]??null;
     const root=graph.groups['wire:'+wire.id];
     const pins=root?graph.pins.filter(pin=>
@@ -80,7 +84,7 @@ export function netsForBrowser(project:ProjectDocument,
         componentId:pin.componentId,reference:pin.reference,
         number:pin.padNumber,physical:true,
       })).sort(sorted):[];
-    const entry={id:wire.id,index,pins};
+    const entry={id:wire.id,index:wireIndex,pins};
     const item=net?byId.get(net):undefined;
     if(item)item.wires.push(entry);
     else unassigned.push(entry);

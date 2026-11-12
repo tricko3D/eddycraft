@@ -1821,3 +1821,18 @@ button.component-lock-icon:focus-visible {outline:2px solid #3478e8;outline-offs
   top:auto;bottom:-6px;
   transform:rotate(225deg);
 }
+
+/* Wire properties: compact net chip, colour and icon-only navigation. */
+.property-net-value{
+  flex:1;min-width:0;max-width:62%;
+  min-height:25px;display:flex;align-items:center;justify-content:flex-end;gap:5px;
+  border:1px solid #e3e6eb;background:#fafbfd;border-radius:3px;padding:3px 4px;
+}
+.property-net-value .net-swatch{width:11px;height:11px;flex:0 0 11px;
+  border:1px solid #7c8da2;border-radius:1px;}
+.property-net-name{font-size:10.5px;color:#343e4c;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;min-width:0;}
+.property-net-open{flex:0 0 19px;height:19px;width:19px;
+  display:grid;place-items:center;border:0;border-radius:2px;
+  background:transparent;color:#54708a;cursor:pointer;padding:0;}
+.property-net-open:hover{background:#e4edf8;color:#1e5b9b;}
