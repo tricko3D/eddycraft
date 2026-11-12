@@ -2,7 +2,7 @@ import {useMemo,useState} from 'react';
 import {ChevronDown,ChevronRight,Check,GitBranch,RefreshCw,Route,RotateCcw,Trash2,X} from 'lucide-react';
 import {CadSelect} from '../app/CadSelect';
 import {InfoHint} from '../app/CustomTooltip';
-import {AlertTriangle} from 'lucide-react';
+import {AlertTriangle,PanelRightClose} from 'lucide-react';
 import {displayKiCadNetName} from '../domain/kicad-nets';
 import {DEFAULT_ROUTE_SETTINGS,type RouteSettings,
   type RouteCandidate,type RouteProgress} from './routing-model';
@@ -155,10 +155,10 @@ export function RoutingManagerPanel({settings,onChange,onGenerate,busy,onCancel,
 }
 
 export function RoutingResultsPanel({candidates,selectedId,appliedId,onSelect,onDelete,
-  onApply,onGenerate,onAddBudget,canAddBudget,budgetSeconds,busy,reason,progress}:{candidates:readonly RouteCandidate[];
+  onApply,onGenerate,onAddBudget,onCollapse,canAddBudget,budgetSeconds,busy,reason,progress}:{candidates:readonly RouteCandidate[];
     selectedId:string|null;appliedId:string|null;onSelect:(id:string)=>void;
     onDelete:(id:string)=>void;onApply:()=>void;onGenerate:()=>void;
-    onAddBudget:()=>void;canAddBudget:boolean;budgetSeconds:number;
+    onAddBudget:()=>void;onCollapse:()=>void;canAddBudget:boolean;budgetSeconds:number;
     busy:boolean;reason:string|null;progress:RouteProgress|null}){
   const selected=useMemo(()=>candidates.find(x=>x.id===selectedId),[candidates,selectedId]);
   return <aside className="inspector-panel routing-results-panel" aria-label="Routing results">
@@ -170,6 +170,10 @@ export function RoutingResultsPanel({candidates,selectedId,appliedId,onSelect,on
         <button type="button" className="tiny-icon" title="Regenerate alternatives"
           aria-label="Regenerate alternatives" onClick={onGenerate} disabled={busy}>
           <RefreshCw size={15}/></button>
+        <button type="button" className="tiny-icon" title="Collapse routing results"
+          aria-label="Collapse routing results" onClick={onCollapse}>
+          <PanelRightClose size={16}/>
+        </button>
       </div>
     </div>
     <div className="inspector-scroll routing-results-scroll">

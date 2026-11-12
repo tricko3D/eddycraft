@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react';
 import {Info} from 'lucide-react';
 
-interface Tip { text:string; x:number; y:number }
+interface Tip { text:string; x:number; y:number; above:boolean }
 /** Central replacement for native title hover popups. */
 export function CustomTooltipLayer(){
   const [tip,setTip]=useState<Tip|null>(null);
@@ -31,8 +31,12 @@ export function CustomTooltipLayer(){
       const element=find(event),text=element?.dataset.customTooltip;
       if(!element||!text){setTip(null);return;}
       const rect=element.getBoundingClientRect();
-      setTip({text,x:Math.max(18,Math.min(window.innerWidth-18,rect.left+rect.width/2)),
-        y:rect.bottom+12<window.innerHeight-70?rect.bottom+9:Math.max(8,rect.top-58)});
+      // Clamp the tooltip's entire width, not just its centre, inside the window.
+      const halfWidth=Math.min(148,Math.max(12,(window.innerWidth-24)/2));
+      const x=Math.max(halfWidth+12,Math.min(window.innerWidth-halfWidth-12,
+        rect.left+rect.width/2));
+      const above=rect.bottom+110>window.innerHeight&&rect.top>115;
+      setTip({text,x,y:above?rect.top-9:rect.bottom+9,above});
     };
     const hide=()=>setTip(null);
     const pointerLeave=(event:Event)=>{
@@ -56,8 +60,8 @@ export function CustomTooltipLayer(){
       document.removeEventListener('scroll',hide,true);
     };
   },[]);
-  return tip?<div className="custom-tooltip" role="tooltip"
-    style={{left:tip.x,top:tip.y}}>{tip.text}</div>:null;
+  return tip?<div className={tip.above?"custom-tooltip above":"custom-tooltip"}
+    role="tooltip" style={{left:tip.x,top:tip.y}}>{tip.text}</div>:null;
 }
 export function InfoHint({text}:{text:string}){
   return <span className="cad-info-hint" tabIndex={0} role="img"

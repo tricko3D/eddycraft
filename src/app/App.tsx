@@ -9,7 +9,7 @@ import {
   Command, Eye, EyeOff, FilePlus2, FolderOpen, GitBranch, GitMerge, Grid2X2,
   GripVertical, Layers3, Lock, Maximize, Plus,
   MousePointer2, Move3D, PanelLeftClose, PanelLeftOpen,
-  PanelRightOpen, Ruler, Save as SaveIcon,
+  PanelRightOpen, PanelRightClose, Ruler, Save as SaveIcon,
   Search, Settings2, Trash2, Waypoints, RotateCcw, Scissors, ListTree, List, Unplug, X,
 } from 'lucide-react';
 import {createLucideIcon} from 'lucide-react';
@@ -514,10 +514,7 @@ function CommandStrip({ onCommand }: { onCommand: (id: CommandId) => void }) {
   })).filter(group=>group.actions.length>0);
   return (
     <div className="command-strip" role="toolbar" aria-label="CAD tools">
-      {!visibleGroups.length&&<div className="protocad-mascot-track" aria-hidden="true">
-        <div className="protocad-mascot-snake"><span className="mascot-head"><CircuitBoard size={19}/></span>
-          <i/><i/><i/><i/><i/></div>
-      </div>}
+
       {visibleGroups.map(group => <div className="command-group" key={group.title} aria-label={group.title}>
         {group.actions.map(({ id, label, icon: Icon, help }) => {
           const active=(id==='select' && tool==='select' && !pendingMoveTarget)
@@ -919,9 +916,10 @@ function BoardNameEditor({id,name}:{id:string;name:string}){
     <button type="submit" title="Apply board name"><Check size={14}/></button>
   </form>;
 }
-function Inspector({onChangeBoard,onRotateBoard}:{
+function Inspector({onChangeBoard,onRotateBoard,onCollapse}:{
   onChangeBoard:(boardId:string)=>void;
   onRotateBoard:(boardId:string)=>void;
+  onCollapse:()=>void;
 }) {
   const document = useEditor((state) => state.document);
   const selectedWireId = useEditor((state) => state.selectedWireId);
@@ -964,6 +962,10 @@ function Inspector({onChangeBoard,onRotateBoard}:{
     <aside className="inspector-panel" aria-label="Properties inspector">
       <div className="panel-heading">
         <span>PROPERTIES</span>
+        <button type="button" className="tiny-icon" title="Collapse properties"
+          aria-label="Collapse properties inspector" onClick={onCollapse}>
+          <PanelRightClose size={16}/>
+        </button>
       </div>
       <div className="inspector-scroll">
         <div className="inspector-selection">
@@ -2817,6 +2819,7 @@ export function App() {
             <ResizeGrip direction="right" onResize={setInspectorWidth} />
             <div className="inspector-column" style={inspectorStyle}>
               {managerTab==='circuit'?<Inspector
+                onCollapse={()=>setInspectorOpen(false)}
                 onChangeBoard={id=>{setBoardLibraryTargetId(id);setBoardLibraryOpen(true);}}
                 onRotateBoard={id=>{
                   if(!useEditor.getState().rotateBoard(id))
@@ -2824,6 +2827,7 @@ export function App() {
                 }}/>:<RoutingResultsPanel candidates={rankedRouteCandidates}
                   selectedId={routeSelectedId} appliedId={routeApplied?.candidateId??null}
                   onSelect={selectRoute} onDelete={removeRoute}
+                  onCollapse={()=>setInspectorOpen(false)}
                   onApply={applySelectedRoute} onGenerate={()=>startRouteGeneration()}
                   onAddBudget={()=>startRouteGeneration(true)}
                   canAddBudget={Boolean(isTauri()&&routeRun?.key===routeKey&&!routeBusy&&

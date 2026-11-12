@@ -33,7 +33,7 @@
         "alwaysOnTop": true,
         "skipTaskbar": true,
         "url": "splashscreen.html",
-        "backgroundColor": "#202e42"
+        "backgroundColor": "#fafbfc"
       }
     ]
   },
