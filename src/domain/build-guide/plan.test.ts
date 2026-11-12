@@ -16,6 +16,8 @@ describe('build guide assembly dependencies',()=>{
     expect(steps.find(s=>s.id==='wire:wire-a:mark')).toBeDefined();
     expect(steps.find(s=>s.id==='wire:wire-a:bend:0')?.requires).toContain('wire:wire-a:mark');
     expect(plan.slides.some(s=>s.id.startsWith('joint:'))).toBe(false);
+    expect(plan.slides.filter(s=>s.id.startsWith('wire:')).length).toBe(p.wires.length);
+    expect(plan.slides.some(s=>s.title.startsWith('Wires '))).toBe(false);
     expect(plan.slides.some(s=>s.id==='references')).toBe(false);
     expect(steps.filter(s=>s.kind==='solder').map(s=>s.id).length).toBe(plan.joints.length);
     const activeJoint=plan.slides.find(s=>s.substeps.some(t=>t.id===joint.id))!;

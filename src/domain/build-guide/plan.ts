@@ -7,6 +7,8 @@ import {componentLeadAttachments} from '../component-leads';
 import {isStagedOffBoard} from '../placement-validation';
 import {buildBacksideFootprintLegend} from '../backside-footprint';
 import {exposedSegments} from '../../wiring/engine/stripping';
+import {electricalForProject,type ElectricalGraph,type ElectricalPin} from '../electrical';
+import {displayKiCadNetName} from '../kicad-nets';
 import type {PhysicalWire,WireAnchor} from '../../wiring/model/wire';
 import type {Vec3} from '../geometry';
 import type {BuildGuideState,GuideJoint,GuidePlan,GuideQuestion,GuideSlide,GuideSubstep,WireAllowance,WirePreparation} from './types';
@@ -56,6 +58,32 @@ export function placementGeometry(p:ProjectDocument,placement:ComponentPlacement
   const pads=footprint.pads.map(pad=>({number:pad.number,point:transform(...pad.atMm),sizeMm:pad.sizeMm}));
   return {board,component,footprint,transform,outlines,pads,anchor:[x,frame.position[1],z] as unknown as Vec3};
 }
+
+/** Use the real KiCad/net graph to describe what a conductor joins.
+ * An endpoint is only called a direct pin connection when it occupies that exact hole.
+ * A bus segment never claims to directly connect arbitrary components on its net. */
+export function wireConnectionTitle(p:ProjectDocument,w:PhysicalWire,index:number,graph:ElectricalGraph=electricalForProject(p)):string {
+  const net=graph.wireNets[w.id],name=net?displayKiCadNetName(net):'Unidentified net';
+  const component=(pin:ElectricalPin)=>p.kicad?.components.find(c=>c.id===pin.componentId);
+  const pinName=(pin:ElectricalPin)=>{
+    const part=component(pin);
+    const human=part?.value?.replace(/_DevKitC.*$/i,'').replace(/_[LR]$/i,'').replace(/_/g,' ').trim();
+    return (human&&human!==pin.reference?human+' ('+pin.reference+')':pin.reference)+' '+name;
+  };
+  const hit=(boardId:string,hole:{column:number;row:number})=>graph.pins.find(pin=>pin.boardId===boardId&&
+    pin.hole?.column===hole.column&&pin.hole?.row===hole.row&&(!net||pin.netId===net));
+  const a=hit(w.start.boardId,w.start.hole);
+  const end=w.end.kind==='connected'?w.end.anchor:undefined;
+  const b=end?hit(end.boardId,end.hole):undefined;
+  const holeName=(boardId:string,hole:{column:number;row:number})=>{
+    const board=assemblyBoards(p).find(b=>b.id===boardId);
+    return (board?.name??'Board')+' C'+(hole.column+1)+' R'+(hole.row+1);
+  };
+  const from=a?pinName(a):holeName(w.start.boardId,w.start.hole);
+  const to=b?pinName(b):end?holeName(end.boardId,end.hole):'open end';
+  return 'Wire '+index+' · '+from+' → '+to+(net&&!a&&!b?' ('+name+')':'');
+}
+
 export function prepareWire(w:PhysicalWire,allowance?:WireAllowance):WirePreparation {
   // Standard preparation leaves 3 mm at each end for joining and trimming after fitting.
   // Persisted custom allowances remain readable for existing guides.
@@ -216,43 +244,66 @@ export function makeGuide(p:ProjectDocument,state:BuildGuideState,obstacles:read
   // There is no global option or unexplained checkbox for this physical dependency.
   const early=new Set(groupList.filter(ws=>accessFindings.some(q=>q.wireIds.some(id=>ws.some(w=>w.id===id)))).map(ws=>ws[0].id));
   const inserted=new Map<string,string>();
-  const makeGroup=(ws:PhysicalWire[])=>{
-    const gid=ws[0].id,ids=ws.map(w=>w.id),steps:GuideSubstep[]=[];
-    for(const w of ws){const n=p.wires.indexOf(w)+1,prefix=`wire:${w.id}`,prep=prepareWire(w,state.allowances[w.id]),ref={...refs([], [w.id]),boardId:w.start.boardId,point:w.points[0]};
-      if(w.solderBridgeStart&&w.points.length===2)continue;
-      steps.push(sub(`${prefix}:cut`,`Cut wire ${n}: ${mm(prep.cutMm)} mm`,`Take the wire shown in the colour swatch and cut it to ${mm(prep.cutMm)} mm. This includes joining length at both ends; trim excess after fitting. Prepare this wire before moving to the next.`, 'cut',ref));
-      if(w.construction!=='bareWire')steps.push(sub(`${prefix}:strip`,`Strip wire ${n}`,
-        `Remove ${mm(prep.startStripMm)} mm of insulation from one end and ${mm(prep.endStripMm)} mm from the other. Exposed intervals: ${prep.exposed.map(i=>`${mm(i.fromMm)}–${mm(i.toMm)} mm`).join(', ')||'none specified'}.`,
-        'strip',ref,[`${prefix}:cut`]));
-      steps.push(sub(`${prefix}:mark`,`Mark one end of wire ${n}`,
-        'Use a Sharpie to colour one end of this wire. This is your marked starting end, used for every bend measurement and for identifying which end goes into each hole.',
-        'mark',ref,[w.construction==='bareWire'?`${prefix}:cut`:`${prefix}:strip`]));
-      prep.bends.forEach((bend,i)=>steps.push(sub(`${prefix}:bend:${i}`,`Wire ${n}, bend ${i+1}: ${mm(bend.angleDeg)}°`,
-        `Measure ${mm(bend.atMm)} mm from the Sharpie-marked end. Make a ${mm(bend.angleDeg)}° bend here, following the animated wire and the numbered bend marker. The other end remains unmarked.`, 'bend',{...ref,point:bend.point,bendIndex:i},[i?`${prefix}:bend:${i-1}`:`${prefix}:mark`])));
-    }
-    const ready=steps.map(s=>s.id);
-    for(const j of joints.filter(j=>j.wireIds.some(id=>ids.includes(id))))for(const face of ['top','bottom'] as const){const ends=j.ends.filter(e=>ids.includes(e.wireId)&&e.face===face&&!p.wires.some(w=>w.id===e.wireId&&w.solderBridgeStart&&w.points.length===2));if(ends.length<2)continue;
-      steps.push(sub(`twist:${j.key}:${face}`,`Twist shared ends, column ${j.column+1}, row ${j.row+1}`,`Bring together ${ends.map(e=>`wire ${p.wires.findIndex(w=>w.id===e.wireId)+1} ${e.end==='start'?'marked':'unmarked'} end`).join(', ')} entering the ${face==='top'?'component':'solder'} face. Verify fit with any component pins. Do not solder yet.`, 'twist',j,ready));}
-    const bridges=ws.every(w=>w.solderBridgeStart&&w.points.length===2),insert=`insert:${gid}`;
-    const dependencies=steps.map(s=>s.id);
-    steps.push(sub(insert,bridges?'Position solder bridges':'Insert the prepared wire group',
-      `${early.has(gid)?'Insert before the obstructing components. ':''}Follow the highlighted route and endpoints. ${bridges?'Create the bridges only when the subsequent joint steps permit soldering.':'Leave every shared joint unsoldered until its joint step: another wire or component pin may still be needed.'}`,
-      'insert',{...refs([],ids),point:ws[0].points[0],boardId:ws[0].start.boardId},dependencies));
+  const electrical=electricalForProject(p);
+  const makeGroup=(ws:PhysicalWire[]):GuideSlide[]=>{
+    const gid=ws[0].id,ids=ws.map(w=>w.id),groupEarly=early.has(gid);
+    const members=ws.map(w=>{
+      const n=p.wires.indexOf(w)+1,prefix='wire:'+w.id,prep=prepareWire(w,state.allowances[w.id]);
+      const ref={...refs([], [w.id]),boardId:w.start.boardId,point:w.points[0]};
+      const steps:GuideSubstep[]=[];
+      if(!(w.solderBridgeStart&&w.points.length===2)){
+        steps.push(sub(prefix+':cut','Cut '+mm(prep.cutMm)+' mm',
+          'Cut '+mm(prep.cutMm)+' mm of the indicated conductor, including the fitting allowances. The measured length is shown by extension and dimension lines.','cut',ref));
+        if(w.construction!=='bareWire')steps.push(sub(prefix+':strip','Strip both ends',
+          'Remove '+mm(prep.startStripMm)+' mm of insulation at the start and '+mm(prep.endStripMm)+' mm at the other end. Display exposed copper, not endpoint markers.',
+          'strip',ref,[prefix+':cut']));
+        steps.push(sub(prefix+':mark','Mark the reference end with a Sharpie',
+          'Mark one end only. All subsequent distances are measured from this end.','mark',ref,
+          [w.construction==='bareWire'?prefix+':cut':prefix+':strip']));
+        prep.bends.forEach((bend,i)=>steps.push(sub(prefix+':bend:'+i,'Bend '+(i+1)+' · '+mm(bend.angleDeg)+'°',
+          'Measure '+mm(bend.atMm)+' mm from the marked end and bend '+mm(bend.angleDeg)+'°. Follow the animated conductor in its bending plane.',
+          'bend',{...ref,point:bend.point,bendIndex:i},[i?prefix+':bend:'+(i-1):prefix+':mark'])));
+      }
+      const level=height(w);
+      return {id:prefix,title:wireConnectionTitle(p,w,n,electrical),
+        phase:groupEarly?'Before components':w.solderBridgeStart&&w.points.length===2?'Solder bridge':
+          'Wiring · level '+(levels.indexOf(Math.round(level*100)/100)+1),
+        substeps:steps} as GuideSlide;
+    });
+    const owner=members.at(-1)!;
+    const ready=members.flatMap(s=>s.substeps.map(t=>t.id));
+    for(const j of joints.filter(j=>j.wireIds.some(id=>ids.includes(id))))
+      for(const face of ['top','bottom'] as const){
+        const ends=j.ends.filter(e=>ids.includes(e.wireId)&&e.face===face&&
+          !p.wires.some(w=>w.id===e.wireId&&w.solderBridgeStart&&w.points.length===2));
+        if(ends.length<2)continue;
+        owner.substeps.push(sub('twist:'+j.key+':'+face,
+          'Twist shared conductor ends',
+          'Bring the '+ends.length+' conductor ends entering this shared hole from the '+
+            (face==='top'?'component':'solder')+' face together before fitting. Do not solder until all required pins and wires are in position.',
+          'twist',j,ready));
+      }
+    const bridges=ws.every(w=>w.solderBridgeStart&&w.points.length===2),insert='insert:'+gid;
+    owner.substeps.push(sub(insert,bridges?'Position the shared solder bridges':
+      ws.length>1?'Insert the prepared shared-hole wires':'Insert this wire on the board',
+      (groupEarly?'Place these conductors before obstructing components. ':'')+
+      'Use the physical holes and highlighted route. Keep shared joints unsoldered until their illustrated solder substep.',
+      'insert',{...refs([],ids),point:ws[0].points[0],boardId:ws[0].start.boardId},
+      members.flatMap(s=>s.substeps.map(t=>t.id))));
     ids.forEach(id=>inserted.set(id,insert));
-    const level=Math.max(...ws.map(height));
-    return {id:`group:${gid}`,title:bridges?'Solder bridges':`Wire${ws.length>1?'s':''} ${ws.map(w=>p.wires.indexOf(w)+1).join(', ')}`,phase:early.has(gid)?'Before components':bridges?'Bridges':`Wiring · layer ${levels.indexOf(Math.round(level*100)/100)+1} · ${ws[0].start.face==='top'?'component':'solder'} face · ${mm(level)} mm height`,substeps:steps};
+    return members;
   };
-  const wireSlides=groupList.map(makeGroup);
-  slides.push(...wireSlides.filter(s=>early.has(s.id.slice(6))));
+  const wireSlides=groupList.flatMap(makeGroup);
+  slides.push(...wireSlides.filter(s=>s.phase==='Before components'));
   for(const pl of p.placements??[]){const g=placementGeometry(p,pl);if(!g)continue;
     const c=pl.anchorHole.column,r=pl.anchorHole.row,pin1=g.pads.find(p=>p.number==='1'),first=g.pads.find(p=>p.number===g.footprint.anchorPad);
     const orientation=(pin1??first);const pinLocal=orientation?worldToBoardXZ(g.board,orientation.point[0],orientation.point[2]):null;
     const nearest=g.pads.slice().sort((a,b)=>distance(a.point,boardDot(g.board))-distance(b.point,boardDot(g.board)))[0];
     const wait=joints.filter(j=>j.componentIds.includes(pl.componentId)&&j.wireIds.length).flatMap(j=>j.pins.filter(pin=>pin.componentId===pl.componentId).map(pin=>pin.pin));
     slides.push({id:`part:${pl.componentId}`,title:`Place ${g.component.reference} · ${g.component.value}`,phase:'Components',substeps:[sub(`place:${pl.componentId}`,`Place on the ${pl.side==='top'?'component':'solder'} face`,
-      `Anchor: ${c} holes (${mm(c*g.board.definition.pitchMm)} mm) across and ${r} holes (${mm(r*g.board.definition.pitchMm)} mm) forward from the first hole beside the dot. ${orientation&&pinLocal?`Pin ${orientation.number} is highlighted; pin ${nearest?.number} is nearest the dot. Verify the real part’s pin numbering and polarity.`:'Pin orientation is unavailable: verify the real component before assembly.'} ${pl.freePositionMm?'This placement has a free offset: follow the exact dimension lines rather than its nominal hole address. ':''}${wait.length?`Pins ${[...new Set(wait)].join(', ')} share holes with wires and will be soldered in a later illustrated step.`:'Solder each pin only when its illustrated joint step appears.'}`, 'place', {...refs([pl.componentId]),boardId:g.board.id,point:g.anchor},wireSlides.filter(s=>early.has(s.id.slice(6))).map(s=>s.substeps.at(-1)!.id))]});
+      `Anchor: ${c} holes (${mm(c*g.board.definition.pitchMm)} mm) across and ${r} holes (${mm(r*g.board.definition.pitchMm)} mm) forward from the first hole beside the dot. ${orientation&&pinLocal?`Pin ${orientation.number} is highlighted; pin ${nearest?.number} is nearest the dot. Verify the real part’s pin numbering and polarity.`:'Pin orientation is unavailable: verify the real component before assembly.'} ${pl.freePositionMm?'This placement has a free offset: follow the exact dimension lines rather than its nominal hole address. ':''}${wait.length?`Pins ${[...new Set(wait)].join(', ')} share holes with wires and will be soldered in a later illustrated step.`:'Solder each pin only when its illustrated joint step appears.'}`, 'place', {...refs([pl.componentId]),boardId:g.board.id,point:g.anchor},wireSlides.filter(s=>s.phase==='Before components').flatMap(s=>s.substeps.filter(t=>t.kind==='insert').map(t=>t.id)))]});
   }
-  slides.push(...wireSlides.filter(s=>!early.has(s.id.slice(6))));
+  slides.push(...wireSlides.filter(s=>s.phase!=='Before components'));
   // Soldering is a substep of the latest task that made the joint ready, never a standalone slide.
   // A single board-flip substep is reused for the joints completed within that task.
   for(const j of joints){
