@@ -26,16 +26,18 @@ describe('build guide assembly dependencies',()=>{
   it('schedules inaccessible wires before parts without declaring their shared joints ready',()=>{
     const p=guideFixture();p.placements![0].side='bottom';
     const state=newGuide(p),initial=makeGuide(p,state);
-    expect(initial.questions).toHaveLength(2);state.answers['review:early']='yes';
+    expect(initial.questions).toHaveLength(2);
     const plan=makeGuide(p,state),steps=plan.slides.flatMap(s=>s.substeps);
+    expect(plan.accessFindings.length).toBeGreaterThan(0);
     expect(steps.findIndex(s=>s.kind==='insert')).toBeLessThan(steps.findIndex(s=>s.kind==='place'));
     expect(steps.findIndex(s=>s.id==='solder:board-primary:2:2')).toBeGreaterThan(steps.findIndex(s=>s.kind==='place'));
   });
   it('freezes the accepted access review once assembly starts',()=>{
     const p=guideFixture(),state=newGuide(p),review=makeGuide(p,state).questions;
-    state.started=true;state.reviewedQuestions=review;
+    state.started=true;state.reviewedQuestions=review;state.reviewedAccessFindings=makeGuide(p,newGuide(p)).accessFindings;
     const later=makeGuide(p,state,[{componentId:'part-a',min:[-100,-100,-100],max:[100,100,100]}]);
     expect(later.questions).toEqual(review);
+    expect(later.accessFindings).toEqual(state.reviewedAccessFindings);
   });
   it('uses two broad reviews instead of individual confirmations or measurement forms',()=>{
     const p=guideFixture(),state=newGuide(p),plan=makeGuide(p,state);
