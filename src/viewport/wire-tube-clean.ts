@@ -78,7 +78,7 @@ function copperColour(look:TubeLook,segment:number){
     look.constructionPreview?'#e7ce25':
     look.mismatch?'#f12333':'#C7894B';
 }
-function paint(geometry:THREE.TubeGeometry,curve:THREE.Curve<THREE.Vector3>,
+function paint(geometry:THREE.TubeGeometry,
   from:number,to:number,offsets:number[],look:TubeLook,metal:boolean){
   const attr=geometry.getAttribute('position');
   const rings=attr.count/(RADIAL+1)-1;
@@ -149,7 +149,7 @@ export function buildCleanWireTube(wire:WirePath,look:TubeLook):WireTubePart[]{
     const path=roundedWireCurve(middle);
     const segments=Math.min(480,Math.max(16,Math.ceil(length*3.2)+middle.length*8));
     const core=new THREE.TubeGeometry(path,segments,inner,RADIAL,false);
-    paint(core,path,layout.startTrim,layout.total-layout.endTrim,offsets,look,true);
+    paint(core,layout.startTrim,layout.total-layout.endTrim,offsets,look,true);
     parts.push({geometry:core,metal:true});
     if(!layout.startLead)parts.push({
       geometry:copperCap(path,0,inner,copperColour(look,0)),metal:true,
@@ -164,7 +164,7 @@ export function buildCleanWireTube(wire:WirePath,look:TubeLook):WireTubePart[]{
       const section=new Slice(path,first,last);
       const sleeve=new THREE.TubeGeometry(section,
         Math.max(8,Math.ceil(segments*(last-first))),outer,RADIAL,false);
-      paint(sleeve,section,interval.start,interval.end,offsets,look,false);
+      paint(sleeve,interval.start,interval.end,offsets,look,false);
       parts.push({geometry:sleeve,metal:false});
       const endColor=look.selectedWhole?'#3cbcff':look.primary;
       parts.push({geometry:sleeveRim(path,first,inner,outer,endColor),metal:false});
