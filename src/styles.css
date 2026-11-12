@@ -1856,3 +1856,15 @@ button.component-lock-icon:focus-visible {outline:2px solid #3478e8;outline-offs
   filter:drop-shadow(0 0 1px #fff);
   pointer-events:none;
 }
+
+/* Destructive reroute reset, intentionally distinct from the neutral Cancel. */
+.route-confirm-actions button.route-delete-all{
+  background:#b82f35;color:#fff;border-color:#9c252a;
+  font-weight:650;
+}
+.route-confirm-actions button.route-delete-all:hover{
+  background:#9f252c;border-color:#871d23;
+}
+.route-confirm-actions button.route-delete-all:focus-visible{
+  outline:2px solid #d85d61;outline-offset:2px;
+}
