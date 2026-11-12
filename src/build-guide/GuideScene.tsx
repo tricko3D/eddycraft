@@ -32,6 +32,7 @@ export function GuideScene({project,guide,plan,focus,step,showAll}:{project:Proj
     for(const slide of plan.slides)for(const sub of slide.substeps)if(sub.kind==='insert'&&guide.completed.includes(sub.id))sub.wireIds.forEach(id=>ids.add(id));
     return project.wires.filter(w=>showAll||ids.has(w.id));
   },[project,focus,plan,guide.completed,showAll]);
+  const wireProject=useMemo(()=>({...project,wires:[]}),[project.board,project.boardInstances,project.placements,project.kicad,project.junctions,project.netColors]);
   return <group>
     {boards.map(board=><Fragment key={board.id}>
       <mesh position={boardDot(board)}><sphereGeometry args={[.65,16,12]}/><meshBasicMaterial color="#17242d" depthTest={false}/></mesh>
@@ -53,14 +54,14 @@ export function GuideScene({project,guide,plan,focus,step,showAll}:{project:Proj
       return <Fragment key={pl.componentId}>
         <group position={[x,frame.position[1],z]} rotation={[0,frame.rotationY+board.rotationQuarterTurns*Math.PI/2,0]}>
           <group scale={[1,frame.normal,1]}><group position={[-frame.anchor[0],0,-frame.anchor[1]]}>
-            <ComponentGeometry footprint={g.footprint} record={record} selected={current} preview={!current&&!done} showFootprint/>
+            <ComponentGeometry footprint={g.footprint} record={record} selected={current} preview={false} showFootprint={false}/>
           </group></group>
         </group>
-        <group position={[board.positionMm[0],0,board.positionMm[1]]} rotation={[0,board.rotationQuarterTurns*Math.PI/2,0]}>
+        {step?.kind==='place'&&current&&<group position={[board.positionMm[0],0,board.positionMm[1]]} rotation={[0,board.rotationQuarterTurns*Math.PI/2,0]}>
           <BacksideFootprint board={board.definition} placement={pl} component={g.component} footprint={g.footprint}
             showComponentSide showSolderSide selected={current}/>
-        </group>
-        {current&&<>
+        </group>}
+        {current&&step?.kind==='place'&&<>
           <Dimension a={a} b={b} label={`${mm(local[0]-first[0])} mm · ${mm((local[0]-first[0])/board.definition.pitchMm)} holes`}/>
           <Dimension a={b} b={c} label={`${mm(local[1]-first[2])} mm · ${mm((local[1]-first[2])/board.definition.pitchMm)} holes`}/>
           {g.pads.map((pad,i)=><Fragment key={i}><mesh position={pad.point}><sphereGeometry args={[pad.number==='1'?.7:.4,12,8]}/><meshBasicMaterial color={pad.number==='1'?'#e57126':'#237c9a'} depthTest={false}/></mesh>
@@ -68,18 +69,18 @@ export function GuideScene({project,guide,plan,focus,step,showAll}:{project:Proj
         </>}
       </Fragment>;
     })}
-    <AutoRoutePreview project={{...project,wires:[]}} wires={visibleWires}/>
+    <AutoRoutePreview project={wireProject} wires={visibleWires}/>
     {project.wires.filter(w=>focus.wireIds.includes(w.id)).map(w=>{
       const prep=prepareWire(w,guide.allowances[w.id]);
       return <Fragment key={w.id}>
         <Line points={[...w.points]} color="#f38b35" lineWidth={4} transparent opacity={.65} depthTest={false}/>
-        <Label point={w.points[0]}>Wire {project.wires.indexOf(w)+1} · MARKED END</Label>
+        {step&&<><Label point={w.points[0]}>Wire {project.wires.indexOf(w)+1} · MARKED END</Label>
         <Label point={w.points.at(-1)!}>Other end</Label>
-        {prep.bends.map((bend,i)=><Fragment key={i}>
+        {step.kind==='bend'&&prep.bends.map((bend,i)=><Fragment key={i}>
           <mesh position={bend.point}><sphereGeometry args={[step?.bendIndex===i?.8:.45,12,8]}/><meshBasicMaterial color="#f38b35" depthTest={false}/></mesh>
           <Label point={bend.point}>{i+1} · {mm(bend.angleDeg)}° · {mm(bend.atMm)} mm</Label>
           {step?.bendIndex===i&&<Dimension a={bend.point} b={bend.point.map((v,k)=>v+bend.direction[k]*5) as unknown as Vec3} label="Bend towards arrow"/>}
-        </Fragment>)}
+        </Fragment>)}</>}
       </Fragment>;
     })}
     {focus.point&&<mesh position={focus.point}><sphereGeometry args={[.8,16,12]}/><meshBasicMaterial color="#f38b35" transparent opacity={.6} depthTest={false}/></mesh>}
