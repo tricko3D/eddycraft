@@ -10,7 +10,7 @@ import {
   GripVertical, Layers3, Lock, Maximize, Plus,
   MousePointer2, Move3D, PanelLeftClose, PanelLeftOpen,
   PanelRightOpen, PanelRightClose, Ruler, Save as SaveIcon,
-  Search, Settings2, Trash2, Waypoints, RotateCcw, Scissors, ListTree, List, Unplug, X,
+  Search, Scan, Settings2, Trash2, Waypoints, RotateCcw, Scissors, ListTree, List, Unplug, X,
 } from 'lucide-react';
 import {createLucideIcon} from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -68,6 +68,7 @@ import {
 } from './assembly-view-settings';
 import { WindowChrome } from './WindowChrome';
 import type { BoardProjector, CameraCommand, ViewPreset } from '../viewport/Workspace3D';
+import {toggleCameraViewSide,type CameraViewSide} from '../viewport/camera-view-side';
 import { isStagedOffBoard } from '../domain/placement-validation';
 import {componentPlacementAtBoardXZ} from '../domain/component-board-transfer';
 import {decideEditorCommand,modeFromSession} from '../editor/machine';
@@ -1398,6 +1399,8 @@ export function App() {
   const [inspectorWidth, setInspectorWidth] = useState(276);
   const [assemblyView,setAssemblyView]=useState(()=>
     loadAssemblyViewSettings(key=>window.localStorage.getItem(key)));
+  const [cameraViewSide,setCameraViewSide]=useState<CameraViewSide>('component');
+  const [cameraFacingSide,setCameraFacingSide]=useState<CameraViewSide>('component');
   const showBoard=assemblyView.visibility.board;
   const showGrid=assemblyView.visibility.grid;
   useEffect(()=>{
@@ -2722,10 +2725,42 @@ export function App() {
                 role="tab" aria-selected={activeTab === 'schematic'}
                 onClick={() => setActiveTab('schematic')}><CircuitBoard size={15} /> Schematic</button>}
             </div>
+            {activeTab === 'assembly' && <div className="document-face-label"
+              role="status" aria-live="off">
+              {cameraFacingSide==='solder'?'Solder Side':'Component Side'}
+            </div>}
             <span className="document-tab-fill" />
-            {activeTab === 'assembly' && <AssemblyViewControls
-              settings={assemblyView} onToggleLayer={toggleLayer}
-              onSetStyle={setDisplayStyle}/>}
+            {activeTab === 'assembly' && <>
+              <AssemblyViewControls settings={assemblyView} onToggleLayer={toggleLayer}
+                onSetStyle={setDisplayStyle}/>
+              <div className="document-camera-controls" role="group"
+                aria-label="3D camera controls">
+                <button type="button" className="document-camera-button"
+                  aria-label="Toggle perspective and orthographic projection"
+                  aria-pressed={assemblyView.projection==='orthographic'}
+                  title={assemblyView.projection==='perspective'
+                    ?'Switch to orthographic projection':'Switch to perspective projection'}
+                  onClick={()=>setAssemblyView(view=>({
+                    ...view,projection:view.projection==='perspective'?'orthographic':'perspective',
+                  }))}>
+                  {assemblyView.projection==='perspective'?<Box size={17}/>:<Scan size={17}/>}
+                </button>
+                <button type="button" className="document-camera-button"
+                  aria-label={cameraViewSide==='component'?'View solder side':'View component side'}
+                  aria-pressed={cameraViewSide==='solder'}
+                  title={cameraViewSide==='component'?'Flip to solder side':'Flip to component side'}
+                  onClick={()=>setCameraViewSide(toggleCameraViewSide)}>
+                  <svg width="19" height="19" viewBox="0 0 24 24"
+                    fill="none" stroke="currentColor" strokeWidth="1.8"
+                    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <rect x="4" y="10.5" width="16" height="3" rx=".65"/>
+                    {cameraViewSide==='component'
+                      ?<path d="M12 9V3m-3 3 3-3 3 3"/>
+                      :<path d="M12 15v6m-3-3 3 3 3-3"/>}
+                  </svg>
+                </button>
+              </div>
+            </>}
           </div>
           <div className="viewport-wrap">
             {/* Keep the GPU canvas mounted across Schematic tab changes. A hidden
@@ -2735,9 +2770,8 @@ export function App() {
                 pointerEvents:activeTab==='assembly'?'auto':'none'}}>
               <Workspace3D visibility={assemblyView.visibility}
                 displayStyle={assemblyView.style} projection={assemblyView.projection}
-                onToggleProjection={()=>setAssemblyView(view=>({
-                  ...view,projection:view.projection==='perspective'?'orthographic':'perspective',
-                }))} cameraCommand={cameraCommand}
+                viewSide={cameraViewSide} onFacingSideChange={setCameraFacingSide}
+                cameraCommand={cameraCommand}
                 navigationInput={navigationInput}
                 onProjector={updateProjector}
                 routePreview={managerTab==='routing'?routePreviewWires:undefined}
