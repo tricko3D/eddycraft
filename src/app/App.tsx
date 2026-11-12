@@ -1088,7 +1088,6 @@ function Inspector({onChangeBoard,onRotateBoard}:{
                   <button key={'secondary-'+swatch.name} type="button" className="net-color-option"
                     style={{backgroundColor:swatch.hex,color:swatch.darkText?'#25313f':'#ffffff'}}
                     title={swatch.name} aria-label={'Secondary '+swatch.name}
-                    
                     aria-pressed={document.netSecondaryColors?.[netDetails.id]===swatch.hex}
                     onClick={()=>setNetSecondaryColor(netDetails.id,swatch.hex)}>
                     {document.netSecondaryColors?.[netDetails.id]===swatch.hex&&<Check size={14} strokeWidth={3}/>}
@@ -1098,8 +1097,7 @@ function Inspector({onChangeBoard,onRotateBoard}:{
                   <input type="color" aria-label="Pick custom secondary colour"
                     onChange={event=>{
                       appendNetSwatch(event.target.value);
-                      
-                        setNetSecondaryColor(netDetails.id,event.target.value);
+                      setNetSecondaryColor(netDetails.id,event.target.value);
                     }}/>
                 </label>
                 <button type="button" className="net-color-option net-color-clear"

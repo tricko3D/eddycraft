@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import {CircuitBoard,MousePointer2,Box,X,FolderOpen,RefreshCcw} from 'lucide-react';
 import {KiCadAssetSetup} from './KiCadAssetSetup';
 import type {NavigationPreference} from './navigation-input';
@@ -13,6 +13,7 @@ export function SettingsDialog({onClose,navigation,onSetNavigation,sourcePath,
   initialPage?:Page;
 }){
   const [page,setPage]=useState<Page>(initialPage);
+  useEffect(()=>setPage(initialPage),[initialPage]);
   const names:Record<Page,string>={navigation:'Navigation',kicad:'KiCad',models:'3D Models'};
   return <div className="settings-modal-backdrop" role="presentation"
     onPointerDown={e=>{if(e.target===e.currentTarget)onClose();}}>
