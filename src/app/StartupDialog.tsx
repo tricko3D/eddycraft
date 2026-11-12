@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import {ArrowLeft,CircuitBoard,FolderOpen,FolderPlus,History,RotateCcw,Trash2} from 'lucide-react';
+import {ArrowLeft,FolderOpen,FolderPlus,History,RotateCcw,Trash2} from 'lucide-react';
 import {useLoadingTasks,visibleLoadingTasks} from './loading-tasks';
 import type {RecoveryEntry} from './recovery';
 import type {RecentProject} from './recent-projects';
@@ -24,7 +24,7 @@ export function StartupDialog({busy,error,onNew,onOpen,recoveries=[],onRestore,o
       role="dialog" aria-modal="true" aria-labelledby="startup-title"
       aria-describedby="startup-description">
       {view==='start'?<>
-        <div className="startup-emblem"><CircuitBoard size={26}/></div>
+        <div className="startup-emblem"><img src="/protobo-icon.svg" alt="" /></div>
         <h1 id="startup-title">Protobo</h1>
         <p id="startup-description">Recent projects</p>
         <div className="startup-main-actions">
