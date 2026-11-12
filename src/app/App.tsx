@@ -3034,7 +3034,7 @@ export function App() {
           setActiveTab('assembly');
         }
       }}/>
-      {boardLibraryOpen && <BoardLibraryDialog
+      {boardLibraryOpen && <BoardLibraryDialog darkMode={isDarkTheme}
         mode={boardLibraryTargetId?'change':'add'}
         current={assemblyBoards(project).find(b=>b.id===boardLibraryTargetId)?.definition??
           assemblyBoards(project)[0].definition}
@@ -3043,7 +3043,7 @@ export function App() {
           if(boardLibraryTargetId)return useEditor.getState().setBoardType(boardLibraryTargetId,board);
           useEditor.getState().addBoard(board);return true;
         }}/>}
-      {placeAllOpen && <PlaceAllDialog document={project}
+      {placeAllOpen && <PlaceAllDialog darkMode={isDarkTheme} document={project}
         onClose={()=>setPlaceAllOpen(false)}
         onInspect={(id,tab)=>{
           setModelPreviewInitialTab(tab);
@@ -3103,7 +3103,7 @@ export function App() {
           onClose={() => setRepairDialogOpen(false)} />}
       {modelPreviewId && kicad && (() => {
         const component = kicad.components.find(c => c.id === modelPreviewId);
-        return component ? <ModelPreviewModal key={component.id+':'+modelPreviewInitialTab}
+        return component ? <ModelPreviewModal darkMode={isDarkTheme} key={component.id+':'+modelPreviewInitialTab}
           initialTab={modelPreviewInitialTab}
           component={component} footprint={kicad.footprints?.[component.footprint]}
           onClose={() => setModelPreviewId(null)} /> : null;

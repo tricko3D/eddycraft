@@ -38,3 +38,13 @@ The [Anthropic frontend-design skill](https://github.com/anthropics/skills/blob/
 ## Dark-mode green parity
 
 Light mode already uses PCB green for meaningful actions and some highlighted text. Dark mode now follows the same semantic roles rather than turning them into neutral gray: active command tools, selected document and manager tabs, circuit-tree selections, the settings category, useful menu links and primary startup actions, plus progress indicators. The viewport and all surrounding panels stay warm graphite. Green typography uses `#A6D2B0`, a lighter and slightly desaturated color for the dark surfaces, while hovered links use `#B8E2C1`. Filled buttons use deep green `#456E52` (hover `#3C674A`) with warm off-white `#F5F2EB` labels. Static contrast tests check all these combinations against the real background colors.
+
+## Whole-UI theme audit: resolving dark-mode regressions
+
+The light-versus-dark screenshots for the Routing Manager exposed the actual regression: light-mode green action buttons, results metrics, selected alternative borders and progress indicators had been globally neutralized to beige/gray, defeating the PCB-green branding. The earlier CSS recoloring alone did not cover inline-styled React dialogs or secondary 3D canvases.
+
+The audit reviewed all present TSX UI renderers across `src/app`, `src/routing`, `src/cad-interaction` and `src/viewport`, as well as the shared stylesheet, app entry point and splash HTML. The theme pass maps existing green light-mode text, borders, focus indicators and small status markers to high-contrast dark equivalents without recoloring physical pads, electrical nets, modeled components, diagnostics or error/warning status.
+
+The Routing Manager has a dark-green Generate solutions and Apply routing CTA, visible green route results selection outlines, green routing stats/links and appropriately colored complete/partial states. The modal review, discard dialog and overlap picker previously used hard-coded white/blue inline styles and are now theme-aware. The board-library preview, model preview and cached component thumbnails also switch backgrounds with the chosen theme, while leaving all physical content colors untouched. The OS theme-color metadata follows the selected appearance. Regression checks were added in `scripts/ui-theme-parity.check.mjs`.
+
+Primary green text `#A6D2B0` maintains WCAG AA normal-text contrast against all selected dark surfaces, and warm off-white `#F5F2EB` on green CTA surfaces also meets AA. A full browser/native screenshot pass and running the complete test suite are still required before merging.
