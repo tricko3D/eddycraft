@@ -1,6 +1,6 @@
 # ProtoCAD development roadmap
 
-> **Canonical roadmap, updated 10 November 2026.** Phases 1–5, including Wire System V2 (5.33), are merged into `dev` and accepted by the project owner. Phase 6 is in progress on `phase6-kicad-sync`. Later phases remain planned.
+> **Canonical roadmap, updated 12 November 2026.** Phases 1–5, including Wire System V2 (5.33), are merged into `dev` and accepted by the project owner. Autorouting is owner-declared complete. The remaining major application work is Phase 9 (3D conversion, export and distribution) and Phase 10 (Simple Build Guide). Accounts, licensing and training-data infrastructure are deferred to a later date and are not prerequisites for completing this scope. Phase 6's documented acceptance/gaps remain to be reconciled.
 >
 > Earlier 0.1–0.6 milestone numbers and Phase 4 draft/PR checkpoints have been superseded by this phase sequence. The older planning documents remain historical references, not active status reports.
 
@@ -17,7 +17,7 @@ The accepted `dev` baseline includes:
 - Assembly display styles, visibility controls, camera orientation and view-normal tools, unified editing sessions, and in-viewport loading feedback.
 - Physical Problems diagnostics, application logging and automatically written recovery snapshots.
 
-**Important distinction:** Phase 5's electrical connectivity graph, net visualization, airwires and electrical diagnostics are accepted. They are not a claim of manufacturing certification. Autorouting, full-scene export, accepted source-change review and account/event backend remain uncompleted phases.
+**Important distinction:** Phase 5's electrical connectivity graph, net visualization, airwires and electrical diagnostics are accepted. They are not a claim of manufacturing certification. Autorouting is now owner-declared complete. Full-scene export and the Simple Build Guide remain in the active scope; source-change review acceptance retains its documented status below. The account/event backend is deferred.
 
 ## Phase 5: Electrical intelligence
 
@@ -59,23 +59,9 @@ The accepted `dev` baseline includes:
 
 **Done when:** A source-project edit produces a reviewable change set; accepting it updates the imported schematic while retaining unrelated physical work. A recovery snapshot can be restored after an interrupted session.
 
-## Phase 7: Assembly export and distribution
-
-**Goal:** Produce portable complete physical assemblies and distributable native builds.
-
-### Implement in order
-
-1. **Full-scene GLB export.** Assemble boards, placed components, cached models, wire insulation, leads and solder in correct world-space millimetre transforms.
-2. **Scene organization.** Preserve useful names, separate objects and materials for editing and inspection in Blender; distinguish boards, parts, wires and solder.
-3. **Optional OBJ export.** Add only after the primary GLB path is verified, documenting format limitations. Exact STEP assembly export remains a separate longer-term goal.
-4. **Large-assembly optimization.** Profile and improve loading, viewport interaction, model reuse and export for realistic assemblies without sacrificing document correctness.
-5. **Release packaging.** Finalize and validate native Windows installers and macOS distributables, with platform-specific prerequisites and signing/distribution work as applicable.
-
-**Already present:** Native build scripts and desktop infrastructure, individual KiCad-to-GLB conversion/cache, physically transformed viewport geometry and materials.
-
-**Done when:** Exported GLBs can be opened in Blender with correct scale, placement, orientation, named hierarchy and material separation, and native application builds are distributable.
-
 ## Phase 8: Conventional automatic routing
+
+> **Owner-declared complete, 12 November 2026.** Earlier implementation documents also refer to autorouting as Phase 7. The scope below is retained as the completed feature's reference.
 
 **Goal:** Build a deterministic, non-AI autorouter as a usable product feature and a measurable baseline for later research.
 
@@ -92,7 +78,24 @@ The accepted `dev` baseline includes:
 
 **Done when:** ProtoCAD can propose physically plausible, electrically valid connections for a placed KiCad assembly without using AI, including across joined boards, and users can inspect and edit the result.
 
-## Phase 9: Simple Build Guide
+## Phase 9: 3D conversion, assembly export and distribution
+
+**Goal:** Produce portable complete physical assemblies and distributable native builds.
+
+### Implement in order
+
+1. **STEP/3D-model conversion finalization.** Finish and validate the existing KiCad model conversion and reusable GLB cache pipeline.
+2. **Full-scene GLB export.** Assemble boards, placed components, cached models, wire insulation, leads and solder in correct world-space millimetre transforms.
+3. **Scene organization.** Preserve useful names, separate objects and materials for editing and inspection in Blender; distinguish boards, parts, wires and solder.
+4. **Optional OBJ export.** Add only after the primary GLB path is verified, documenting format limitations. Exact STEP assembly export remains a separate longer-term goal.
+5. **Large-assembly optimization.** Profile and improve loading, viewport interaction, model reuse and export for realistic assemblies without sacrificing document correctness.
+6. **Release packaging.** Finalize and validate native Windows installers and macOS distributables, with platform-specific prerequisites and signing/distribution work as applicable.
+
+**Already present:** Native build scripts and desktop infrastructure, individual KiCad-to-GLB conversion/cache, physically transformed viewport geometry and materials.
+
+**Done when:** Exported GLBs can be opened in Blender with correct scale, placement, orientation, named hierarchy and material separation, and native application builds are distributable.
+
+## Phase 10: Simple Build Guide
 
 **Goal:** Turn the physical assembly into a practical, easy-to-follow construction experience, with millimetre-accurate placement guidance.
 
@@ -108,9 +111,9 @@ The accepted `dev` baseline includes:
 
 **Done when:** A user can print a verified 1:1 component placement mask and build a saved project component by component and wire by wire using the 3D guide.
 
-## Phase 10: Accounts and routing intelligence infrastructure
+## Deferred: Accounts, licensing and routing intelligence infrastructure
 
-**Goal:** Prepare ProtoCAD to collect useful real-world routing decisions transparently and produce a controlled research dataset. This is the **final planned ProtoCAD application phase**.
+**Goal:** Prepare ProtoCAD to collect useful real-world routing decisions transparently and produce a controlled research dataset. This work is postponed to a later date, outside the current major-completion scope. The previously discussed trial/licensing model remains deferred with it.
 
 ### Implement in order
 
@@ -125,14 +128,14 @@ The accepted `dev` baseline includes:
 
 **Done when:** The application can reliably and transparently collect well-defined routing-decision data and build a reproducible private dataset. Users retain ownership of their designs; the collected dataset is controlled separately under disclosed terms.
 
-## After Phase 10: Separate open-source AI routing research
+## Later: Separate open-source AI routing research
 
 The neural/AI routing engine is a **separate project**, not a hidden prerequisite for Phases 5–10. Its source code will be open-sourced whether the research succeeds or fails. The user-contributed routing-event dataset remains private and is **not** included in that open-source release. Compare AI-generated proposals against the deterministic Phase 8 baseline using measurable correctness, route quality and runtime metrics.
 
 ## Delivery order and design constraints
 
-**Agreed sequence: Phase 5 (complete) → Phase 6 → Phase 7 → Phase 8 → Phase 9 (Simple Build Guide) → Phase 10 (Accounts & Data) → separate AI research.**
+**Active remaining sequence: Phase 9 (3D conversion, export and distribution) → Phase 10 (Simple Build Guide). Autorouting is complete. Accounts, licensing, data infrastructure and separate AI research are deferred.**
 
-Phases 6 and 7 can be engineered independently after the Phase 5 foundation, but the agreed roadmap order remains unchanged. Each phase should integrate into the existing domain document and editing architecture. Do not introduce a parallel representation of nets, boards or physical wiring.
+The old Phase 7 export/distribution scope is now consolidated into Phase 9. Known Phase 6 gaps retain their documented status and do not imply a new numbered phase. Each phase should integrate into the existing domain document and editing architecture. Do not introduce a parallel representation of nets, boards or physical wiring.
 
 Phase status follows product-owner acceptance; source code or a green frontend build alone is not proof of native/manufacturing correctness. Phase 5 DRC is essential before treating a generated electrical assembly as validated. Legacy planning details are available in Git history and the archived planning documents.
