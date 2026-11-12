@@ -1051,6 +1051,19 @@ function Inspector({onChangeBoard,onRotateBoard,onCollapse}:{
             </PropertySection>
             <ElectricalInspector wireId={wire.id}/>
           </>
+        ) : wireSelectionCount ? (
+          <PropertySection title="Wire selection">
+            <PropertyRow label="Selected wires" value={String(wireSelectionCount)} mono/>
+            <PropertyRow label="Total length" value={formatMm(document.wires
+              .filter(item=>selectedWireIds.includes(item.id))
+              .reduce((sum,item)=>sum+wireLength(item),0))+' mm'} mono/>
+            <div className="inspector-board-actions">
+              <button type="button" className="inspector-change-board"
+                onClick={()=>useEditor.getState().deleteSelectedWires()}>
+                Delete selected wires
+              </button>
+            </div>
+          </PropertySection>
         ) : netDetails ? (
           <>
             <PropertySection title="Electrical net">

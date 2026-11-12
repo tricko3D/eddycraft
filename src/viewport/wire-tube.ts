@@ -81,6 +81,10 @@ export function buildWireTubeGeometry(wire:WirePath,look:TubeLook):THREE.TubeGeo
     for(let j=0;j<=radialSegments;j++){
       const at=i*(radialSegments+1)+j;
       radial.set(positions.getX(at),positions.getY(at),positions.getZ(at)).sub(centre);
+      // Exposed copper is narrower than insulated conductor, without a seam:
+      // the same continuous tube contracts locally instead of spawning a new mesh.
+      if(bare)positions.setXYZ(at,
+        centre.x+radial.x*.64,centre.y+radial.y*.64,centre.z+radial.z*.64);
       let colour:THREE.Color;
       if(look.mismatch)colour=Math.floor(distance/1.2+j*7/radialSegments)%2?white:red;
       else if(picked)colour=highlight;
@@ -90,5 +94,7 @@ export function buildWireTubeGeometry(wire:WirePath,look:TubeLook):THREE.TubeGeo
     }
   }
   geometry.setAttribute('color',new THREE.BufferAttribute(rgb,3));
+  positions.needsUpdate=true;
+  geometry.computeVertexNormals();
   return geometry;
 }
