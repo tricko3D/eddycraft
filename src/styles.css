@@ -1839,3 +1839,20 @@ button.component-lock-icon:focus-visible {outline:2px solid #3478e8;outline-offs
 
 /* Container-scoped centring avoids collisions in a narrow 3D document bar. */
 .workspace-panel{container-type:inline-size;}
+
+/* Reserved swatches keep full saturation. The lock is a red body with a black outline. */
+.net-color-option[data-reserved="true"]{
+  position:relative;
+  opacity:1!important;
+  cursor:not-allowed;
+}
+.net-color-reserved-lock{
+  position:absolute;left:50%;top:50%;
+  transform:translate(-50%,-50%);
+  width:15px;height:15px;
+  color:#141414;
+  stroke:#141414;
+  fill:#ef202d;
+  filter:drop-shadow(0 0 1px #fff);
+  pointer-events:none;
+}
