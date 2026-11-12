@@ -26,7 +26,7 @@ import {componentObstacles} from '../wiring/editor/component-obstacles';
 import {snapSingleWireCut,type SingleWireCut} from '../wiring/engine/single-cut';
 import {snapWireCut} from '../wiring/engine/cut-snap';
 import {conductorSpans} from './wire-appearance';
-import {buildWireTubeGeometry} from './wire-tube';
+import {buildCleanWireTube} from './wire-tube-clean';
 import {SharedWireTwists} from './SharedWireTwists';
 
 
@@ -121,7 +121,7 @@ interface WireSegmentProps {
   onClick?: (event:ThreeEvent<MouseEvent>) => void;
   onDoubleClick?: (event:ThreeEvent<MouseEvent>)=>void;
   pickTarget?:CadPickTag;
-  onHover?:(hovered:boolean)=>void;
+  onHover?:(hovered:boolean,shiftKey?:boolean)=>void;
   onMove?:(event:ThreeEvent<PointerEvent>)=>void;
 }
 
@@ -151,8 +151,8 @@ export function WireSegment({
       onClick={onClick?event=>{event.stopPropagation();onClick(event);}:undefined}
       onDoubleClick={onDoubleClick?event=>{event.stopPropagation();onDoubleClick(event);}:undefined}
       onPointerMove={onMove?event=>{event.stopPropagation();onMove(event);}:undefined}
-      onPointerOver={onHover?event=>{event.stopPropagation();onHover(true);}:undefined}
-      onPointerOut={onHover?event=>{event.stopPropagation();onHover(false);}:undefined}>
+      onPointerOver={onHover?event=>{event.stopPropagation();onHover(true,event.nativeEvent.shiftKey);}:undefined}
+      onPointerOut={onHover?event=>{event.stopPropagation();onHover(false,false);}:undefined}>
       <mesh><boxGeometry args={[transform.length,.04,radius*2]}/>
         <WireSurfaceMaterial displayStyle={displayStyle} color={color} metal={metal||solderBridge}/></mesh>
       <mesh><boxGeometry args={[transform.length,hitRadius*2,hitRadius*2]}/>
@@ -165,8 +165,8 @@ export function WireSegment({
       userData={pickTarget?{cadPick:pickTarget}:{}}
       onDoubleClick={onDoubleClick?event=>{event.stopPropagation();onDoubleClick(event);}:undefined}
       onPointerMove={onMove?event=>{event.stopPropagation();onMove(event);}:undefined}
-      onPointerOver={onHover?event=>{event.stopPropagation();onHover(true);}:undefined}
-      onPointerOut={onHover?event=>{event.stopPropagation();onHover(false);}:undefined}>
+      onPointerOver={onHover?event=>{event.stopPropagation();onHover(true,event.nativeEvent.shiftKey);}:undefined}
+      onPointerOut={onHover?event=>{event.stopPropagation();onHover(false,false);}:undefined}>
       {renderSurface&&(displayStyle==='shaded'||displayStyle==='transparent-edges') &&
         <mesh raycast={()=>null}
           scale={[radius * 1.15, transform.length + 0.014, radius * 1.15]}
@@ -339,27 +339,33 @@ function ExposedCopperSpan({start,end,radius,displayStyle,color='#C7894B'}:{
   </mesh>;
 }
 
-/** One continuous wire surface; individual segment meshes remain hit targets. */
+/** A continuous copper conductor beneath separate, flat-terminated insulation sleeves.
+ * The invisible canonical span meshes are still used for all picking and editing. */
 function ContinuousWireBody({wire,primary,secondary,selected,selectedSegments,
-  selectedWhole,mismatch,displayStyle,traced}:{
+  selectedWhole,mismatch,displayStyle,traced,constructionPreview}:{
   wire:WirePath;primary:string;secondary?:string;selected:boolean;
   selectedSegments:readonly number[];selectedWhole:boolean;mismatch:boolean;
-  displayStyle:AssemblyDisplayStyle;traced:boolean;
+  displayStyle:AssemblyDisplayStyle;traced:boolean;constructionPreview:boolean;
 }){
-  const geometry=useMemo(()=>buildWireTubeGeometry({
+  const parts=useMemo(()=>buildCleanWireTube({
     ...wire,diameterMm:wire.diameterMm+(selected?.12:traced?.05:0),
-  },{primary,secondary,mismatch,
+  },{primary,secondary,mismatch,constructionPreview,
     selectedSegments:selected?selectedSegments:[],selectedWhole:selected&&selectedWhole}),
-    [wire,primary,secondary,mismatch,selected,selectedSegments,selectedWhole,traced]);
-  useEffect(()=>()=>geometry?.dispose(),[geometry]);
-  if(!geometry)return null;
-  return <mesh geometry={geometry} raycast={()=>null}>
-    {displayStyle==='shaded'?<meshStandardMaterial vertexColors roughness={.46} metalness={.04}/>:
-      displayStyle==='wireframe'?<meshBasicMaterial vertexColors wireframe/>:
-      displayStyle==='transparent-edges'?<meshBasicMaterial vertexColors transparent opacity={.28}
-        depthWrite={false} side={THREE.DoubleSide}/>:
-      <meshBasicMaterial vertexColors/>}
-  </mesh>;
+    [wire,primary,secondary,mismatch,constructionPreview,selected,selectedSegments,selectedWhole,traced]);
+  useEffect(()=>()=>parts.forEach(part=>part.geometry.dispose()),[parts]);
+  if(!parts.length)return null;
+  return <group>
+    {parts.map(({geometry},i)=><mesh key={i} geometry={geometry} raycast={()=>null}>
+      {displayStyle==='shaded'
+        ?<meshStandardMaterial vertexColors roughness={.46} metalness={.04} side={THREE.DoubleSide}/>
+        :displayStyle==='wireframe'
+        ?<meshBasicMaterial vertexColors wireframe side={THREE.DoubleSide}/>
+        :displayStyle==='transparent-edges'
+        ?<meshBasicMaterial vertexColors transparent opacity={.28}
+          depthWrite={false} side={THREE.DoubleSide}/>
+        :<meshBasicMaterial vertexColors side={THREE.DoubleSide}/>}
+    </mesh>)}
+  </group>;
 }
 
 function WireMesh({ wire, originalWire, selected, editing, project, displayStyle, netId, traced,showSolder,previewVertexIndices,mismatch }: {
@@ -393,6 +399,19 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
   const addWireCutAt=useEditor(s=>s.addWireCutAt);
   const setHoveredWireInsertion=useEditor(s=>s.setHoveredWireInsertion);
   const [hoveredSegment,setHoveredSegment]=useState<number|null>(null);
+  const [shiftHover,setShiftHover]=useState(false);
+  useEffect(()=>{
+    if(hoveredSegment===null)return;
+    const track=(event:KeyboardEvent)=>{
+      if(event.key==='Shift')setShiftHover(event.type==='keydown');
+    };
+    window.addEventListener('keydown',track);
+    window.addEventListener('keyup',track);
+    return()=>{
+      window.removeEventListener('keydown',track);
+      window.removeEventListener('keyup',track);
+    };
+  },[hoveredSegment]);
   const [hoveredCut,setHoveredCut]=useState<SingleWireCut|null>(null);
   const existingDoubleCut=useEditor(st=>Boolean(st.wireCutFirst));
   const cutPlane=useMemo(()=>{
@@ -413,6 +432,8 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
         primary={color} secondary={netId?project.netSecondaryColors?.[netId]:undefined}
         selected={selected} selectedSegments={selectedSegments}
         selectedWhole={selectedWhole||bulkHighlighted} mismatch={mismatch}
+        constructionPreview={tool==='wire'&&hoveredSegment!==null&&shiftHover&&
+          !cutMode&&!pencilMode&&!stripMode&&!bridgeMode&&!deleteMode}
         displayStyle={displayStyle} traced={traced}/>}
       {conductorSpans(wire).map(span=>({
         ...span,from:span.start,to:span.end,
@@ -429,14 +450,15 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
           color={selected&&(selectedWhole||selectedSegments.includes(index)||
             selectedSegment===index)?'#3cbcff':wire.solderBridgeStart&&index===wire.points.length-2?
               '#CBCFD6':piece.exposed?'#D79A60':color}
-          construction={piece.construction ||hoveredSegment===index}
+          construction={piece.construction ||(hoveredSegment===index&&!shiftHover)}
           mismatch={mismatch}
           secondaryColor={!piece.exposed&&!selected&&!wire.solderBridgeStart&&netId
             ?project.netSecondaryColors?.[netId]:undefined}
           displayStyle={displayStyle}
           pickTarget={{kind:'wire',id:wire.id,segmentIndex:index}}
-          onHover={value=>{
+          onHover={(value,shiftKey)=>{
             setHoveredSegment(value?index:current=>current===index?null:current);
+            setShiftHover(value?Boolean(shiftKey):false);
             if(!value&&cutMode)setHoveredCut(current=>
               current?.segmentIndex===index?null:current);
             if(!value&&pencilMode)
@@ -456,7 +478,7 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
           }:pencilMode?event=>{
             setHoveredWireInsertion(wire.id,index,
               [event.point.x,event.point.y,event.point.z]);
-          }:undefined}
+          }:event=>{setShiftHover(event.nativeEvent.shiftKey);}
           onClick={event=>{
             if(deleteMode){useEditor.getState().deleteWire(wire.id);return;}
             if(stripMode){
