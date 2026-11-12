@@ -2903,7 +2903,7 @@ export function App() {
               <button title="Dismiss message" onClick={() => setNotice(null)}><X size={14} /></button>
             </div>}
           </div>
-          {buildGuideMode&&<GuideWorkspacePanel controller={guideWorkspace} onSave={()=>saveAssembly()}/>}
+          {buildGuideMode&&<GuideWorkspacePanel controller={guideWorkspace}/>}
         </section>
         {inspectorOpen && (
           <>

@@ -1,5 +1,5 @@
 import {useEffect,useMemo} from 'react';
-import {Line} from '@react-three/drei';
+import {Line,Text} from '@react-three/drei';
 import * as THREE from 'three';
 import type {ProjectDocument,WirePath} from '../domain/document';
 import {assemblyBoards} from '../domain/document';
@@ -30,7 +30,7 @@ function WireBody({path,color}:{path:WirePath;color:string}){
       roughness={body.metal?COPPER_ROUGHNESS:.43}/>
   </mesh>)}</group>;
 }
-function DimensionLines({start,end,offset=5}:{start:Vec3;end:Vec3;offset?:number}){
+function DimensionLines({start,end,offset=5,label}:{start:Vec3;end:Vec3;offset?:number;label?:string}){
   const a:[number,number,number]=[start[0],start[1],start[2]+offset];
   const b:[number,number,number]=[end[0],end[1],end[2]+offset];
   const sign=Math.sign(end[0]-start[0])||1;
@@ -40,6 +40,8 @@ function DimensionLines({start,end,offset=5}:{start:Vec3;end:Vec3;offset?:number
     <Line points={[a,b]} color="#39454e" lineWidth={1.8}/>
     <Line points={[[a[0]+sign*2,a[1],a[2]-1],[a[0],a[1],a[2]],[a[0]+sign*2,a[1],a[2]+1]]} color="#39454e" lineWidth={1.8}/>
     <Line points={[[b[0]-sign*2,b[1],b[2]-1],[b[0],b[1],b[2]],[b[0]-sign*2,b[1],b[2]+1]]} color="#39454e" lineWidth={1.8}/>
+    {label&&<Text position={[(a[0]+b[0])/2,a[1]+.03,a[2]+1.45]} rotation={[-Math.PI/2,0,0]} fontSize={1.65}
+      color="#2f3945" anchorX="center" anchorY="bottom">{label}</Text>}
   </group>;
 }
 function isolatedWire(project:ProjectDocument,step:GuideSubstep,progress:number):{
@@ -73,7 +75,7 @@ function isolatedWire(project:ProjectDocument,step:GuideSubstep,progress:number)
     }
   }
   // Present a real conductor with its original diameter, exposed copper and sleeve geometry.
-  const start=points[0],end=points.at(-1)!;
+  const start=points[0];
   const segments=points.slice(1).map((p,i)=>V(p).distanceTo(V(points[i])));
   const stripStart=step.kind==='cut'?0:prep.startStripMm;
   const stripEnd=step.kind==='cut'?0:prep.endStripMm;
@@ -109,10 +111,13 @@ export function GuideInstructionScene({project,step,stage,boardIndex=0}:{
   return <group name="build-guide-instructions" raycast={()=>null}>
     {preparing&&active&&<group>
       <WireBody path={active.path} color={color}/>
-      {step?.kind==='cut'&&<DimensionLines start={active.dimensionStart} end={active.dimensionEnd}/>}
+      {step?.kind==='cut'&&<DimensionLines start={active.dimensionStart} end={active.dimensionEnd}
+        label={prepareWire(activeWire!,project.buildGuide?.allowances[activeWire!.id]).cutMm.toFixed(2)+' mm'}/>}
       {step?.kind==='mark'&&<><Pen point={active.markedEnd} progress={progress}/>
-        <mesh position={active.markedEnd} scale={[Math.max(.001,Math.min(1,progress*5)),1,1]}>
-          <sphereGeometry args={[.17,12,8]}/><meshBasicMaterial color="#111111"/></mesh></>}
+        <mesh position={[active.markedEnd[0]+.8,active.markedEnd[1],active.markedEnd[2]]}
+          rotation={[0,0,Math.PI/2]} scale={[1,Math.max(.001,Math.min(1,progress*5)),1]}>
+          <cylinderGeometry args={[active.path.diameterMm*.57,active.path.diameterMm*.57,.55,14]}/>
+          <meshBasicMaterial color="#101315"/></mesh></>}
       {step?.kind==='bend'&&<group>
         <mesh position={active.path.points.at(-2)!} rotation={[-Math.PI/2,0,0]}>
           <ringGeometry args={[1.4,1.55,32]}/><meshBasicMaterial color="#c77b34" side={THREE.DoubleSide}/></mesh>

@@ -81,7 +81,18 @@ export function wireConnectionTitle(p:ProjectDocument,w:PhysicalWire,index:numbe
   };
   const from=a?pinName(a):holeName(w.start.boardId,w.start.hole);
   const to=b?pinName(b):end?holeName(end.boardId,end.hole):'open end';
-  return 'Wire '+index+' · '+from+' → '+to+(net&&!a&&!b?' ('+name+')':'');
+  if(a&&b)return 'Wire '+index+' · '+from+' → '+to;
+  const wireGroup=graph.groups['wire:'+w.id];
+  const groupPins=wireGroup?graph.pins.filter(pin=>graph.groups[pin.id]===wireGroup&&(!net||pin.netId===net)):[];
+  const near=(point:Vec3,exclude?:string)=>groupPins
+    .filter(pin=>!exclude||pin.componentId!==exclude)
+    .slice().sort((x,y)=>distance(x.point,point)-distance(y.point,point))[0];
+  // Missing direct pin endpoints are reported as *network membership*, not fabricated direct contacts.
+  const nearStart=near(w.points[0]),nearEnd=near(w.points.at(-1)!,nearStart?.componentId);
+  if(groupPins.length>1&&nearStart&&nearEnd){
+    return 'Wire '+index+' · '+pinName(nearStart)+' ↔ '+pinName(nearEnd)+' (shared '+name+' network)';
+  }
+  return 'Wire '+index+' · '+from+' → '+to+(net&&!a&&!b?' ('+name+' network)':'');
 }
 
 export function prepareWire(w:PhysicalWire,allowance?:WireAllowance):WirePreparation {

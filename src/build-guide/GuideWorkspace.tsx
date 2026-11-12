@@ -45,9 +45,12 @@ export function useBuildGuideWorkspace(project:ProjectDocument,enabled:boolean):
   const models=useModelAssets(s=>s.records);
   const guide=useMemo(()=>project.buildGuide??newGuide(project),[project]);
   useEffect(()=>{if(enabled&&!project.buildGuide)update(guide);},[enabled,project.buildGuide,guide,update]);
-  const obstacles=useMemo(()=>enabled?componentObstacles(project):[],[enabled,project,models]);
+  const obstacles=useMemo(()=>enabled?componentObstacles(project):[],
+    [enabled,project.board,project.boardInstances,project.placements,project.wires,project.kicad,project.junctions,models]);
   const plan=useMemo(()=>enabled?makeGuide(project,guide,obstacles):{slides:[],questions:[],accessFindings:[],joints:[],blockers:[]},
-    [enabled,project,guide,obstacles]);
+    [enabled,project.board,project.boardInstances,project.placements,project.wires,project.kicad,
+      project.junctions,guide.started,guide.reviewedQuestions,guide.reviewedAccessFindings,
+      guide.answers,guide.allowances,obstacles]);
   const slides=plan.slides;
   const steps=useMemo(()=>slides.flatMap(s=>s.substeps),[slides]);
   const step=steps.find(s=>s.id===guide.activeStepId)??steps[0];
@@ -170,9 +173,7 @@ export function GuidePlaybackBar(){
   </div>;
 }
 
-export function GuideWorkspacePanel({controller:c,onSave}:{
-  controller:GuideWorkspaceController;onSave:()=>Promise<boolean>;
-}){
+export function GuideWorkspacePanel({controller:c}:{controller:GuideWorkspaceController}){
   const step=c.step,stage=c.stage;
   const currentSlide=c.slide;
   const within=currentSlide?Math.max(0,currentSlide.substeps.findIndex(s=>s.id===step?.id))+1:0;
@@ -206,7 +207,6 @@ export function GuideWorkspacePanel({controller:c,onSave}:{
       <button type="button" className="guide-next" onClick={c.next} disabled={c.nextDisabled}>{c.nextLabel}<ArrowRight size={17}/></button>
       <button type="button" title="Export 1:1 printed placement mask" onClick={()=>
         void exportPlacementPdf(useEditor.getState().document).catch(error=>window.alert(String(error)))}><Download size={16}/> 1:1 PDF</button>
-      <button type="button" onClick={()=>void onSave()}>Save</button>
     </div>
   </div>;
 }
