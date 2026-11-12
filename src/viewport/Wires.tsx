@@ -26,6 +26,7 @@ import {componentObstacles} from '../wiring/editor/component-obstacles';
 import {snapSingleWireCut,type SingleWireCut} from '../wiring/engine/single-cut';
 import {snapWireCut} from '../wiring/engine/cut-snap';
 import {conductorSpans} from './wire-appearance';
+import {buildWireTubeGeometry} from './wire-tube';
 import {SharedWireTwists} from './SharedWireTwists';
 
 
@@ -104,6 +105,7 @@ void main() {
 `;
 
 interface WireSegmentProps {
+  renderSurface?:boolean;
   secondaryColor?:string;
   metal?:boolean;
   solderBridge?:boolean;
@@ -127,7 +129,7 @@ interface WireSegmentProps {
 export function WireSegment({
   start, end, color = '#F66B2F',secondaryColor, radius = 0.27,hitRadius=0.52, construction = false,
   mismatch = false,solderBridge=false,metal=false,
-  displayStyle='shaded', onClick,onDoubleClick,pickTarget,onHover,onMove,
+  displayStyle='shaded', onClick,onDoubleClick,pickTarget,onHover,onMove,renderSurface=true,
 }: WireSegmentProps) {
   const transform = useMemo(() => {
     const startVector = new THREE.Vector3(...start);
@@ -165,7 +167,7 @@ export function WireSegment({
       onPointerMove={onMove?event=>{event.stopPropagation();onMove(event);}:undefined}
       onPointerOver={onHover?event=>{event.stopPropagation();onHover(true);}:undefined}
       onPointerOut={onHover?event=>{event.stopPropagation();onHover(false);}:undefined}>
-      {(displayStyle==='shaded'||displayStyle==='transparent-edges') &&
+      {renderSurface&&(displayStyle==='shaded'||displayStyle==='transparent-edges') &&
         <mesh raycast={()=>null}
           scale={[radius * 1.15, transform.length + 0.014, radius * 1.15]}
           onClick={onClick ? (event) => { event.stopPropagation(); onClick(event); } : undefined}>
@@ -185,7 +187,7 @@ export function WireSegment({
       {/* A source-warning wire uses the striped shader as its actual
           single surface, not a second cylinder layered over the original.
           Otherwise the two surfaces can look like overlapping wires. */}
-      <mesh raycast={()=>null} scale={[radius, transform.length, radius]}>
+      {renderSurface&&<mesh raycast={()=>null} scale={[radius, transform.length, radius]}>
         <cylinderGeometry args={[1, 1, 1, 16]} />
         {mismatch?<shaderMaterial
           vertexShader={HATCH_VERTEX} fragmentShader={SOURCE_WARNING_FRAGMENT}
@@ -202,7 +204,7 @@ export function WireSegment({
           depthTest depthWrite={displayStyle!=='transparent-edges'}
           side={displayStyle==='transparent-edges'?THREE.DoubleSide:THREE.FrontSide}/>
         :<WireSurfaceMaterial displayStyle={displayStyle} color={color} metal={metal||solderBridge}/>}
-      </mesh>
+      </mesh>}
       {construction && !mismatch && (
         <mesh raycast={()=>null}
           scale={[radius * 1.025, transform.length, radius * 1.025]} renderOrder={3}>
@@ -337,6 +339,29 @@ function ExposedCopperSpan({start,end,radius,displayStyle,color='#C7894B'}:{
   </mesh>;
 }
 
+/** One continuous wire surface; individual segment meshes remain hit targets. */
+function ContinuousWireBody({wire,primary,secondary,selected,selectedSegments,
+  selectedWhole,mismatch,displayStyle,traced}:{
+  wire:WirePath;primary:string;secondary?:string;selected:boolean;
+  selectedSegments:readonly number[];selectedWhole:boolean;mismatch:boolean;
+  displayStyle:AssemblyDisplayStyle;traced:boolean;
+}){
+  const geometry=useMemo(()=>buildWireTubeGeometry({
+    ...wire,diameterMm:wire.diameterMm+(selected?.12:traced?.05:0),
+  },{primary,secondary,mismatch,
+    selectedSegments:selected?selectedSegments:[],selectedWhole:selected&&selectedWhole}),
+    [wire,primary,secondary,mismatch,selected,selectedSegments,selectedWhole,traced]);
+  useEffect(()=>()=>geometry?.dispose(),[geometry]);
+  if(!geometry)return null;
+  return <mesh geometry={geometry} raycast={()=>null}>
+    {displayStyle==='shaded'?<meshStandardMaterial vertexColors roughness={.46} metalness={.04}/>:
+      displayStyle==='wireframe'?<meshBasicMaterial vertexColors wireframe/>:
+      displayStyle==='transparent-edges'?<meshBasicMaterial vertexColors transparent opacity={.28}
+        depthWrite={false} side={THREE.DoubleSide}/>:
+      <meshBasicMaterial vertexColors/>}
+  </mesh>;
+}
+
 function WireMesh({ wire, originalWire, selected, editing, project, displayStyle, netId, traced,showSolder,previewVertexIndices,mismatch }: {
   wire: WirePath;
   originalWire?: WirePath;
@@ -383,12 +408,18 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
   const color = netId?projectNetColor(project,netId):'#FE7439';
   return (
     <group>
+      {!wire.solderBridgeStart&&<ContinuousWireBody wire={wire}
+        primary={color} secondary={netId?project.netSecondaryColors?.[netId]:undefined}
+        selected={selected} selectedSegments={selectedSegments}
+        selectedWhole={selectedWhole} mismatch={mismatch}
+        displayStyle={displayStyle} traced={traced}/>}
       {conductorSpans(wire).map(span=>({
         ...span,from:span.start,to:span.end,
         construction:Boolean(originalWire&&JSON.stringify(originalWire.points)!==JSON.stringify(wire.points)),
       })).map(piece=>{const index=piece.segmentIndex;return (
         <WireSegment key={index+':'+piece.spanIndex} start={piece.from} end={piece.to}
           metal={piece.exposed}
+          renderSurface={Boolean(wire.solderBridgeStart)}
           solderBridge={Boolean(wire.solderBridgeStart&&index===wire.points.length-2)}
           hitRadius={Math.max(0.52,diameter/2+0.24)}
           radius={diameter / 2 * (piece.exposed&&!wire.solderBridgeStart?0.64:1) + (selected&&(selectedWhole||
