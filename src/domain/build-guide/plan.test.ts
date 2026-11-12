@@ -16,6 +16,10 @@ describe('build guide assembly dependencies',()=>{
     expect(steps.find(s=>s.id==='wire:wire-a:mark')).toBeDefined();
     expect(steps.find(s=>s.id==='wire:wire-a:bend:0')?.requires).toContain('wire:wire-a:mark');
     expect(plan.slides.some(s=>s.id.startsWith('joint:'))).toBe(false);
+    expect(plan.slides.some(s=>s.id==='references')).toBe(false);
+    expect(steps.filter(s=>s.kind==='solder').map(s=>s.id).length).toBe(plan.joints.length);
+    const activeJoint=plan.slides.find(s=>s.substeps.some(t=>t.id===joint.id))!;
+    expect(activeJoint.substeps.findIndex(t=>t.kind==='flip')).toBeLessThan(activeJoint.substeps.findIndex(t=>t.id===joint.id));
     expect(plan.slides.some(s=>s.substeps.some(t=>t.kind==='flip')&&s.substeps.some(t=>t.kind==='solder'))).toBe(true);
   });
   it('invalidates physically dependent completion when an earlier operation is unchecked',()=>{
@@ -31,6 +35,8 @@ describe('build guide assembly dependencies',()=>{
     expect(initial.questions).toHaveLength(2);
     const plan=makeGuide(p,state),steps=plan.slides.flatMap(s=>s.substeps);
     expect(plan.accessFindings.length).toBeGreaterThan(0);
+    const ordinary=guideFixture();
+    expect(makeGuide(ordinary,newGuide(ordinary)).accessFindings).toHaveLength(0);
     expect(steps.findIndex(s=>s.kind==='insert')).toBeLessThan(steps.findIndex(s=>s.kind==='place'));
     expect(steps.findIndex(s=>s.id==='solder:board-primary:2:2')).toBeGreaterThan(steps.findIndex(s=>s.kind==='place'));
   });
