@@ -102,7 +102,7 @@ type CommandId =
   | 'navigation-auto' | 'navigation-mouse' | 'navigation-trackpad'
   | 'help' | 'manage-models' | 'application-log' | 'resolve-footprints' | 'view-3d-model' | 'move-component'
   | 'edit-wire' | 'bend-wire' | 'junction' | 'measure' | 'highlight-net' | 'export-glb'
-  | 'board-library' | 'place-all' | 'select-all-components' | 'refresh-kicad';
+  | 'board-library' | 'place-all' | 'select-all-components' | 'select-all-wires' | 'refresh-kicad';
 
 interface RibbonAction {
   id: CommandId;
@@ -135,6 +135,8 @@ const ribbon: Record<RibbonTab, RibbonGroup[]> = {
       { id: 'wire', label: 'Wiring', icon: Cable, help: 'Start a conductor from a board hole' },
       { id: 'move-component', label: 'Move', icon: Move3D,
         help: 'Click a component or footprint to move, or move the selected group' },
+      { id: 'select-all-wires', label: 'Select All Wires', icon: Cable,
+        help: 'Select every existing physical wire' },
       { id: 'finish-wire', label: 'Accept Wire Edit', icon: Check, help: 'Accept Wire editing and review straight vertices · Space' },
       { id: 'delete-wire', label: 'Delete Wire', icon: Trash2, help: 'Remove the selected wire · Delete' },
       { id: 'cut-wire', label: 'Pliers', icon: Scissors,
@@ -358,6 +360,7 @@ const menus: Record<MenuName, MenuItem[]> = {
     { separator: true },
     { title: 'Select', id: 'select', shortcut: 'Esc' },
     { title: 'Select all components', id: 'select-all-components', shortcut: 'Ctrl/Cmd+A' },
+    { title: 'Select all wires', id: 'select-all-wires' },
     { title: 'Unplace component', id: 'unplace-component', shortcut: 'Delete' },
     { title: 'Delete wire', id: 'delete-wire', shortcut: 'Delete' },
   ],
@@ -389,7 +392,7 @@ const menus: Record<MenuName, MenuItem[]> = {
 };
 const toolsGroups: { title: string; actions: RibbonAction[] }[] = [
   { title: 'Selection and tools', actions: allActions.filter(action =>
-    ['select','wire','move-component'].includes(action.id)) },
+    ['select','wire','move-component','select-all-wires'].includes(action.id)) },
   { title: 'Wiring', actions: allActions.filter(action =>
     ['finish-wire', 'delete-wire', 'cut-wire', 'pencil-wire', 'strip-wire', 'bridge-wire', 'delete-wire-tool'].includes(action.id)) },
   { title: 'Edit wire', actions: allActions.filter(action =>
@@ -923,6 +926,7 @@ function Inspector({onChangeBoard,onRotateBoard,onCollapse}:{
 }) {
   const document = useEditor((state) => state.document);
   const selectedWireId = useEditor((state) => state.selectedWireId);
+  const selectedWireIds=useEditor(state=>state.selectedWireIds);
   const selectedNetId = useEditor(state=>state.selectedNetId);
   const setNetColor = useEditor(state=>state.setNetColor);
   const setNetSecondaryColor=useEditor(state=>state.setNetSecondaryColor);
@@ -942,6 +946,9 @@ function Inspector({onChangeBoard,onRotateBoard,onCollapse}:{
   const boardSelectionActive=useEditor(state=>state.boardSelectionActive);
   const assignComponentBoard=useEditor(state=>state.assignComponentBoard);
   const wire = document.wires.find((item) => item.id === selectedWireId);
+  const wireSelectionCount=!selectedWireId&&!selectedNetId&&!selectedComponentId&&
+    !selectedHole&&!boardSelectionActive
+    ?selectedWireIds.filter(id=>document.wires.some(w=>w.id===id)).length:0;
   const netDetails=useMemo(()=>netsForBrowser(document).find(net=>net.id===selectedNetId),[document,selectedNetId]);
   const electrical=useMemo(()=>electricalForProject(document),[document]);
   const netPhysicalWires=selectedNetId?document.wires.filter(w=>electrical.wireNets[w.id]===selectedNetId).length:0;
@@ -969,12 +976,13 @@ function Inspector({onChangeBoard,onRotateBoard,onCollapse}:{
       </div>
       <div className="inspector-scroll">
         <div className="inspector-selection">
-          {component ? <Box size={19} /> : wire ? <Cable size={19} /> : netDetails?<GitBranch size={19}/>: selectedHole ? <Grid2X2 size={19} /> : boardSelectionActive?<CircuitBoard size={19}/>:<Box size={19}/>}
+          {component ? <Box size={19} /> : wire||wireSelectionCount ? <Cable size={19} /> : netDetails?<GitBranch size={19}/>: selectedHole ? <Grid2X2 size={19} /> : boardSelectionActive?<CircuitBoard size={19}/>:<Box size={19}/>}
           <div>
             <strong>{component ? `${component.reference} · ${component.value}` :
               wire ? `Wire ${String(document.wires.indexOf(wire) + 1).padStart(3, '0')}` :
+              wireSelectionCount ? wireSelectionCount+' wire'+(wireSelectionCount===1?'':'s')+' selected' :
               netDetails ? displayKiCadNetName(netDetails.id) : selectedHole ? `Hole ${selectedHole.column + 1}, ${selectedHole.row + 1}` : boardSelectionActive?activeBoard.name:document.name}</strong>
-            <small>{component ? 'KiCad component' : wire ? 'Open conductor' :
+            <small>{component ? 'KiCad component' : wire||wireSelectionCount ? 'Physical wire selection' :
               netDetails?'KiCad electrical net': selectedHole ? 'Board hole' : boardSelectionActive?'Perfboard instance':'Circuit'}</small>
           </div>
         </div>
@@ -2293,7 +2301,11 @@ export function App() {
         }else setNotice('Select a physical wire or placed KiCad component to trace connections.');
         break;
       case 'delete-wire':
-        if (state.selectedWireId) state.deleteWire(state.selectedWireId);
+        if(state.selectedWireIds.length>1&&!state.selectedComponentId&&!state.selectedNetId&&
+          !state.selectedHole&&!state.boardSelectionActive&&!state.assemblySelected)
+          state.deleteSelectedWires();
+        else if(state.selectedWireId)state.deleteWire(state.selectedWireId);
+        else if(state.selectedWireIds.length===1)state.deleteSelectedWires();
         break;
       case 'open': void requestDocumentAction('open'); break;
       case 'save': void runNative(saveAssembly); break;
@@ -2303,6 +2315,7 @@ export function App() {
       case 'board-library': setBoardLibraryTargetId(null);setBoardLibraryOpen(true); break;
       case 'place-all': openPlaceAll(); break;
       case 'select-all-components': state.selectAllComponents();setActiveTab('assembly');break;
+      case 'select-all-wires': state.selectAllWires();setActiveTab('assembly');break;
       case 'resolve-footprints':
         if (state.document.kicad?.missingFootprints?.length) setRepairDialogOpen(true);
         else setNotice('There are no unresolved footprints in this circuit.');
@@ -2597,7 +2610,9 @@ export function App() {
             placement=>placement.componentId===state.selectedComponentId && !placement.locked)) {
             event.preventDefault();
             requestUnplace(state.selectedComponentId);
-          } else if (state.selectedWireId) {
+          } else if (state.selectedWireId||
+            (state.selectedWireIds.length&&!state.selectedNetId&&!state.selectedHole&&
+              !state.boardSelectionActive&&!state.assemblySelected)) {
             event.preventDefault();
             runCommand('delete-wire');
           } else if(state.boardSelectionActive) {

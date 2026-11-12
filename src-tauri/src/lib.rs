@@ -146,6 +146,7 @@ fn install_macos_menu(app:&mut tauri::App)->tauri::Result<()>{
         .separator()
         .text("select","Select")
         .text("select-all-components","Select All Components")
+        .text("select-all-wires","Select All Wires")
         .text("unplace-component","Unplace Component")
         .text("delete-wire","Delete Wire")
         .build()?;
