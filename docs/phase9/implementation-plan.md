@@ -159,7 +159,7 @@ Major task: **ESP32 GND to TMC2209 GND**
 - Strip the saved sections, or the visible CAD copper when no sections were saved
 - Mark insulation close to the start
 - Bend A, then meaningful bend B, etc.
-- Complete any required shared-end twist and insertion in the confirmed physical sequence
+- Twist the prepared ends together before inserting a shared bundle
 - Insert the source route into actual board holes when no shared-end twist is needed
 - Solder only eligible joints
 
@@ -444,7 +444,7 @@ A milestone should have focused commits containing its source changes and tests.
 - [x] Existing dev systems inspected for the architecture described above.
 - [x] Implementation boundaries, dependencies, milestones and verification gates defined.
 - [x] M1 source contract and pure tests. CAD copper fallback and underside source scope passed the Docker gate.
-- [ ] M2 task graph, ledger and scene projection.
+- [ ] M2 task graph, ledger and scene projection. The initial dependency and ledger increment is awaiting Docker verification.
 - [ ] M3 reusable read-only rendering.
 - [ ] M4 wizard and access review.
 - [ ] M5 component physical installation vertical slice.
@@ -454,7 +454,7 @@ A milestone should have focused commits containing its source changes and tests.
 - [ ] M9 persistence, change review and 1:1 PDF.
 - [ ] M10 native full-build acceptance.
 
-M1 passed the Docker gate. M2 depends on clarification of shared-end twist order.
+M1 passed the Docker gate. The owner confirmed twist-first. M2 is in progress.
 
 ### M1 progress: wire preparation
 
@@ -474,9 +474,16 @@ M1 passed the Docker gate. M2 depends on clarification of shared-end twist order
 
 - `src/domain/build-guide/source.ts` now indexes each valid physical contact by its owning drilled hole across both faces. It retains distinct pin instances, wire ends, solder bridges and explicit contacts, and avoids counting an adjacent-pad bridge's coincident start twice. No solder operation or twist ordering is assigned by this source index.
 - `source.test.ts` covers opposing-face contacts with matching coordinates on a second board, and `target-wire-excerpt.test.ts` checks the saved shared hole between a bridge and an insulated route. Full `npm run verify:local` passed on `protobo-p9-docker` for `78caa443bb0170d9812e51089076137f5ffcae57` (run 43400197639). The uploaded report confirms all seven checks passed, including 524 Vitest tests.
-- The owner selected bottom-side wiring for the initial guide and a builder choice of solder alone or thin stripped wire for adjacent-pad bridges. Shared-end twist order awaits confirmation.
+- The owner selected bottom-side wiring for the initial guide and a builder choice of solder alone or thin stripped wire for adjacent-pad bridges. The owner subsequently confirmed twist-first.
 
 ### M1 progress: visible CAD copper defaults
 
 - Requirements 5, 8–11 and 14: saved stripping wins. The guide shares the CAD tube sleeve range calculation to get visible copper when no Strip-tool sections are saved. The routed target now tests actual default strip dimensions. Source metadata identifies wire routes with underside anchors. Bridge selection belongs to the planner and review workflow.
 - Changed the shared wire appearance calculations, the CAD wire tube adapter, the Build Guide source and wire preparation, and their targeted tests. No native visual gate is required for this source increment. Full `npm run verify:local` passed on `protobo-p9-docker` for `86c5882fa9b61aa28b9843ff4f1ed0e1d4c5c0c3` (run 43405631837, all seven checks and 524 Vitest tests passed).
+
+### M2 progress: twist-first dependency graph
+
+- Requirements 4–5, 12–14, 18–19. Confirmed shared ends depend on all member preparations. A twisted bundle installs together, and each affected hole waits for all its contacts before soldering. Explicit completion drives the pure scene projection. The planner keeps one task per source component or wire.
+- Files: `src/domain/build-guide/planner.ts`, `session.ts`, `projection.ts` and `planner.test.ts`. Targeted tests combine the saved routed fixture with a synthetic shared end. The first increment includes an explicit thin-wire bridge choice and underside-only wire operations.
+- Verification: pending `npm run verify:local` on the configured Docker runner. Native visual checks begin with the renderer milestones.
+- Next: settle how twist sites are selected and how solder-only bridges are sequenced. Add end-to-end component/access and full target reconstruction coverage before closing M2.

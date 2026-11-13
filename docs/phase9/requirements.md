@@ -191,7 +191,7 @@
 - Prepare each wire separately.
 - Identify which ends must be twisted together.
 - Distinguish marked and unmarked ends.
-- Make twisting the final preparation operation for the relevant shared-hole group.
+- Twist the prepared shared ends together before inserting the bundle into the hole.
 - Animate the exposed ends being twisted together.
 - Use the existing twisted-wire geometry.
 - Do not solder a shared hole before all required conductors and pins are installed.
