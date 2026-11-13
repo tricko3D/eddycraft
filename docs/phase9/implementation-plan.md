@@ -449,7 +449,7 @@ A milestone should have focused commits containing its source changes and tests.
 - [ ] M4 wizard and access review. Owner approved the revised native review. The confirmed-order control passed Docker verification.
 - [ ] M5 component physical installation vertical slice. Initial playback and completion passed Docker verification. The owner approved nearest-edge placement dimensions. Native bridge playback verification is pending.
 - [ ] M6 exact wire preparation. Cut, strip, mark and bend playback passed Docker verification. Native acceptance is pending.
-- [ ] M7 progressive wire insertion.
+- [ ] M7 progressive wire insertion. Playback and progressive projection passed Docker verification. Native acceptance is pending.
 - [ ] M8 twisting, board flip and solder dependencies.
 - [ ] M9 persistence, change review and 1:1 PDF.
 - [ ] M10 native full-build acceptance.
@@ -625,4 +625,4 @@ Finished wire is always the final entry in the right-hand preparation list, incl
 
 ### M7 progress: insert prepared wires in the assembly
 
-The Install wire substep returns to the existing build scene and renders the current operation’s prepared wire or bundle through the CAD tube renderer. The viewport shows the target holes and moves the unchanged route toward the underside, pauses at alignment, then seats its ends at the saved coordinates. It retains the existing dependency gate and only records installation through Mark step complete. The test checks routed fixture identity, exact seating and exclusion of installed or future wires. Native acceptance remains open. M8 still owns animated twisting and shared-hole solder demonstrations.
+The Install wire substep returns to the existing build scene and renders the current operation’s prepared wire or bundle through the CAD tube renderer. The viewport shows the target holes and moves the unchanged route toward the underside, pauses at alignment, then seats its ends at the saved coordinates. It retains the existing dependency gate and only records installation through Mark step complete. The test checks routed fixture identity, exact seating and exclusion of installed or future wires. Full Docker verification passed for `0d9e920ab7d801ce1d2b2e715f57ffac7aa77b47` (run 43498200143). Native acceptance remains open. In target.protobo, complete component installation prerequisites, open a single-wire task such as J3, confirm Finished wire, and use Go to wire installation when ready. Check the aligned pause, seating, and that only previously installed geometry remains after leaving an uncompleted preview. Confirm completion and verify the wire remains when the next operation opens. M8 still owns animated twisting and shared-hole solder demonstrations.
