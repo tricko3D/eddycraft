@@ -1,7 +1,7 @@
 import {placementDimensions} from '../domain/build-guide/placement-dimensions';
 import {bridgePadCenters, BRIDGE_DEMO_MS} from '../domain/build-guide/bridge-animation';
 import {FinishedWireSketch} from '../viewport/FinishedWireSketch';
-import {WIRE_INSERTION_MS} from '../domain/build-guide/wire-insertion';
+import {wireInsertionOffset, WIRE_INSERTION_MS} from '../domain/build-guide/wire-insertion';
 import {finishedWireDimensions, isWirePreparationKind, wirePreparationFocus, wirePreparationFrame, wirePreparationLabels} from '../domain/build-guide/wire-preparation';
 import {isComponentDemo} from '../domain/build-guide/component-animation';
 import {completeBuildOperation, nextReadyTaskSolder, type BuildSession} from '../domain/build-guide/session';
@@ -1818,13 +1818,16 @@ export function App() {
     } else if (insertionIds) {
       detail=guidePlan.source.wires.filter(part=>insertionIds.includes(part.wire.id))
         .flatMap(part=>part.wire.points);
+      const lift=wireInsertionOffset(0)[1];
+      detail=[...detail,...detail.map(([x,y,z]):Vec3=>[x,y+lift,z])];
     } else if (route) {
       detail=guideOperation.bendVertex===undefined ? route.wire.points :
         route.wire.points.slice(Math.max(0,guideOperation.bendVertex-1),guideOperation.bendVertex+2);
     }
     setCameraViewSide(solderSide?'solder':'component');
     setCameraCommand(previous=>({preset:solderSide?'bottom':'isometric',revision:previous.revision+1,
-      guideFrame:{overview,detail},onSettled:()=>setSettledCamera(previous.revision+1)}));
+      guideFrame:{overview,detail,direction:insertionIds ? [0.24,-1,0.46] : undefined},
+      onSettled:()=>setSettledCamera(previous.revision+1)}));
   },[guideOpen,guideStage,guidePlan,guideOperation,guideSelection,bridgeBoard,bridgeStartHole,bridgeEndHole,
     componentPart,demoReady,preparationPart,preparationKind,stripIndex,insertionIds]);
   const guideReviewOpen = guideStage === 'access';
