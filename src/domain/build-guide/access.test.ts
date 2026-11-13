@@ -20,19 +20,16 @@ describe('Build Guide access findings', () => {
     const bridgeChains = findings.filter(finding => finding.id.includes('bridge-chain'));
     expect(bridgeChains.length).toBeGreaterThan(0);
     expect(bridgeChains.every(finding => finding.wireIds.length >= 3)).toBe(true);
+    const j3 = bridgeChains.find(finding => finding.message.includes('J3 pin 3 (unused in the schematic)'));
+    expect(j3?.message).toContain('A solder bridge ties J3 pin 4 (ENC_L_SDA) to J3 pin 3 (unused in the schematic).');
   });
 
-  it('reports a route crossing underneath a real underside terminal', () => {
+  it('skips an isolated wire crossing below a terminal', () => {
     const project: unknown = structuredClone(target);
     if (!isProjectDocument(project)) throw new Error('Invalid target fixture');
     const [, wire, obstacle] = project.wires;
     const [x, y, z] = wire.points[1];
     project.wires = [wire, {...obstacle, points: [[x-2,y-1,z],[x+2,y-1,z]]}];
-    const findings = findBuildAccess(deriveBuildSource(project));
-    expect(findings).toHaveLength(1);
-    expect(findings[0].wireIds).toEqual([wire.id, obstacle.id]);
-    expect(findings[0].focus).toEqual([x,y-1,z]);
-    project.wires = [wire, {...obstacle, points: [[x-2,y-1,z+2],[x+2,y-1,z+2]]}];
     expect(findBuildAccess(deriveBuildSource(project))).toEqual([]);
   });
 });

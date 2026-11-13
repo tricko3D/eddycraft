@@ -1,6 +1,7 @@
+import {displayKiCadNetName} from '../kicad-nets';
 import {boardHoleWorld} from '../geometry/board-frames';
 import {type ComponentObstacle, segmentEnvelopeRange} from '../../wiring/engine/collisions';
-import {add, scaled, subtract, dot, type Vec3} from '../geometry';
+import {add, scaled, subtract, type Vec3} from '../geometry';
 import type {deriveBuildSource} from './source';
 
 export interface BuildAccessFinding {
@@ -12,9 +13,6 @@ export interface BuildAccessFinding {
   message: string;
 }
 
-/** Look for a routed wire in the straight insertion path of another wire's
- * underside terminal. Ignore finished-design overlaps and shared contacts:
- * those are handled by CAD and the joint planner respectively. */
 export function findBuildAccess(source: ReturnType<typeof deriveBuildSource>,
   geometry: {
     bodies?: readonly ComponentObstacle[];
@@ -23,37 +21,6 @@ export function findBuildAccess(source: ReturnType<typeof deriveBuildSource>,
 ): BuildAccessFinding[] {
   const findings: BuildAccessFinding[] = [];
   const routes = source.wires.filter(item => item.supportsBottomWiring && !item.wire.solderBridgeStart);
-  for (const target of routes) {
-    for (const [end, terminal] of [['start', target.start], ['end', target.end]] as const) {
-      if (!terminal?.located) continue;
-      const tip = end === 'start' ? target.wire.points[0] : target.wire.points.at(-1)!;
-      const elbow = end === 'start' ? target.wire.points[1] : target.wire.points.at(-2)!;
-      if (Math.hypot(tip[0] - elbow[0], tip[2] - elbow[2]) > 1e-5 || tip[1] <= elbow[1]) continue;
-      for (const obstacle of routes) {
-        if (target === obstacle || obstacle.start.holeKey === terminal.holeKey ||
-            obstacle.end?.holeKey === terminal.holeKey) continue;
-        const radius = (target.wire.diameterMm + obstacle.wire.diameterMm) / 2;
-        for (let i = 1; i < obstacle.wire.points.length; i++) {
-          const from = obstacle.wire.points[i - 1], to = obstacle.wire.points[i];
-          if (Math.abs(from[1] - to[1]) > 1e-5 || from[1] >= elbow[1] - radius) continue;
-          const segment = subtract(to, from);
-          const lengthSquared = dot(segment, segment);
-          if (!lengthSquared) continue;
-          const offset = dot(subtract(elbow, from), segment) / lengthSquared;
-          if (offset <= 0 || offset >= 1) continue;
-          const focus = add(from, scaled(segment, offset));
-          if (Math.hypot(focus[0] - tip[0], focus[2] - tip[2]) >= radius) continue;
-          findings.push({
-            id: JSON.stringify(['insertion-path', target.wire.id, end, obstacle.wire.id]),
-            wireIds: [target.wire.id, obstacle.wire.id],
-            focus,
-            message: `Install ${target.label} before ${obstacle.label} if inserting straight into ${terminal.label}. The second wire crosses beneath that terminal’s approach.`,
-          });
-          break;
-        }
-      }
-    }
-  }
   const bridgesAt = new Map<string, typeof source.wires>();
   for (const bridge of source.wires) {
     if (!bridge.bridgeStart?.located || !bridge.end?.located) continue;
@@ -63,17 +30,42 @@ export function findBuildAccess(source: ReturnType<typeof deriveBuildSource>,
       bridgesAt.set(site.faceKey, entries);
     }
   }
+
+  const schematicComponents = new Map(source.components.map(item => [item.placement.componentId, item.component]));
+  type BridgeSite = NonNullable<(typeof source.wires)[number]['bridgeStart']>;
+  const describePins = (site: BridgeSite) => site.pins.map(pin => {
+    const schematicNet = schematicComponents.get(pin.componentId)?.pins[pin.padNumber];
+    const detail = /^unconnected-\(/i.test(schematicNet ?? '') ? ' (unused in the schematic)' :
+      pin.netId ? ` (${displayKiCadNetName(pin.netId)})` : '';
+    return `${pin.reference} pin ${pin.padNumber}${detail}`;
+  });
+
   for (const route of routes) {
     if (!route.start.located || !route.end?.located) continue;
     const startBridges = bridgesAt.get(route.start.faceKey) ?? [];
     const endBridges = bridgesAt.get(route.end.faceKey) ?? [];
     if (!startBridges.length || !endBridges.length) continue;
-    const wireIds = new Set([route.wire.id]);
-    for (const bridge of [...startBridges, ...endBridges]) wireIds.add(bridge.wire.id);
-    if (wireIds.size < 3) continue;
-    findings.push({id: JSON.stringify(['bridge-chain', route.wire.id]), wireIds: [...wireIds],
-      focus: route.start.pointMm!,
-      message: `${route.label} uses a solder bridge at both ends. Check whether the wire can land directly on either pad to simplify assembly.`});
+    const bridges = [...new Set([...startBridges, ...endBridges])];
+    if (bridges.length < 2) continue;
+    const pinBridges = bridges.flatMap(bridge => {
+      const first = bridge.bridgeStart!, second = bridge.end!;
+      if (!first.pins.length || !second.pins.length) return [];
+      return [{first, second,
+        message: `A solder bridge ties ${describePins(first).join(' and ')} to ${describePins(second).join(' and ')}.`}];
+    });
+    const focusBridge = pinBridges[0];
+    findings.push({
+      id: JSON.stringify(['bridge-chain', route.wire.id]),
+      wireIds: [route.wire.id, ...bridges.map(bridge => bridge.wire.id)],
+      focus: focusBridge ? scaled(add(focusBridge.first.pointMm!, focusBridge.second.pointMm!), 0.5)
+        : route.start.pointMm!,
+      message: [
+        `${route.label} uses solder bridges at both ends.`,
+        ...pinBridges.map(bridge => bridge.message),
+        focusBridge ? 'Check that the pins are meant to be connected before building.'
+          : 'Check whether the wire can land directly on either pad to simplify assembly.',
+      ].join(' '),
+    });
   }
 
   const components = new Map(source.components.map(item => [item.placement.componentId, item]));
