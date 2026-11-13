@@ -41,25 +41,23 @@ export function PlacementDimensions({board,hole,bottom,pinLabel}: {
     lineWidth={1.35} depthTest={false} depthWrite={false} renderOrder={23} raycast={()=>null}/>;
   return <group position={[board.positionMm[0],0,board.positionMm[1]]}
     rotation={[0,board.rotationQuarterTurns*Math.PI/2,0]}>
-    {[layout.datum,layout.target].map((point,index)=>
-      <mesh key={index} position={tuple(point)} rotation={[-Math.PI/2,0,0]} renderOrder={22} raycast={()=>null}>
-        <ringGeometry args={[0.68,0.96,24]}/>
-        <meshBasicMaterial color={ink} side={2} depthTest={false} depthWrite={false}/>
-      </mesh>)}
+    <mesh position={tuple(layout.target)} rotation={[-Math.PI/2,0,0]} renderOrder={22} raycast={()=>null}>
+      <ringGeometry args={[0.68,0.96,24]}/>
+      <meshBasicMaterial color={ink} side={2} depthTest={false} depthWrite={false}/>
+    </mesh>
     {pinLabel && <DimensionLabel label={pinLabel} position={add(layout.target,[0,0,4])}/>}
-    {layout.axes.map(({axis,from,to,witnesses,mm,pitches})=>{
+    {layout.axes.map(({axis,from,to,mm,pitches})=>{
       const direction=scaled(subtract(to,from),1/mm);
       const size=Math.min(2,mm/4);
       const perpendicular:Vec3=[direction[2]*size*0.42,0,-direction[0]*size*0.42];
       const startWing=add(from,scaled(direction,size)), endWing=add(to,scaled(direction,-size));
       return <group key={axis}>
-        {stroke([witnesses[0],from])}
-        {stroke([witnesses[1],to])}
+        {stroke([subtract(from,scaled(perpendicular,1.5)),add(from,scaled(perpendicular,1.5))])}
         {stroke([from,to])}
         {stroke([add(startWing,perpendicular),from,subtract(startWing,perpendicular)])}
         {stroke([add(endWing,perpendicular),to,subtract(endWing,perpendicular)])}
-        <DimensionLabel label={`${Number(mm.toFixed(2))} mm · ${pitches} holes`}
-          position={add(scaled(add(from,to),0.5),axis==='x'?[0,0,Math.sign(from[2])*3]:[Math.sign(from[0])*4,0,0])}/>
+        <DimensionLabel label={`${Number(mm.toFixed(2))} mm · ${pitches} pitches`}
+          position={add(scaled(add(from,to),0.5),axis==='x'?[0,0,-3]:[4,0,0])}/>
       </group>;
     })}
   </group>;

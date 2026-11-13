@@ -3,15 +3,29 @@ import {assemblyBoards,createDocument,holePosition} from '../document';
 import {placementDimensions} from './placement-dimensions';
 
 describe('placement dimensions',()=>{
-  it('measures from the reference corner grid and uses the selected pad face',()=>{
-    const board=assemblyBoards(createDocument())[0];
-    const hole={column:3,row:4};
+  const initial=assemblyBoards(createDocument())[0];
+  const board={...initial,definition:{...initial.definition,columns:11,rows:21,pitchMm:2,
+    outlineWidthMm:24,outlineDepthMm:48}};
+
+  it('measures the shortest perpendicular distance to the actual board edge',()=>{
+    const hole={column:9,row:10};
     const [x,,z]=holePosition(board.definition,hole);
     const top=placementDimensions(board,hole);
-    expect(top.axes.map(axis=>axis.pitches)).toEqual([3,4]);
-    expect(top.axes.map(axis=>axis.mm)).toEqual([3,4].map(count=>count*board.definition.pitchMm));
     expect(top.target).toEqual([x,0.08,z]);
-    expect(placementDimensions(board,hole,true).target).toEqual([x,-board.definition.thicknessMm-0.08,z]);
-    expect(placementDimensions(board,{column:0,row:0}).axes).toEqual([]);
+    expect(top.axes[0]).toMatchObject({axis:'x',dotSide:false,from:[12,0.08,z],mm:4,pitches:1});
+    expect(top.axes[1]).toMatchObject({axis:'z',dotSide:true,from:[x,0.08,-24],mm:24,pitches:10});
+  });
+
+  it('keeps the second measurement perpendicular and dot-facing after board rotation',()=>{
+    const rotated={...board,rotationQuarterTurns:2 as const};
+    const layout=placementDimensions(rotated,{column:5,row:0},true);
+    const y=-board.definition.thicknessMm-0.08;
+    expect(layout.axes[0]).toMatchObject({axis:'z',dotSide:false,from:[0,y,-24],mm:4,pitches:0});
+    expect(layout.axes[1]).toMatchObject({axis:'x',dotSide:true,from:[12,y,-20],mm:12,pitches:5});
+  });
+
+  it('prefers a dot-facing edge when distances are tied',()=>{
+    const layout=placementDimensions(board,{column:5,row:10});
+    expect(layout.axes[0]).toMatchObject({axis:'x',dotSide:true,side:-1,mm:12});
   });
 });

@@ -7,22 +7,28 @@ export function placementDimensions(board: BoardInstance, hole: BoardHole, botto
   const def = board.definition;
   const [width, depth] = boardPhysicalSize(def);
   const {position: [markX, , markZ]} = boardReferenceMark(board);
-  const sx = Math.sign(markX), sz = Math.sign(markZ);
-  const datum = {column: sx < 0 ? 0 : def.columns - 1, row: sz < 0 ? 0 : def.rows - 1};
-  const [x0, , z0] = holePosition(def, datum);
+  const dotX = markX < 0 ? -1 : 1;
+  const dotZ = markZ < 0 ? -1 : 1;
   const [x, , z] = holePosition(def, hole);
   const y = bottom ? -def.thicknessMm - 0.08 : 0.08;
-  const xRail = sx * (width / 2 + 3), zRail = sz * (depth / 2 + 3);
-  const target: Vec3 = [x, y, z];
-  const axes = [
-    {axis:'x', from: [x0,y,zRail], to: [x,y,zRail], witnesses: [[x0,y,z0],[x,y,z]],
-      pitches: Math.abs(hole.column - datum.column)},
-    {axis:'z', from: [xRail,y,z0], to: [xRail,y,z], witnesses: [[x0,y,z0],[x,y,z]],
-      pitches: Math.abs(hole.row - datum.row)},
-  ] satisfies {axis:'x'|'z'; from:Vec3; to:Vec3; witnesses:[Vec3,Vec3]; pitches:number}[];
-  return {
-    datum: [x0,y,z0] as Vec3,
-    target,
-    axes: axes.filter(axis => axis.pitches > 0).map(axis => ({...axis, mm: axis.pitches * def.pitchMm})),
-  };
+  const target: Vec3 = [x,y,z];
+  const axes = (['x','z'] as const).flatMap(axis => {
+    const isX = axis === 'x';
+    const dotSide = isX ? dotX : dotZ;
+    const halfSize = (isX ? width : depth) / 2;
+    const gridIndex = isX ? hole.column : hole.row;
+    const lastIndex = (isX ? def.columns : def.rows) - 1;
+    return [dotSide, -dotSide].map(side => {
+      const edge = side * halfSize;
+      const from: Vec3 = isX ? [edge,y,z] : [x,y,edge];
+      return {axis, side, from, to: target, dotSide: side === dotSide,
+        mm: Math.abs(edge - (isX ? x : z)),
+        pitches: side < 0 ? gridIndex : lastIndex - gridIndex};
+    });
+  });
+  const nearest = [...axes].sort((a,b) => a.mm - b.mm || Number(b.dotSide) - Number(a.dotSide))[0];
+  // A perpendicular dot-side measurement fixes the other coordinate and
+  // keeps the marked corner relevant even when the nearest edge is opposite it.
+  const reference = axes.find(axis => axis.axis !== nearest.axis && axis.dotSide)!;
+  return {target, axes: [nearest, reference].filter(axis => axis.mm > 1e-6)};
 }

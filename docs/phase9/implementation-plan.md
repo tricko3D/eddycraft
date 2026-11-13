@@ -556,3 +556,7 @@ Native check on target.protobo: enter assembly from access review. Use the first
 ### M5 native feedback: placement dimensions and solder navigation
 
 The owner approved the initial component motion and requested the missing dimension arrows. Alignment and insertion show board-local CAD arrows, extension lines, distances and hole counts from the grid corner nearest the reference dot. Component solder uses the same dimensions to locate its actual pin. The guide offers a direct jump to the next eligible flip or solder operation for the selected component task. At a bridge step, the viewport previews its conductor and pads separately from recorded completion. The most recently selected bridge method is the default for later unassigned bridges across app launches; explicit per-bridge choices take priority. The configured Docker workflow passed on `d56775564c8469d1cfb80972cc7488829c761991` (run 43444794847). Native feedback remains pending. Full bridge playback and persistent build state remain later milestones.
+
+### M5 native feedback: nearest-edge dimensions
+
+The owner rejected using the dot corner grid for both dimensions. The primary arrow now runs directly from the physical edge closest to the target hole. The perpendicular measurement uses the dot-side edge on the other axis, keeping the hole tied to the marked orientation. Millimetres include the board margin; pitch counts start at the outermost drilled hole. Tests cover an off-centre target, board rotation, the solder face, and tied edge distances. Native verification remains open.
