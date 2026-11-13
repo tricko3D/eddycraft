@@ -444,7 +444,7 @@ A milestone should have focused commits containing its source changes and tests.
 - [x] Existing dev systems inspected for the architecture described above.
 - [x] Implementation boundaries, dependencies, milestones and verification gates defined.
 - [x] M1 source contract and pure tests. CAD copper fallback and underside source scope passed the Docker gate.
-- [ ] M2 task graph, ledger and scene projection. The initial dependency and ledger increment passed Docker verification. Component access ordering coverage added.
+- [ ] M2 task graph, ledger and scene projection. The initial dependency and ledger increment passed Docker verification. Component access ordering and projection tests passed Docker verification. Bridge sequencing and twist-site selection remain open.
 - [ ] M3 reusable read-only rendering.
 - [ ] M4 wizard and access review.
 - [ ] M5 component physical installation vertical slice.
@@ -485,5 +485,5 @@ M1 passed the Docker gate. The owner confirmed twist-first. M2 is in progress.
 
 - Requirements 4–5, 12–14, 18–19. Confirmed shared ends depend on all member preparations. A twisted bundle installs together, and each affected hole waits for all its contacts before soldering. Explicit completion drives the pure scene projection. The planner keeps one task per source component or wire.
 - Files: `src/domain/build-guide/planner.ts`, `session.ts`, `projection.ts` and `planner.test.ts`. Targeted tests combine the saved routed fixture with a synthetic shared end. The first increment includes an explicit thin-wire bridge choice and underside-only wire operations.
-- Verification: `npm run verify:local` passed on `protobo-p9-docker` for `207290b74632aedcad794205970ee5ead0fa5b1f` (run 43406608030, 526 Vitest tests). This follow-up adds a component access and partial projection regression; its first Docker run (43407036599) passed Vitest and Rust but found a TypeScript error in the test helper. The helper has been corrected and verification is running again. Native visual checks begin with the renderer milestones.
+- Verification: `npm run verify:local` passed on `protobo-p9-docker` for `207290b74632aedcad794205970ee5ead0fa5b1f` (run 43406608030, 526 Vitest tests). This follow-up adds a component access and partial projection regression; its first Docker run (43407036599) passed Vitest and Rust but found a TypeScript error in the test helper. The corrected helper passed full Docker verification on `0ebcb433eb33b4e6c59b964eb98b30ff24c4f56c` (run 43407368186, all seven checks and 527 Vitest tests). Native visual checks begin with the renderer milestones.
 - Next: settle how twist sites are selected and how solder-only bridges are sequenced. Add end-to-end component/access and full target reconstruction coverage before closing M2.
