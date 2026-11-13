@@ -445,8 +445,8 @@ A milestone should have focused commits containing its source changes and tests.
 - [x] Implementation boundaries, dependencies, milestones and verification gates defined.
 - [x] M1 source contract and pure tests. CAD copper fallback and underside source scope passed the Docker gate.
 - [x] M2 task graph, ledger and scene projection. Full routed target and Docker verification passed.
-- [ ] M3 reusable read-only rendering. Existing viewport adapter and development preview implemented. The audit follow-up passed Docker verification. Native acceptance remains open.
-- [ ] M4 wizard and access review.
+- [x] M3 reusable read-only rendering. Docker and native acceptance passed.
+- [ ] M4 wizard and access review. Workspace tab integration in progress.
 - [ ] M5 component physical installation vertical slice.
 - [ ] M6 exact wire preparation.
 - [ ] M7 progressive wire insertion.
@@ -454,7 +454,7 @@ A milestone should have focused commits containing its source changes and tests.
 - [ ] M9 persistence, change review and 1:1 PDF.
 - [ ] M10 native full-build acceptance.
 
-M1 and M2 passed their Docker gates. M3 is open. The audit follow-up passed Docker verification. The remaining gate is native visual acceptance on target.protobo before starting M4.
+M1–M3 passed their gates. The owner confirmed the full M3 native checklist on target.protobo. M4 is in progress.
 
 ### M1 progress: wire preparation
 
@@ -506,3 +506,11 @@ M1 and M2 passed their Docker gates. M3 is open. The audit follow-up passed Dock
 With the native development build on `p9`, open `target.protobo` and cycle **CAD editor**, **Build Guide: empty**, **Build Guide: partial** and **Build Guide: complete** beside the 3D Circuit camera controls. The partial preview stops just after the first routed-wire installation. The complete preview uses solder-only bridges. Inspect orbit, pan, zoom, orthographic mode, face switching, layer toggles and original materials. The preview's editing chrome and geometry should be inert. Back in CAD editor, check selecting and moving a part and starting wiring, using discard to keep the fixture intact.
 
 The audit follow-up passed all seven checks on `protobo-p9-docker` for `f47736346ae72601b9c33eccf2436dd5bee9f18f` (run 43415139542), including 531 Vitest tests and both focused viewport adapter tests.
+
+### M4 progress: workspace entry point
+
+The owner confirmed all M3 native checks with the empty, partial and complete preview states. The temporary state selector has been removed. The Build Guide workspace tab uses the same Canvas, native camera controls and visibility controls as 3D Circuit. The existing browser and inspector regions host the guide content. The first tab increment is development-only while the terms and reference/access review are being implemented.
+
+Pending: owner wording for the disclaimer and the component-side forward corner for the reference dot. Continue with terms acceptance, per-board marks, access findings and central substep navigation before the M4 native gate.
+
+The initial increment also adds pure wizard stage and substep navigation in `src/domain/build-guide/navigation.ts` with focused tests. Docker verification is pending.

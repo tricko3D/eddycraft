@@ -1,4 +1,4 @@
-import {buildGuidePreview, type BuildPreviewMode} from '../viewport/build-guide-scene';
+import {buildGuidePreview} from '../viewport/build-guide-scene';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {requestSafeClose} from './window-close';
 import {applyThemePreference,currentSystemThemeIsDark,loadThemePreference,resolveTheme,saveThemePreference,type ThemePreference} from './theme-preferences';
@@ -1582,8 +1582,7 @@ export function App() {
   useEffect(()=>()=>{browserDragRef.current?.cancel();},[]);
   const [helpOpen, setHelpOpen] = useState(false);
   const [aboutOpen,setAboutOpen]=useState(false);
-  const [buildPreviewMode, setBuildPreviewMode] = useState<BuildPreviewMode | 'editor'>('editor');
-  const [activeTab, setActiveTab] = useState<'assembly' | 'schematic'>('assembly');
+  const [activeTab, setActiveTab] = useState<'assembly' | 'schematic' | 'build-guide'>('assembly');
   const pendingDisconnectHole=useEditor(state=>state.pendingDisconnectHole);
   const disconnectCandidate=useEditor(state=>{
     const hole=state.pendingDisconnectHole;
@@ -1642,10 +1641,10 @@ export function App() {
   const setNotice = useEditor((state) => state.setNotice);
 
   const project = useEditor((state) => state.document);
-  const buildPreview = useMemo(() => {
-    if (!import.meta.env.DEV || buildPreviewMode === 'editor' || activeTab !== 'assembly') return undefined;
-    return buildGuidePreview(project, buildPreviewMode);
-  }, [activeTab, buildPreviewMode, project]);
+  const guideOpen = activeTab === 'build-guide';
+  const show3D = activeTab !== 'schematic';
+  const buildPreview = useMemo(() => guideOpen ? buildGuidePreview(project, 'empty') : undefined,
+    [guideOpen, project]);
   const kicad = project.kicad;
   const modelRecords=useModelAssets(state=>state.records);
   const missingRouteModels=(project.placements??[]).filter(placement=>{
@@ -2720,7 +2719,8 @@ export function App() {
       <div className="work-area">
         {browserOpen && (
           <>
-            <div className="browser-column" style={browserStyle} inert={Boolean(buildPreview)}>
+            <div className="browser-column" style={browserStyle}>
+              {guideOpen ? <section aria-label="Build Guide stages"><h2>Build Guide</h2><p>Terms</p></section> : <>
               <div className="manager-tabs" role="tablist" aria-label="Editor managers">
                 <button type="button" role="tab" aria-selected={managerTab==='circuit'}
                   className={managerTab==='circuit'?'manager-tab active':'manager-tab'}
@@ -2764,7 +2764,7 @@ export function App() {
                   onGenerate={()=>startRouteGeneration()} busy={routeBusy}
                   progress={routeProgress} onCancel={cancelRouteGeneration}
                   nets={netsForBrowser(project).filter(n=>n.kind==='net').map(n=>n.id)}
-                  missingModelCount={missingRouteModels}/>}
+                  missingModelCount={missingRouteModels}/>}</>
             </div>
             <ResizeGrip direction="left" onResize={setBrowserWidth} />
           </>
@@ -2781,24 +2781,17 @@ export function App() {
               {kicad && <button className={activeTab === 'schematic' ? 'document-tab active' : 'document-tab'}
                 role="tab" aria-selected={activeTab === 'schematic'}
                 onClick={() => setActiveTab('schematic')}><CircuitBoard size={15} /> Schematic</button>}
+              {import.meta.env.DEV && <button type="button" role="tab" aria-selected={guideOpen}
+                className={guideOpen ? 'document-tab active' : 'document-tab'}
+                disabled={Boolean(editSession || placementGesture || routeBusy)}
+                onClick={()=>setActiveTab('build-guide')}>Build Guide</button>}
             </div>
-            {activeTab === 'assembly' && <div className="document-face-label"
+            {show3D && <div className="document-face-label"
               role="status" aria-live="off">
               {cameraFacingSide==='solder'?'Solder Side':'Component Side'}
             </div>}
             <span className="document-tab-fill" />
-            {activeTab === 'assembly' && <>
-              {import.meta.env.DEV && <CadSelect ariaLabel="Build Guide viewport preview"
-                value={buildPreviewMode} disabled={Boolean(editSession)}
-                onChange={mode=>{
-                  if(mode==='editor'||mode==='empty'||mode==='partial'||mode==='complete')setBuildPreviewMode(mode);
-                }}
-                options={[
-                  {value:'editor',label:'CAD editor'},
-                  {value:'empty',label:'Build Guide: empty'},
-                  {value:'partial',label:'Build Guide: partial'},
-                  {value:'complete',label:'Build Guide: complete'},
-                ]}/>}
+            {show3D && <>
               <AssemblyViewControls settings={assemblyView} onToggleLayer={toggleLayer}
                 onSetStyle={setDisplayStyle}/>
               <div className="document-camera-controls" role="group"
@@ -2834,8 +2827,8 @@ export function App() {
             {/* Keep the GPU canvas mounted across Schematic tab changes. A hidden
                 layer preserves camera, orbit focus and loaded 3D resources. */}
             <div className="assembly-viewport-layer"
-              style={{visibility:activeTab==='assembly'?'visible':'hidden',
-                pointerEvents:activeTab==='assembly'?'auto':'none'}}>
+              style={{visibility:show3D?'visible':'hidden',
+                pointerEvents:show3D?'auto':'none'}}>
               <Workspace3D build={buildPreview} darkMode={isDarkTheme} visibility={assemblyView.visibility}
                 displayStyle={assemblyView.style} projection={assemblyView.projection}
                 viewSide={cameraViewSide} onFacingSideChange={setCameraFacingSide}
@@ -2893,7 +2886,7 @@ export function App() {
                   <Cable size={16}/><span>Add wire</span>
                 </button>
               </div>}
-            {activeTab==='assembly'&&!startupOpen&&<LoadingStatus/>}
+            {show3D&&!startupOpen&&<LoadingStatus/>}
             {!buildPreview&&editSession&&<div
               className="cad-mode-accept-controls"
               role="group" aria-label="Active editing mode controls">
@@ -2938,8 +2931,8 @@ export function App() {
         {inspectorOpen && (
           <>
             <ResizeGrip direction="right" onResize={setInspectorWidth} />
-            <div className="inspector-column" style={inspectorStyle} inert={Boolean(buildPreview)}>
-              {managerTab==='circuit'?<Inspector
+            <div className="inspector-column" style={inspectorStyle}>
+              {guideOpen ? null : managerTab==='circuit'?<Inspector
                 onCollapse={()=>setInspectorOpen(false)}
                 onChangeBoard={id=>{setBoardLibraryTargetId(id);setBoardLibraryOpen(true);}}
                 onRotateBoard={id=>{
