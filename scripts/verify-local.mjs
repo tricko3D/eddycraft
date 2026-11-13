@@ -57,14 +57,16 @@ const commands=[
   ['Unit tests','npm',['test']],
   ['Frontend bundle','npm',['run','build']],
 ];
-if(!options.frontendOnly)commands.push([
-  'Routing core tests','cargo',['test','--manifest-path','routing-core/Cargo.toml'],
-], [
-  'Rust unit tests','cargo',['test','--manifest-path','src-tauri/Cargo.toml'],
-]);
+if(!options.frontendOnly)commands.push(
+  // Tauri's generate_context! macro requires icon.png even for Rust unit tests.
+  // The source project commits src-tauri/icon.svg, not generated icon files.
+  // Prepare the normal Tauri assets before compiling either Rust crate.
+  ['Generate Tauri icons','npm',['run','tauri:icon']],
+  ['Routing core tests','cargo',['test','--manifest-path','routing-core/Cargo.toml']],
+  ['Rust unit tests','cargo',['test','--manifest-path','src-tauri/Cargo.toml']],
+);
 if(options.nativeBundle){
   commands.push(['Native build prerequisites','npm',['run','doctor']]);
-  commands.push(['Generate icons','npm',['run','tauri:icon']]);
   const configs=process.platform==='darwin'
     ?['--config','src-tauri/tauri.ci.conf.json','--config',
       'src-tauri/tauri.macos.conf.json']
