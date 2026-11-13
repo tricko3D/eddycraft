@@ -39,8 +39,19 @@ jobs:
           rustc --version
           cargo --version
 
-      - name: Install locked JavaScript dependencies
-        run: npm ci --no-audit --no-fund
+      - name: Install JavaScript dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          if test -f package-lock.json; then
+            npm ci --no-audit --no-fund
+          else
+            # The current dev-derived repository has no committed npm lockfile.
+            # Do not fail before tests start. Use npm install without writing a
+            # transient lockfile; switch automatically to npm ci once it exists.
+            echo "::warning::No committed package-lock.json. Using npm install; versions are not fully reproducible."
+            npm install --no-save --package-lock=false --no-audit --no-fund
+          fi
         timeout-minutes: 20
 
       - name: Full Protobo verification

@@ -67,11 +67,12 @@ The workflow triggers on **push to `p9` only**, not on pull requests or changes 
 The workflow uses the existing project script:
 
 ```bash
-npm ci --no-audit --no-fund
+# If package-lock.json exists, the workflow uses npm ci;
+# until then it uses npm install --no-save --package-lock=false.
 npm run verify:local
 ```
 
-The verification script runs tooling self-tests, TypeScript, Vitest, frontend bundling, routing-core Rust tests and Tauri Rust unit tests. It uploads `.verification/report.md` and `.verification/last-run.log` as a GitHub Actions artifact, including when the test step fails. Review results in the repository's **Actions** tab. This environment is **Linux**, so it cannot produce a Windows `.exe` installer or replace native Windows GUI animation testing.
+The verification script runs tooling self-tests, TypeScript, Vitest, frontend bundling, routing-core Rust tests and Tauri Rust unit tests. The current dev-derived repository does not contain a committed `package-lock.json`, so the workflow uses `npm install --no-save --package-lock=false` until a lockfile is introduced, then switches to reproducible `npm ci` automatically. Dependency versions are not fully pinned in the interim. It uploads `.verification/report.md` and `.verification/last-run.log` as a GitHub Actions artifact, including when the test step fails. Review results in the repository's **Actions** tab. This environment is **Linux**, so it cannot produce a Windows `.exe` installer or replace native Windows GUI animation testing.
 
 ## What is isolated and what is not
 
