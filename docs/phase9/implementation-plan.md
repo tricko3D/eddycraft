@@ -565,4 +565,8 @@ The configured Docker workflow passed on `6d5934c519beac3ecb6820768169692f1e6eb1
 
 ### M5 native feedback: measure the component outline
 
-The owner clarified that alignment and insertion measure from the component's outer edge, independent of pin 1. The guide uses the placed CAD model's board-local projected outline, or the saved footprint outline when the model is unavailable. It shows the shortest edge gap and the perpendicular dot-side gap in millimetres. Only soldering keeps hole-based dimensions and pitch counts. A regression covers the case where the pin and the component body have different closest edges. Docker and native verification are pending.
+The owner clarified that alignment and insertion measure from the component's outer edge, independent of pin 1. The guide uses the placed CAD model's board-local projected outline, or the saved footprint outline when the model is unavailable. It shows the shortest edge gap and the perpendicular dot-side gap in millimetres. Only soldering keeps hole-based dimensions and pitch counts. A regression covers the case where the pin and the component body have different closest edges. The configured Docker workflow passed on `9f5e620` (run 43447399169). Native feedback requested a real edge pin as the endpoint.
+
+### M5 native feedback: dimension to the nearest edge pin
+
+The component outline still selects the closest physical board edge. Both arrows then land on the same through-hole pin, ranked first by proximity to that edge and then to the perpendicular dot-side edge. Each label shows millimetres from the physical edge and hole spacings from the first drilled row or column. Components without mapped through-hole pins retain outline dimensions. Solder continues to dimension its actual joint. Docker and native verification are pending.

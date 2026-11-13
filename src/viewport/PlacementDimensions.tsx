@@ -33,10 +33,12 @@ function DimensionLabel({label, position}: {label:string; position:Vec3}) {
   </sprite>;
 }
 
-export function PlacementDimensions({board,target,bottom,pinLabel}: {
+export function PlacementDimensions({board,target,bottom,pinLabel,edgePins}: {
   board: BoardInstance; target: BoardHole | PlacementOutline; bottom?: boolean; pinLabel?: string;
+  edgePins?: Parameters<typeof placementDimensions>[3];
 }) {
-  const layout = placementDimensions(board,target,bottom);
+  const layout = placementDimensions(board,target,bottom,edgePins);
+  const label = layout.padNumber ? `Pin ${layout.padNumber}` : pinLabel;
   const stroke = (points: Vec3[]) => <Line points={points.map(tuple)} color={ink}
     lineWidth={1.35} depthTest={false} depthWrite={false} renderOrder={23} raycast={()=>null}/>;
   return <group position={[board.positionMm[0],0,board.positionMm[1]]}
@@ -45,7 +47,7 @@ export function PlacementDimensions({board,target,bottom,pinLabel}: {
       <ringGeometry args={[0.68,0.96,24]}/>
       <meshBasicMaterial color={ink} side={2} depthTest={false} depthWrite={false}/>
     </mesh>}
-    {layout.target && pinLabel && <DimensionLabel label={pinLabel} position={add(layout.target,[0,0,4])}/>}
+    {layout.target && label && <DimensionLabel label={label} position={add(layout.target,[0,0,4])}/>}
     {layout.axes.map(({axis,from,to,mm,gap,pitches})=>{
       const direction=scaled(subtract(to,from),1/mm);
       const size=Math.min(2,mm/4);
@@ -56,7 +58,7 @@ export function PlacementDimensions({board,target,bottom,pinLabel}: {
         {stroke([from,to])}
         {stroke([add(startWing,perpendicular),from,subtract(startWing,perpendicular)])}
         {stroke([add(endWing,perpendicular),to,subtract(endWing,perpendicular)])}
-        <DimensionLabel label={`${Number(mm.toFixed(2))} mm${gap<0?' overhang':''}${pitches===undefined?'':` · ${pitches} pitches`}`}
+        <DimensionLabel label={`${Number(mm.toFixed(2))} mm${gap<0?' overhang':''}${pitches===undefined?'':` · ${pitches} ${pitches===1?'hole spacing':'hole spacings'}`}`}
           position={add(scaled(add(from,to),0.5),axis==='x'?[0,0,-3]:[4,0,0])}/>
       </group>;
     })}

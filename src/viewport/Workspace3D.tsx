@@ -430,6 +430,9 @@ function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, 
         (demo?.kind==='align' || demo?.kind==='install-component' || jointLead) &&
         <PlacementDimensions board={dimensionBoard}
           target={dimensionTarget}
+          edgePins={demo?.kind==='solder' ? undefined : dimensionPart.leads.map(lead=>({
+            hole:lead.attachment.hole,padNumber:lead.padNumber,
+          }))}
           bottom={demo?.kind==='solder' || dimensionPart.placement.side==='bottom'}
           pinLabel={demo?.kind==='solder' && jointLead ? `Pin ${jointLead.padNumber}` : undefined}/>}
       </group>

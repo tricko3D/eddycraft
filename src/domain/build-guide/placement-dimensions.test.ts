@@ -27,6 +27,23 @@ describe('placement dimensions',()=>{
     expect(layout.axes.every(axis=>axis.pitches===undefined)).toBe(true);
   });
 
+  it('chooses the corner pin nearest the outline-selected edge and the dot-side edge',()=>{
+    const outline={left:-5,right:5,top:-21,bottom:1};
+    const pins=[
+      {hole:{column:7,row:10},padNumber:'1'},
+      {hole:{column:7,row:1},padNumber:'4'},
+      {hole:{column:3,row:1},padNumber:'5'},
+      {hole:{column:3,row:10},padNumber:'8'},
+    ];
+    const layout=placementDimensions(board,outline,false,pins);
+    expect(layout.padNumber).toBe('5');
+    expect(layout.target).toEqual([-4,0.08,-18]);
+    expect(layout.axes).toMatchObject([
+      {axis:'z',from:[-4,0.08,-24],to:layout.target,mm:6,pitches:1},
+      {axis:'x',from:[-12,0.08,-18],to:layout.target,mm:8,pitches:3},
+    ]);
+  });
+
   it('keeps the second measurement perpendicular and dot-facing after board rotation',()=>{
     const rotated={...board,rotationQuarterTurns:2 as const};
     const layout=placementDimensions(rotated,{column:5,row:0},true);

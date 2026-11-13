@@ -10,7 +10,9 @@ export interface PlacementOutline {
   bottom: number;
 }
 
-export function placementDimensions(board: BoardInstance, targetGeometry: BoardHole | PlacementOutline, bottom = false) {
+export function placementDimensions(board: BoardInstance, targetGeometry: BoardHole | PlacementOutline, bottom = false,
+  edgePins: readonly {hole: BoardHole; padNumber: string}[] = [],
+) {
   const def = board.definition;
   const [width, depth] = boardPhysicalSize(def);
   const {position: [markX, , markZ]} = boardReferenceMark(board);
@@ -44,5 +46,32 @@ export function placementDimensions(board: BoardInstance, targetGeometry: BoardH
   // A perpendicular dot-side measurement fixes the other coordinate and
   // keeps the marked corner relevant even when the nearest edge is opposite it.
   const reference = axes.find(axis => axis.axis !== nearest.axis && axis.dotSide)!;
-  return {target:hole ? target : undefined, axes: [nearest, reference].filter(axis => axis.mm > 1e-6)};
+  const selectedEdges = [nearest, reference];
+  const pinDistance = (pin: typeof edgePins[number], edge: typeof nearest) => {
+    const [px,,pz] = holePosition(def,pin.hole);
+    const along = edge.axis==='x' ? px : pz;
+    const boundary = edge.axis==='x' ? edge.from[0] : edge.from[2];
+    return Math.abs(boundary-along);
+  };
+  const edgePin = outline ? [...edgePins].sort((a,b) =>
+    pinDistance(a,nearest)-pinDistance(b,nearest) ||
+    pinDistance(a,reference)-pinDistance(b,reference) ||
+    a.hole.column-b.hole.column || a.hole.row-b.hole.row)[0] : undefined;
+  if (!edgePin) return {target:hole ? target : undefined, axes:selectedEdges.filter(edge=>edge.mm>1e-6)};
+
+  const [px,,pz] = holePosition(def,edgePin.hole);
+  const pinTarget: Vec3 = [px,y,pz];
+  return {
+    target: pinTarget,
+    padNumber: edgePin.padNumber,
+    axes: selectedEdges.map(edge => {
+      const isX = edge.axis==='x';
+      const from: Vec3 = isX ? [edge.from[0],y,pz] : [px,y,edge.from[2]];
+      const gridIndex = isX ? edgePin.hole.column : edgePin.hole.row;
+      const lastIndex = (isX ? def.columns : def.rows)-1;
+      const mm = pinDistance(edgePin,edge);
+      return {...edge,from,to:pinTarget,mm,gap:mm,
+        pitches:edge.side<0 ? gridIndex : lastIndex-gridIndex};
+    }).filter(edge=>edge.mm>1e-6),
+  };
 }
