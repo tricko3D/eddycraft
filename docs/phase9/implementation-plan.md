@@ -448,7 +448,7 @@ A milestone should have focused commits containing its source changes and tests.
 - [x] M3 reusable read-only rendering. Docker and native acceptance passed.
 - [ ] M4 wizard and access review. Owner approved the revised native review. The confirmed-order control passed Docker verification.
 - [ ] M5 component physical installation vertical slice. Initial playback and completion passed Docker verification. The owner approved nearest-edge placement dimensions. Native bridge playback verification is pending.
-- [ ] M6 exact wire preparation.
+- [ ] M6 exact wire preparation. Cut, strip, mark and bend playback passed Docker verification. Native acceptance is pending.
 - [ ] M7 progressive wire insertion.
 - [ ] M8 twisting, board flip and solder dependencies.
 - [ ] M9 persistence, change review and 1:1 PDF.
@@ -601,4 +601,4 @@ Selecting a build task starts a camera move that backs out to the owning board, 
 
 ### M6 progress: isolated wire preparation playback
 
-Cut, strip, mark and bend steps now open an isolated wire scene and share the existing playback and completion controls. The tube renderer accepts an explicit insulation profile for preview, while ordinary CAD retains its existing sleeve calculation. The animation uses the source arc length, strip intervals, reference sleeve and ordered turns. The final meaningful bend folds in the terminal legs without adding separate instructions. Docker verification and native acceptance are pending.
+Cut, strip, mark and bend steps now open an isolated wire scene and share the existing playback and completion controls. The tube renderer accepts an explicit insulation profile for preview, while ordinary CAD retains its existing sleeve calculation. The animation uses the source arc length, strip intervals, reference sleeve and ordered turns. The final meaningful bend folds in the terminal legs without adding separate instructions. Full Docker verification passed for `2fa38e099cf24435d1f30e5cb0a438316312fa87` (run 43459526752). Native gate: in `target.protobo`, open J3 pin 3 to Board 1, hole 27, 33 (ENC_L_SDA), play Cut (132.01 mm), Strip, Mark and each Bend. Check that the board stays hidden, the ink lands on insulation, and the last bend matches the CAD route including its terminal legs.
