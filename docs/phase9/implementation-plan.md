@@ -518,3 +518,9 @@ The initial increment also adds pure wizard stage and substep navigation in `src
 A pure access-review adapter now identifies named component-clearance findings and shared holes using existing collision and board geometry. The focused test verifies the saved bridge/wire names and exact shared-hole location. UI focus, highlighting, close-crossing review, and the native M4 gate remain pending.
 
 **Native feedback, 13 November 2026:** In Build Guide mode, the owner observed dead clicks in the top menu bar and ribbon. The development tab applies `inert` to the whole header/ribbon to protect the editor from accidental changes. Defer the fix while implementing the wizard. Before release, replace that blanket lock with command-level availability. Verify in the native app that menus open and applicable navigation and view controls respond in Build Guide, that commands which edit the design are visibly unavailable there, and that normal editor controls work after returning to 3D Circuit.
+
+### M4 progress: access-review preview
+
+The development Build Guide opens a read-only design review. Its inspector names component-clearance, shared-hole and close-crossing findings. The existing viewport can focus an individual finding and overlay its wire paths and component bounds without recolouring the saved materials. A bridge-method selection applies to the development assembly preview. The assembly preview starts empty and substep navigation still does not record completion.
+
+Pending: disclaimer wording and reference-dot corner, the gated terms/reference flow, individual bridge overrides and confirmed access decisions, and the full native M4 gate. Docker verification for this increment is pending.

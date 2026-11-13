@@ -362,8 +362,15 @@ export function BuildGuideWires({project, build, displayStyle}:{
   const nets=electricalForProject(project).wireNets;
   const {installed,solderBridges}=useMemo(()=>buildGuideWireLayers(project,build),[project,build]);
   return <group>
-    {solderBridges.map(wire=><WireSegment key={wire.id} start={wire.points[0]} end={wire.points.at(-1)!}
-      color="#CBCFD6" radius={wire.diameterMm/2} displayStyle={displayStyle} solderBridge/>)}
+    {solderBridges.flatMap(wire=>conductorSpans(wire).map(span=>{
+      const bridge=span.segmentIndex===wire.points.length-2;
+      const net=nets[wire.id];
+      const color=bridge?'#CBCFD6':span.exposed?COPPER_WIRE_COLOR:
+        net?projectNetColor(project,net):'#FE7439';
+      return <WireSegment key={`${wire.id}:${span.segmentIndex}:${span.spanIndex}`}
+        start={span.start} end={span.end} color={color} radius={wire.diameterMm/2}
+        displayStyle={displayStyle} solderBridge={bridge} metal={span.exposed}/>;
+    }))}
     {installed.map(wire=>{
       const net=nets[wire.id];
       return <ContinuousWireBody key={wire.id} wire={wire}

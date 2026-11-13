@@ -5,6 +5,19 @@ import {deriveBuildSource} from './source';
 import {findBuildAccess} from './access';
 
 describe('Build Guide access findings', () => {
+  it('focuses an interior crossing between wire paths', () => {
+    const project: unknown = structuredClone(target);
+    if (!isProjectDocument(project)) throw new Error('Invalid target fixture');
+    const [, a, b] = project.wires;
+    project.wires = [
+      {...a, points: [[-2,-2,0],[2,-2,0]]},
+      {...b, points: [[0,-2.6,-2],[0,-2.6,2]]},
+    ];
+    const finding = findBuildAccess(deriveBuildSource(project), []).find(item => item.kind === 'wire-crossing');
+    expect(finding?.wireIds).toEqual([a.id,b.id]);
+    expect(finding?.focus).toEqual([0,-2.3,0]);
+  });
+
   it('names the saved bridge and routed wire at their exact shared hole', () => {
     const project: unknown = target;
     if (!isProjectDocument(project)) throw new Error('Invalid target fixture');

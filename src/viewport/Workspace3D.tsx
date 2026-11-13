@@ -1,3 +1,5 @@
+import type {BuildAccessFinding} from '../domain/build-guide/access';
+import {BuildAccessOverlay} from './BuildAccessOverlay';
 import {buildGuideSolderSites, type BuildProjection} from './build-guide-scene';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Canvas, events as fiberEvents, useThree, useFrame } from '@react-three/fiber';
@@ -53,6 +55,7 @@ interface Workspace3DProps {
   darkMode: boolean;
   routePreview?: readonly PhysicalWire[];
   build?: BuildProjection;
+  buildFinding?: BuildAccessFinding;
   visibility: AssemblyVisibility;
   displayStyle: AssemblyDisplayStyle;
   projection:CameraProjection;
@@ -340,7 +343,7 @@ function CameraFaceObserver({onFacingChange}:{
 }
 
 function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, navigationInput, viewSide,
-  onViewportReady, viewportEpoch, onComponentMenu, onProjector,zoomLocked,routePreview,build,onFacingChange }:
+  onViewportReady, viewportEpoch, onComponentMenu, onProjector,zoomLocked,routePreview,build,buildFinding,onFacingChange }:
   Omit<Workspace3DProps,'onFacingSideChange'> & {
     onViewportReady:()=>void;viewportEpoch:string;zoomLocked:boolean;
     onFacingChange:(side:CameraViewSide)=>void}) {
@@ -378,6 +381,8 @@ function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, 
           showFootprintComponentSide={visibility.footprintComponentSide}
           showFootprintSolderSide={visibility.footprintSolderSide}
           installedIds={build?.installedComponentIds} onComponentMenu={onComponentMenu}/>}
+      {build && buildFinding && <BuildAccessOverlay project={routingDocument}
+        finding={buildFinding} visibility={visibility}/>}
       <ProjectionController projection={projection}/>
       <SideAwareOrbitControls side={viewSide} topDown={cameraCommand.preset==='top'}
         projection={projection} navigationInput={navigationInput}
@@ -399,7 +404,7 @@ function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, 
 }
 
 export function Workspace3D({ darkMode, visibility, displayStyle, projection,viewSide,onFacingSideChange,
-  cameraCommand, navigationInput, onComponentMenu, onProjector,routePreview,build }: Workspace3DProps) {
+  cameraCommand, navigationInput, onComponentMenu, onProjector,routePreview,build,buildFinding }: Workspace3DProps) {
   const preferWires=useEditor(state=>state.tool==='wire');
   const preferredWireId=useEditor(state=>state.tool==='wire'
     ?state.activeWireId??state.selectedWireId:null);
@@ -585,7 +590,7 @@ export function Workspace3D({ darkMode, visibility, displayStyle, projection,vie
           onViewportReady={()=>onViewportReady(viewportEpoch)}
           viewportEpoch={viewportEpoch} zoomLocked={!build&&Boolean(overlap)}
           onComponentMenu={onComponentMenu}
-          onProjector={build?undefined:handleProjector} routePreview={routePreview} build={build} />
+          onProjector={build?undefined:handleProjector} routePreview={routePreview} build={build} buildFinding={buildFinding} />
       </Canvas>
       </ViewportErrorBoundary>
       {!build&&overlap&&<OverlapPicker state={overlap} project={project}

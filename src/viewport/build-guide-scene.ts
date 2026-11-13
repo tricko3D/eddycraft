@@ -1,3 +1,4 @@
+import {sharedWireEnds} from '../wiring/engine/shared-wire-ends';
 import type {ProjectDocument} from '../domain/document';
 import {planBuild} from '../domain/build-guide/planner';
 import {projectBuild} from '../domain/build-guide/projection';
@@ -40,5 +41,24 @@ export function buildGuideWireLayers(project: ProjectDocument, build: BuildProje
   return {
     installed: project.wires.filter(wire => build.installedWireIds.has(wire.id)),
     solderBridges: project.wires.filter(wire => build.completedBridges.get(wire.id) === 'solder-only'),
+  };
+}
+
+/** Design review exposes the saved scene without recording construction. */
+export function buildGuideReview(source: ReturnType<typeof deriveBuildSource>): BuildProjection {
+  const installedWireIds = new Set<string>();
+  const completedBridges: BuildProjection['completedBridges'] = new Map();
+  for (const {wire} of source.wires) {
+    if (wire.solderBridgeStart) completedBridges.set(wire.id, 'solder-only');
+    else installedWireIds.add(wire.id);
+  }
+  return {
+    installedComponentIds: new Set(source.components.map(item => item.placement.componentId)),
+    installedWireIds, completedBridges,
+    completedTwistJointIds: new Set(sharedWireEnds(source.wires.map(item => item.wire))
+      .map(({anchor}) => buildJointKey(anchor.boardId, anchor.hole, anchor.face))),
+    completedSolderJointIds: new Set([...source.contactsByHole.values()].map(([contact]) =>
+      buildJointKey(contact.boardId, contact.hole, 'bottom'))),
+    preview: undefined,
   };
 }

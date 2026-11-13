@@ -14,8 +14,7 @@ let previous: {
   obstacles:ComponentObstacle[];
 }|null=null;
 
-export function componentObstacles(project:ProjectDocument):readonly ComponentObstacle[] {
-  const records=useModelAssets.getState().records;
+export function componentObstacles(project:ProjectDocument, records=useModelAssets.getState().records):readonly ComponentObstacle[] {
   if(previous?.project===project&&previous.records===records)return previous.obstacles;
   const obstacles:ComponentObstacle[]=[];
   for(const placement of project.placements??[]){
