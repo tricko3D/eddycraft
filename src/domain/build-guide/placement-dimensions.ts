@@ -46,9 +46,10 @@ export function placementDimensions(board: BoardInstance, targetGeometry: BoardH
     Math.max(0,a.gap) - Math.max(0,b.gap) || Number(b.dotSide) - Number(a.dotSide));
   const nearest = byGap[0];
   const nearestPerpendicular = byGap.find(axis => axis.axis !== nearest.axis)!;
-  // A perpendicular dot-side measurement fixes the other coordinate and
-  // keeps the marked corner relevant even when the nearest edge is opposite it.
-  const reference = axes.find(axis => axis.axis !== nearest.axis && axis.dotSide)!;
+  // Placement uses the shortest gap on each axis. Solder retains its
+  // dot-side reference for locating an individual joint.
+  const reference = outline ? nearestPerpendicular
+    : axes.find(axis => axis.axis !== nearest.axis && axis.dotSide)!;
   const selectedEdges = [nearest, reference];
   const pinDistance = (pin: typeof edgePins[number], edge: typeof nearest) => {
     const [px,,pz] = holePosition(def,pin.hole);

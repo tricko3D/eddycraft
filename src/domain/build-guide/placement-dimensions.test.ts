@@ -1,5 +1,9 @@
 import {describe,expect,it} from 'vitest';
 import {assemblyBoards,createDocument,holePosition} from '../document';
+import fullTarget from './fixtures/target-assembly.json';
+import {isProjectDocument} from '../document';
+import {deriveBuildSource} from './source';
+import {placementExtent} from '../placement-validation';
 import {placementDimensions} from './placement-dimensions';
 
 describe('placement dimensions',()=>{
@@ -27,7 +31,7 @@ describe('placement dimensions',()=>{
     expect(layout.axes.every(axis=>axis.pitches===undefined)).toBe(true);
   });
 
-  it('chooses the corner pin nearest the outline-selected edge and the dot-side edge',()=>{
+  it('chooses the corner pin nearest both outline-selected edges',()=>{
     const outline={left:-5,right:5,top:-21,bottom:1};
     const pins=[
       {hole:{column:7,row:10},padNumber:'1'},
@@ -44,7 +48,7 @@ describe('placement dimensions',()=>{
     ]);
   });
 
-  it('uses the nearer pin on a tied row while keeping the opposite dot-side arrow',()=>{
+  it('uses the nearer pin on a tied row and measures to that same side',()=>{
     const outline={left:-9,right:3,top:-22,bottom:1};
     const pins=[
       {hole:{column:6,row:1},padNumber:'19'},
@@ -55,8 +59,24 @@ describe('placement dimensions',()=>{
     expect(layout.padNumber).toBe('20');
     expect(layout.axes).toMatchObject([
       {axis:'z',from:[-8,0.08,-24],to:[-8,0.08,-18],mm:6,pitches:1},
-      {axis:'x',dotSide:true,from:[12,0.08,-18],to:[-8,0.08,-18],mm:20,pitches:9},
+      {axis:'x',dotSide:false,from:[-12,0.08,-18],to:[-8,0.08,-18],mm:4,pitches:1},
     ]);
+  });
+
+  it('measures U1 pin 20 to both nearby edges in the routed target',()=>{
+    const project: unknown = fullTarget;
+    if (!isProjectDocument(project)) throw new Error('Invalid routed target fixture');
+    const part = deriveBuildSource(project).components.find(item=>item.component?.reference==='U1');
+    if (!part?.board || !part.footprint) throw new Error('Missing U1 placement geometry');
+    const outline = placementExtent(part.board.definition,part.placement,part.footprint);
+    const pins = part.leads.map(lead=>({hole:lead.attachment.hole,padNumber:lead.padNumber}));
+    const layout = placementDimensions(part.board,outline,false,pins);
+    expect(layout.padNumber).toBe('20');
+    expect(layout.axes.map(axis=>axis.pitches).sort((a,b)=>a!-b!)).toEqual([7,9]);
+    const distances = layout.axes.map(axis=>axis.mm).sort((a,b)=>a-b);
+    expect(distances[0]).toBeCloseTo(24.6);
+    expect(distances[1]).toBeCloseTo(29.28);
+    expect(layout.axes.every(axis=>axis.to===layout.target)).toBe(true);
   });
 
   it('keeps the second measurement perpendicular and dot-facing after board rotation',()=>{

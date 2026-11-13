@@ -574,3 +574,7 @@ The component outline still selects the closest physical board edge. Both arrows
 ### M5 native feedback: pin tie-break and dimension contrast
 
 The U1 native screenshot showed pin 19 selected over the nearer pin on the same row. Tied pins now use the nearer perpendicular board edge for selection. The perpendicular arrow still measures from the dot-side edge. Dimension strokes, arrowheads and the target ring are black. The labels retain light text on a dark backing. The regression covers a nearer pin opposite the dot-side reference. The first Docker run caught a stale colour reference and a test geometry tie. Both were corrected. The configured Docker workflow passed on `370102cba8952f297776055580f900310c16b483` (run 43450257317). Native verification remains open.
+
+### M5 native feedback: use the nearer edge on both axes
+
+The screenshot confirmed that U1 pin 20 was selected, but the horizontal arrow still ran to the far dot-side edge. Placement now dimensions both axes to the nearby board edges. The existing board dot provides the separate orientation reference. Black strokes and solder-hole dimensions retain their existing behavior. The routed target regression checks pin 20 and both distances (24.6 mm and 29.28 mm). Docker verification is pending.
