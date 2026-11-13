@@ -46,7 +46,7 @@ export function PlacementDimensions({board,target,bottom,pinLabel,edgePins}: {
     rotation={[0,board.rotationQuarterTurns*Math.PI/2,0]}>
     {layout.target && <mesh position={tuple(layout.target)} rotation={[-Math.PI/2,0,0]} renderOrder={22} raycast={()=>null}>
       <ringGeometry args={[0.68,0.96,24]}/>
-      <meshBasicMaterial color={ink} side={2} depthTest={false} depthWrite={false}/>
+      <meshBasicMaterial color={lineInk} side={2} depthTest={false} depthWrite={false}/>
     </mesh>}
     {layout.target && label && <DimensionLabel label={label} position={add(layout.target,[0,0,4])}/>}
     {layout.axes.map(({axis,from,to,mm,gap,pitches})=>{

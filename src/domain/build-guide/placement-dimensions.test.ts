@@ -45,7 +45,7 @@ describe('placement dimensions',()=>{
   });
 
   it('uses the nearer pin on a tied row while keeping the opposite dot-side arrow',()=>{
-    const outline={left:-9,right:3,top:-21,bottom:1};
+    const outline={left:-9,right:3,top:-22,bottom:1};
     const pins=[
       {hole:{column:6,row:1},padNumber:'19'},
       {hole:{column:1,row:1},padNumber:'20'},
