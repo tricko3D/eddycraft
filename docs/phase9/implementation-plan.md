@@ -645,4 +645,4 @@ The inspector shows sequential substep rows with individual checkboxes and detai
 
 ### Native feedback: keep task completion visible
 
-Mark all as complete is available from any unfinished substep in the viewport footer and in a fixed action area below the scrollable checklist. It replaces Next on the final substep. Both buttons confirm only the selected task. Docker and native verification are pending.
+Mark all as complete is available from any unfinished substep in the viewport footer and in a fixed action area below the scrollable checklist. It replaces Next on the final substep. Both buttons confirm only the selected task. Full Docker verification passed for `25c8cbdf8c6e810bdf836cd6af14b359dcea08ee` (run 43521268230). Native check: select Flip to solder in the J3 wire task and verify both completion controls are visible, then use either control to confirm all rows for that task.
