@@ -646,3 +646,7 @@ The inspector shows sequential substep rows with individual checkboxes and detai
 ### Native feedback: keep task completion visible
 
 Mark all as complete is available from any unfinished substep in the viewport footer and in a fixed action area below the scrollable checklist. It replaces Next on the final substep. Both buttons confirm only the selected task. Full Docker verification passed for `25c8cbdf8c6e810bdf836cd6af14b359dcea08ee` (run 43521268230). Native check: select Flip to solder in the J3 wire task and verify both completion controls are visible, then use either control to confirm all rows for that task.
+
+### M7 native feedback: orbit performance
+
+The owner approved the native M7 behavior and reported slower orbiting in a populated guide. Static guide wire surfaces are batched by material finish and retain CAD geometry and warning colors. Transparent mode keeps individually sorted wires. Static solder barrels and fillets use instancing. Guide mode skips editor hit filtering and ray bounds while retaining viewport navigation controls. Docker verification is pending. Native orbit performance and the separate multi-board coverage check remain open.

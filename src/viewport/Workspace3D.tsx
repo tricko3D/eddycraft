@@ -462,9 +462,9 @@ function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, 
   }, [routingDocument,dimensionBoard,dimensionPart,dimensionRecord]);
   const dimensionTarget = demo?.kind==='solder' ? jointLead?.attachment.hole : outline;
   const bridgeCompleted = Boolean(bridgePreview && build?.completedBridges.has(bridgePreview.id));
-  const solderSites = build && visibility.solder
+  const solderSites = useMemo(()=>build && visibility.solder
     ? buildGuideSolderSites(routingDocument,build,visibility)
-    : [];
+    : [],[routingDocument,build,visibility]);
   const previewSolder=build && demo?.jointKey && frame?.solderAmount && visibility.solder &&
     !build.completedSolderJointIds.has(demo.jointKey)
     ? buildGuideSolderSites(routingDocument,{...build,completedSolderJointIds:new Set([demo.jointKey])},visibility) : [];
@@ -535,7 +535,7 @@ function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, 
       <CameraFaceObserver onFacingChange={onFacingChange}/>
       <FitAssemblyBoards/>
       <BoardProjectionBridge onProjector={onProjector}/>
-      <VisibleSceneRayBounds/>
+      {!build && <VisibleSceneRayBounds/>}
       <GizmoHelper alignment="bottom-right" margin={[68, 68]}>
         <group userData={{editorPickPriority:150}}>
           <GizmoViewport axisColors={CAD_AXIS_COLORS}
@@ -716,6 +716,7 @@ export function Workspace3D({ darkMode, visibility, displayStyle, projection,vie
           pencilActive?PENCIL_CURSOR:undefined}}
         events={state=>({...fiberEvents(state),
           filter:hits=>{
+            if (build) return hits;
             const visible=visibleCadIntersections(hits,preferWires,preferredWireId);
             lastCandidates.current=cadCandidates(visible,preferWires,preferredWireId);
             return visible;

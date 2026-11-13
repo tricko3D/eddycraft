@@ -1,10 +1,11 @@
 import {bridgeDemoFrame, bridgePadCenters, type BridgeMethod} from '../domain/build-guide/bridge-animation';
 import type {BoardHole, BoardInstance} from '../domain/document';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
 import { useFrame, useThree } from '@react-three/fiber';
 import {Html} from '@react-three/drei';
 import * as THREE from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import { useEditor } from '../app/store';
 import { axisFor, type ExtrusionDirection, type Vec3 } from '../domain/geometry';
 import {extrudeWire,headingOf} from '../wiring/engine/routing';
@@ -365,12 +366,47 @@ export function ContinuousWireBody({wire,primary,selected,selectedSegments,insul
 const GUIDE_WARNING_YELLOW='#f6cb46';
 const NO_SELECTED_SEGMENTS: readonly number[] = [];
 
-export function BuildGuideWires({project, build, displayStyle, showWires, showSolder}:{
+/** Static guide wires share two draw calls, one per surface finish. */
+function StaticBuildGuideWires({wires,colors,unconfirmedIds,displayStyle}:{
+  wires:readonly WirePath[]; colors:ReadonlyMap<string,string>;
+  unconfirmedIds:ReadonlySet<string>; displayStyle:AssemblyDisplayStyle;
+}) {
+  const batches=useMemo(()=>{
+    const surfaces:THREE.BufferGeometry[][]=[[],[]];
+    const yellow=new THREE.Color(GUIDE_WARNING_YELLOW);
+    for (const wire of wires) {
+      const parts=buildCleanWireTube(wire,{primary:colors.get(wire.id) ?? '#FE7439'});
+      for (const {geometry,metal} of parts) {
+        const tint=unconfirmedIds.has(wire.id);
+        if (tint) {
+          const colors=geometry.getAttribute('color');
+          for (let index=0;index<colors.count;index++) colors.setXYZ(index,yellow.r,yellow.g,yellow.b);
+        }
+        surfaces[Number(metal)].push(geometry);
+      }
+    }
+    return surfaces.map((parts,index)=>{
+      const geometry=parts.length ? mergeGeometries(parts) : null;
+      parts.forEach(part=>part.dispose());
+      return {geometry,metal:index===1};
+    });
+  },[wires,colors,unconfirmedIds]);
+  useEffect(()=>()=>batches.forEach(({geometry})=>geometry?.dispose()),[batches]);
+  return <>{batches.map(({geometry,metal},index)=>geometry && <mesh key={index} geometry={geometry} raycast={()=>null}>
+    {displayStyle==='shaded' ? <meshStandardMaterial vertexColors
+      roughness={metal?COPPER_ROUGHNESS:0.46} metalness={metal?COPPER_METALNESS:0.04} side={THREE.DoubleSide}/>
+      : <meshBasicMaterial vertexColors wireframe={displayStyle==='wireframe'} side={THREE.DoubleSide}/>}
+  </mesh>)}</>;
+}
+
+export const BuildGuideWires = memo(function BuildGuideWires({project, build, displayStyle, showWires, showSolder}:{
   project:ProjectDocument; build:BuildProjection; displayStyle:AssemblyDisplayStyle;
   showWires:boolean; showSolder:boolean;
 }) {
   const nets=electricalForProject(project).wireNets;
   const {installed,solderBridges}=useMemo(()=>buildGuideWireLayers(project,build),[project,build]);
+  const colors=useMemo(()=>new Map(installed.map(wire=>[wire.id,
+    nets[wire.id] ? projectNetColor(project,nets[wire.id]) : '#FE7439'])),[installed,nets,project]);
   return <group>
     {showSolder && solderBridges.map(wire=>{
       const tint=build.unconfirmed.bridgeIds.has(wire.id) ? GUIDE_WARNING_YELLOW : undefined;
@@ -390,10 +426,11 @@ export function BuildGuideWires({project, build, displayStyle, showWires, showSo
           displayStyle={bridge ? opaqueSolderStyle(displayStyle) : displayStyle} solderBridge={bridge} metal={span.exposed}/>;
       });
     })}
-    {showWires && installed.map(wire=>{
-      const net=nets[wire.id];
+    {showWires && displayStyle!=='transparent-edges' && <StaticBuildGuideWires wires={installed}
+      colors={colors} unconfirmedIds={build.unconfirmed.wireIds} displayStyle={displayStyle}/>}
+    {showWires && displayStyle==='transparent-edges' && installed.map(wire=>{
       return <ContinuousWireBody key={wire.id} wire={wire}
-        primary={net?projectNetColor(project,net):'#FE7439'} displayStyle={displayStyle}
+        primary={colors.get(wire.id) ?? '#FE7439'} displayStyle={displayStyle}
         tint={build.unconfirmed.wireIds.has(wire.id) ? GUIDE_WARNING_YELLOW : undefined}
         selected={false} selectedSegments={NO_SELECTED_SEGMENTS} selectedWhole={false}
         mismatch={false} traced={false} constructionPreview={false}/>;
@@ -401,7 +438,7 @@ export function BuildGuideWires({project, build, displayStyle, showWires, showSo
     {showWires && <SharedWireTwists wires={installed} displayStyle={displayStyle}
       showSite={anchor=>build.completedTwistJointIds.has(buildJointKey(anchor.boardId,anchor.hole,anchor.face))}/>}
   </group>;
-}
+});
 
 export interface WireInsertionPreview {
   source: ReturnType<typeof deriveBuildSource>['wires'];
@@ -492,9 +529,56 @@ export function BuildGuideBridge({preview,displayStyle,showSolder,showWires,
   </group>;
 }
 
+const StaticBuildGuideSolder = memo(function StaticBuildGuideSolder({sites,displayStyle,unconfirmedIds}:{
+  sites:ReturnType<typeof solderedBoardSites>; displayStyle:AssemblyDisplayStyle; unconfirmedIds?:ReadonlySet<string>;
+}) {
+  const barrels=useRef<THREE.InstancedMesh>(null);
+  const fillets=useRef<THREE.InstancedMesh>(null);
+  useLayoutEffect(()=>{
+    if (!barrels.current || !fillets.current) return;
+    const transform=new THREE.Matrix4();
+    const barrelColor=new THREE.Color('#C9CDD4'), filletColor=new THREE.Color('#CBCFD6');
+    const warning=new THREE.Color(GUIDE_WARNING_YELLOW);
+    sites.forEach(({board,hole},index)=>{
+      const [x,,z]=boardHoleWorld(board,hole);
+      const def=board.definition;
+      const solderRadius=Math.min(def.padOuterRadiusMm*0.83,def.holeRadiusMm+0.3);
+      const barrelRadius=def.holeRadiusMm*0.96;
+      const unconfirmed=unconfirmedIds?.has(buildJointKey(board.id,hole,'bottom'));
+      transform.makeScale(barrelRadius,def.thicknessMm+0.20,barrelRadius);
+      transform.setPosition(x,-def.thicknessMm/2,z);
+      barrels.current!.setMatrixAt(index,transform);
+      barrels.current!.setColorAt(index,unconfirmed ? warning : barrelColor);
+      transform.makeScale(solderRadius,0.145,solderRadius);
+      transform.setPosition(x,-def.thicknessMm-0.09,z);
+      fillets.current!.setMatrixAt(index,transform);
+      fillets.current!.setColorAt(index,unconfirmed ? warning : filletColor);
+    });
+    for (const mesh of [barrels.current,fillets.current]) {
+      mesh.instanceMatrix.needsUpdate=true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate=true;
+      mesh.computeBoundingSphere();
+    }
+  },[sites,unconfirmedIds]);
+  return <>
+    <instancedMesh ref={barrels} args={[undefined,undefined,sites.length]} raycast={()=>null}>
+      <cylinderGeometry args={[1,1,1,24]}/>
+      <WireSurfaceMaterial displayStyle={displayStyle} color="#ffffff" metal/>
+    </instancedMesh>
+    <instancedMesh ref={fillets} args={[undefined,undefined,sites.length]} raycast={()=>null}>
+      <sphereGeometry args={[1,24,12]}/>
+      <WireSurfaceMaterial displayStyle={displayStyle} color="#ffffff" metal/>
+    </instancedMesh>
+  </>;
+});
+
 export function BuildGuideSolder({sites,displayStyle,amount,unconfirmedIds}:{
   sites:ReturnType<typeof solderedBoardSites>; displayStyle:AssemblyDisplayStyle; amount?:number; unconfirmedIds?:ReadonlySet<string>;
 }) {
+  if (!sites.length) return null;
+  if (amount===undefined && displayStyle!=='transparent-edges') {
+    return <StaticBuildGuideSolder sites={sites} displayStyle={displayStyle} unconfirmedIds={unconfirmedIds}/>;
+  }
   return <SolderedTerminations occupied={sites} displayStyle={displayStyle} amount={amount} unconfirmedIds={unconfirmedIds} bottomOnly/>;
 }
 
