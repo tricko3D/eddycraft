@@ -53,5 +53,5 @@ export function projectBuild(plan: BuildPlan, session: BuildSession, previewOper
     if (!confirmedJoints.has(key)) unconfirmed.solderJointIds.add(key);
   }
   return {unconfirmed,installedComponentIds, installedWireIds, completedBridges, completedTwistJointIds, completedSolderJointIds,
-    preview: plan.operations[previewIndex]};
+    preview: previewIndex>=0 ? plan.operations[previewIndex] : undefined};
 }
