@@ -5,27 +5,24 @@ import {deriveBuildSource} from './source';
 import {findBuildAccess} from './access';
 
 describe('Build Guide access findings', () => {
-  it('focuses an interior crossing between wire paths', () => {
+  it('skips a routine shared pad between the saved bridge and wire', () => {
     const project: unknown = structuredClone(target);
     if (!isProjectDocument(project)) throw new Error('Invalid target fixture');
-    const [, a, b] = project.wires;
-    project.wires = [
-      {...a, points: [[-2,-2,0],[2,-2,0]]},
-      {...b, points: [[0,-2.6,-2],[0,-2.6,2]]},
-    ];
-    const finding = findBuildAccess(deriveBuildSource(project), []).find(item => item.kind === 'wire-crossing');
-    expect(finding?.wireIds).toEqual([a.id,b.id]);
-    expect(finding?.focus).toEqual([0,-2.3,0]);
+    project.wires = project.wires.slice(0, 2);
+    expect(findBuildAccess(deriveBuildSource(project))).toEqual([]);
   });
 
-  it('names the saved bridge and routed wire at their exact shared hole', () => {
-    const project: unknown = target;
+  it('reports a route crossing underneath a real underside terminal', () => {
+    const project: unknown = structuredClone(target);
     if (!isProjectDocument(project)) throw new Error('Invalid target fixture');
-    const source = deriveBuildSource(project);
-    const [bridge, wire] = source.wires;
-    const finding = findBuildAccess(source, []).find(item => item.kind === 'shared-hole');
-    expect(finding?.wireIds).toEqual([bridge.wire.id, wire.wire.id]);
-    expect(finding?.message).toContain(wire.label);
-    expect(finding?.focus).toEqual([wire.start.pointMm![0], -project.board.thicknessMm, wire.start.pointMm![2]]);
+    const [, wire, obstacle] = project.wires;
+    const [x, y, z] = wire.points[1];
+    project.wires = [wire, {...obstacle, points: [[x-2,y-1,z],[x+2,y-1,z]]}];
+    const findings = findBuildAccess(deriveBuildSource(project));
+    expect(findings).toHaveLength(1);
+    expect(findings[0].wireIds).toEqual([wire.id, obstacle.id]);
+    expect(findings[0].focus).toEqual([x,y-1,z]);
+    project.wires = [wire, {...obstacle, points: [[x-2,y-1,z+2],[x+2,y-1,z+2]]}];
+    expect(findBuildAccess(deriveBuildSource(project))).toEqual([]);
   });
 });

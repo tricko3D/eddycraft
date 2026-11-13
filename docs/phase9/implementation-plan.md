@@ -532,3 +532,7 @@ The development guide begins with a limitations acknowledgement that preserves s
 Native check on `target.protobo`: open Build Guide, verify Continue unlocks after acknowledgement, then watch and replay the marker. Orbit and switch the viewed face, then advance to access review and assembly to check the dot remains attached to the same component-side corner. Physical board-flip animation is a later milestone. The configured Docker workflow passed on `8bcef15ce83ae770e1075f5a780364a28cd94159` (run 43424585766). Native checks remain open.
 
 The owner clarified that bridge selection belongs at each bridge demonstration. Access review has no global method selector. The development assembly navigation asks at the specific bridge step and replans only that bridge when a method is chosen. A thin-wire choice takes the builder to that bridge's cut step. Choices are transient at this milestone.
+
+### M4 native feedback: bare board and assembly-specific review
+
+The owner confirmed the reference dot animation and requested bare boards while marking. Access review now omits routine shared pads, CAD clearance and collision reports, and generic crossing notices. Its initial assembly-specific check locates a routed wire crossing directly below the insertion path of an underside terminal. The viewport focuses from the solder side and highlights the relevant wire paths. Bridge choice testing is deferred by the owner. The second example screenshot of the intended dubious case is pending. Docker verification and native acceptance of these revisions are pending.

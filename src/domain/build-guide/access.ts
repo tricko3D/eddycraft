@@ -1,78 +1,49 @@
 import {add, scaled, subtract, dot, type Vec3} from '../geometry';
-import {boardHoleWorld} from '../geometry/board-frames';
-import {validateComponentGeometry, type ComponentObstacle} from '../../wiring/engine/collisions';
 import type {deriveBuildSource} from './source';
 
 export interface BuildAccessFinding {
   id: string;
-  kind: 'component-clearance' | 'shared-hole' | 'wire-crossing';
   wireIds: readonly string[];
-  componentIds: readonly string[];
   focus: Vec3;
   message: string;
 }
 
-export function findBuildAccess(source: ReturnType<typeof deriveBuildSource>,
-  obstacles: readonly ComponentObstacle[],
-): BuildAccessFinding[] {
+/** Look for a routed wire in the straight insertion path of another wire's
+ * underside terminal. Ignore finished-design overlaps and shared contacts:
+ * those are handled by CAD and the joint planner respectively. */
+export function findBuildAccess(source: ReturnType<typeof deriveBuildSource>): BuildAccessFinding[] {
   const findings: BuildAccessFinding[] = [];
-  const seen = new Set<string>();
-  const componentLabels = new Map(source.components.map(({placement, component}) =>
-    [placement.componentId, component?.reference ?? placement.componentId]));
-  const wireLabels = new Map(source.wires.map(({wire, label}) => [wire.id, label]));
-  for (const {wire, label} of source.wires) {
-    for (const {componentId, index} of validateComponentGeometry(wire, obstacles)) {
-      if (!componentId) continue;
-      const id = JSON.stringify(['component-clearance', wire.id, componentId]);
-      if (seen.has(id)) continue;
-      seen.add(id);
-      findings.push({id, kind: 'component-clearance', wireIds: [wire.id], componentIds: [componentId],
-        focus: scaled(add(wire.points[index], wire.points[index + 1]), 0.5),
-        message: `${label} passes close to ${componentLabels.get(componentId) ?? componentId}. Check insertion clearance before committing to the build order.`});
+  const routes = source.wires.filter(item => item.supportsBottomWiring && !item.wire.solderBridgeStart);
+  for (const target of routes) {
+    for (const [end, terminal] of [['start', target.start], ['end', target.end]] as const) {
+      if (!terminal?.located) continue;
+      const tip = end === 'start' ? target.wire.points[0] : target.wire.points.at(-1)!;
+      const elbow = end === 'start' ? target.wire.points[1] : target.wire.points.at(-2)!;
+      if (Math.hypot(tip[0] - elbow[0], tip[2] - elbow[2]) > 1e-5 || tip[1] <= elbow[1]) continue;
+      for (const obstacle of routes) {
+        if (target === obstacle || obstacle.start.holeKey === terminal.holeKey ||
+            obstacle.end?.holeKey === terminal.holeKey) continue;
+        const radius = (target.wire.diameterMm + obstacle.wire.diameterMm) / 2;
+        for (let i = 1; i < obstacle.wire.points.length; i++) {
+          const from = obstacle.wire.points[i - 1], to = obstacle.wire.points[i];
+          if (Math.abs(from[1] - to[1]) > 1e-5 || from[1] >= elbow[1] - radius) continue;
+          const segment = subtract(to, from);
+          const lengthSquared = dot(segment, segment);
+          if (!lengthSquared) continue;
+          const offset = dot(subtract(elbow, from), segment) / lengthSquared;
+          if (offset <= 0 || offset >= 1) continue;
+          const focus = add(from, scaled(segment, offset));
+          if (Math.hypot(focus[0] - tip[0], focus[2] - tip[2]) >= radius) continue;
+          findings.push({
+            id: JSON.stringify(['insertion-path', target.wire.id, end, obstacle.wire.id]),
+            wireIds: [target.wire.id, obstacle.wire.id],
+            focus,
+            message: `Install ${target.label} before ${obstacle.label} if inserting straight into ${terminal.label}. The second wire crosses beneath that terminal’s approach.`,
+          });
+          break;
+        }
+      }
     }
-  }
-
-  const boards = new Map(source.boards.map(board => [board.id, board]));
-  for (const [id, contacts] of source.contactsByHole) {
-    const wireIds = [...new Set(contacts.flatMap(contact => contact.kind === 'pin' ? [] : [contact.wireId]))];
-    const componentIds = [...new Set(contacts.flatMap(contact => contact.kind === 'pin' ? [contact.componentId] : []))];
-    if (wireIds.length === 0 || wireIds.length + componentIds.length < 2) continue;
-    const {boardId, hole} = contacts[0];
-    const board = boards.get(boardId);
-    if (!board) continue;
-    const [x, , z] = boardHoleWorld(board, hole);
-    const names = [...wireIds.map(wire => wireLabels.get(wire)), ...componentIds.map(id => componentLabels.get(id))];
-    findings.push({id, kind: 'shared-hole', wireIds, componentIds,
-      focus: [x, -board.definition.thicknessMm, z],
-      message: `${names.join(', ')} share hole ${hole.column + 1}, ${hole.row + 1} on ${board.name}. Check that the contacts fit and can be soldered together.`});
-  }
-  const routed = source.wires.filter(item => !item.wire.solderBridgeStart);
-  for (let i = 0; i < routed.length; i++) for (let n = i + 1; n < routed.length; n++) {
-    const first = routed[i], second = routed[n];
-    const {wire: a} = first, {wire: b} = second;
-    let bestDistance = (a.diameterMm + b.diameterMm) / 2 + 0.08;
-    let focus: Vec3 | undefined;
-    // Interior crossings only. Shared endpoints have their own review.
-    for (let j = 1; j < a.points.length; j++) for (let k = 1; k < b.points.length; k++) {
-      const from = a.points[j - 1], other = b.points[k - 1];
-      const u = subtract(a.points[j], from), v = subtract(b.points[k], other);
-      const uu = dot(u, u), vv = dot(v, v), uv = dot(u, v);
-      const determinant = uu * vv - uv * uv;
-      if (determinant <= 1e-10) continue;
-      const separation = subtract(from, other);
-      const du = dot(u, separation), dv = dot(v, separation);
-      const t = (uv * dv - vv * du) / determinant;
-      const q = (uu * dv - uv * du) / determinant;
-      if (t <= 1e-5 || t >= 1 - 1e-5 || q <= 1e-5 || q >= 1 - 1e-5) continue;
-      const pa = add(from, scaled(u, t)), pb = add(other, scaled(v, q));
-      const distance = Math.hypot(...subtract(pa, pb));
-      if (distance >= bestDistance) continue;
-      bestDistance = distance;
-      focus = scaled(add(pa, pb), 0.5);
-    }
-    if (focus) findings.push({id: JSON.stringify(['wire-crossing', a.id, b.id]), kind: 'wire-crossing',
-      wireIds: [a.id, b.id], componentIds: [], focus,
-      message: `${first.label} crosses close to ${second.label}. Can both wires be inserted without disturbing the other route?`});
   }
   return findings;
 }
