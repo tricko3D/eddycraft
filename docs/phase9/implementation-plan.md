@@ -633,4 +633,4 @@ Place wire stays reachable from preparation before its dependencies are complete
 
 ### Native feedback: task checklist and cumulative assembly
 
-The final substep confirms the task and advances. Navigation and playback remain available out of sequence, with prerequisite guidance retained. Both panels show completion and attention. Scene projection applies each confirmed operation independently and carries earlier completed geometry through the assembly views. Docker and native verification are pending.
+The final substep confirms the task and advances. Navigation and playback remain available out of sequence, with prerequisite guidance retained. Both panels show completion and attention. Scene projection applies each confirmed operation independently and carries earlier completed geometry through the assembly views. Full Docker verification passed on `96f7eff9efff22b54e7bddd384fbb75ca2f9209c` (run 43509195352). Native check in target.protobo: mark a bridge complete before its recommended tasks, verify the left and right checkmarks and retained solder, then revisit a component or wire and verify completion accumulates without blocking previews.
