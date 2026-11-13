@@ -1,3 +1,4 @@
+import {BoardReferenceMark} from './BoardReferenceMark';
 import {useEffect,useMemo} from 'react';
 import {Billboard} from '@react-three/drei';
 import * as THREE from 'three';
@@ -141,7 +142,7 @@ function inSameGroup(boards:BoardInstance[],a:string,b:string):boolean {
 }
 
 /** Every board exposes its drilled grid and physical identity. */
-export function BoardsScene({displayStyle,showCopper=true,showHoles=true,readOnly=false}:{displayStyle:AssemblyDisplayStyle;showCopper?:boolean;showHoles?:boolean;readOnly?:boolean}) {
+export function BoardsScene({displayStyle,showCopper=true,showHoles=true,readOnly=false,referenceMark,referenceReplay=0}:{displayStyle:AssemblyDisplayStyle;showCopper?:boolean;showHoles?:boolean;readOnly?:boolean;referenceMark?:'animate'|'fixed';referenceReplay?:number}) {
   const document=useEditor(s=>s.document);
   const selected=useEditor(s=>s.selectedBoardId);
   const boardSelectionActive=useEditor(s=>s.boardSelectionActive);
@@ -169,6 +170,7 @@ export function BoardsScene({displayStyle,showCopper=true,showHoles=true,readOnl
         rotation={[0,instance.rotationQuarterTurns*Math.PI/2,0]}>
         <Board definition={instance.definition} boardId={instance.id} displayStyle={displayStyle} showCopper={showCopper} showHoles={showHoles}
           readOnly={readOnly} interactive={!readOnly&&editSession?.kind!=='board-join'}/>
+        {referenceMark && <BoardReferenceMark key={referenceMark==='animate'?referenceReplay:'fixed'} board={instance} animate={referenceMark==='animate'}/>}
         {!readOnly&&boardSelectionActive&&selected===instance.id&&<lineSegments
           position={[0,-instance.definition.thicknessMm/2,0]} raycast={()=>null}>
           <edgesGeometry args={[new THREE.BoxGeometry(width,

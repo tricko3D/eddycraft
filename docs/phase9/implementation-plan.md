@@ -511,7 +511,7 @@ The audit follow-up passed all seven checks on `protobo-p9-docker` for `f4773634
 
 The owner confirmed all M3 native checks with the empty, partial and complete preview states. The temporary state selector has been removed. The Build Guide workspace tab uses the same Canvas, native camera controls and visibility controls as 3D Circuit. The existing browser and inspector regions host the guide content. The first tab increment is development-only while the terms and reference/access review are being implemented.
 
-Pending: owner wording for the disclaimer and the component-side forward corner for the reference dot. Continue with terms acceptance, per-board marks, access findings and central substep navigation before the M4 native gate.
+The owner later approved a limitations acknowledgement and the far corner in the initial component-side view. Continue with terms acceptance, per-board marks, access findings and central substep navigation before the M4 native gate.
 
 The initial increment also adds pure wizard stage and substep navigation in `src/domain/build-guide/navigation.ts` with focused tests. The first tab build failed on an unclosed JSX expression (run 43420548086). The follow-up closes it and connects task/substep navigation to the actual plan. This is an intermediate development preview before terms and review are connected. The corrected tab and navigation passed as part of run 43421254269.
 
@@ -523,4 +523,12 @@ A pure access-review adapter now identifies named component-clearance findings a
 
 The development Build Guide opens a read-only design review. Its inspector names component-clearance, shared-hole and close-crossing findings. The existing viewport can focus an individual finding and overlay its wire paths and component bounds without recolouring the saved materials. A bridge-method selection applies to the development assembly preview. The assembly preview starts empty and substep navigation still does not record completion.
 
-Pending: disclaimer wording and reference-dot corner, the gated terms/reference flow, individual bridge overrides and confirmed access decisions, and the full native M4 gate. Full `npm run verify:local` passed on `protobo-p9-docker` for `3d4d277c462b5d623c8d037cb5cd129412e7dade` (run 43423590877), including 535 Vitest tests. An interim duplicate obstacle import was corrected before this pass. Native acceptance of the full wizard remains pending.
+The gated terms/reference flow is described in the next increment. Confirmed access decisions and full native M4 acceptance remain open. Full `npm run verify:local` passed on `protobo-p9-docker` for `3d4d277c462b5d623c8d037cb5cd129412e7dade` (run 43423590877), including 535 Vitest tests. An interim duplicate obstacle import was corrected before this pass. Native acceptance of the full wizard remains pending.
+
+### M4 progress: acknowledgement and board orientation
+
+The development guide begins with a limitations acknowledgement that preserves statutory rights. Continue requires acknowledgement. The next stage resets to the initial component-side isometric view and animates a marker at each board's far corner. The flat dot is board-local and stays visible in access review and assembly. Replay only restarts the mark animation. Reference placement and animation frame tests cover all board rotations and the final dot state.
+
+Native check on `target.protobo`: open Build Guide, verify Continue unlocks after acknowledgement, then watch and replay the marker. Orbit and switch the viewed face, then advance to access review and assembly to check the dot remains attached to the same component-side corner. Physical board-flip animation is a later milestone. This increment awaits Docker verification.
+
+The owner clarified that bridge selection belongs at each bridge demonstration. Access review has no global method selector. The development assembly navigation asks at the specific bridge step and replans only that bridge when a method is chosen. A thin-wire choice takes the builder to that bridge's cut step. Choices are transient at this milestone.

@@ -1,3 +1,4 @@
+import {nextBuildGuideStage, type BuildGuideStage} from '../domain/build-guide/navigation';
 import {findBuildAccess, type BuildAccessFinding} from '../domain/build-guide/access';
 import {buildGuideReview} from '../viewport/build-guide-scene';
 import {moveBuildGuideSubstep} from '../domain/build-guide/navigation';
@@ -1647,30 +1648,45 @@ export function App() {
   const project = useEditor((state) => state.document);
   const guideOpen = activeTab === 'build-guide';
   const show3D = activeTab !== 'schematic';
-  const [guideBridgeMethod, setGuideBridgeMethod] = useState<'solder-only' | 'thin-wire' | ''>('');
+  const [referenceReplay, setReferenceReplay] = useState(0);
+  const [guideBridgeMethods, setGuideBridgeMethods] = useState<ReadonlyMap<string, 'solder-only' | 'thin-wire'>>(new Map());
   const guidePlan = useMemo(() => {
     if (!guideOpen) return undefined;
     const bridgeMethods = new Map<string, 'solder-only' | 'thin-wire'>();
-    if (guideBridgeMethod) for (const wire of project.wires) {
-      if (wire.solderBridgeStart) bridgeMethods.set(wire.id, guideBridgeMethod);
+    for (const wire of project.wires) {
+      if (wire.solderBridgeStart) bridgeMethods.set(wire.id, guideBridgeMethods.get(wire.id) ?? 'solder-only');
     }
     return planBuild(project, {bridgeMethods});
-  }, [guideOpen, project, guideBridgeMethod]);
+  }, [guideOpen, project, guideBridgeMethods]);
   const [guideStep, setGuideStep] = useState(0);
+  const [bridgeTaskFocus, setBridgeTaskFocus] = useState<string | null>(null);
+  useEffect(() => {
+    if (!bridgeTaskFocus || !guidePlan) return;
+    const index = guidePlan.operations.findIndex(operation =>
+      operation.taskId === bridgeTaskFocus && (operation.kind === 'cut' || operation.kind === 'make-bridge'));
+    if (index >= 0) setGuideStep(index);
+    setBridgeTaskFocus(null);
+  }, [bridgeTaskFocus, guidePlan]);
   const guideOperation = guidePlan?.operations[guideStep];
-  const [guideReviewOpen, setGuideReviewOpen] = useState(true);
+  const guideBridgeId = guideOperation?.wireIds?.[0];
+  const showBridgeChoice = guideBridgeId && guideOperation && (guideOperation.kind === 'make-bridge' ||
+    guideOperation.kind === 'cut' && guideBridgeMethods.has(guideBridgeId));
+  const [guideStage, setGuideStage] = useState<BuildGuideStage>('terms');
+  const [guideTermsAccepted, setGuideTermsAccepted] = useState(false);
+  const guideReviewOpen = guideStage === 'reference' || guideStage === 'access';
+  const advanceGuide = () => setGuideStage(stage => nextBuildGuideStage(stage, guideTermsAccepted));
   const [findingId, setFindingId] = useState<string | null>(null);
   const buildPreview = useMemo(() => guidePlan
     ? guideReviewOpen ? buildGuideReview(guidePlan.source)
       : projectBuild(guidePlan, {completedOperationIds: []}, guideOperation?.id)
     : undefined, [guidePlan, guideOperation, guideReviewOpen]);
-  useEffect(() => {setGuideStep(0); setFindingId(null); setGuideReviewOpen(true); setGuideBridgeMethod('');}, [project]);
+  useEffect(() => {setGuideStep(0); setFindingId(null); setGuideStage('terms'); setGuideTermsAccepted(false); setGuideBridgeMethods(new Map()); setBridgeTaskFocus(null);}, [project]);
   const kicad = project.kicad;
   const modelRecords=useModelAssets(state=>state.records);
   const guideFindings = useMemo(() => {
-    if (!guidePlan || !guideReviewOpen) return [];
+    if (!guidePlan || guideStage !== 'access') return [];
     return findBuildAccess(guidePlan.source, componentObstacles(project, modelRecords));
-  }, [guidePlan, guideReviewOpen, project, modelRecords]);
+  }, [guidePlan, guideStage, project, modelRecords]);
   const findingIndex = guideFindings.findIndex(finding => finding.id === findingId);
   const guideFinding = guideFindings[findingIndex];
   const inspectFinding = (finding: BuildAccessFinding) => {
@@ -2568,12 +2584,13 @@ export function App() {
   useEffect(() => {
     function onKeyboard(event: KeyboardEvent) {
       if(guidePlan){
-        if (!guideReviewOpen && (event.key==='ArrowLeft'||event.key==='ArrowRight') &&
+        if (guideStage==='assembly' && (event.key==='ArrowLeft'||event.key==='ArrowRight') &&
             !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
             !(event.target instanceof HTMLElement &&
               event.target.closest('input,select,textarea,[contenteditable],button,[role="combobox"],[role="listbox"]'))) {
           event.preventDefault();
           const direction = event.key==='ArrowLeft' ? -1 : 1;
+          if(direction===1 && showBridgeChoice && guideBridgeId && !guideBridgeMethods.has(guideBridgeId))return;
           setGuideStep(index=>moveBuildGuideSubstep(index,direction,guidePlan.operations.length));
         }
         return;
@@ -2730,7 +2747,7 @@ export function App() {
     repairDialogOpen, appLogOpen, boardLibraryOpen, placeAllOpen, componentMenu, contextMenu,
     pendingUnplaceId,pendingBulkUnplaceIds,requestUnplace,requestBulkUnplace,
     startupOpen,saveMergeReview,sourceReview,discardDialogOpen,requestDiscardEditSession,
-    performContextualW,guidePlan,guideReviewOpen]);
+    performContextualW,guidePlan,guideStage,showBridgeChoice,guideBridgeId,guideBridgeMethods]);
 
   const browserStyle = useMemo(() => ({ width: browserWidth }), [browserWidth]);
   const inspectorStyle = useMemo(() => ({ width: inspectorWidth }), [inspectorWidth]);
@@ -2762,7 +2779,7 @@ export function App() {
           <>
             <div className="browser-column" style={browserStyle}>
               {guideOpen ? <section aria-label="Build Guide tasks"><h2>Build Guide</h2>
-                {!guideReviewOpen && guidePlan?.tasks.map(task=>{
+                {guideStage==='assembly' && guidePlan?.tasks.map(task=>{
                   const index=guidePlan.operations.findIndex(operation=>operation.taskId===task.id);
                   return <button key={task.id} type="button" disabled={index<0}
                     aria-current={guideOperation?.taskId===task.id?'step':undefined}
@@ -2877,7 +2894,9 @@ export function App() {
             <div className="assembly-viewport-layer"
               style={{visibility:show3D?'visible':'hidden',
                 pointerEvents:show3D?'auto':'none'}}>
-              <Workspace3D build={buildPreview} buildFinding={guideFinding} darkMode={isDarkTheme} visibility={assemblyView.visibility}
+              <Workspace3D build={buildPreview} buildFinding={guideFinding}
+                referenceReplay={referenceReplay} referenceMark={guideOpen && guideStage!=='terms'
+                  ? guideStage==='reference'?'animate':'fixed' : undefined} darkMode={isDarkTheme} visibility={assemblyView.visibility}
                 displayStyle={assemblyView.style} projection={assemblyView.projection}
                 viewSide={cameraViewSide} onFacingSideChange={setCameraFacingSide}
                 cameraCommand={cameraCommand}
@@ -2975,7 +2994,28 @@ export function App() {
               <button title="Dismiss message" onClick={() => setNotice(null)}><X size={14} /></button>
             </div>}
           </div>
-          {guideOpen && guideReviewOpen && <div role="group" aria-label="Assembly access review"
+          {guideOpen && guideStage==='terms' && <section aria-label="Build Guide acknowledgement">
+            <h2>Before you build</h2>
+            <p>Protobo shows the intended assembly and flags potential clearance issues. Check that your
+              actual parts fit, that you can reach the solder joints, and that the finished circuit is wired
+              correctly before applying power.</p>
+            <p>This acknowledgement does not affect your statutory rights.</p>
+            <label><input type="checkbox" checked={guideTermsAccepted}
+              onChange={event=>setGuideTermsAccepted(event.target.checked)}/> I understand</label>
+            <button type="button" disabled={!guideTermsAccepted} onClick={()=>{
+              setCameraViewSide('component');
+              setCameraCommand(previous=>({preset:'isometric', revision:previous.revision+1}));
+              advanceGuide();
+            }}>Continue</button>
+          </section>}
+          {guideOpen && guideStage==='reference' && <section aria-label="Mark the component side">
+            <h2>Mark the component side</h2>
+            <p>Use a permanent marker to copy the dot shown on each board. Start with the dotted face up
+              and the dot at the far corner to match the guide’s orientation.</p>
+            <button type="button" onClick={()=>setReferenceReplay(value=>value+1)}>Replay</button>
+            <button type="button" onClick={advanceGuide}>Continue</button>
+          </section>}
+          {guideOpen && guideStage==='access' && <div role="group" aria-label="Assembly access review"
             className="document-camera-controls">
             <button type="button" disabled={findingIndex<=0} aria-label="Previous finding"
               onClick={()=>inspectFinding(guideFindings[findingIndex-1])}>←</button>
@@ -2983,17 +3023,26 @@ export function App() {
               guideFindings.length ? `${guideFindings.length} access findings` : 'No access findings detected'}</span>
             <button type="button" disabled={findingIndex+1>=guideFindings.length} aria-label="Next finding"
               onClick={()=>inspectFinding(guideFindings[findingIndex+1])}>→</button>
-            <button type="button" disabled={project.wires.some(wire=>wire.solderBridgeStart) && !guideBridgeMethod}
-              onClick={()=>{setFindingId(null);setGuideReviewOpen(false);}}>Preview assembly steps</button>
+            <button type="button" onClick={()=>{setFindingId(null);advanceGuide();}}>Preview assembly steps</button>
           </div>}
-          {guideOpen && !guideReviewOpen && guidePlan && <div role="group" aria-label="Build Guide substeps"
+          {guideOpen && guideStage==='assembly' && guidePlan && <div role="group" aria-label="Build Guide substeps"
             className="document-camera-controls">
             <button type="button" disabled={guideStep===0} aria-label="Previous substep"
               onClick={()=>setGuideStep(index=>moveBuildGuideSubstep(index,-1,guidePlan.operations.length))}>←</button>
-            <button type="button" onClick={()=>setGuideReviewOpen(true)}>Back to access review</button>
+            <button type="button" onClick={()=>setGuideStage('access')}>Back to access review</button>
             <span>{guideOperation ? `${guideStep+1} / ${guidePlan.operations.length} · ${guideOperation.kind.replaceAll('-', ' ')}`
               : 'No available assembly substeps'}</span>
-            <button type="button" disabled={guideStep+1>=guidePlan.operations.length} aria-label="Next substep"
+            {showBridgeChoice && guideBridgeId && guideOperation && <CadSelect ariaLabel="Method for this bridge"
+              value={guideBridgeMethods.get(guideBridgeId) ?? ''}
+              options={[{value:'',label:'Choose bridge method'},{value:'solder-only',label:'Solder only'},
+                {value:'thin-wire',label:'Thin stripped wire'}]}
+              onChange={method=>{
+                if(method!=='solder-only' && method!=='thin-wire')return;
+                setBridgeTaskFocus(guideOperation.taskId);
+                setGuideBridgeMethods(previous=>new Map(previous).set(guideBridgeId,method));
+              }}/>}
+            <button type="button" disabled={Boolean(showBridgeChoice && guideBridgeId && !guideBridgeMethods.has(guideBridgeId)) ||
+              guideStep+1>=guidePlan.operations.length} aria-label="Next substep"
               onClick={()=>setGuideStep(index=>moveBuildGuideSubstep(index,1,guidePlan.operations.length))}>→</button>
           </div>}
         </section>
@@ -3002,17 +3051,9 @@ export function App() {
             <ResizeGrip direction="right" onResize={setInspectorWidth} />
             <div className="inspector-column" style={inspectorStyle}>
               {guideOpen ? <section aria-label="Build Guide details">
-                {guideReviewOpen && <><h2>Assembly access</h2>
+                {guideStage==='access' && <><h2>Assembly access</h2>
                   <p>{guideFinding?.message ?? 'Use the arrows under the viewport to inspect findings.'}</p>
                   {guideFinding && <button type="button" onClick={()=>inspectFinding(guideFinding)}>Focus finding</button>}
-                  {project.wires.some(wire=>wire.solderBridgeStart) && <CadSelect
-                    ariaLabel="Bridge method for this preview" value={guideBridgeMethod}
-                    options={[{value:'',label:'Choose a bridge method'},{value:'solder-only',label:'Solder only'},
-                      {value:'thin-wire',label:'Thin stripped wire'}]}
-                    onChange={value=>{
-                      if(value===''||value==='solder-only'||value==='thin-wire')setGuideBridgeMethod(value);
-                    }}/>}
-                
                 </>}
               </section> : managerTab==='circuit'?<Inspector
                 onCollapse={()=>setInspectorOpen(false)}

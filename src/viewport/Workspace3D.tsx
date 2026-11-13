@@ -1,3 +1,4 @@
+import {INITIAL_CAD_CAMERA} from '../domain/build-guide/reference-mark';
 import type {BuildAccessFinding} from '../domain/build-guide/access';
 import {BuildAccessOverlay} from './BuildAccessOverlay';
 import {buildGuideSolderSites, type BuildProjection} from './build-guide-scene';
@@ -56,6 +57,8 @@ interface Workspace3DProps {
   routePreview?: readonly PhysicalWire[];
   build?: BuildProjection;
   buildFinding?: BuildAccessFinding;
+  referenceReplay?: number;
+  referenceMark?: 'animate' | 'fixed';
   visibility: AssemblyVisibility;
   displayStyle: AssemblyDisplayStyle;
   projection:CameraProjection;
@@ -70,7 +73,7 @@ interface Workspace3DProps {
 const CAMERA_DISTANCE = 105;
 
 const CAMERA_POSITIONS: Record<ViewPreset, readonly [number, number, number]> = {
-  isometric: [62, 75, 74],
+  isometric: INITIAL_CAD_CAMERA,
   top: [0.01, CAMERA_DISTANCE, 0],
   bottom: [0.01, -CAMERA_DISTANCE, 0],
   front: [0, 12, CAMERA_DISTANCE],
@@ -343,7 +346,7 @@ function CameraFaceObserver({onFacingChange}:{
 }
 
 function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, navigationInput, viewSide,
-  onViewportReady, viewportEpoch, onComponentMenu, onProjector,zoomLocked,routePreview,build,buildFinding,onFacingChange }:
+  onViewportReady, viewportEpoch, onComponentMenu, onProjector,zoomLocked,routePreview,build,buildFinding,referenceMark,referenceReplay,onFacingChange }:
   Omit<Workspace3DProps,'onFacingSideChange'> & {
     onViewportReady:()=>void;viewportEpoch:string;zoomLocked:boolean;
     onFacingChange:(side:CameraViewSide)=>void}) {
@@ -361,7 +364,7 @@ function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, 
       <directionalLight position={[-25, 18, -15]} intensity={0.8} />
       {visibility.grid && <gridHelper args={[250, 100, palette.gridMajor, palette.gridMinor]}
         position={[0,cameraGridY(viewSide),0]} />}
-      {visibility.board && <BoardsScene displayStyle={displayStyle} showCopper={visibility.copper} showHoles={visibility.holes} readOnly={Boolean(build)}/>}
+      {visibility.board && <BoardsScene displayStyle={displayStyle} showCopper={visibility.copper} showHoles={visibility.holes} readOnly={Boolean(build)} referenceMark={referenceMark} referenceReplay={referenceReplay}/>}
       {build ? <>
         {visibility.wires && <BuildGuideWires project={routingDocument} build={build} displayStyle={displayStyle}/>}
         {visibility.solder && (visibility.wires || visibility.components) &&
@@ -404,7 +407,7 @@ function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, 
 }
 
 export function Workspace3D({ darkMode, visibility, displayStyle, projection,viewSide,onFacingSideChange,
-  cameraCommand, navigationInput, onComponentMenu, onProjector,routePreview,build,buildFinding }: Workspace3DProps) {
+  cameraCommand, navigationInput, onComponentMenu, onProjector,routePreview,build,buildFinding,referenceMark,referenceReplay }: Workspace3DProps) {
   const preferWires=useEditor(state=>state.tool==='wire');
   const preferredWireId=useEditor(state=>state.tool==='wire'
     ?state.activeWireId??state.selectedWireId:null);
@@ -577,7 +580,7 @@ export function Workspace3D({ darkMode, visibility, displayStyle, projection,vie
             return visible;
           },
         })}
-        camera={{ position: [62, 75, 74], fov: 45, near: 0.1, far: 1000 }}
+        camera={{ position: [...INITIAL_CAD_CAMERA], fov: 45, near: 0.1, far: 1000 }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
         dpr={[1, 2]}
         onPointerMissed={() => {dismissOverlap();if(!build)useEditor.getState().clearSelection();}}
@@ -590,7 +593,7 @@ export function Workspace3D({ darkMode, visibility, displayStyle, projection,vie
           onViewportReady={()=>onViewportReady(viewportEpoch)}
           viewportEpoch={viewportEpoch} zoomLocked={!build&&Boolean(overlap)}
           onComponentMenu={onComponentMenu}
-          onProjector={build?undefined:handleProjector} routePreview={routePreview} build={build} buildFinding={buildFinding} />
+          onProjector={build?undefined:handleProjector} routePreview={routePreview} build={build} buildFinding={buildFinding} referenceMark={referenceMark} referenceReplay={referenceReplay} />
       </Canvas>
       </ViewportErrorBoundary>
       {!build&&overlap&&<OverlapPicker state={overlap} project={project}
