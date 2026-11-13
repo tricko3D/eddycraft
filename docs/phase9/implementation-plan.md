@@ -445,7 +445,7 @@ A milestone should have focused commits containing its source changes and tests.
 - [x] Implementation boundaries, dependencies, milestones and verification gates defined.
 - [x] M1 source contract and pure tests. CAD copper fallback and underside source scope passed the Docker gate.
 - [x] M2 task graph, ledger and scene projection. Full routed target and Docker verification passed.
-- [ ] M3 reusable read-only rendering. Existing viewport adapter and development preview implemented. The M3 audit follow-up is pending Docker and native verification.
+- [ ] M3 reusable read-only rendering. Existing viewport adapter and development preview implemented. The audit follow-up passed Docker verification. Native acceptance remains open.
 - [ ] M4 wizard and access review.
 - [ ] M5 component physical installation vertical slice.
 - [ ] M6 exact wire preparation.
@@ -454,7 +454,7 @@ A milestone should have focused commits containing its source changes and tests.
 - [ ] M9 persistence, change review and 1:1 PDF.
 - [ ] M10 native full-build acceptance.
 
-M1 and M2 passed their Docker gates. M3 is open. The audit follow-up needs Docker verification and native visual acceptance on target.protobo before starting M4.
+M1 and M2 passed their Docker gates. M3 is open. The audit follow-up passed Docker verification. The remaining gate is native visual acceptance on target.protobo before starting M4.
 
 ### M1 progress: wire preparation
 
@@ -504,3 +504,5 @@ M1 and M2 passed their Docker gates. M3 is open. The audit follow-up needs Docke
 | Read-only preview and editor regressions | The preview now suppresses viewport editing, inactivates the editing chrome, and hides stale editing popups. Existing automated editor tests run on the Docker runner. Native selection, moving, wiring, visibility and camera checks remain pending. |
 
 With the native development build on `p9`, open `target.protobo` and cycle **CAD editor**, **Build Guide: empty**, **Build Guide: partial** and **Build Guide: complete** beside the 3D Circuit camera controls. The partial preview stops just after the first routed-wire installation. The complete preview uses solder-only bridges. Inspect orbit, pan, zoom, orthographic mode, face switching, layer toggles and original materials. The preview's editing chrome and geometry should be inert. Back in CAD editor, check selecting and moving a part and starting wiring, using discard to keep the fixture intact.
+
+The audit follow-up passed all seven checks on `protobo-p9-docker` for `f47736346ae72601b9c33eccf2436dd5bee9f18f` (run 43415139542), including 531 Vitest tests and both focused viewport adapter tests.
