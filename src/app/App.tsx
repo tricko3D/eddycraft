@@ -1,4 +1,6 @@
-import {buildGuidePreview} from '../viewport/build-guide-scene';
+import {moveBuildGuideSubstep} from '../domain/build-guide/navigation';
+import {planBuild} from '../domain/build-guide/planner';
+import {projectBuild} from '../domain/build-guide/projection';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {requestSafeClose} from './window-close';
 import {applyThemePreference,currentSystemThemeIsDark,loadThemePreference,resolveTheme,saveThemePreference,type ThemePreference} from './theme-preferences';
@@ -1643,8 +1645,13 @@ export function App() {
   const project = useEditor((state) => state.document);
   const guideOpen = activeTab === 'build-guide';
   const show3D = activeTab !== 'schematic';
-  const buildPreview = useMemo(() => guideOpen ? buildGuidePreview(project, 'empty') : undefined,
-    [guideOpen, project]);
+  const guidePlan = useMemo(() => guideOpen ? planBuild(project) : undefined, [guideOpen, project]);
+  const [guideStep, setGuideStep] = useState(0);
+  const guideOperation = guidePlan?.operations[guideStep];
+  const buildPreview = useMemo(() => guidePlan
+    ? projectBuild(guidePlan, {completedOperationIds: []}, guideOperation?.id)
+    : undefined, [guidePlan, guideOperation]);
+  useEffect(() => setGuideStep(0), [project]);
   const kicad = project.kicad;
   const modelRecords=useModelAssets(state=>state.records);
   const missingRouteModels=(project.placements??[]).filter(placement=>{
@@ -2536,7 +2543,17 @@ export function App() {
 
   useEffect(() => {
     function onKeyboard(event: KeyboardEvent) {
-      if(buildPreview)return;
+      if(guidePlan){
+        if ((event.key==='ArrowLeft'||event.key==='ArrowRight') &&
+            !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
+            !(event.target instanceof HTMLElement &&
+              event.target.closest('input,select,textarea,[contenteditable],button,[role="combobox"],[role="listbox"]'))) {
+          event.preventDefault();
+          const direction = event.key==='ArrowLeft' ? -1 : 1;
+          setGuideStep(index=>moveBuildGuideSubstep(index,direction,guidePlan.operations.length));
+        }
+        return;
+      }
       if(startupOpen) return; // The startup gate cannot be dismissed by keyboard.
       if(sourceReview){
         if(event.key==='Escape'){event.preventDefault();setSourceReview(null);}
@@ -2689,7 +2706,7 @@ export function App() {
     repairDialogOpen, appLogOpen, boardLibraryOpen, placeAllOpen, componentMenu, contextMenu,
     pendingUnplaceId,pendingBulkUnplaceIds,requestUnplace,requestBulkUnplace,
     startupOpen,saveMergeReview,sourceReview,discardDialogOpen,requestDiscardEditSession,
-    performContextualW,buildPreview]);
+    performContextualW,guidePlan]);
 
   const browserStyle = useMemo(() => ({ width: browserWidth }), [browserWidth]);
   const inspectorStyle = useMemo(() => ({ width: inspectorWidth }), [inspectorWidth]);
@@ -2720,7 +2737,14 @@ export function App() {
         {browserOpen && (
           <>
             <div className="browser-column" style={browserStyle}>
-              {guideOpen ? <section aria-label="Build Guide stages"><h2>Build Guide</h2><p>Terms</p></section> : <>
+              {guideOpen ? <section aria-label="Build Guide tasks"><h2>Build Guide</h2>
+                {guidePlan?.tasks.map(task=>{
+                  const index=guidePlan.operations.findIndex(operation=>operation.taskId===task.id);
+                  return <button key={task.id} type="button" disabled={index<0}
+                    aria-current={guideOperation?.taskId===task.id?'step':undefined}
+                    onClick={()=>setGuideStep(index)}>{task.label}</button>;
+                })}
+              </section> : <>
               <div className="manager-tabs" role="tablist" aria-label="Editor managers">
                 <button type="button" role="tab" aria-selected={managerTab==='circuit'}
                   className={managerTab==='circuit'?'manager-tab active':'manager-tab'}
@@ -2764,7 +2788,7 @@ export function App() {
                   onGenerate={()=>startRouteGeneration()} busy={routeBusy}
                   progress={routeProgress} onCancel={cancelRouteGeneration}
                   nets={netsForBrowser(project).filter(n=>n.kind==='net').map(n=>n.id)}
-                  missingModelCount={missingRouteModels}/>}</>
+                  missingModelCount={missingRouteModels}/>}</>}
             </div>
             <ResizeGrip direction="left" onResize={setBrowserWidth} />
           </>
@@ -2927,6 +2951,15 @@ export function App() {
               <button title="Dismiss message" onClick={() => setNotice(null)}><X size={14} /></button>
             </div>}
           </div>
+          {guideOpen && guidePlan && <div role="group" aria-label="Build Guide substeps"
+            className="document-camera-controls">
+            <button type="button" disabled={guideStep===0} aria-label="Previous substep"
+              onClick={()=>setGuideStep(index=>moveBuildGuideSubstep(index,-1,guidePlan.operations.length))}>←</button>
+            <span>{guideOperation ? `${guideStep+1} / ${guidePlan.operations.length} · ${guideOperation.kind.replaceAll('-', ' ')}`
+              : 'No available assembly substeps'}</span>
+            <button type="button" disabled={guideStep+1>=guidePlan.operations.length} aria-label="Next substep"
+              onClick={()=>setGuideStep(index=>moveBuildGuideSubstep(index,1,guidePlan.operations.length))}>→</button>
+          </div>}
         </section>
         {inspectorOpen && (
           <>

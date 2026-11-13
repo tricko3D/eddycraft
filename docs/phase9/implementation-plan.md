@@ -513,4 +513,4 @@ The owner confirmed all M3 native checks with the empty, partial and complete pr
 
 Pending: owner wording for the disclaimer and the component-side forward corner for the reference dot. Continue with terms acceptance, per-board marks, access findings and central substep navigation before the M4 native gate.
 
-The initial increment also adds pure wizard stage and substep navigation in `src/domain/build-guide/navigation.ts` with focused tests. Docker verification is pending.
+The initial increment also adds pure wizard stage and substep navigation in `src/domain/build-guide/navigation.ts` with focused tests. The first tab build failed on an unclosed JSX expression (run 43420548086). The follow-up closes it and connects task/substep navigation to the actual plan. This is an intermediate development preview before terms and review are connected. Its Docker verification is pending.
