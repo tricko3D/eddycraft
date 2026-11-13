@@ -18,9 +18,9 @@ function Twist({height,sign,style,preview}:{height:number;sign:number;style:Asse
       depthTest={!preview} depthWrite={!preview}/>}
   </mesh>)}</>;
 }
-export function SharedWireTwists({wires,displayStyle='shaded',preview=false}:{wires:readonly PhysicalWire[];displayStyle?:AssemblyDisplayStyle;preview?:boolean}){
+export function SharedWireTwists({wires,displayStyle='shaded',preview=false,showSite}:{wires:readonly PhysicalWire[];displayStyle?:AssemblyDisplayStyle;preview?:boolean;showSite?:(anchor:PhysicalWire['start'])=>boolean}){
  const sites=useMemo(()=>sharedWireEnds(wires),[wires]);
- return <>{sites.map(site=><group key={site.key} position={site.point} raycast={()=>null}>
+ return <>{sites.filter(site=>!showSite||showSite(site.anchor)).map(site=><group key={site.key} position={site.point} raycast={()=>null}>
    <Twist height={site.height} sign={site.sign} style={displayStyle} preview={preview}/>
  </group>)}</>;
 }

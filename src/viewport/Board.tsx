@@ -360,12 +360,13 @@ function HoleHalo({board,hole,color}:{
   );
 }
 
-export function Board({displayStyle='shaded',definition,showCopper=true,showHoles=true,interactive=true,boardId='board-primary'}:{
+export function Board({displayStyle='shaded',definition,showCopper=true,showHoles=true,interactive=true,readOnly=false,boardId='board-primary'}:{
   displayStyle?:AssemblyDisplayStyle;
   showCopper?:boolean;
   showHoles?:boolean;
   definition?:BoardDefinition;
   interactive?:boolean;
+  readOnly?:boolean;
   boardId?:string;
 }) {
   const defaultBoard = useEditor((s) => s.document.board);
@@ -375,7 +376,7 @@ export function Board({displayStyle='shaded',definition,showCopper=true,showHole
   return (
     <group>
       <BoardBody board={board} displayStyle={displayStyle}
-        showHoles={showHoles} editable={boardEditing} onSelect={()=>selectBoard(boardId)}/>
+        showHoles={showHoles} editable={!readOnly&&boardEditing} onSelect={()=>selectBoard(boardId)}/>
       {!showHoles&&<HoleDots board={board}/>}
       {showCopper && showHoles && <>
         <BoardPads board={board} displayStyle={displayStyle}/>

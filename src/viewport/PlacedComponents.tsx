@@ -25,7 +25,7 @@ function PlacedModel({ component, footprint, placement, board, solderedSites, to
   preview = false, warning = false, collisionPhase,
   showComponentGeometry = true, showSolder = true,
   showFootprintComponentSide = false, showFootprintSolderSide = true,
-  displayStyle = 'shaded', onComponentMenu }: {
+  displayStyle = 'shaded', onComponentMenu, readOnly=false }: {
   component: KiCadComponent;
   footprint?: PhysicalFootprint;
   placement: ComponentPlacement;
@@ -40,11 +40,12 @@ function PlacedModel({ component, footprint, placement, board, solderedSites, to
   preview?: boolean;
   warning?: boolean;
   collisionPhase?:number;
+  readOnly?:boolean;
   onComponentMenu?: (id: string, x: number, y: number) => void;
 }) {
   const selected = useEditor(state =>
-    state.selectedComponentId===component.id||
-    state.selectedComponentIds.includes(component.id));
+    !readOnly&&(state.selectedComponentId===component.id||
+    state.selectedComponentIds.includes(component.id)));
   const moveOwner=useEditor(state=>state.tool==='move'?state.selectedComponentId:null);
   const boardJoining=useEditor(state=>state.editSession?.kind==='board-join');
   const wireEditing=useEditor(state=>state.editSession?.kind==='wire');
@@ -52,7 +53,7 @@ function PlacedModel({ component, footprint, placement, board, solderedSites, to
   const pick=useCadPick();
   // The selected part exclusively owns the movement tool until Space.
   // Non-selected models must not steal the move gizmo through 3D raycasts.
-  const interactive=!boardJoining && !wireEditing && componentAcceptsPointer(tool,preview);
+  const interactive=!readOnly && !boardJoining && !wireEditing && componentAcceptsPointer(tool,preview);
   const blockedByMove=Boolean(moveOwner&&moveOwner!==component.id);
   useEffect(()=>{
     if (interactive) return;
@@ -86,10 +87,10 @@ function PlacedModel({ component, footprint, placement, board, solderedSites, to
   return <>
     {showComponentGeometry && <group position={frame.position} rotation={[0,frame.rotationY,0]}
       userData={interactive?{cadPick:{kind:'component',id:component.id}}:
-        wireEditing?{cadOccluder:true}:{}}
+        !readOnly&&wireEditing?{cadOccluder:true}:{}}
       // In Wire mode the actual rendered component can occlude conductors.
       // It cannot be selected, but its nearest surface stops hidden wire hits.
-      onPointerMove={wireEditing?event=>event.stopPropagation():undefined}
+      onPointerMove={!readOnly&&wireEditing?event=>event.stopPropagation():undefined}
       onPointerOver={interactive ? event=>{
         event.stopPropagation();
         // The body is selectable, but it is not a drag handle. The real
@@ -143,13 +144,14 @@ function PlacedModel({ component, footprint, placement, board, solderedSites, to
  * Document history and serialization remain untouched. */
 export function PlacedComponents({ onComponentMenu, showComponents = true,showSolder=true,
   showFootprintComponentSide = false, showFootprintSolderSide = true,
-  displayStyle = 'shaded' }: {
+  displayStyle = 'shaded', installedIds }: {
   onComponentMenu?: (id: string, x: number, y: number) => void;
   showComponents?:boolean;
   showSolder?:boolean;
   showFootprintComponentSide?:boolean;
   showFootprintSolderSide?:boolean;
   displayStyle?: AssemblyDisplayStyle;
+  installedIds?:ReadonlySet<string>;
 }) {
   const project=useEditor(state=>state.document);
   const modelRecords=useModelAssets(state=>state.records);
@@ -157,17 +159,20 @@ export function PlacedComponents({ onComponentMenu, showComponents = true,showSo
   const primaryId=boardInstances[0].id;
   const solderedByBoard=useMemo(()=>{
     const sites=new Map<string,Set<string>>();
+    if(installedIds)return sites;
     for(const wire of project.wires)for(const {board,hole} of solderedBoardSites(project,wire)){
       const keys=sites.get(board.id)??new Set<string>();
       keys.add(hole.column+':'+hole.row);
       sites.set(board.id,keys);
     }
     return sites;
-  },[project]);
+  },[project,installedIds]);
   const components = useEditor(state=>state.document.kicad?.components);
   const footprints = useEditor(state=>state.document.kicad?.footprints);
-  const placements = useEditor(state=>state.document.placements);
-  const gesture = useEditor(state=>state.placementGesture);
+  const savedPlacements = useEditor(state=>state.document.placements);
+  const placements = useMemo(()=>installedIds?savedPlacements?.filter(p=>installedIds.has(p.componentId)):savedPlacements,
+    [installedIds,savedPlacements]);
+  const gesture = useEditor(state=>installedIds?null:state.placementGesture);
   const placementLoad=useRef<LoadingSession|null>(null);
   useEffect(()=>{
     if(!showComponents||!components?.length){
@@ -208,6 +213,7 @@ export function PlacedComponents({ onComponentMenu, showComponents = true,showSo
   const ghosts=gesture?.groupCandidates??(gesture?.candidate?[gesture.candidate]:[]);
   const ghostIds=new Set(ghosts.map(p=>p.componentId));
   const collisionPhases=useMemo(()=>{
+    if(installedIds)return new Map<string,number>();
     // Evaluate the current pointer candidate and committed placements in one
     // document; both members begin pulsing as soon as their outlines collide.
     const collisionDocument=ghosts.length
@@ -216,7 +222,7 @@ export function PlacedComponents({ onComponentMenu, showComponents = true,showSo
       : project;
     const ids=collidingComponentIds(collisionDocument,modelRecords);
     return new Map(ids.map((id,index)=>[id,index*2.399963229728653] as const));
-  },[project,placements,gesture,modelRecords]);
+  },[project,placements,gesture,modelRecords,installedIds]);
   const selectionMovable=canMoveSelection(selectedComponentIds,placements??[]);
   const groupPlacements=(placements??[]).filter(p=>
     selectedComponentIds.includes(p.componentId));
@@ -251,7 +257,7 @@ export function PlacedComponents({ onComponentMenu, showComponents = true,showSo
     gesture,groupPlacements,boardInstances,modelRecords,footprints]);
   // Keep the gizmo mounted for the entire pointer gesture, even while the
   // committed model is temporarily replaced by its opaque highlighted preview.
-  const showGizmo = Boolean((showComponents || showFootprintComponentSide ||
+  const showGizmo = !installedIds&&Boolean((showComponents || showFootprintComponentSide ||
     showFootprintSolderSide) && selectedPlacement && selectedComponent
     && selectionMovable
     && tool==='move' && (!gesture ||
@@ -271,7 +277,7 @@ export function PlacedComponents({ onComponentMenu, showComponents = true,showSo
           footprint={footprints?.[component.footprint]}
           placement={placement} board={instance.definition}
           solderedSites={solderedByBoard.get(instance.id)??new Set<string>()} tool={tool}
-          showComponentGeometry={showComponents} showSolder={showSolder}
+          showComponentGeometry={showComponents} showSolder={!installedIds&&showSolder} readOnly={Boolean(installedIds)}
           showFootprintComponentSide={showFootprintComponentSide}
           showFootprintSolderSide={showFootprintSolderSide}
           displayStyle={displayStyle}

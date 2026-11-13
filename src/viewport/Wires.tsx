@@ -29,6 +29,8 @@ import {conductorSpans} from './wire-appearance';
 import {projectStripBoundary} from './wire-strip-preview';
 import {buildCleanWireTube} from './wire-tube-clean';
 import {COPPER_METALNESS,COPPER_ROUGHNESS,COPPER_WIRE_COLOR} from './copper-material';
+import {buildJointKey} from '../domain/build-guide/source';
+import type {BuildProjection} from './build-guide-scene';
 import {SharedWireTwists} from './SharedWireTwists';
 
 
@@ -209,10 +211,9 @@ export function WireSegment({
  * references are merged, so the start can also be an exit without stacking
  * artificial solder geometry.
  */
-function SolderedTerminations({wire,project,displayStyle}:{
-  wire:WirePath;project:ProjectDocument;displayStyle:AssemblyDisplayStyle;
+function SolderedTerminations({occupied,displayStyle,bottomOnly=false}:{
+  occupied:ReturnType<typeof solderedBoardSites>;displayStyle:AssemblyDisplayStyle;bottomOnly?:boolean;
 }) {
-  const occupied = solderedBoardSites(project,wire);
 
   return (
     <group>
@@ -227,10 +228,10 @@ function SolderedTerminations({wire,project,displayStyle}:{
               <cylinderGeometry args={[barrelRadius, barrelRadius, def.thicknessMm + 0.20, 24]} />
               <WireSurfaceMaterial displayStyle={displayStyle} color="#C9CDD4" metal/>
             </mesh>
-            <mesh position={[0, 0.09, 0]} scale={[solderRadius, 0.145, solderRadius]}>
+            {!bottomOnly&&<mesh position={[0, 0.09, 0]} scale={[solderRadius, 0.145, solderRadius]}>
               <sphereGeometry args={[1, 24, 12]} />
               <WireSurfaceMaterial displayStyle={displayStyle} color="#CBCFD6" metal/>
-            </mesh>
+            </mesh>}
             <mesh position={[0, -def.thicknessMm - 0.09, 0]}
               scale={[solderRadius, 0.145, solderRadius]}>
               <sphereGeometry args={[1, 24, 12]} />
@@ -351,6 +352,38 @@ function ContinuousWireBody({wire,primary,selected,selectedSegments,
         :<meshBasicMaterial vertexColors side={THREE.DoubleSide}/>}
     </mesh>)}
   </group>;
+}
+
+const NO_SELECTED_SEGMENTS: readonly number[] = [];
+
+export function BuildGuideWires({project, build, displayStyle}:{
+  project:ProjectDocument; build:BuildProjection; displayStyle:AssemblyDisplayStyle;
+}) {
+  const nets=electricalForProject(project).wireNets;
+  const installed=useMemo(()=>project.wires.filter(wire=>build.installedWireIds.has(wire.id)),
+    [project,build]);
+  return <group>
+    {project.wires.map(wire=>{
+      if(build.completedBridges.get(wire.id)==='solder-only') {
+        return <WireSegment key={wire.id} start={wire.points[0]} end={wire.points.at(-1)!}
+          color="#CBCFD6" radius={wire.diameterMm/2} displayStyle={displayStyle} solderBridge/>;
+      }
+      if(!build.installedWireIds.has(wire.id))return null;
+      const net=nets[wire.id];
+      return <ContinuousWireBody key={wire.id} wire={wire}
+        primary={net?projectNetColor(project,net):'#FE7439'} displayStyle={displayStyle}
+        selected={false} selectedSegments={NO_SELECTED_SEGMENTS} selectedWhole={false}
+        mismatch={false} traced={false} constructionPreview={false}/>;
+    })}
+    <SharedWireTwists wires={installed} displayStyle={displayStyle}
+      showSite={anchor=>build.completedTwistJointIds.has(buildJointKey(anchor.boardId,anchor.hole,anchor.face))}/>
+  </group>;
+}
+
+export function BuildGuideSolder({sites,displayStyle}:{
+  sites:ReturnType<typeof solderedBoardSites>; displayStyle:AssemblyDisplayStyle;
+}) {
+  return <SolderedTerminations occupied={sites} displayStyle={displayStyle} bottomOnly/>;
 }
 
 function WireMesh({ wire, originalWire, selected, editing, project, displayStyle, netId, traced,showSolder,previewVertexIndices,mismatch }: {
@@ -523,7 +556,7 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
         <meshBasicMaterial color="#ed1b2f" transparent opacity={0.5}
           depthTest={false} depthWrite={false} side={THREE.DoubleSide}/>
       </mesh>}
-      {showSolder&&<SolderedTerminations wire={wire} project={project}
+      {showSolder&&<SolderedTerminations occupied={solderedBoardSites(project,wire)}
         displayStyle={displayStyle}/>}
       {tool!=='wire'&&!editing && (
         <mesh position={wire.points[wire.points.length - 1]}

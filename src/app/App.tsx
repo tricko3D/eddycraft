@@ -1,3 +1,5 @@
+import {planBuild} from '../domain/build-guide/planner';
+import {projectBuild} from '../domain/build-guide/projection';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {requestSafeClose} from './window-close';
 import {applyThemePreference,currentSystemThemeIsDark,loadThemePreference,resolveTheme,saveThemePreference,type ThemePreference} from './theme-preferences';
@@ -1581,6 +1583,7 @@ export function App() {
   useEffect(()=>()=>{browserDragRef.current?.cancel();},[]);
   const [helpOpen, setHelpOpen] = useState(false);
   const [aboutOpen,setAboutOpen]=useState(false);
+  const [buildPreviewMode, setBuildPreviewMode] = useState<'editor' | 'empty' | 'complete'>('editor');
   const [activeTab, setActiveTab] = useState<'assembly' | 'schematic'>('assembly');
   const pendingDisconnectHole=useEditor(state=>state.pendingDisconnectHole);
   const disconnectCandidate=useEditor(state=>{
@@ -1640,6 +1643,15 @@ export function App() {
   const setNotice = useEditor((state) => state.setNotice);
 
   const project = useEditor((state) => state.document);
+  const buildPreview = useMemo(() => {
+    if (!import.meta.env.DEV || buildPreviewMode === 'editor' || activeTab !== 'assembly') return undefined;
+    const bridgeMethods = new Map(project.wires.filter(wire => wire.solderBridgeStart)
+      .map(wire => [wire.id, 'solder-only'] as const));
+    const plan = planBuild(project, {bridgeMethods});
+    const completedOperationIds = buildPreviewMode === 'complete'
+      ? plan.operations.map(operation => operation.id) : [];
+    return projectBuild(plan, {completedOperationIds});
+  }, [activeTab, buildPreviewMode, project]);
   const kicad = project.kicad;
   const modelRecords=useModelAssets(state=>state.records);
   const missingRouteModels=(project.placements??[]).filter(placement=>{
@@ -2531,6 +2543,7 @@ export function App() {
 
   useEffect(() => {
     function onKeyboard(event: KeyboardEvent) {
+      if(buildPreview)return;
       if(startupOpen) return; // The startup gate cannot be dismissed by keyboard.
       if(sourceReview){
         if(event.key==='Escape'){event.preventDefault();setSourceReview(null);}
@@ -2683,7 +2696,7 @@ export function App() {
     repairDialogOpen, appLogOpen, boardLibraryOpen, placeAllOpen, componentMenu, contextMenu,
     pendingUnplaceId,pendingBulkUnplaceIds,requestUnplace,requestBulkUnplace,
     startupOpen,saveMergeReview,sourceReview,discardDialogOpen,requestDiscardEditSession,
-    performContextualW]);
+    performContextualW,buildPreview]);
 
   const browserStyle = useMemo(() => ({ width: browserWidth }), [browserWidth]);
   const inspectorStyle = useMemo(() => ({ width: inspectorWidth }), [inspectorWidth]);
@@ -2779,6 +2792,16 @@ export function App() {
             </div>}
             <span className="document-tab-fill" />
             {activeTab === 'assembly' && <>
+              {import.meta.env.DEV && <CadSelect ariaLabel="Build Guide viewport preview"
+                value={buildPreviewMode} disabled={Boolean(editSession)}
+                onChange={mode=>{
+                  if(mode==='editor'||mode==='empty'||mode==='complete')setBuildPreviewMode(mode);
+                }}
+                options={[
+                  {value:'editor',label:'CAD editor'},
+                  {value:'empty',label:'Build Guide: empty'},
+                  {value:'complete',label:'Build Guide: complete'},
+                ]}/>}
               <AssemblyViewControls settings={assemblyView} onToggleLayer={toggleLayer}
                 onSetStyle={setDisplayStyle}/>
               <div className="document-camera-controls" role="group"
@@ -2816,7 +2839,7 @@ export function App() {
             <div className="assembly-viewport-layer"
               style={{visibility:activeTab==='assembly'?'visible':'hidden',
                 pointerEvents:activeTab==='assembly'?'auto':'none'}}>
-              <Workspace3D darkMode={isDarkTheme} visibility={assemblyView.visibility}
+              <Workspace3D build={buildPreview} darkMode={isDarkTheme} visibility={assemblyView.visibility}
                 displayStyle={assemblyView.style} projection={assemblyView.projection}
                 viewSide={cameraViewSide} onFacingSideChange={setCameraFacingSide}
                 cameraCommand={cameraCommand}
@@ -2827,7 +2850,7 @@ export function App() {
                   setContextMenu(null);
                   setComponentMenu({ kind: 'component', id, x, y, source: 'viewport' });
                 }} />
-              {activeTab==='assembly'&&
+              {activeTab==='assembly'&&!buildPreview&&
                 <Shortcuts onAction={runContextAction} position={shortcutPosition}/>}
             </div>
             {kicad&&

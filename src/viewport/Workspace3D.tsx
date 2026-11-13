@@ -1,3 +1,4 @@
+import {buildGuideSolderSites, type BuildProjection} from './build-guide-scene';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Canvas, events as fiberEvents, useThree, useFrame } from '@react-three/fiber';
 import { GizmoHelper, GizmoViewport, OrbitControls } from '@react-three/drei';
@@ -6,7 +7,7 @@ import {convertCameraProjection,resizeOrthographicCamera,
   type CameraProjection} from './camera-projection';
 import { BoardsScene } from './BoardsScene';
 import {viewportPalette} from './viewport-theme';
-import { Wires } from './Wires';
+import { BuildGuideSolder, BuildGuideWires, Wires } from './Wires';
 import {AutoRoutePreview} from './AutoRoutePreview';
 import type {PhysicalWire} from '../wiring/model/wire';
 import { ElectricalOverlay } from './ElectricalOverlay';
@@ -51,6 +52,7 @@ export type BoardProjector = (clientX:number,clientY:number)=>BoardProjection|nu
 interface Workspace3DProps {
   darkMode: boolean;
   routePreview?: readonly PhysicalWire[];
+  build?: BuildProjection;
   visibility: AssemblyVisibility;
   displayStyle: AssemblyDisplayStyle;
   projection:CameraProjection;
@@ -338,7 +340,7 @@ function CameraFaceObserver({onFacingChange}:{
 }
 
 function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, navigationInput, viewSide,
-  onViewportReady, viewportEpoch, onComponentMenu, onProjector,zoomLocked,routePreview,onFacingChange }:
+  onViewportReady, viewportEpoch, onComponentMenu, onProjector,zoomLocked,routePreview,build,onFacingChange }:
   Omit<Workspace3DProps,'onFacingSideChange'> & {
     onViewportReady:()=>void;viewportEpoch:string;zoomLocked:boolean;
     onFacingChange:(side:CameraViewSide)=>void}) {
@@ -356,11 +358,18 @@ function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, 
       <directionalLight position={[-25, 18, -15]} intensity={0.8} />
       {visibility.grid && <gridHelper args={[250, 100, palette.gridMajor, palette.gridMinor]}
         position={[0,cameraGridY(viewSide),0]} />}
-      {visibility.board && <BoardsScene displayStyle={displayStyle} showCopper={visibility.copper} showHoles={visibility.holes}/>}
-      {(visibility.wires||reviewingWireVertices) &&
-        <Wires displayStyle={displayStyle} showSolder={visibility.solder}/>}
-      <ElectricalOverlay showAirwires={visibility.airwires} previewWires={routePreview}/>
-      {routePreview?.length ? <AutoRoutePreview project={routingDocument}
+      {visibility.board && <BoardsScene displayStyle={displayStyle} showCopper={visibility.copper} showHoles={visibility.holes} readOnly={Boolean(build)}/>}
+      {build ? <>
+        {visibility.wires && <BuildGuideWires project={routingDocument} build={build} displayStyle={displayStyle}/>}
+        {visibility.solder && (visibility.wires || visibility.components) &&
+          <BuildGuideSolder sites={buildGuideSolderSites(routingDocument, build, visibility)}
+            displayStyle={displayStyle}/>}
+      </> : <>
+        {(visibility.wires||reviewingWireVertices) &&
+          <Wires displayStyle={displayStyle} showSolder={visibility.solder}/>}
+        <ElectricalOverlay showAirwires={visibility.airwires} previewWires={routePreview}/>
+      </>}
+      {!build && routePreview?.length ? <AutoRoutePreview project={routingDocument}
         wires={routePreview}/> : null}
       {(visibility.components || visibility.footprintComponentSide ||
         visibility.footprintSolderSide) && <PlacedComponents
@@ -368,11 +377,11 @@ function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, 
           showSolder={visibility.solder}
           showFootprintComponentSide={visibility.footprintComponentSide}
           showFootprintSolderSide={visibility.footprintSolderSide}
-          onComponentMenu={onComponentMenu}/>}
+          installedIds={build?.installedComponentIds} onComponentMenu={onComponentMenu}/>}
       <ProjectionController projection={projection}/>
       <SideAwareOrbitControls side={viewSide} topDown={cameraCommand.preset==='top'}
         projection={projection} navigationInput={navigationInput}
-        enabled={!manipulating && !wireHandleDragging} zoomEnabled={!zoomLocked}/>
+        enabled={Boolean(build)||(!manipulating && !wireHandleDragging)} zoomEnabled={!zoomLocked}/>
       <CameraController command={cameraCommand} />
       <CameraFaceObserver onFacingChange={onFacingChange}/>
       <FitAssemblyBoards/>
@@ -390,7 +399,7 @@ function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, 
 }
 
 export function Workspace3D({ darkMode, visibility, displayStyle, projection,viewSide,onFacingSideChange,
-  cameraCommand, navigationInput, onComponentMenu, onProjector,routePreview }: Workspace3DProps) {
+  cameraCommand, navigationInput, onComponentMenu, onProjector,routePreview,build }: Workspace3DProps) {
   const preferWires=useEditor(state=>state.tool==='wire');
   const preferredWireId=useEditor(state=>state.tool==='wire'
     ?state.activeWireId??state.selectedWireId:null);
@@ -402,6 +411,7 @@ export function Workspace3D({ darkMode, visibility, displayStyle, projection,vie
     overlapRef.current=null;
     setOverlap(null);
   },[]);
+  useEffect(()=>{if(build)dismissOverlap();},[build,dismissOverlap]);
   const applySemanticSelection=useCallback((target:CadSelection,beginWire:boolean)=>{
     const editor=useEditor.getState();
     if(target.kind==='component')editor.selectComponent(target.id);
@@ -413,6 +423,7 @@ export function Workspace3D({ darkMode, visibility, displayStyle, projection,vie
     else editor.selectHole(target.hole);
   },[]);
   const onSemanticPick=useCallback<CadPick>((target,event,additive=false)=>{
+    if(build)return;
     if(additive&&target.kind==='component'){
       dismissOverlap();
       useEditor.getState().toggleComponentSelection(target.id);
@@ -446,7 +457,7 @@ export function Workspace3D({ darkMode, visibility, displayStyle, projection,vie
     }
     dismissOverlap();
     applySemanticSelection(target,true);
-  },[applySemanticSelection,dismissOverlap,preferWires]);
+  },[applySemanticSelection,dismissOverlap,preferWires,build]);
   const hoverOverlap=useCallback((index:number)=>{
     const current=overlapRef.current;
     if(!current)return;
@@ -540,7 +551,7 @@ export function Workspace3D({ darkMode, visibility, displayStyle, projection,vie
     <div className="cad-canvas"
       onWheelCapture={event=>{
         const current=overlapRef.current;
-        if(!current)return;
+        if(build||!current)return;
         event.preventDefault();
         event.stopPropagation();
         const next=cycleOverlap(current,event.deltaY);
@@ -552,7 +563,7 @@ export function Workspace3D({ darkMode, visibility, displayStyle, projection,vie
       <CadPickContext.Provider value={onSemanticPick}>
       <ViewportErrorBoundary>
       <Canvas
-        style={{cursor:scissorsActive?SCISSORS_CURSOR:
+        style={{cursor:build?undefined:scissorsActive?SCISSORS_CURSOR:
           pencilActive?PENCIL_CURSOR:undefined}}
         events={state=>({...fiberEvents(state),
           filter:hits=>{
@@ -564,7 +575,7 @@ export function Workspace3D({ darkMode, visibility, displayStyle, projection,vie
         camera={{ position: [62, 75, 74], fov: 45, near: 0.1, far: 1000 }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
         dpr={[1, 2]}
-        onPointerMissed={() => {dismissOverlap();useEditor.getState().clearSelection();}}
+        onPointerMissed={() => {dismissOverlap();if(!build)useEditor.getState().clearSelection();}}
         onCreated={({ gl }) => { gl.outputColorSpace = THREE.SRGBColorSpace; }}
       >
         <Scene darkMode={darkMode} visibility={visibility} displayStyle={displayStyle}
@@ -572,12 +583,12 @@ export function Workspace3D({ darkMode, visibility, displayStyle, projection,vie
           cameraCommand={cameraCommand} navigationInput={navigationInput} viewSide={viewSide}
           onFacingChange={onFacingSideChange}
           onViewportReady={()=>onViewportReady(viewportEpoch)}
-          viewportEpoch={viewportEpoch} zoomLocked={Boolean(overlap)}
+          viewportEpoch={viewportEpoch} zoomLocked={!build&&Boolean(overlap)}
           onComponentMenu={onComponentMenu}
-          onProjector={handleProjector} routePreview={routePreview} />
+          onProjector={build?undefined:handleProjector} routePreview={routePreview} build={build} />
       </Canvas>
       </ViewportErrorBoundary>
-      {overlap&&<OverlapPicker state={overlap} project={project}
+      {!build&&overlap&&<OverlapPicker state={overlap} project={project}
         popupRef={overlapPopupRef} onHover={hoverOverlap}
         onActivate={activateOverlap}/>}
       </CadPickContext.Provider>

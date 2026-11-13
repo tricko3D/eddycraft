@@ -141,7 +141,7 @@ function inSameGroup(boards:BoardInstance[],a:string,b:string):boolean {
 }
 
 /** Every board exposes its drilled grid and physical identity. */
-export function BoardsScene({displayStyle,showCopper=true,showHoles=true}:{displayStyle:AssemblyDisplayStyle;showCopper?:boolean;showHoles?:boolean}) {
+export function BoardsScene({displayStyle,showCopper=true,showHoles=true,readOnly=false}:{displayStyle:AssemblyDisplayStyle;showCopper?:boolean;showHoles?:boolean;readOnly?:boolean}) {
   const document=useEditor(s=>s.document);
   const selected=useEditor(s=>s.selectedBoardId);
   const boardSelectionActive=useEditor(s=>s.boardSelectionActive);
@@ -168,14 +168,14 @@ export function BoardsScene({displayStyle,showCopper=true,showHoles=true}:{displ
         position={[instance.positionMm[0],0,instance.positionMm[1]]}
         rotation={[0,instance.rotationQuarterTurns*Math.PI/2,0]}>
         <Board definition={instance.definition} boardId={instance.id} displayStyle={displayStyle} showCopper={showCopper} showHoles={showHoles}
-          interactive={editSession?.kind!=='board-join'}/>
-        {boardSelectionActive&&selected===instance.id&&<lineSegments
+          readOnly={readOnly} interactive={!readOnly&&editSession?.kind!=='board-join'}/>
+        {!readOnly&&boardSelectionActive&&selected===instance.id&&<lineSegments
           position={[0,-instance.definition.thicknessMm/2,0]} raycast={()=>null}>
           <edgesGeometry args={[new THREE.BoxGeometry(width,
             instance.definition.thicknessMm+.25,depth)]}/>
           <lineBasicMaterial color="#3f87e8" depthTest={false}/>
         </lineSegments>}
-        {boards.length>1 && editSession?.kind==='board-join'
+        {!readOnly&&boards.length>1 && editSession?.kind==='board-join'
           && BOARD_EDGE_SIDES.map(edge=>{
           const joinedEdge=instance.joinedTo?.ownEdge===edge||
             boards.some(other=>other.joinedTo?.boardId===instance.id&&
@@ -195,7 +195,7 @@ export function BoardsScene({displayStyle,showCopper=true,showHoles=true}:{displ
     })}
     {/* One detach control per physical connection, located precisely over
         the shared edge. It works when EITHER connected board was clicked. */}
-    {boards.filter(child=>child.joinedTo).map(child=>{
+    {!readOnly&&boards.filter(child=>child.joinedTo).map(child=>{
       const parent=boards.find(b=>b.id===child.joinedTo!.boardId);
       if(!parent||!child.joinedTo)return null;
       const isFocused=boardSelectionActive&&
