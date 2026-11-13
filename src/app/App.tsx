@@ -1,5 +1,4 @@
 import {findBuildAccess, type BuildAccessFinding} from '../domain/build-guide/access';
-import {componentObstacles} from '../wiring/editor/component-obstacles';
 import {buildGuideReview} from '../viewport/build-guide-scene';
 import {moveBuildGuideSubstep} from '../domain/build-guide/navigation';
 import {planBuild} from '../domain/build-guide/planner';
