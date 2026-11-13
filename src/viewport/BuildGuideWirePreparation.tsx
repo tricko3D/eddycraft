@@ -3,7 +3,7 @@ import {Quaternion, Vector3} from 'three';
 import {useMemo} from 'react';
 import type {AssemblyDisplayStyle} from '../app/assembly-view-settings';
 import type {deriveBuildSource} from '../domain/build-guide/source';
-import {wirePreparationFocus, wirePreparationFrame, type WirePreparationKind} from '../domain/build-guide/wire-preparation';
+import {wirePreparationFrame, type WirePreparationKind} from '../domain/build-guide/wire-preparation';
 import {add, scaled, subtract, type Vec3} from '../domain/geometry';
 import {BuildGuideSharpie} from './BoardReferenceMark';
 import {ContinuousWireBody} from './Wires';
@@ -68,14 +68,12 @@ export function BuildGuideWirePreparation({preview,displayStyle}:{
   const bend=kind==='bend' ? frame.bend : undefined;
   const pivot=bend && frame.points[bend.vertexIndex];
   const measurement=frame.bendMeasurement;
-  const dimensionOffset=useMemo(()=>{
-    if (kind!=='bend' || !measurement) return [0,0,3] as Vec3;
-    const {direction}=wirePreparationFocus(preparation,kind,bendVertex);
-    const path=measurement.path;
-    const baseline=subtract(path.at(-1)!,path[0]);
-    const normal=new Vector3(...direction).cross(new Vector3(...baseline)).normalize().multiplyScalar(1.7);
-    return [normal.x,normal.y,normal.z] as Vec3;
-  },[preparation,kind,bendVertex,measurement]);
+  let dimensionOffset: Vec3=[0,0,3];
+  if (bend && measurement && frame.bendDirection) {
+    const baseline=subtract(measurement.path.at(-1)!,measurement.path[0]);
+    const normal=new Vector3(...frame.bendDirection).cross(new Vector3(...baseline)).normalize().multiplyScalar(1.7);
+    dimensionOffset=[normal.x,normal.y,normal.z];
+  }
   return <group>
     <ContinuousWireBody wire={displayedWire} primary={color} displayStyle={displayStyle}
       insulation={insulation} selected={false} selectedSegments={NO_SEGMENTS} selectedWhole={false}
@@ -110,7 +108,8 @@ export function BuildGuideWirePreparation({preview,displayStyle}:{
         <BuildGuideSharpie/>
       </group>}
     {bend && pivot && measurement && <>
-      <Measurement path={measurement.path} offset={dimensionOffset} label={mm(measurement.lengthMm)}/>
+      <Measurement path={measurement.path} offset={dimensionOffset} labelAt={measurement.midpoint}
+        label={mm(measurement.lengthMm)}/>
       <Html position={subtract(pivot,dimensionOffset)} center style={{pointerEvents:'none'}}>
         <span style={{background:'#16212a',color:'#fff1ac',padding:'2px 4px',fontSize:12,whiteSpace:'nowrap'}}>
           {Number((bend.angleRad*180/Math.PI).toFixed(1))}°

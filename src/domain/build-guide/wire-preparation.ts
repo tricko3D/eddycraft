@@ -219,12 +219,17 @@ export function wirePreparationFrame(
   const bend = bends.find(turn=>turn.vertexIndex===bendVertex);
   const previousBend = bends.filter(turn=>!turn.terminal && turn.vertexIndex<selectedVertex).at(-1);
   const referenceVertex = previousBend?.vertexIndex ?? 0;
+  const bendDirection = bend?.axis && add(
+    bend.axis[1]<0 ? scaled(bend.axis,-1) : bend.axis,
+    scaled(preparation.segments[bend.vertexIndex-1].direction!,0.16),
+  );
   const bendMeasurement = bend && {
     reference: previousBend ? 'previous bend' as const : 'wire tip' as const,
     lengthMm: bend.distanceMm - vertexOffsetsMm[referenceVertex],
     path: points.slice(referenceVertex,bend.vertexIndex+1),
+    midpoint: pointAt((bend.distanceMm+vertexOffsetsMm[referenceVertex])/2),
   };
-  return {points,pointAt,insulation,stripSpans,markMm,stripIndex,bend,bendMeasurement};
+  return {points,pointAt,insulation,stripSpans,markMm,stripIndex,bend,bendMeasurement,bendDirection};
 }
 
 export const wirePreparationLabels: Record<WirePreparationKind, string> = {
@@ -255,8 +260,7 @@ export function wirePreparationFocus(
     const reach=4;
     const tail=Math.min(preparation.lengthMm,distance+reach);
     detail=[...start.bendMeasurement!.path,start.pointAt(tail),end.pointAt(tail)];
-    const normal=bend.axis[1]<0 ? scaled(bend.axis,-1) : bend.axis;
-    direction=add(normal,scaled(preparation.segments[bend.vertexIndex-1].direction!,0.16));
+    direction=start.bendDirection ?? direction;
   }
   return {overview,detail,direction};
 }
