@@ -18,7 +18,11 @@ describe('read-only build viewport', () => {
     expect(layers.installed[0]).toBe(project.wires[1]);
     expect(layers.solderBridges).toEqual([]);
     expect(partial.completedTwistJointIds.size).toBe(0);
-    expect(partial.completedSolderJointIds.size).toBe(0);
+    // The free pad of the first bridge can be tinned before the first route
+    // goes in. Its shared pad and the bridge itself must still wait.
+    const freePad = project.wires[0].solderBridgeStart!;
+    expect(buildGuideSolderSites(project,partial,{components:true,wires:true})
+      .map(({hole})=>hole)).toEqual([freePad.hole]);
     expect(buildGuideWireLayers(project, buildGuidePreview(project, 'complete')))
       .toEqual({installed: project.wires.slice(1), solderBridges: [project.wires[0]]});
     expect(project).toEqual(snapshot);

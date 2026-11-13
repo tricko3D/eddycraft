@@ -151,7 +151,11 @@ describe('build plan and physical completion', () => {
     const plan=planBuild(project,{bridgeMethods});
     const firstBridge=plan.operations.find(step=>step.kind==='make-bridge')!;
     const preview=projectBuild(plan,{completedOperationIds:[]},firstBridge.id,true);
-    expect(preview.installedWireIds.size).toBe(0);
+    const padSteps=plan.operations.filter(step=>firstBridge.prerequisites.includes(step.id));
+    const requiredWires=plan.operations.filter(step=>step.kind==='install-wires' &&
+      padSteps.some(pad=>pad.prerequisites.includes(step.id))).flatMap(step=>step.wireIds!);
+    expect(preview.installedWireIds).toEqual(new Set(requiredWires));
+    expect(preview.installedWireIds.size).toBeLessThan(2);
     expect(preview.completedBridges.size).toBe(0);
   });
 
