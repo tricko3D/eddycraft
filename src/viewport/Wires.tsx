@@ -444,12 +444,17 @@ export interface WireInsertionPreview {
   source: ReturnType<typeof deriveBuildSource>['wires'];
   wireIds: readonly string[];
   time: number;
+  clock?: {readonly current:number};
 }
 
 export function BuildGuideWireInsertion({preview,build,displayStyle,showBoard}:{
   preview: WireInsertionPreview; build: BuildProjection; displayStyle: AssemblyDisplayStyle;
   showBoard: boolean;
 }) {
+  const moving=useRef<THREE.Group>(null);
+  useFrame(()=>{
+    moving.current?.position.set(...wireInsertionOffset(preview.clock?.current ?? preview.time));
+  });
   const parts=wireInsertionParts(preview.source,preview.wireIds,build.installedWireIds);
   const sites=new Map(parts.flatMap(part=>[part.start,part.end].flatMap(site=>
     site?.pointMm ? [[site.faceKey,site.pointMm] as const] : [])));
@@ -459,7 +464,7 @@ export function BuildGuideWireInsertion({preview,build,displayStyle,showBoard}:{
       <ringGeometry args={[0.66,0.85,24]}/>
       <meshBasicMaterial color="#ffd265" side={THREE.DoubleSide}/>
     </mesh>)}
-    <group position={[...wireInsertionOffset(preview.time)]}>
+    <group ref={moving} position={[...wireInsertionOffset(preview.time)]}>
       {parts.map(({wire,color})=><ContinuousWireBody key={wire.id} wire={wire} primary={color}
         displayStyle={displayStyle} selected={false} selectedSegments={NO_SELECTED_SEGMENTS}
         selectedWhole={false} mismatch={false} traced={false} constructionPreview={false}/>)}

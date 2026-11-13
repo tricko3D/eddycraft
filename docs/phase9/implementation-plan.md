@@ -667,3 +667,5 @@ The insertion regression exercises a wire joining rotated board instances and ch
 | Camera and replay | Placement shortcuts reset playback. Manual orbit interrupts automatic framing without stranding queued playback. Completed wire and bridge geometry remains static when revisiting a step. |
 
 Native visual checks remain open for the twist preview's full bundle fidelity, the solder tool and contact timing, and transitions between component-side and underside tasks. This audit covers source and automated checks. Docker verification is pending.
+
+Native follow-up: ready solder joints and bridges now precede unrelated wire installations in the recommended sequence. Wire insertion updates its moving group on the render clock while the timeline updates at a lower rate. Native placement smoothness remains to be checked.

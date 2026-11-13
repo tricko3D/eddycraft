@@ -1757,6 +1757,7 @@ export function App() {
     guideOperation.kind==='solder' && guideJointBoard);
   const operationId = twistReady || wireSolderDemo || demoReady || bridgeReady || preparationReady || insertionReady ? guideOperation!.id : '';
   const demoTime = playback.operationId===operationId ? playback.time : 0;
+  const insertionClock = useRef(0);
   const prepDetails = useMemo(()=>preparationKind && preparationPart
     ? wirePreparationFrame(preparationPart.preparation,preparationKind,0,guideOperation?.bendVertex)
     : undefined,[preparationKind,preparationPart,guideOperation?.bendVertex]);
@@ -1820,19 +1821,32 @@ export function App() {
       playback.operationId!==operationId || !playback.playing) return;
     let previousTime: number | undefined;
     let frame = 0;
+    let lastUpdate = 0;
+    if (insertionReady) insertionClock.current=playback.time;
     const tick = (now: number) => {
       const delta = previousTime===undefined ? 0 : (now-previousTime)/demoDuration;
       previousTime=now;
-      setPlayback(previous=>{
-        if(previous.operationId!==operationId || !previous.playing)return previous;
-        const time=Math.min(1,previous.time+delta);
-        return {...previous,time,playing:time<1};
-      });
+      if (insertionReady) {
+        insertionClock.current=Math.min(1,insertionClock.current+delta);
+        if (insertionClock.current===1 || now-lastUpdate>=100) {
+          lastUpdate=now;
+          const time=insertionClock.current;
+          setPlayback(previous=>previous.operationId===operationId && previous.playing
+            ? {...previous,time,playing:time<1} : previous);
+        }
+        if (insertionClock.current===1) return;
+      } else {
+        setPlayback(previous=>{
+          if(previous.operationId!==operationId || !previous.playing)return previous;
+          const time=Math.min(1,previous.time+delta);
+          return {...previous,time,playing:time<1};
+        });
+      }
       frame=requestAnimationFrame(tick);
     };
     frame=requestAnimationFrame(tick);
     return ()=>cancelAnimationFrame(frame);
-  }, [guideOpen, guideStage, operationId, playback.operationId, playback.playing,demoDuration]);
+  }, [guideOpen, guideStage, operationId, playback.operationId, playback.playing,demoDuration,insertionReady]);
   useEffect(() => {
     if (!guideOpen || guideStage!=='assembly' || !guidePlan || !guideOperation) return;
     if (preparationPart && preparationKind) {
@@ -3159,7 +3173,8 @@ export function App() {
                   ? {part:preparationPart,kind:preparationKind,time:demoTime,bendVertex:guideOperation?.bendVertex}
                   : undefined}
                 wireInsertion={guideStage==='assembly' && insertionReady && insertionIds && guidePlan
-                  ? {source:guidePlan.source.wires,wireIds:insertionIds,time:demoTime} : undefined}
+                  ? {source:guidePlan.source.wires,wireIds:insertionIds,time:demoTime,
+                    clock:playback.operationId===operationId && playback.playing ? insertionClock : undefined} : undefined}
                 wireSolderTarget={guideStage==='assembly' && guideOperation?.kind==='solder' &&
                   !componentTask && guideJointBoard && guideJoint
                   ? {board:guideJointBoard,hole:guideJoint.hole} : undefined}
@@ -3312,17 +3327,18 @@ export function App() {
             <span>{guideOperation ? `${currentChecklistIndex+1} / ${checklistRows.length} · ${checklistRows[currentChecklistIndex]?.label ?? operationLabel(guideOperation)}`
               : 'No available assembly substeps'}</span>
             {preparedWireInstall>=0 && <button type="button"
-              onClick={()=>showGuideOperation(preparedWireInstall,true)}>Place wire</button>
+              onClick={()=>showGuideOperation(preparedWireInstall,true)}>Place wire</button>}
             {nextSolder>=0 && nextSolder!==guideStep && <button type="button" onClick={()=>showGuideOperation(nextSolder,true)}>Go to ready solder step</button>}
             {guideOperation?.kind==='twist' && <span>Twist the exposed ends before placing the bundle.</span>}
             {(demoReady || bridgeReady || preparationReady || insertionReady || twistReady || wireSolderDemo) && guideOperation && <div role="group" aria-label={twistReady?'Twist demonstration':wireSolderDemo?'Wire solder demonstration':insertionReady?'Wire insertion demonstration':bridgeReady?'Bridge demonstration':preparationReady?'Wire preparation demonstration':'Component demonstration'}>
               <button type="button" onClick={()=>{setAutoPlayStep(null);setPlayback({
-                operationId, time:demoTime>=1?0:demoTime,
+                operationId, time:insertionReady && playback.operationId===operationId && playback.playing
+                  ? insertionClock.current : demoTime>=1?0:demoTime,
                 playing:!(playback.operationId===operationId && playback.playing),
               });}}>{playback.operationId===operationId && playback.playing?'Pause':'Play'}</button>
               <input type="range" aria-label="Animation position" min={0} max={1} step={0.01} value={demoTime}
                 onChange={event=>{setAutoPlayStep(null);setPlayback({operationId,time:Number(event.target.value),playing:false});}}/>
-              <button type="button" onClick={()=>{setAutoPlayStep(null);setPlayback({operationId,time:0,playing:true});}}>Replay</button>
+              <button type="button" onClick={()=>{setAutoPlayStep(null);insertionClock.current=0;setPlayback({operationId,time:0,playing:true});}}>Replay</button>
 
             </div>}
             {pendingPrerequisite && !finishedWireOpen && <button type="button"

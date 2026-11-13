@@ -233,7 +233,10 @@ function orderOperations(operations: readonly BuildOperation[]): BuildOperation[
   const completed = new Set<string>();
   const ordered: BuildOperation[] = [];
   while (pending.size) {
-    const next = [...pending].find(step => step.prerequisites.every(id => completed.has(id)));
+    const ready = [...pending].filter(step => step.prerequisites.every(id => completed.has(id)));
+    // Finish ready joints before introducing unrelated routes. A bridge may
+    // still wait for the particular wires and pins that share its pads.
+    const next = ready.find(step=>step.kind==='make-bridge' || step.kind==='solder') ?? ready[0];
     if (!next) break;
     pending.delete(next);
     completed.add(next.id);

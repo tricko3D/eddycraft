@@ -143,6 +143,18 @@ describe('build plan and physical completion', () => {
     expect(plan.operations.some(step=>step.kind==='flip-to-solder' && step.taskId===make?.taskId)).toBe(false);
   });
 
+  it('opens the first routed bridge before unrelated wire installations', () => {
+    const project:unknown=fullTarget;
+    if (!isProjectDocument(project)) throw new Error('Invalid routed target fixture');
+    const bridgeMethods=new Map(project.wires.filter(wire=>wire.solderBridgeStart)
+      .map(wire=>[wire.id,'solder-only'] as const));
+    const plan=planBuild(project,{bridgeMethods});
+    const firstBridge=plan.operations.find(step=>step.kind==='make-bridge')!;
+    const preview=projectBuild(plan,{completedOperationIds:[]},firstBridge.id,true);
+    expect(preview.installedWireIds.size).toBe(0);
+    expect(preview.completedBridges.size).toBe(0);
+  });
+
   it('completes the full routed target using the thin-wire bridge option', () => {
     const project: unknown = fullTarget;
     if (!isProjectDocument(project)) throw new Error('Invalid routed target assembly fixture');
