@@ -170,12 +170,17 @@ function ProjectionController({projection}:{projection:CameraProjection}){
 function CameraController({ command }: { command: CameraCommand }) {
   const { camera, controls, invalidate, size } = useThree();
   const handledRevision=useRef<number|null>(null);
+  const bridgeController=useRef<typeof controls>(null);
 
   useEffect(() => {
     // Remounting OrbitControls when the normal flips must not reset the camera
     // back to the last preset, otherwise the face toggle cannot preserve view.
-    if(handledRevision.current===command.revision)return;
+    const framingBridge=Boolean(command.bridgeFrame && !command.focus);
+    if (framingBridge && !controls) return;
+    if (handledRevision.current===command.revision &&
+      (!framingBridge || bridgeController.current===controls)) return;
     handledRevision.current=command.revision;
+    bridgeController.current=framingBridge ? controls : null;
     const orbit = controls as unknown as { target: THREE.Vector3; update: () => void } | null;
     const target = command.focus ? new THREE.Vector3(...command.focus) : new THREE.Vector3();
     if (command.bridgeFrame && !command.focus) {

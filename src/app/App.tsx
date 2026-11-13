@@ -1,5 +1,4 @@
 import {placementDimensions} from '../domain/build-guide/placement-dimensions';
-import {boardToWorldXZ} from '../domain/geometry/board-frames';
 import {bridgePadCenters, BRIDGE_DEMO_MS} from '../domain/build-guide/bridge-animation';
 import {isComponentDemo} from '../domain/build-guide/component-animation';
 import {completeBuildOperation, nextReadyTaskSolder, type BuildSession} from '../domain/build-guide/session';
@@ -91,7 +90,7 @@ import {selectionTarget} from '../editor/selection';
 import {contextualWCommand} from './contextual-w';
 import {startPointerDrag,type PointerDragSession} from '../input/pointer-controller';
 import {rotateBoardVector} from '../domain/board-assembly';
-import {boardHoleWorld} from '../domain/geometry/board-frames';
+import {boardHoleWorld, boardToWorldXZ} from '../domain/geometry/board-frames';
 import {
   loadNavigationPreference, resolveNavigationInput, storeNavigationPreference,
   type NavigationInput, type NavigationPreference, type PointingDevices,
