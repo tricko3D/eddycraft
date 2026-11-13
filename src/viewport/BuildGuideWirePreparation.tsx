@@ -86,6 +86,12 @@ export function BuildGuideWirePreparation({preview,displayStyle}:{
     </>}
     {strip && <Measurement path={[frame.pointAt(strip.startMm),frame.pointAt(strip.endMm)]}
       label={`Strip ${mm(strip.endMm-strip.startMm)}`}/>}
+    {strip && time>0 && time<1 && <mesh
+      position={frame.pointAt(strip.startMm===0 ? strip.endMm : strip.startMm)}
+      rotation={[0,Math.PI/2,0]} raycast={()=>null}>
+      <torusGeometry args={[wire.diameterMm/2+0.08,0.08,8,24]}/>
+      <meshStandardMaterial color="#556272" roughness={0.45}/>
+    </mesh>}
     {markShown && <mesh position={mark} quaternion={markRotation ?? undefined} raycast={()=>null}>
       <cylinderGeometry args={[wire.diameterMm/2+0.014,wire.diameterMm/2+0.014,
         Math.min(0.45,(preparation.referenceSleeve!.endMm-preparation.referenceSleeve!.startMm)/2),24]}/>

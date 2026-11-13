@@ -1716,9 +1716,11 @@ export function App() {
       const start=wirePreparationFrame(preparation,preparationKind,0,guideOperation.bendVertex);
       const end=wirePreparationFrame(preparation,preparationKind,1,guideOperation.bendVertex);
       const points=[...start.points,...end.points];
+      const closeUp=preparationKind==='mark' && start.markMm!==null;
+      const detail=closeUp ? [start.pointAt(start.markMm!)] : points;
       setCameraViewSide('component');
       setCameraCommand(previous=>({preset:'isometric',revision:previous.revision+1,
-        guideFrame:{overview:points,detail:points}}));
+        guideFrame:{overview:points,detail,closeUp}}));
       return;
     }
     const route=guidePlan.source.wires.find(part=>part.key===guideOperation.taskId);

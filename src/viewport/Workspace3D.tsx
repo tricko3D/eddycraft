@@ -54,7 +54,7 @@ export interface CameraCommand {
   revision: number;
   /** When provided, focus this world-space point without changing orbit orientation. */
   focus?: [number, number, number];
-  guideFrame?: {overview: readonly (readonly [number,number,number])[]; detail: readonly (readonly [number,number,number])[]};
+  guideFrame?: {overview: readonly (readonly [number,number,number])[]; detail: readonly (readonly [number,number,number])[]; closeUp?: boolean};
 }
 
 export type BoardProjector = (clientX:number,clientY:number)=>BoardProjection|null;
@@ -195,7 +195,7 @@ function CameraController({ command }: { command: CameraCommand }) {
     const orbit = controls as unknown as { target: THREE.Vector3; update: () => void } | null;
     const target = command.focus ? new THREE.Vector3(...command.focus) : new THREE.Vector3();
     if (command.guideFrame && !command.focus && orbit) {
-      const {overview,detail}=command.guideFrame;
+      const {overview,detail,closeUp}=command.guideFrame;
       const aspect=Math.max(0.01,size.width/Math.max(1,size.height));
       const boundsFor=(points:typeof overview)=>new THREE.Box3().setFromPoints(
         points.map(point=>new THREE.Vector3(...point)));
@@ -205,7 +205,8 @@ function CameraController({ command }: { command: CameraCommand }) {
       detailBounds.getCenter(target);
       const extent=detailBounds.getSize(new THREE.Vector3());
       const overviewSize=overviewBounds.getSize(new THREE.Vector3());
-      const finalHeight=Math.max(24,extent.z+16,(extent.x+30)/aspect,extent.y+20);
+      const finalHeight=closeUp ? Math.max(10,extent.z+7,(extent.x+10)/aspect,extent.y+7) :
+        Math.max(24,extent.z+16,(extent.x+30)/aspect,extent.y+20);
       const wideHeight=Math.max(finalHeight,overviewSize.z*1.35,overviewSize.x*1.35/aspect);
       const startTarget=orbit.target.clone();
       const startOffset=camera.position.clone().sub(startTarget);
