@@ -79,7 +79,7 @@
 - Do not move all wires before components unnecessarily.
 - Respect physical access for inserting and soldering wires.
 - Handle solder bridges and wiring levels in the correct sequence. The initial guide supports bottom-side wiring and underside wire soldering. Surface other wire faces as outside the current guide scope.
-- Let the builder choose whether to make an adjacent-pad bridge with solder alone or a short piece of thin stripped wire. Apply solder to both pads before making the bridge.
+- Make adjacent-pad bridges with solder alone. Apply solder to both pads before making the bridge.
 - Distinguish preparing, inserting, twisting and soldering.
 
 ## 6. Component placement instructions

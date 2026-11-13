@@ -1655,32 +1655,16 @@ export function App() {
   const guideOpen = activeTab === 'build-guide';
   const show3D = activeTab !== 'schematic';
   const [referenceReplay, setReferenceReplay] = useState(0);
-  const [lastBridgeMethod, setLastBridgeMethod] = useState<'solder-only' | 'thin-wire' | undefined>(() => {
-    try {
-      const method=window.localStorage.getItem('protobo.build-guide.bridge-method');
-      if(method==='solder-only'||method==='thin-wire')return method;
-    } catch { /* Keep the choice in memory when storage is unavailable. */ }
-    return undefined;
-  });
-  const [guideBridgeMethods, setGuideBridgeMethods] = useState<ReadonlyMap<string, 'solder-only' | 'thin-wire'>>(new Map());
   const [earlyWires, setEarlyWires] = useState<NonNullable<BuildAccessFinding['earlyWire']>[]>([]);
   const guidePlan = useMemo(() => {
     if (!guideOpen) return undefined;
-    const bridgeMethods = new Map<string, 'solder-only' | 'thin-wire'>();
+    const bridgeMethods = new Map<string, 'solder-only'>();
     for (const wire of project.wires) {
-      if (wire.solderBridgeStart) bridgeMethods.set(wire.id, guideBridgeMethods.get(wire.id) ?? lastBridgeMethod ?? 'solder-only');
+      if (wire.solderBridgeStart) bridgeMethods.set(wire.id, 'solder-only');
     }
     return planBuild(project, {bridgeMethods, earlyWires});
-  }, [guideOpen, project, guideBridgeMethods, lastBridgeMethod, earlyWires]);
+  }, [guideOpen, project, earlyWires]);
   const [guideStep, setGuideStep] = useState(0);
-  const [bridgeTaskFocus, setBridgeTaskFocus] = useState<string | null>(null);
-  useEffect(() => {
-    if (!bridgeTaskFocus || !guidePlan) return;
-    const index = guidePlan.operations.findIndex(operation =>
-      operation.taskId === bridgeTaskFocus && operation.kind === 'make-bridge');
-    if (index >= 0) setGuideStep(index);
-    setBridgeTaskFocus(null);
-  }, [bridgeTaskFocus, guidePlan]);
   const guideOperation = guidePlan?.operations[guideStep];
   const [guideSession, setGuideSession] = useState<BuildSession>({completedOperationIds: []});
   const [playback, setPlayback] = useState({operationId: '', time: 0, playing: false});
@@ -1688,15 +1672,13 @@ export function App() {
   const componentPart = componentTask && guidePlan?.source.components.find(part=>part.key===componentTask.id);
   const demoOperation = isComponentDemo(guideOperation, Boolean(componentTask));
   const demoReady = demoOperation && guideOperation?.prerequisites.every(id=>guideSession.completedOperationIds.includes(id));
-  const guideBridgeId = guideOperation?.wireIds?.[0];
+  const guideBridgeId = guideOperation?.kind==='make-bridge' ? guideOperation.wireIds?.[0] : undefined;
   const nextSolder = guidePlan && componentTask ? nextReadyTaskSolder(guidePlan,guideSession,componentTask.id) : -1;
-  const showBridgeChoice = guideBridgeId && guideOperation?.kind === 'make-bridge';
-  const currentBridgeMethod = guideBridgeId ? guideBridgeMethods.get(guideBridgeId) ?? lastBridgeMethod : undefined;
-  const bridgePart = showBridgeChoice ? guidePlan?.source.wires.find(item=>item.wire.id===guideBridgeId) : undefined;
+  const bridgePart = guideBridgeId ? guidePlan?.source.wires.find(item=>item.wire.id===guideBridgeId) : undefined;
   const bridgeBoard = bridgePart && guidePlan?.source.boards.find(board=>board.id===bridgePart.bridgeStart?.anchor.boardId);
   const bridgeStartHole = bridgePart?.bridgeStart?.anchor.hole;
   const bridgeEndHole = bridgePart?.end?.anchor.hole;
-  const bridgeReady = Boolean(bridgeBoard && bridgeStartHole && bridgeEndHole && currentBridgeMethod);
+  const bridgeReady = Boolean(bridgeBoard && bridgeStartHole && bridgeEndHole);
   const operationId = demoReady || bridgeReady ? guideOperation!.id : '';
   const demoTime = playback.operationId===operationId ? playback.time : 0;
   const demoDuration = bridgeReady ? BRIDGE_DEMO_MS : 1800;
@@ -1738,7 +1720,7 @@ export function App() {
     ? guideReviewOpen ? buildGuideReview(guidePlan.source)
       : projectBuild(guidePlan, guideSession, guideOperation?.id)
     : undefined, [guidePlan, guideOperation, guideReviewOpen, guideSession]);
-  useEffect(() => {setGuideStep(0); setFindingId(null); setGuideStage('terms'); setGuideTermsAccepted(false); setGuideBridgeMethods(new Map()); setBridgeTaskFocus(null); setEarlyWires([]); setGuideSession({completedOperationIds:[]}); setPlayback({operationId:'',time:0,playing:false});}, [project]);
+  useEffect(() => {setGuideStep(0); setFindingId(null); setGuideStage('terms'); setGuideTermsAccepted(false); setEarlyWires([]); setGuideSession({completedOperationIds:[]}); setPlayback({operationId:'',time:0,playing:false});}, [project]);
   const kicad = project.kicad;
   const modelRecords=useModelAssets(state=>state.records);
   const guideFindings = useMemo(() => {
@@ -2667,7 +2649,6 @@ export function App() {
               event.target.closest('input,select,textarea,[contenteditable],button,[role="combobox"],[role="listbox"]'))) {
           event.preventDefault();
           const direction = event.key==='ArrowLeft' ? -1 : 1;
-          if(direction===1 && showBridgeChoice && guideBridgeId && !currentBridgeMethod)return;
           setGuideStep(index=>moveBuildGuideSubstep(index,direction,guidePlan.operations.length));
         }
         return;
@@ -2824,7 +2805,7 @@ export function App() {
     repairDialogOpen, appLogOpen, boardLibraryOpen, placeAllOpen, componentMenu, contextMenu,
     pendingUnplaceId,pendingBulkUnplaceIds,requestUnplace,requestBulkUnplace,
     startupOpen,saveMergeReview,sourceReview,discardDialogOpen,requestDiscardEditSession,
-    performContextualW,guidePlan,guideStage,showBridgeChoice,guideBridgeId,currentBridgeMethod]);
+    performContextualW,guidePlan,guideStage]);
 
   const browserStyle = useMemo(() => ({ width: browserWidth }), [browserWidth]);
   const inspectorStyle = useMemo(() => ({ width: inspectorWidth }), [inspectorWidth]);
@@ -2855,13 +2836,19 @@ export function App() {
         {browserOpen && (
           <>
             <div className="browser-column" style={browserStyle}>
-              {guideOpen ? <section aria-label="Build Guide tasks"><h2>Build Guide</h2>
-                {guideStage==='assembly' && guidePlan?.tasks.map(task=>{
-                  const index=guidePlan.operations.findIndex(operation=>operation.taskId===task.id);
-                  return <button key={task.id} type="button" disabled={index<0}
-                    aria-current={guideOperation?.taskId===task.id?'step':undefined}
-                    onClick={()=>setGuideStep(index)}>{task.label}</button>;
-                })}
+              {guideOpen ? <section className="browser-panel" aria-label="Build Guide tasks">
+                <h2 className="panel-heading">Build Guide</h2>
+                <div className="browser-scroll build-guide-task-list">
+                  {guideStage==='assembly' && guidePlan?.tasks.map(task=>{
+                    const bridgeIndex=guidePlan.operations.findIndex(operation=>
+                      operation.taskId===task.id && operation.kind==='make-bridge');
+                    const index=bridgeIndex>=0 ? bridgeIndex :
+                      guidePlan.operations.findIndex(operation=>operation.taskId===task.id);
+                    return <button key={task.id} type="button" disabled={index<0}
+                      aria-current={guideOperation?.taskId===task.id?'step':undefined}
+                      onClick={()=>setGuideStep(index)}>{bridgeIndex>=0 ? 'Solder bridge · ' : ''}{task.label}</button>;
+                  })}
+                </div>
               </section> : <>
               <div className="manager-tabs" role="tablist" aria-label="Editor managers">
                 <button type="button" role="tab" aria-selected={managerTab==='circuit'}
@@ -2975,7 +2962,7 @@ export function App() {
                 dimensionPart={componentPart || undefined}
                 bridgePreview={guideStage==='assembly' && bridgeBoard && bridgeStartHole && bridgeEndHole && bridgePart
                   ? {id:bridgePart.wire.id,board:bridgeBoard,holes:[bridgeStartHole,bridgeEndHole],diameterMm:bridgePart.wire.diameterMm,
-                    method:currentBridgeMethod??'solder-only',time:demoTime} : undefined}
+                    method:'solder-only',time:demoTime} : undefined}
                 componentDemoTime={guideStage==='assembly' && demoReady ? demoTime : undefined}
                 referenceReplay={referenceReplay} referenceMark={guideOpen && guideStage!=='terms'
                   ? guideStage==='reference'?'animate':'fixed' : undefined} darkMode={isDarkTheme} visibility={assemblyView.visibility}
@@ -3136,20 +3123,7 @@ export function App() {
                 {guideSession.completedOperationIds.includes(guideOperation.id)?'Completed':'Mark step complete'}
               </button>
             </div>}
-            {showBridgeChoice && guideBridgeId && guideOperation && <CadSelect ariaLabel="Method for this bridge"
-              value={currentBridgeMethod ?? ''}
-              options={[{value:'',label:'Choose bridge method'},{value:'solder-only',label:'Solder only'},
-                {value:'thin-wire',label:'Thin stripped wire'}]}
-              onChange={method=>{
-                if(method!=='solder-only' && method!=='thin-wire')return;
-                setPlayback({operationId:'',time:0,playing:false});
-                setBridgeTaskFocus(guideOperation.taskId);
-                setLastBridgeMethod(method);
-                try {window.localStorage.setItem('protobo.build-guide.bridge-method',method);} catch { /* Use in-memory preference. */ }
-                setGuideBridgeMethods(previous=>new Map(previous).set(guideBridgeId,method));
-              }}/>}
-            <button type="button" disabled={Boolean(showBridgeChoice && guideBridgeId && !currentBridgeMethod) ||
-              guideStep+1>=guidePlan.operations.length} aria-label="Next substep"
+            <button type="button" disabled={guideStep+1>=guidePlan.operations.length} aria-label="Next substep"
               onClick={()=>setGuideStep(index=>moveBuildGuideSubstep(index,1,guidePlan.operations.length))}>→</button>
           </div>}
         </section>
