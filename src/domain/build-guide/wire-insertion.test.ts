@@ -57,6 +57,9 @@ describe('Build Guide wire insertion',()=>{
     const projected=projectBuild(plan,outOfOrder,second.id);
     expect(projected.completedBridges.get(first.wireIds![0])).toBe('solder-only');
     expect(projected.completedBridges.has(second.wireIds![0])).toBe(false);
+    const bridge=plan.source.wires.find(part=>part.wire.id===first.wireIds![0])!;
+    expect(projected.completedSolderJointIds.has(bridge.bridgeStart!.faceKey)).toBe(true);
+    expect(projected.completedSolderJointIds.has(bridge.end!.faceKey)).toBe(true);
     expect(projected.installedWireIds.size).toBe(0);
     expect(projected.installedComponentIds.size).toBe(0);
     expect(completeBuildTask(plan,outOfOrder,first.taskId)).toBe(outOfOrder);

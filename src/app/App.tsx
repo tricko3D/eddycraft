@@ -1685,6 +1685,8 @@ export function App() {
   const taskSteps = useMemo(()=>guidePlan?.operations.flatMap((step,index)=>
     activeTask && step.taskId===activeTask.id ? [{step,index}] : []) ?? [],[guidePlan,activeTask]);
   const finalTaskStep = taskSteps.at(-1);
+  const hasOtherUnfinishedTask = guidePlan?.tasks.some(task=>task.id!==activeTask?.id &&
+    task.operationIds.some(id=>!completedGuideSteps.has(id)));
   const taskComplete = Boolean(activeTask?.operationIds.length &&
     activeTask.operationIds.every(id=>completedGuideSteps.has(id)));
   const taskEndsWithPreparation = isWirePreparationKind(finalTaskStep?.step.kind);
@@ -1777,13 +1779,12 @@ export function App() {
   const completeActiveTask=()=>{
     if (!guidePlan || !activeTask) return;
     setGuideSession(previous=>completeBuildTask(guidePlan,previous,activeTask.id));
-    const current=guidePlan.tasks.indexOf(activeTask);
-    const nextTask=[...guidePlan.tasks.slice(current+1),...guidePlan.tasks.slice(0,current)]
-      .find(task=>task.operationIds.some(id=>!completedGuideSteps.has(id)));
-    if (!nextTask) return;
-    const index=guidePlan.operations.findIndex(step=>step.taskId===nextTask.id);
-    const skip=skipWireDemos && isWirePreparationKind(guidePlan.operations[index]?.kind);
-    showGuideOperation(skip ? lastWirePreparationStep(guidePlan.operations,nextTask.id) : index,!skip);
+    const index=guidePlan.operations.findIndex(step=>
+      step.taskId!==activeTask.id && !completedGuideSteps.has(step.id));
+    if (index<0) return;
+    const next=guidePlan.operations[index];
+    const skip=skipWireDemos && isWirePreparationKind(next.kind);
+    showGuideOperation(skip ? lastWirePreparationStep(guidePlan.operations,next.taskId) : index,!skip);
     if (skip) setFinishedWireOpen(true);
   };
   const [guideStage, setGuideStage] = useState<BuildGuideStage>('terms');
@@ -3325,8 +3326,8 @@ export function App() {
                     setGuideStep(guidePlan.operations.findIndex(step=>step.taskId===preparationPart.key));
                   }}>Show preparation steps</button>}
                 </div>}
-            {atTaskEnd ? <button type="button" onClick={completeActiveTask}>
-              {taskComplete?'Continue':'Mark as complete'}
+            {atTaskEnd ? <button type="button" onClick={completeActiveTask} disabled={taskComplete && !hasOtherUnfinishedTask}>
+              {taskComplete ? (hasOtherUnfinishedTask?'Continue':'Completed') : 'Mark as complete'}
             </button> : <button type="button" disabled={guideStep+1>=guidePlan.operations.length && !preparationKind}
               aria-label="Next substep" onClick={()=>moveGuideStep(1)}>→</button>}
           </div>}
