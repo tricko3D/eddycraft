@@ -37,5 +37,12 @@ RUN curl --fail --silent --show-error --location --retry 3 \
  && tar -xzf /tmp/actions-runner.tar.gz \
  && rm /tmp/actions-runner.tar.gz
 
-COPY --chown=runner:runner --chmod=0755 .github/runner/entrypoint.sh /usr/local/bin/protobo-runner
+# Even if Git is configured to check out CRLF files on Windows, the
+# Linux shebang and bash script must use LF. Normalize in the image as a
+# second line of defence, independent of checkout settings.
+USER root
+COPY --chmod=0755 .github/runner/entrypoint.sh /usr/local/bin/protobo-runner
+RUN sed -i 's/\r$//' /usr/local/bin/protobo-runner \
+ && chmod 0755 /usr/local/bin/protobo-runner
+USER runner
 ENTRYPOINT ["/usr/local/bin/protobo-runner"]

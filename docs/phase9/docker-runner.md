@@ -91,6 +91,8 @@ For stronger isolation later, a disposable Windows VM or dedicated server remain
 
 ## Troubleshooting
 
+**Linux container fails with `/usr/bin/env: 'bash\\r': No such file or directory` after Windows checkout:** The host Git settings converted the runner shell script to Windows CRLF. The `p9` Dockerfile now strips CRLF at image build time, and root `.gitattributes` enforces LF in future checkouts. Pull `p9` and run `.\\scripts\\p9-runner.ps1 start` again. The image rebuild should reuse cached installation layers, but Docker must recreate the entrypoint layer. Registration did **not** complete, so you may need a new one-hour GitHub registration token. Do not delete the Docker volume.
+
 **Windows PowerShell reports `NativeCommandError: Network ... Creating` immediately after a successful Docker image build:** Earlier versions of `scripts/p9-runner.ps1` treated Docker Compose's normal stderr status output as a terminating PowerShell error during the registration probe. This has been fixed on `p9`. Pull the latest branch with `git pull` and run `.\scripts\p9-runner.ps1 start` again. **Do not delete the Docker volume or rebuild from scratch.** The built image and any registration state remain usable.
 
 **Docker command not found:** Install/start Docker Desktop. Ensure Linux containers are enabled. The image uses linux/amd64 and expects a Windows x64 host; ARM hosts would require emulation or a separate build.
