@@ -610,3 +610,7 @@ Wire preparation uses action names, step instructions in the right panel, and cl
 ### M6 native feedback: dimension each bend from its preceding reference
 
 The first bend is dimensioned from the starting wire tip, and subsequent bends are dimensioned from the preceding instructed bend. The Sharpie identifies the starting end. The viewport dimension and inspector share the same CAD arc length and the camera frames both measurement endpoints. Full Docker verification passed for `4725c314594e7f9b443da23a2c3cf7a437f0454b` (run 43463054939). Native acceptance remains open. Compare the first three J3 bend dimensions in target.protobo with their displayed wire segments.
+
+### M6 native feedback: finished-wire dimensions and shortcuts
+
+The owner approved the consecutive bend measurements. Wire preparation ends with the saved shape, bend angles and segment lengths. A one-time jump and a session-wide animation bypass both open the same dimensioned view. A separate action records physical preparation. The right panel uses the scrollable inspector layout and shows instructions or the finished dimensions. Docker and native verification are pending.

@@ -142,6 +142,8 @@
 - Use saved Strip-tool sections when present. For an insulated wire without them, use the copper already visible in the normal CAD tube, including its terminal leads.
 - Do not invent extra end allowances.
 - Do not ask for unexplained tail-length inputs.
+- Show the finished wire with bend angles and lengths after preparation.
+- Offer a one-time jump to the finished wire and a mode that skips preparation demonstrations while showing the same dimensions.
 - Do not represent stripped ends with spheres.
 - Preserve the existing wire material and thickness.
 

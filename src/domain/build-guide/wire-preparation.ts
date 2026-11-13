@@ -158,6 +158,7 @@ export function reconstructWirePoints(
 }
 
 export type WirePreparationKind = 'cut' | 'strip' | 'mark' | 'bend';
+export type WirePreparationView = WirePreparationKind | 'finished';
 
 export function isWirePreparationKind(kind: string | undefined): kind is WirePreparationKind {
   return kind === 'cut' || kind === 'strip' || kind === 'mark' || kind === 'bend';
@@ -165,14 +166,15 @@ export function isWirePreparationKind(kind: string | undefined): kind is WirePre
 
 export function wirePreparationFrame(
   preparation: ReturnType<typeof deriveWirePreparation>,
-  kind: WirePreparationKind, time: number, bendVertex?: number,
+  kind: WirePreparationView, time: number, bendVertex?: number,
 ) {
   const progress = Math.max(0, Math.min(1, time));
   const {lengthMm, vertexOffsetsMm, referenceSleeve, bends} = preparation;
   const selectedVertex = bendVertex ?? Infinity;
   const lastBend = bends.filter(bend => !bend.terminal).at(-1);
   const straight = (distance: number): Vec3 => [distance - lengthMm / 2, 0, 0];
-  const points = kind === 'bend' ? reconstructWirePoints(preparation, bend => {
+  const points = kind === 'finished' ? reconstructWirePoints(preparation).map(point=>subtract(point,preparation.origin)) :
+    kind === 'bend' ? reconstructWirePoints(preparation, bend => {
     if (bend.vertexIndex < selectedVertex) return bend.angleRad;
     if (bend.vertexIndex === selectedVertex) return bend.angleRad * progress;
     if (bend.terminal && bendVertex === lastBend?.vertexIndex)
@@ -232,13 +234,13 @@ export function wirePreparationFrame(
   return {points,pointAt,insulation,stripSpans,markMm,stripIndex,bend,bendMeasurement,bendDirection};
 }
 
-export const wirePreparationLabels: Record<WirePreparationKind, string> = {
-  cut: 'Cut wire', strip: 'Strip insulation', mark: 'Mark insulation', bend: 'Bend wire',
+export const wirePreparationLabels: Record<WirePreparationView, string> = {
+  cut: 'Cut wire', strip: 'Strip insulation', mark: 'Mark insulation', bend: 'Bend wire', finished: 'Finished wire',
 };
 
 export function wirePreparationFocus(
   preparation: ReturnType<typeof deriveWirePreparation>,
-  kind: WirePreparationKind, bendVertex?: number, stripIndex = 0,
+  kind: WirePreparationView, bendVertex?: number, stripIndex = 0,
 ) {
   const start = wirePreparationFrame(preparation,kind,0,bendVertex);
   const end = wirePreparationFrame(preparation,kind,1,bendVertex);
@@ -248,7 +250,7 @@ export function wirePreparationFocus(
   const span = start.stripSpans[stripIndex];
   const bend = start.bend;
   let detail = overview;
-  let direction:Vec3 = [0,0.55,1];
+  let direction:Vec3 = kind==='finished' ? [0.3,1,0.55] : [0,0.55,1];
   if (kind==='cut') {
     detail=nearby(preparation.lengthMm,5);
   } else if (kind==='strip' && span) {
@@ -263,4 +265,23 @@ export function wirePreparationFocus(
     direction=start.bendDirection ?? direction;
   }
   return {overview,detail,direction};
+}
+
+export function finishedWireDimensions(preparation: ReturnType<typeof deriveWirePreparation>) {
+  const frame=wirePreparationFrame(preparation,'finished',1);
+  let previousVertex=0;
+  const stops=[...preparation.bends.filter(bend=>!bend.terminal).map(bend=>({
+    vertex:bend.vertexIndex, angleDeg:bend.angleRad*180/Math.PI,
+  })),{vertex:frame.points.length-1,angleDeg:null}];
+  return stops.map(({vertex,angleDeg})=>{
+    const start=preparation.vertexOffsetsMm[previousVertex];
+    const end=preparation.vertexOffsetsMm[vertex];
+    const dimension={
+      vertex,angleDeg,lengthMm:end-start,
+      path:frame.points.slice(previousVertex,vertex+1),
+      midpoint:frame.pointAt((start+end)/2),
+    };
+    previousVertex=vertex;
+    return dimension;
+  });
 }

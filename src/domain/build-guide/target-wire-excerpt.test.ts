@@ -2,7 +2,7 @@ import {describe, expect, it} from 'vitest';
 import {isProjectDocument} from '../document';
 import target from './fixtures/target-wire-excerpt.json';
 import {deriveBuildSource} from './source';
-import {reconstructWirePoints, wirePreparationFocus, wirePreparationFrame} from './wire-preparation';
+import {finishedWireDimensions, reconstructWirePoints, wirePreparationFocus, wirePreparationFrame} from './wire-preparation';
 
 describe('saved target.protobo wire geometry', () => {
   it('reads the source project schema and reconstructs the real routes', () => {
@@ -104,5 +104,19 @@ describe('saved target.protobo wire geometry', () => {
       expect(measurement.path[0]).toBe(frame.points[previous?.vertexIndex ?? 0]);
       expect(measurement.path.at(-1)).toBe(frame.points[bend.vertexIndex]);
     }
+  });
+  it('shows the complete saved route and accounts for the full cut length', () => {
+    const project: unknown = target;
+    if (!isProjectDocument(project)) throw new Error('Invalid target project excerpt');
+    const {wire,preparation}=deriveBuildSource(project).wires[1];
+    const frame=wirePreparationFrame(preparation,'finished',1);
+    const dimensions=finishedWireDimensions(preparation);
+    expect(dimensions.filter(dimension=>dimension.angleDeg!==null)).toHaveLength(
+      preparation.bends.filter(bend=>!bend.terminal).length);
+    expect(dimensions.reduce((sum,dimension)=>sum+dimension.lengthMm,0)).toBeCloseTo(preparation.lengthMm,8);
+    expect(dimensions.at(-1)?.angleDeg).toBeNull();
+    expect(dimensions.at(-1)?.path.at(-1)).toEqual(frame.points.at(-1));
+    frame.points.forEach((point,index)=>point.forEach((value,axis)=>
+      expect(value).toBeCloseTo(wire.points[index][axis]-wire.points[0][axis],8)));
   });
 });
