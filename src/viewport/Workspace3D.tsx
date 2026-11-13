@@ -53,7 +53,7 @@ export interface CameraCommand {
   revision: number;
   /** When provided, focus this world-space point without changing orbit orientation. */
   focus?: [number, number, number];
-  focusOffset?: [number, number, number];
+  bridgeFrame?: readonly (readonly [number,number,number])[];
 }
 
 export type BoardProjector = (clientX:number,clientY:number)=>BoardProjection|null;
@@ -168,7 +168,7 @@ function ProjectionController({projection}:{projection:CameraProjection}){
 }
 
 function CameraController({ command }: { command: CameraCommand }) {
-  const { camera, controls, invalidate } = useThree();
+  const { camera, controls, invalidate, size } = useThree();
   const handledRevision=useRef<number|null>(null);
 
   useEffect(() => {
@@ -178,12 +178,27 @@ function CameraController({ command }: { command: CameraCommand }) {
     handledRevision.current=command.revision;
     const orbit = controls as unknown as { target: THREE.Vector3; update: () => void } | null;
     const target = command.focus ? new THREE.Vector3(...command.focus) : new THREE.Vector3();
-    if (command.focus) {
+    if (command.bridgeFrame && !command.focus) {
+      const bounds=new THREE.Box3().setFromPoints(command.bridgeFrame.map(point=>new THREE.Vector3(...point)));
+      bounds.getCenter(target);
+      const extent=bounds.getSize(new THREE.Vector3());
+      const aspect=Math.max(0.01,size.width/Math.max(1,size.height));
+      // Leave room for the arrowheads and dimension labels at the edge of the frame.
+      const height=Math.max(24,extent.z+16,(extent.x+30)/aspect);
+      const offset=new THREE.Vector3(0,-1,0.12);
+      if (camera instanceof THREE.PerspectiveCamera) {
+        offset.setLength(height/(2*Math.tan(THREE.MathUtils.degToRad(camera.getEffectiveFOV()/2))));
+      } else if (camera instanceof THREE.OrthographicCamera) {
+        camera.zoom=(camera.top-camera.bottom)/height;
+        camera.updateProjectionMatrix();
+        offset.setLength(60);
+      }
+      camera.position.copy(target).add(offset);
+    } else if (command.focus) {
       const offset = camera.position.clone()
         .sub(orbit?.target ?? new THREE.Vector3());
       if (offset.lengthSq() < 1) offset.set(...CAMERA_POSITIONS[command.preset]);
-      if (command.focusOffset) offset.set(...command.focusOffset);
-      else offset.setLength(Math.min(offset.length(), 48));
+      offset.setLength(Math.min(offset.length(), 48));
       camera.position.copy(target).add(offset);
     } else {
       const [x, y, z] = CAMERA_POSITIONS[command.preset];
@@ -197,7 +212,7 @@ function CameraController({ command }: { command: CameraCommand }) {
       camera.lookAt(target);
     }
     invalidate();
-  }, [command, camera, controls, invalidate]);
+  }, [command, camera, controls, invalidate, size]);
 
   return null;
 }

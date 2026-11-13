@@ -1,3 +1,5 @@
+import {placementDimensions} from '../domain/build-guide/placement-dimensions';
+import {boardToWorldXZ} from '../domain/geometry/board-frames';
 import {bridgePadCenters, BRIDGE_DEMO_MS} from '../domain/build-guide/bridge-animation';
 import {isComponentDemo} from '../domain/build-guide/component-animation';
 import {completeBuildOperation, nextReadyTaskSolder, type BuildSession} from '../domain/build-guide/session';
@@ -1723,8 +1725,12 @@ export function App() {
     if (!guideOpen || guideStage!=='assembly' || !bridgeBoard || !bridgeStartHole || !bridgeEndHole) return;
     const [start,end]=bridgePadCenters(bridgeBoard,[bridgeStartHole,bridgeEndHole]);
     setCameraViewSide('solder');
-    setCameraCommand(previous=>({...previous,preset:'bottom',revision:previous.revision+1,
-      focus:[(start[0]+end[0])/2,start[1],(start[2]+end[2])/2],focusOffset:[0.01,-34,0]}));
+    const dimensionEdges=placementDimensions(bridgeBoard,bridgeStartHole,true,[],true).axes.map(({from})=>{
+      const [x,z]=boardToWorldXZ(bridgeBoard,from[0],from[2]);
+      return [x,from[1],z] as [number,number,number];
+    });
+    setCameraCommand(previous=>({preset:'bottom',revision:previous.revision+1,
+      bridgeFrame:[start,end,...dimensionEdges]}));
   },[guideOpen,guideStage,bridgeBoard,bridgeStartHole,bridgeEndHole]);
   const guideReviewOpen = guideStage === 'access';
   const advanceGuide = () => setGuideStage(stage => nextBuildGuideStage(stage, guideTermsAccepted));
