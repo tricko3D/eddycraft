@@ -362,13 +362,21 @@ export function ContinuousWireBody({wire,primary,selected,selectedSegments,insul
 
 const NO_SELECTED_SEGMENTS: readonly number[] = [];
 
-export function BuildGuideWires({project, build, displayStyle}:{
+export function BuildGuideWires({project, build, displayStyle, showWires, showSolder}:{
   project:ProjectDocument; build:BuildProjection; displayStyle:AssemblyDisplayStyle;
+  showWires:boolean; showSolder:boolean;
 }) {
   const nets=electricalForProject(project).wireNets;
   const {installed,solderBridges}=useMemo(()=>buildGuideWireLayers(project,build),[project,build]);
   return <group>
-    {solderBridges.flatMap(wire=>conductorSpans(wire).map(span=>{
+    {showSolder && solderBridges.map(wire=>{
+      if (wire.points.length===2) {
+        const [a,b]=wire.points;
+        return <ExposedCopperSpan key={wire.id} start={[a[0],a[1]-0.10,a[2]]}
+          end={[b[0],b[1]-0.10,b[2]]} radius={wire.diameterMm/2}
+          color="#CBCFD6" displayStyle={opaqueSolderStyle(displayStyle)}/>;
+      }
+      return conductorSpans(wire).map(span=>{
       const bridge=span.segmentIndex===wire.points.length-2;
       const net=nets[wire.id];
       const color=bridge?'#CBCFD6':span.exposed?COPPER_WIRE_COLOR:
@@ -376,16 +384,17 @@ export function BuildGuideWires({project, build, displayStyle}:{
       return <WireSegment key={`${wire.id}:${span.segmentIndex}:${span.spanIndex}`}
         start={span.start} end={span.end} color={color} radius={wire.diameterMm/2}
         displayStyle={bridge ? opaqueSolderStyle(displayStyle) : displayStyle} solderBridge={bridge} metal={span.exposed}/>;
-    }))}
-    {installed.map(wire=>{
+      });
+    })}
+    {showWires && installed.map(wire=>{
       const net=nets[wire.id];
       return <ContinuousWireBody key={wire.id} wire={wire}
         primary={net?projectNetColor(project,net):'#FE7439'} displayStyle={displayStyle}
         selected={false} selectedSegments={NO_SELECTED_SEGMENTS} selectedWhole={false}
         mismatch={false} traced={false} constructionPreview={false}/>;
     })}
-    <SharedWireTwists wires={installed} displayStyle={displayStyle}
-      showSite={anchor=>build.completedTwistJointIds.has(buildJointKey(anchor.boardId,anchor.hole,anchor.face))}/>
+    {showWires && <SharedWireTwists wires={installed} displayStyle={displayStyle}
+      showSite={anchor=>build.completedTwistJointIds.has(buildJointKey(anchor.boardId,anchor.hole,anchor.face))}/>}
   </group>;
 }
 
@@ -426,9 +435,9 @@ export interface BridgePreview {
 }
 
 export function BuildGuideBridge({preview,displayStyle,showSolder,showWires,
-  completed}:{
+  completed,completedSolderJointIds}:{
   preview:BridgePreview; displayStyle:AssemblyDisplayStyle; showSolder:boolean; showWires:boolean;
-  completed:boolean;
+  completed:boolean; completedSolderJointIds:ReadonlySet<string>;
 }) {
   const {board,holes,diameterMm,method,time}=preview;
   const centers=bridgePadCenters(board,holes);
@@ -446,7 +455,7 @@ export function BuildGuideBridge({preview,displayStyle,showSolder,showWires,
     </mesh>)}
     {!completed && showSolder && holes.map((hole,index)=>{
       const amount=index===0 ? frame.firstPad : frame.secondPad;
-      if (!amount) return null;
+      if (!amount || completedSolderJointIds.has(buildJointKey(board.id,hole,'bottom'))) return null;
       return <BuildGuideSolder key={index} sites={[{board,hole}]} displayStyle={solderStyle} amount={amount}/>;
     })}
     {!completed && showWires && method==='thin-wire' && frame.wire>0 &&

@@ -461,11 +461,8 @@ function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, 
   }, [routingDocument,dimensionBoard,dimensionPart,dimensionRecord]);
   const dimensionTarget = demo?.kind==='solder' ? jointLead?.attachment.hole : outline;
   const bridgeCompleted = Boolean(bridgePreview && build?.completedBridges.has(bridgePreview.id));
-  const bridgePadKeys = bridgePreview && !bridgeCompleted
-    ? new Set(bridgePreview.holes.map(hole=>buildJointKey(bridgePreview.board.id,hole,'bottom'))) : null;
   const solderSites = build && visibility.solder
-    ? buildGuideSolderSites(routingDocument,build,visibility).filter(
-      ({board,hole})=>!bridgePadKeys?.has(buildJointKey(board.id,hole,'bottom')))
+    ? buildGuideSolderSites(routingDocument,build,visibility)
     : [];
   const previewSolder=build && demo?.jointKey && frame?.solderAmount && visibility.solder &&
     !build.completedSolderJointIds.has(demo.jointKey)
@@ -483,7 +480,8 @@ function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, 
       <group rotation={[frame?.boardAngle??0,0,0]}>
       {visibility.board && <BoardsScene displayStyle={displayStyle} showCopper={visibility.copper} showHoles={visibility.holes} readOnly={Boolean(build)} referenceMark={referenceMark} referenceReplay={referenceReplay}/>}
       {build ? <>
-        {visibility.wires && <BuildGuideWires project={routingDocument} build={build} displayStyle={displayStyle}/>}
+        {(visibility.wires || visibility.solder) && <BuildGuideWires project={routingDocument} build={build}
+          displayStyle={displayStyle} showWires={visibility.wires} showSolder={visibility.solder}/>}
         {visibility.solder && (visibility.wires || visibility.components) &&
           <BuildGuideSolder sites={solderSites} displayStyle={displayStyle}/>}
         {previewSolder.length>0 && <BuildGuideSolder sites={previewSolder} displayStyle={displayStyle}
@@ -509,7 +507,7 @@ function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, 
       {build && bridgePreview && <>
         <BuildGuideBridge preview={bridgePreview} displayStyle={displayStyle}
           showSolder={visibility.solder} showWires={visibility.wires}
-          completed={bridgeCompleted}/>
+          completed={bridgeCompleted} completedSolderJointIds={build.completedSolderJointIds}/>
         {visibility.board && <PlacementDimensions board={bridgePreview.board}
           target={bridgePreview.holes[0]} bottom nearestEdges compactLabels/>}
       </>}

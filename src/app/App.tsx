@@ -4,7 +4,7 @@ import {FinishedWireSketch} from '../viewport/FinishedWireSketch';
 import {wireInsertionOffset, WIRE_INSERTION_MS} from '../domain/build-guide/wire-insertion';
 import {finishedWireDimensions, isWirePreparationKind, wirePreparationFocus, wirePreparationFrame, wirePreparationLabels} from '../domain/build-guide/wire-preparation';
 import {isComponentDemo} from '../domain/build-guide/component-animation';
-import {completeBuildOperation, nextReadyTaskSolder, type BuildSession} from '../domain/build-guide/session';
+import {completeBuildOperation, nextIncompletePrerequisite, nextReadyTaskSolder, type BuildSession} from '../domain/build-guide/session';
 import {deriveBuildSource} from '../domain/build-guide/source';
 import {componentWorldMeshes, modelCollisionPairs} from '../domain/mesh-collisions';
 import {nextBuildGuideStage, type BuildGuideStage} from '../domain/build-guide/navigation';
@@ -1709,11 +1709,13 @@ export function App() {
     setFinishedWireOpen(true);
     setInspectorOpen(true);
   },[guidePlan,preparationPart]);
-  const preparedWireInstall = finishedWireOpen && preparationPart && guidePlan
+  const preparedWireInstall = preparationPart && guidePlan
     ? guidePlan.operations.findIndex(step=>step.kind==='install-wires' &&
-      step.wireIds?.includes(preparationPart.wire.id) &&
-      step.prerequisites.every(id=>guideSession.completedOperationIds.includes(id)))
+      step.wireIds?.includes(preparationPart.wire.id))
     : -1;
+  const pendingPrerequisite = guidePlan && guideOperation
+    ? nextIncompletePrerequisite(guidePlan,guideSession,guideOperation) : undefined;
+  const prerequisiteTask = guidePlan?.tasks.find(task=>task.id===pendingPrerequisite?.taskId);
   const operationId = demoReady || bridgeReady || preparationReady || insertionReady ? guideOperation!.id : '';
   const demoTime = playback.operationId===operationId ? playback.time : 0;
   const prepDetails = useMemo(()=>preparationKind && preparationPart
@@ -3239,15 +3241,15 @@ export function App() {
             <button type="button" onClick={()=>{setFinishedWireOpen(false);setGuideStage('access');}}>Back to access review</button>
             {guideOperation?.kind==='make-bridge' && <span>Bridge preview</span>}
             <span>{guideOperation ? `${guideStep+1} / ${guidePlan.operations.length} · ${preparationKind ? wirePreparationLabels[preparationKind] : insertionOperation ?
-              (insertionIds?.length===1?'Install wire':'Install wire bundle') : guideOperation.kind.replaceAll('-', ' ')}`
+              (insertionIds?.length===1?'Place wire':'Place wire bundle') : guideOperation.kind.replaceAll('-', ' ')}`
               : 'No available assembly substeps'}</span>
             {preparedWireInstall>=0 && <button type="button" onClick={()=>{
               setFinishedWireOpen(false);
               setAutoPlayStep(preparedWireInstall);
               setGuideStep(preparedWireInstall);
-            }}>Go to wire installation</button>}
+            }}>Place wire</button>}
             {nextSolder>=0 && nextSolder!==guideStep && <button type="button" onClick={()=>{setAutoPlayStep(nextSolder);setGuideStep(nextSolder);}}>Go to ready solder step</button>}
-            {guideOperation && !demoOperation && !bridgeReady && !preparationReady && !insertionOperation && !finishedWireOpen && <span>{guideOperation.kind==='cut' ? 'Wire cutting demonstration pending' : 'Demonstration pending'}</span>}
+            {guideOperation?.kind==='twist' && <span>Twist the prepared wire ends together before placing the bundle.</span>}
             {insertionOperation && !insertionReady && <span>Complete the required preparation and assembly steps before installing this wire.</span>}
             {demoOperation && !demoReady && <span>Complete the earlier steps to preview this operation.</span>}
             {(demoReady || bridgeReady || preparationReady || insertionReady) && guideOperation && <div role="group" aria-label={insertionReady?'Wire insertion demonstration':bridgeReady?'Bridge demonstration':preparationReady?'Wire preparation demonstration':'Component demonstration'}>
@@ -3258,12 +3260,21 @@ export function App() {
               <input type="range" aria-label="Animation position" min={0} max={1} step={0.01} value={demoTime}
                 onChange={event=>{setAutoPlayStep(null);setPlayback({operationId,time:Number(event.target.value),playing:false});}}/>
               <button type="button" onClick={()=>{setAutoPlayStep(null);setPlayback({operationId,time:0,playing:true});}}>Replay</button>
-              <button type="button"
+
+            </div>}
+              {guideOperation && !finishedWireOpen && <button type="button"
                 disabled={completeBuildOperation(guidePlan,guideSession,guideOperation.id)===guideSession}
                 onClick={()=>setGuideSession(previous=>completeBuildOperation(guidePlan,previous,guideOperation.id))}>
                 {guideSession.completedOperationIds.includes(guideOperation.id)?'Completed':'Mark step complete'}
-              </button>
-            </div>}
+              </button>}
+            {pendingPrerequisite && !finishedWireOpen && <button type="button"
+              title={prerequisiteTask?.label}
+              onClick={()=>{
+                const index=guidePlan.operations.indexOf(pendingPrerequisite);
+                setPlayback({operationId:'',time:0,playing:false});
+                setAutoPlayStep(index);
+                setGuideStep(index);
+              }}>Go to required step</button>}
             {preparationPart && <div className="build-guide-wire-actions">
                   {!finishedWireOpen && <button type="button" onClick={openFinishedWire}>Show finished wire</button>}
                   <label><input type="checkbox" checked={skipWireDemos}
@@ -3289,11 +3300,18 @@ export function App() {
                 <div className="panel-heading">Build Guide details</div>
                 <div className="inspector-scroll build-guide-details">
 
+                {guideStage==='assembly' && pendingPrerequisite && !finishedWireOpen &&
+                  <p>Required first: {isWirePreparationKind(pendingPrerequisite.kind)
+                    ? wirePreparationLabels[pendingPrerequisite.kind] : pendingPrerequisite.kind.replaceAll('-', ' ')}
+                    {prerequisiteTask && ` · ${prerequisiteTask.label}`}</p>}
                 {guideStage==='assembly' && insertionOperation && <>
-                  <h2>{insertionIds?.length===1?'Install wire':'Install wire bundle'}</h2>
+                  <h2>{insertionIds?.length===1?'Place wire':'Place wire bundle'}</h2>
                   {guidePlan?.source.wires.filter(part=>insertionIds?.includes(part.wire.id)).map(part=>
                     <p key={part.key}>{part.label}</p>)}
                 </>}
+                {guideStage==='assembly' && guideOperation?.kind==='solder' && !demoOperation && <p>
+                  Solder the highlighted joint, then mark this step complete.
+                </p>}
                 {guideStage==='assembly' && !preparationPart && !componentPart && !insertionOperation && <p>
                   {guidePlan?.tasks.find(task=>task.id===guideOperation?.taskId)?.label ?? 'Select a build task to see its details.'}
                 </p>}
