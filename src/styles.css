@@ -2415,3 +2415,15 @@ button.component-lock-icon:focus-visible {outline:2px solid light-dark(#2fc37b,#
 .guide-check { display: inline-block; width: 1.4em; font-weight: 700; color: light-dark(#8a5100,#ffc873); }
 .guide-check.done { color: light-dark(#216943,#9bdfaf); }
 .build-guide-task-list button[aria-current="step"] { outline: 2px solid light-dark(#216943,#9bdfaf); outline-offset: -2px; }
+
+.build-guide-substep-controls {
+  flex: 0 0 auto;
+  min-height: 32px;
+  border-top: 1px solid var(--edge);
+  background: var(--surface);
+}
+.build-guide-footer-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-inline-start: auto; }
+.build-guide-inspector-actions {
+  flex: 0 0 auto; padding: 8px 12px; border-top: 1px solid var(--edge);
+}
+.build-guide-inspector-actions button { width: 100%; }

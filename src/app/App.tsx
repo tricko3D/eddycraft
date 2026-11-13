@@ -3331,10 +3331,14 @@ export function App() {
                     setGuideStep(guidePlan.operations.findIndex(step=>step.taskId===preparationPart.key));
                   }}>Show preparation steps</button>}
                 </div>}
-            {atTaskEnd ? <button type="button" onClick={completeActiveTask} disabled={taskComplete && !hasOtherUnfinishedTask}>
-              {taskComplete ? (hasOtherUnfinishedTask?'Continue':'Completed') : 'Mark all as complete'}
-            </button> : <button type="button" disabled={guideStep+1>=guidePlan.operations.length && !preparationKind}
-              aria-label="Next substep" onClick={()=>moveGuideStep(1)}>→</button>}
+            <div className="build-guide-footer-actions">
+              {activeTask && (!taskComplete || atTaskEnd) && <button type="button" onClick={completeActiveTask}
+                disabled={taskComplete && !hasOtherUnfinishedTask}>
+                {taskComplete ? (hasOtherUnfinishedTask?'Continue':'Completed') : 'Mark all as complete'}
+              </button>}
+              {!atTaskEnd && <button type="button" disabled={guideStep+1>=guidePlan.operations.length && !preparationKind}
+                aria-label="Next substep" onClick={()=>moveGuideStep(1)}>→</button>}
+            </div>
           </div>}
         </section>
         {(guideOpen || inspectorOpen) && (
@@ -3396,6 +3400,11 @@ export function App() {
                   </button>}
                 </>}
                 </div>
+                {guideStage==='assembly' && activeTask && <div className="build-guide-inspector-actions">
+                  <button type="button" onClick={completeActiveTask} disabled={taskComplete}>
+                    {taskComplete ? 'Completed' : 'Mark all as complete'}
+                  </button>
+                </div>}
               </section> : managerTab==='circuit'?<Inspector
                 onCollapse={()=>setInspectorOpen(false)}
                 onChangeBoard={id=>{setBoardLibraryTargetId(id);setBoardLibraryOpen(true);}}
