@@ -1,0 +1,50 @@
+import {add, scaled, type Vec3} from '../geometry';
+import {boardHoleWorld} from '../geometry/board-frames';
+import {validateComponentGeometry, type ComponentObstacle} from '../../wiring/engine/collisions';
+import type {deriveBuildSource} from './source';
+
+export interface BuildAccessFinding {
+  id: string;
+  kind: 'component-clearance' | 'shared-hole';
+  wireIds: readonly string[];
+  componentIds: readonly string[];
+  focus: Vec3;
+  message: string;
+}
+
+export function findBuildAccess(source: ReturnType<typeof deriveBuildSource>,
+  obstacles: readonly ComponentObstacle[],
+): BuildAccessFinding[] {
+  const findings: BuildAccessFinding[] = [];
+  const seen = new Set<string>();
+  const componentLabels = new Map(source.components.map(({placement, component}) =>
+    [placement.componentId, component?.reference ?? placement.componentId]));
+  const wireLabels = new Map(source.wires.map(({wire, label}) => [wire.id, label]));
+  for (const {wire, label} of source.wires) {
+    for (const {componentId, index} of validateComponentGeometry(wire, obstacles)) {
+      if (!componentId) continue;
+      const id = JSON.stringify(['component-clearance', wire.id, componentId]);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      findings.push({id, kind: 'component-clearance', wireIds: [wire.id], componentIds: [componentId],
+        focus: scaled(add(wire.points[index], wire.points[index + 1]), 0.5),
+        message: `${label} passes close to ${componentLabels.get(componentId) ?? componentId}. Check insertion clearance before committing to the build order.`});
+    }
+  }
+
+  const boards = new Map(source.boards.map(board => [board.id, board]));
+  for (const [id, contacts] of source.contactsByHole) {
+    const wireIds = [...new Set(contacts.flatMap(contact => contact.kind === 'pin' ? [] : [contact.wireId]))];
+    const componentIds = [...new Set(contacts.flatMap(contact => contact.kind === 'pin' ? [contact.componentId] : []))];
+    if (wireIds.length === 0 || wireIds.length + componentIds.length < 2) continue;
+    const {boardId, hole} = contacts[0];
+    const board = boards.get(boardId);
+    if (!board) continue;
+    const [x, , z] = boardHoleWorld(board, hole);
+    const names = [...wireIds.map(wire => wireLabels.get(wire)), ...componentIds.map(id => componentLabels.get(id))];
+    findings.push({id, kind: 'shared-hole', wireIds, componentIds,
+      focus: [x, -board.definition.thicknessMm, z],
+      message: `${names.join(', ')} share hole ${hole.column + 1}, ${hole.row + 1} on ${board.name}. Check that the contacts fit and can be soldered together.`});
+  }
+  return findings;
+}
