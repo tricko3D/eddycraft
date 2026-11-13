@@ -443,7 +443,7 @@ A milestone should have focused commits containing its source changes and tests.
 - [x] All 19 sections and 217 individual agreed requirements committed to docs/phase9/requirements.md.
 - [x] Existing dev systems inspected for the architecture described above.
 - [x] Implementation boundaries, dependencies, milestones and verification gates defined.
-- [ ] M1 source contract and pure tests. CAD copper fallback and underside source scope implemented, pending Docker verification.
+- [x] M1 source contract and pure tests. CAD copper fallback and underside source scope passed the Docker gate.
 - [ ] M2 task graph, ledger and scene projection.
 - [ ] M3 reusable read-only rendering.
 - [ ] M4 wizard and access review.
@@ -454,7 +454,7 @@ A milestone should have focused commits containing its source changes and tests.
 - [ ] M9 persistence, change review and 1:1 PDF.
 - [ ] M10 native full-build acceptance.
 
-M2 starts after the M1 Docker gate and clarification of shared-end twist order.
+M1 passed the Docker gate. M2 depends on clarification of shared-end twist order.
 
 ### M1 progress: wire preparation
 
@@ -479,4 +479,4 @@ M2 starts after the M1 Docker gate and clarification of shared-end twist order.
 ### M1 progress: visible CAD copper defaults
 
 - Requirements 5, 8–11 and 14: saved stripping wins. The guide shares the CAD tube sleeve range calculation to get visible copper when no Strip-tool sections are saved. The routed target now tests actual default strip dimensions. Source metadata identifies wire routes with underside anchors. Bridge selection belongs to the planner and review workflow.
-- Changed the shared wire appearance calculations, the CAD wire tube adapter, the Build Guide source and wire preparation, and their targeted tests. No native visual gate is required for this source increment. Verification is pending on the configured Docker runner.
+- Changed the shared wire appearance calculations, the CAD wire tube adapter, the Build Guide source and wire preparation, and their targeted tests. No native visual gate is required for this source increment. Full `npm run verify:local` passed on `protobo-p9-docker` for `86c5882fa9b61aa28b9843ff4f1ed0e1d4c5c0c3` (run 43405631837, all seven checks and 524 Vitest tests passed).
