@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type {WirePath} from '../domain/document';
 import type {Vec3} from '../domain/geometry';
+import {terminalLeadLayout} from '../wiring/engine/terminal-leads';
 import {conductorSpans} from './wire-appearance';
 import {roundedWireCurve,type TubeLook} from './wire-tube';
 import {COPPER_WIRE_COLOR} from './copper-material';
@@ -9,30 +10,8 @@ export interface WireTubePart {geometry:THREE.BufferGeometry;metal:boolean}
 type Range={start:number;end:number};
 const RADIAL=32;
 const Z=new THREE.Vector3(0,0,1);
-const vertical=(a:Vec3,b:Vec3)=>
-  Math.abs(a[0]-b[0])<1e-5&&Math.abs(a[2]-b[2])<1e-5&&Math.abs(a[1]-b[1])>1e-5;
-
-/** Physical board-hole legs remain straight. Their tiny terminal elbows are
- * never smoothed into pinched TubeGeometry rings. */
-export function terminalLeadLayout(wire:WirePath){
-  const points=wire.points;
-  const lengths=points.slice(1).map((p,i)=>
-    Math.hypot(...p.map((n,k)=>n-points[i][k])));
-  const total=lengths.reduce((sum,n)=>sum+n,0);
-  const startLead=points.length>=2&&vertical(points[0],points[1]);
-  const endLead=points.length>2&&vertical(points.at(-2)!,points.at(-1)!);
-  const startTrim=startLead?lengths[0]:0;
-  const endTrim=endLead?lengths.at(-1)!:0;
-  const insulationStart=startTrim+
-    (startLead?Math.min(.38,(lengths[1]??0)*.22):0);
-  const insulationEnd=total-endTrim-
-    (endLead?Math.min(.38,(lengths.at(-2)??0)*.22):0);
-  return {lengths,total,startLead,endLead,startTrim,endTrim,
-    insulationStart,insulationEnd};
-}
 function ranges(wire:WirePath,layout:ReturnType<typeof terminalLeadLayout>){
-  const offsets=[0];
-  for(const length of layout.lengths)offsets.push(offsets.at(-1)!+length);
+  const {offsets}=layout;
   const insulated:Range[]=[];
   if(wire.construction!=='bareWire'){
     for(const span of conductorSpans(wire)){

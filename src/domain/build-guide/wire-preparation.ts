@@ -1,0 +1,128 @@
+import {boardHoleWorld} from '../geometry/board-frames';
+import type {BoardInstance} from '../document';
+import {add, dot, scaled, subtract, type Vec3} from '../geometry';
+import {exposedSegments} from '../../wiring/engine/stripping';
+import {terminalLeadLayout} from '../../wiring/engine/terminal-leads';
+import type {PhysicalWire, WireAnchor} from '../../wiring/model/wire';
+
+const DIRECTION_TOLERANCE = 1e-10;
+const ANCHOR_TOLERANCE_MM = 1e-4;
+
+interface LengthSpan {
+  startMm: number;
+  endMm: number;
+}
+
+function terminalBend(
+  board: BoardInstance | undefined, anchor: WireAnchor, tip: Vec3, elbow: Vec3,
+): boolean {
+  if (!board) return false;
+  const [x, , z] = boardHoleWorld(board, anchor.hole);
+  const normal = anchor.face === 'top' ? 1 : -1;
+  const faceY = anchor.face === 'top' ? 0 : -board.definition.thicknessMm;
+  // A terminal leg must run away from its own anchored pad. A vertical
+  // segment at an open tip or leading into the substrate is not equivalent.
+  return Math.hypot(tip[0] - x, tip[2] - z) <= ANCHOR_TOLERANCE_MM &&
+    Math.abs(tip[1] - (faceY + normal * 0.06)) <= ANCHOR_TOLERANCE_MM &&
+    normal * (elbow[1] - tip[1]) > ANCHOR_TOLERANCE_MM;
+}
+
+function firstSleeveSpan(exposed: readonly LengthSpan[], total: number): LengthSpan | null {
+  let cursor = 0;
+  for (const span of exposed) {
+    if (span.startMm > cursor) return {startMm: cursor, endMm: span.startMm};
+    cursor = Math.max(cursor, span.endMm);
+  }
+  return total > cursor ? {startMm: cursor, endMm: total} : null;
+}
+
+export function deriveWirePreparation(
+  wire: PhysicalWire, boards: ReadonlyMap<string, BoardInstance>,
+) {
+  const layout = terminalLeadLayout(wire);
+  const {lengths, offsets, total} = layout;
+  const segments = lengths.map((lengthMm, index) => ({
+    lengthMm,
+    direction: lengthMm > 0
+      ? scaled(subtract(wire.points[index + 1], wire.points[index]), 1 / lengthMm)
+      : null,
+  }));
+  const exposed = exposedSegments(wire).map(interval => {
+    const {segmentIndex, startT, endT} = interval;
+    return {
+      ...interval,
+      startMm: offsets[segmentIndex] + lengths[segmentIndex] * startT,
+      endMm: offsets[segmentIndex] + lengths[segmentIndex] * endT,
+    };
+  });
+  const bare = wire.construction === 'bareWire';
+  const startTerminal = layout.startLead &&
+    terminalBend(boards.get(wire.start.boardId), wire.start, wire.points[0], wire.points[1]);
+  const endTerminal = layout.endLead && wire.end.kind === 'connected' &&
+    terminalBend(boards.get(wire.end.anchor.boardId), wire.end.anchor,
+      wire.points.at(-1)!, wire.points.at(-2)!);
+
+  const bends = segments.flatMap((segment, index) => {
+    const incoming = segments[index - 1]?.direction;
+    const outgoing = segment.direction;
+    if (!incoming || !outgoing) return [];
+    const cross: Vec3 = [
+      incoming[1] * outgoing[2] - incoming[2] * outgoing[1],
+      incoming[2] * outgoing[0] - incoming[0] * outgoing[2],
+      incoming[0] * outgoing[1] - incoming[1] * outgoing[0],
+    ];
+    const sin = Math.hypot(...cross);
+    const cos = dot(incoming, outgoing);
+    if (sin <= DIRECTION_TOLERANCE && cos > 0) return [];
+    const terminal = (index === 1 && startTerminal && Math.abs(outgoing[1]) < DIRECTION_TOLERANCE) ||
+      (index === segments.length - 1 && endTerminal && Math.abs(incoming[1]) < DIRECTION_TOLERANCE);
+    return [{
+      vertexIndex: index, distanceMm: offsets[index],
+      angleRad: Math.atan2(sin, cos),
+      axis: sin > DIRECTION_TOLERANCE ? scaled(cross, 1 / sin) : null,
+      terminal,
+    }];
+  });
+
+  return {
+    origin: wire.points[0], lengthMm: total, vertexOffsetsMm: offsets, segments,
+    construction: bare ? 'bareWire' as const : 'insulated' as const,
+    exposed, stripSpans: bare ? [] : exposed,
+    referenceSleeve: bare ? null : firstSleeveSpan(exposed, total),
+    bends,
+    missingEndAnchor: wire.end.kind === 'open',
+    missingStartExposure: !bare && !exposed.some(span => span.startMm === 0 && span.endMm > 0),
+    missingEndExposure: !bare && wire.end.kind === 'connected' &&
+      !exposed.some(span => span.endMm === total && span.startMm < total),
+    hasDegenerateSegments: segments.some(segment => !segment.direction),
+    hasUndefinedBendPlane: bends.some(bend => bend.axis === null),
+  };
+}
+
+/** Rebuild from the straightened segment lengths and ordered source turns.
+ * Terminal turns remain part of the shape even when omitted from instruction. */
+export function reconstructWirePoints(
+  preparation: ReturnType<typeof deriveWirePreparation>,
+): Vec3[] {
+  const points = [preparation.origin];
+  const turns = new Map(preparation.bends.map(bend => [bend.vertexIndex, bend]));
+  let direction: Vec3 | null = null;
+  preparation.segments.forEach((segment, index) => {
+    const turn = turns.get(index);
+    if (turn?.axis && direction) {
+      const [x, y, z] = direction;
+      const [u, v, w] = turn.axis;
+      const cross: Vec3 = [v * z - w * y, w * x - u * z, u * y - v * x];
+      const cos = Math.cos(turn.angleRad);
+      direction = add(add(scaled(direction, cos), scaled(cross, Math.sin(turn.angleRad))),
+        scaled(turn.axis, dot(turn.axis, direction) * (1 - cos)));
+    } else if (turn || !preparation.segments[index - 1]?.direction) {
+      // Source heading is authoritative when no unique turn plane exists.
+      direction = segment.direction;
+    }
+    points.push(direction && segment.direction
+      ? add(points.at(-1)!, scaled(direction, segment.lengthMm))
+      : points.at(-1)!);
+  });
+  return points;
+}

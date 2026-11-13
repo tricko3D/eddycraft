@@ -1,7 +1,8 @@
 import {describe,expect,it} from 'vitest';
 import * as THREE from 'three';
 import type {WirePath} from '../domain/document';
-import {buildCleanWireTube,terminalLeadLayout} from './wire-tube-clean';
+import {terminalLeadLayout} from '../wiring/engine/terminal-leads';
+import {buildCleanWireTube} from './wire-tube-clean';
 
 function wire(points:WirePath['points'],construction:'insulated'|'bareWire'='insulated'):WirePath{
   return {id:'end-test',diameterMm:1,construction,

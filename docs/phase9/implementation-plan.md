@@ -443,7 +443,7 @@ A milestone should have focused commits containing its source changes and tests.
 - [x] All 19 sections and 217 individual agreed requirements committed to docs/phase9/requirements.md.
 - [x] Existing dev systems inspected for the architecture described above.
 - [x] Implementation boundaries, dependencies, milestones and verification gates defined.
-- [ ] M1 source contract and pure tests.
+- [ ] M1 source contract and pure tests. Wire-preparation increment implemented, Docker verification and real routed fixture coverage pending.
 - [ ] M2 task graph, ledger and scene projection.
 - [ ] M3 reusable read-only rendering.
 - [ ] M4 wizard and access review.
@@ -455,3 +455,10 @@ A milestone should have focused commits containing its source changes and tests.
 - [ ] M10 native full-build acceptance.
 
 The next development change on p9 is **M1**, not a toolbar, a mock animation or a separate app shell. This branch is intended for real implementation work after the plan, not just documentation.
+
+### M1 progress: wire preparation
+
+- Scope: requirements 8–11. Derive cumulative wire length, persisted exposed spans, a sleeve reference region and ordered turns from saved points. Terminal hole-entry turns are classified separately and retained by the reconstruction. Missing endpoint/exposure and ambiguous bend geometry are surfaced.
+- Files: `src/domain/build-guide/wire-preparation.ts` and its pure tests. `src/wiring/engine/terminal-leads.ts` extracts the existing terminal layout for reuse by the guide and the unchanged tube rendering path in `src/viewport/wire-tube-clean.ts`; its test imports the shared function.
+- Verification: the parent `a7d2bf366dfde915895d0d9f86f3a3f7669a80dc` passed the full P9 Docker workflow (run 43397544767). This increment is pending its own Docker result. The targeted cases use synthetic geometry. A representative routed project is still required by the M1 gate. Native visual acceptance begins with the visual milestones.
+- Next increment on `p9`: wire and component source identities, exact physical contacts, net and pin labels, face-qualified joint identities and routed fixture tests. The owner was asked to confirm solder-face semantics and the default shared-end twist order before those choices enter the dependency planner.
