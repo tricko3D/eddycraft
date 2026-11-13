@@ -1,5 +1,6 @@
 import type {ProjectDocument} from '../domain/document';
-import type {projectBuild} from '../domain/build-guide/projection';
+import {planBuild} from '../domain/build-guide/planner';
+import {projectBuild} from '../domain/build-guide/projection';
 import {buildJointKey, deriveBuildSource} from '../domain/build-guide/source';
 
 export type BuildProjection = ReturnType<typeof projectBuild>;
@@ -19,4 +20,25 @@ export function buildGuideSolderSites(project: ProjectDocument, build: BuildProj
       : layers.wires);
     return visible ? [{board, hole}] : [];
   });
+}
+
+export type BuildPreviewMode = 'empty' | 'partial' | 'complete';
+
+export function buildGuidePreview(project: ProjectDocument, mode: BuildPreviewMode) {
+  const bridgeMethods = new Map(project.wires.filter(wire => wire.solderBridgeStart)
+    .map(wire => [wire.id, 'solder-only'] as const));
+  const plan = planBuild(project, {bridgeMethods});
+  const firstWire = plan.operations.findIndex(step => step.kind === 'install-wires');
+  const firstInstallation = firstWire >= 0 ? firstWire :
+    plan.operations.findIndex(step => step.kind === 'install-component');
+  const operations = mode === 'empty' ? [] :
+    mode === 'partial' ? plan.operations.slice(0, firstInstallation + 1) : plan.operations;
+  return projectBuild(plan, {completedOperationIds: operations.map(step => step.id)});
+}
+
+export function buildGuideWireLayers(project: ProjectDocument, build: BuildProjection) {
+  return {
+    installed: project.wires.filter(wire => build.installedWireIds.has(wire.id)),
+    solderBridges: project.wires.filter(wire => build.completedBridges.get(wire.id) === 'solder-only'),
+  };
 }

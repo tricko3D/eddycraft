@@ -3,9 +3,27 @@ import {isProjectDocument} from '../domain/document';
 import {planBuild} from '../domain/build-guide/planner';
 import {projectBuild} from '../domain/build-guide/projection';
 import target from '../domain/build-guide/fixtures/target-wire-excerpt.json';
-import {buildGuideSolderSites} from './build-guide-scene';
+import {buildGuidePreview, buildGuideWireLayers, buildGuideSolderSites} from './build-guide-scene';
 
-describe('read-only build viewport solder sites', () => {
+describe('read-only build viewport', () => {
+  it('keeps future routes and bridges out of a partial preview', () => {
+    const project: unknown = target;
+    if (!isProjectDocument(project)) throw new Error('Invalid target fixture');
+    const snapshot = structuredClone(project);
+    expect(buildGuideWireLayers(project, buildGuidePreview(project, 'empty')))
+      .toEqual({installed: [], solderBridges: []});
+    const partial = buildGuidePreview(project, 'partial');
+    const layers = buildGuideWireLayers(project, partial);
+    expect(layers.installed).toEqual([project.wires[1]]);
+    expect(layers.installed[0]).toBe(project.wires[1]);
+    expect(layers.solderBridges).toEqual([]);
+    expect(partial.completedTwistJointIds.size).toBe(0);
+    expect(partial.completedSolderJointIds.size).toBe(0);
+    expect(buildGuideWireLayers(project, buildGuidePreview(project, 'complete')))
+      .toEqual({installed: project.wires.slice(1), solderBridges: [project.wires[0]]});
+    expect(project).toEqual(snapshot);
+  });
+
   it('renders completed pads once even when they share a bridge and wire', () => {
     const project: unknown = target;
     if (!isProjectDocument(project)) throw new Error('Invalid target fixture');

@@ -445,7 +445,7 @@ A milestone should have focused commits containing its source changes and tests.
 - [x] Implementation boundaries, dependencies, milestones and verification gates defined.
 - [x] M1 source contract and pure tests. CAD copper fallback and underside source scope passed the Docker gate.
 - [x] M2 task graph, ledger and scene projection. Full routed target and Docker verification passed.
-- [ ] M3 reusable read-only rendering. Existing viewport adapter and development preview implemented, Docker passed, native verification pending.
+- [ ] M3 reusable read-only rendering. Existing viewport adapter and development preview implemented. The M3 audit follow-up is pending Docker and native verification.
 - [ ] M4 wizard and access review.
 - [ ] M5 component physical installation vertical slice.
 - [ ] M6 exact wire preparation.
@@ -454,7 +454,7 @@ A milestone should have focused commits containing its source changes and tests.
 - [ ] M9 persistence, change review and 1:1 PDF.
 - [ ] M10 native full-build acceptance.
 
-M1 and M2 passed their Docker gates. M3 passes automated verification. The remaining M3 gate is native visual acceptance on target.protobo before starting M4.
+M1 and M2 passed their Docker gates. M3 is open. The audit follow-up needs Docker verification and native visual acceptance on target.protobo before starting M4.
 
 ### M1 progress: wire preparation
 
@@ -493,3 +493,14 @@ M1 and M2 passed their Docker gates. M3 passes automated verification. The remai
 - Requirements 1, 8 and 14. The single CAD Canvas accepts a read-only build projection. Board geometry, component models, wire bodies, solder and twists use the editor's rendering primitives. Guide mode masks editor handles, selection and inferred solder/twists.
 - Changed `App.tsx`, `Workspace3D.tsx`, `Board.tsx`, `BoardsScene.tsx`, `PlacedComponents.tsx`, `Wires.tsx`, `SharedWireTwists.tsx` and `build-guide-scene.ts` plus its focused regression test.
 - Verification: full `npm run verify:local` passed on `protobo-p9-docker` for `cbdd92075d007ed346a4cf516441a7196b440852` (run 43413165744). All seven checks and 530 Vitest tests passed. Native validation uses the development preview selector beside the 3D Circuit camera/visibility controls. With `target.protobo` open, compare CAD editor, Build Guide: empty and Build Guide: complete. Inspect both camera faces and visibility toggles, try geometry clicks, and verify normal picking after returning to CAD editor. The complete preview uses solder-only bridges as a test choice.
+
+### M3 requirements audit
+
+| M3 requirement | Implementation and evidence |
+| --- | --- |
+| One native CAD viewport and existing geometry | Source inspection confirms the existing Canvas, board, component model, wire, twist, and solder primitives are reused. Native material and model fidelity remain pending. |
+| Empty, partial and complete construction | The development selector now exposes all three. The focused automated regression checks source wire identity, suppression of future wires and bridges, and no early twist or solder state. Native rendering remains pending. |
+| Completed-only solder and twists | Solder sites are deduplicated and tested against the completion mask. Native placement of the fillets and twist visibility remain pending. |
+| Read-only preview and editor regressions | The preview now suppresses viewport editing, inactivates the editing chrome, and hides stale editing popups. Existing automated editor tests run on the Docker runner. Native selection, moving, wiring, visibility and camera checks remain pending. |
+
+With the native development build on `p9`, open `target.protobo` and cycle **CAD editor**, **Build Guide: empty**, **Build Guide: partial** and **Build Guide: complete** beside the 3D Circuit camera controls. The partial preview stops just after the first routed-wire installation. The complete preview uses solder-only bridges. Inspect orbit, pan, zoom, orthographic mode, face switching, layer toggles and original materials. The preview's editing chrome and geometry should be inert. Back in CAD editor, check selecting and moving a part and starting wiring, using discard to keep the fixture intact.

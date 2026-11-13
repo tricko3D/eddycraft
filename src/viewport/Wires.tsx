@@ -30,7 +30,7 @@ import {projectStripBoundary} from './wire-strip-preview';
 import {buildCleanWireTube} from './wire-tube-clean';
 import {COPPER_METALNESS,COPPER_ROUGHNESS,COPPER_WIRE_COLOR} from './copper-material';
 import {buildJointKey} from '../domain/build-guide/source';
-import type {BuildProjection} from './build-guide-scene';
+import {buildGuideWireLayers, type BuildProjection} from './build-guide-scene';
 import {SharedWireTwists} from './SharedWireTwists';
 
 
@@ -360,15 +360,11 @@ export function BuildGuideWires({project, build, displayStyle}:{
   project:ProjectDocument; build:BuildProjection; displayStyle:AssemblyDisplayStyle;
 }) {
   const nets=electricalForProject(project).wireNets;
-  const installed=useMemo(()=>project.wires.filter(wire=>build.installedWireIds.has(wire.id)),
-    [project,build]);
+  const {installed,solderBridges}=useMemo(()=>buildGuideWireLayers(project,build),[project,build]);
   return <group>
-    {project.wires.map(wire=>{
-      if(build.completedBridges.get(wire.id)==='solder-only') {
-        return <WireSegment key={wire.id} start={wire.points[0]} end={wire.points.at(-1)!}
-          color="#CBCFD6" radius={wire.diameterMm/2} displayStyle={displayStyle} solderBridge/>;
-      }
-      if(!build.installedWireIds.has(wire.id))return null;
+    {solderBridges.map(wire=><WireSegment key={wire.id} start={wire.points[0]} end={wire.points.at(-1)!}
+      color="#CBCFD6" radius={wire.diameterMm/2} displayStyle={displayStyle} solderBridge/>)}
+    {installed.map(wire=>{
       const net=nets[wire.id];
       return <ContinuousWireBody key={wire.id} wire={wire}
         primary={net?projectNetColor(project,net):'#FE7439'} displayStyle={displayStyle}

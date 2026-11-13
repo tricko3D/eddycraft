@@ -1,5 +1,4 @@
-import {planBuild} from '../domain/build-guide/planner';
-import {projectBuild} from '../domain/build-guide/projection';
+import {buildGuidePreview, type BuildPreviewMode} from '../viewport/build-guide-scene';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {requestSafeClose} from './window-close';
 import {applyThemePreference,currentSystemThemeIsDark,loadThemePreference,resolveTheme,saveThemePreference,type ThemePreference} from './theme-preferences';
@@ -1583,7 +1582,7 @@ export function App() {
   useEffect(()=>()=>{browserDragRef.current?.cancel();},[]);
   const [helpOpen, setHelpOpen] = useState(false);
   const [aboutOpen,setAboutOpen]=useState(false);
-  const [buildPreviewMode, setBuildPreviewMode] = useState<'editor' | 'empty' | 'complete'>('editor');
+  const [buildPreviewMode, setBuildPreviewMode] = useState<BuildPreviewMode | 'editor'>('editor');
   const [activeTab, setActiveTab] = useState<'assembly' | 'schematic'>('assembly');
   const pendingDisconnectHole=useEditor(state=>state.pendingDisconnectHole);
   const disconnectCandidate=useEditor(state=>{
@@ -1645,12 +1644,7 @@ export function App() {
   const project = useEditor((state) => state.document);
   const buildPreview = useMemo(() => {
     if (!import.meta.env.DEV || buildPreviewMode === 'editor' || activeTab !== 'assembly') return undefined;
-    const bridgeMethods = new Map(project.wires.filter(wire => wire.solderBridgeStart)
-      .map(wire => [wire.id, 'solder-only'] as const));
-    const plan = planBuild(project, {bridgeMethods});
-    const completedOperationIds = buildPreviewMode === 'complete'
-      ? plan.operations.map(operation => operation.id) : [];
-    return projectBuild(plan, {completedOperationIds});
+    return buildGuidePreview(project, buildPreviewMode);
   }, [activeTab, buildPreviewMode, project]);
   const kicad = project.kicad;
   const modelRecords=useModelAssets(state=>state.records);
@@ -2715,16 +2709,18 @@ export function App() {
       {recentProjectsOpen&&<RecentProjectsDialog projects={recentProjects}
         onClose={()=>setRecentProjectsOpen(false)}
         onOpen={path=>{void openRecentProject(path);}}/>}
+      <div inert={Boolean(buildPreview)} style={{display:'contents'}}>
       <Header onCommand={runCommand} showGrid={showGrid} browserOpen={browserOpen}
         inspectorOpen={inspectorOpen} navigationPreference={navigationPreference}
         navigationInput={navigationInput} startup={startupOpen}
         recents={recentProjects} onOpenRecent={path=>{void openRecentProject(path);}}
         onSeeMore={()=>setRecentProjectsOpen(true)}/>
       <CommandStrip onCommand={runCommand} />
+      </div>
       <div className="work-area">
         {browserOpen && (
           <>
-            <div className="browser-column" style={browserStyle}>
+            <div className="browser-column" style={browserStyle} inert={Boolean(buildPreview)}>
               <div className="manager-tabs" role="tablist" aria-label="Editor managers">
                 <button type="button" role="tab" aria-selected={managerTab==='circuit'}
                   className={managerTab==='circuit'?'manager-tab active':'manager-tab'}
@@ -2795,11 +2791,12 @@ export function App() {
               {import.meta.env.DEV && <CadSelect ariaLabel="Build Guide viewport preview"
                 value={buildPreviewMode} disabled={Boolean(editSession)}
                 onChange={mode=>{
-                  if(mode==='editor'||mode==='empty'||mode==='complete')setBuildPreviewMode(mode);
+                  if(mode==='editor'||mode==='empty'||mode==='partial'||mode==='complete')setBuildPreviewMode(mode);
                 }}
                 options={[
                   {value:'editor',label:'CAD editor'},
                   {value:'empty',label:'Build Guide: empty'},
+                  {value:'partial',label:'Build Guide: partial'},
                   {value:'complete',label:'Build Guide: complete'},
                 ]}/>}
               <AssemblyViewControls settings={assemblyView} onToggleLayer={toggleLayer}
@@ -2877,7 +2874,7 @@ export function App() {
                     setComponentMenu({kind:'component',id,x,y,source:'schematic'});
                   }} />
               </div>}
-            {activeTab==='assembly'&&pendingDisconnectHole&&disconnectCandidate&&
+            {activeTab==='assembly'&&!buildPreview&&pendingDisconnectHole&&disconnectCandidate&&
               <div className="wire-hole-action-popup" role="group"
                 aria-label="Actions for the selected soldered hole"
                 style={{left:Math.max(8,Math.min(window.innerWidth-130,lastPointer.current.x+9)),
@@ -2897,7 +2894,7 @@ export function App() {
                 </button>
               </div>}
             {activeTab==='assembly'&&!startupOpen&&<LoadingStatus/>}
-            {editSession&&<div
+            {!buildPreview&&editSession&&<div
               className="cad-mode-accept-controls"
               role="group" aria-label="Active editing mode controls">
               <span className="cad-mode-name">{editSession.kind==='board-join'
@@ -2915,7 +2912,7 @@ export function App() {
                 <X size={22} strokeWidth={3}/>
               </button>
             </div>}
-            {placementGesture && activeTab === 'assembly' && <div
+            {!buildPreview && placementGesture && activeTab === 'assembly' && <div
               className="placement-gesture-hud" role="status">
               <strong>{placementGesture.source === 'rotate' ? 'Rotate component' :
                 placementGesture.source === 'move' ? 'Move component' :
@@ -2941,7 +2938,7 @@ export function App() {
         {inspectorOpen && (
           <>
             <ResizeGrip direction="right" onResize={setInspectorWidth} />
-            <div className="inspector-column" style={inspectorStyle}>
+            <div className="inspector-column" style={inspectorStyle} inert={Boolean(buildPreview)}>
               {managerTab==='circuit'?<Inspector
                 onCollapse={()=>setInspectorOpen(false)}
                 onChangeBoard={id=>{setBoardLibraryTargetId(id);setBoardLibraryOpen(true);}}
@@ -3131,10 +3128,10 @@ export function App() {
           component={component} footprint={kicad.footprints?.[component.footprint]}
           onClose={() => setModelPreviewId(null)} /> : null;
       })()}
-      {paletteOpen && <CommandPalette query={paletteQuery} onQuery={setPaletteQuery}
+      {!buildPreview && paletteOpen && <CommandPalette query={paletteQuery} onQuery={setPaletteQuery}
         onClose={() => setPaletteOpen(false)} onCommand={runCommand} />}
-      {contextMenu && <ContextMenu menu={contextMenu} onClose={() => setContextMenu(null)} onCommand={runCommand} />}
-      {componentMenu && kicad && (() => {
+      {!buildPreview && contextMenu && <ContextMenu menu={contextMenu} onClose={() => setContextMenu(null)} onCommand={runCommand} />}
+      {!buildPreview && componentMenu && kicad && (() => {
         const component = kicad.components.find(c => c.id === componentMenu.id);
         if (!component) return null;
         const placement=project.placements?.find(p=>p.componentId===component.id);
