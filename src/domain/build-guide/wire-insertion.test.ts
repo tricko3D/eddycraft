@@ -83,4 +83,27 @@ describe('Build Guide wire insertion',()=>{
     expect(later.completedBridges.get(first.wireIds![0])).toBe('solder-only');
     expect(later.completedBridges.has(second.wireIds![0])).toBe(false);
   });
+  it('shows earlier planned assembly in yellow without recording completion',()=>{
+    const project:unknown=target;
+    if (!isProjectDocument(project)) throw new Error('Invalid routed fixture');
+    const bridgeMethods=new Map(project.wires.filter(wire=>wire.solderBridgeStart)
+      .map(wire=>[wire.id,'solder-only'] as const));
+    const plan=planBuild(project,{bridgeMethods});
+    const placements=plan.operations.filter(step=>step.kind==='install-component');
+    const [first,second,third,fourth,fifth,sixth]=placements;
+    const empty:BuildSession={completedOperationIds:[]};
+    const session=completeBuildOperation(plan,empty,first.id);
+    const atFifth=projectBuild(plan,session,fifth.id,true);
+    expect(atFifth.installedComponentIds).toEqual(new Set([first,second,third,fourth].map(step=>step.componentId)));
+    expect(atFifth.unconfirmed.componentIds).toEqual(new Set([second,third,fourth].map(step=>step.componentId)));
+    expect(atFifth.installedComponentIds.has(sixth.componentId!)).toBe(false);
+    expect(session.completedOperationIds).toEqual([first.id]);
+
+    const bridges=plan.operations.filter(step=>step.kind==='make-bridge');
+    const later=projectBuild(plan,session,bridges[1].id,true);
+    expect(later.unconfirmed.bridgeIds.has(bridges[0].wireIds![0])).toBe(true);
+    expect(later.completedBridges.has(bridges[1].wireIds![0])).toBe(false);
+    expect(later.unconfirmed.wireIds.size).toBeGreaterThan(0);
+    expect(projectBuild(plan,session,first.id,true).unconfirmed.componentIds.size).toBe(0);
+  });
 });

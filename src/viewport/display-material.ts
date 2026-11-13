@@ -26,13 +26,14 @@ export const FEATURE_EDGE_MATERIAL=new THREE.LineBasicMaterial({
 export function makeDisplayMaterial(
   source:THREE.Material,
   style:AssemblyDisplayStyle,
-  options?:{preview?:boolean;highlight?:boolean;selected?:boolean;warning?:boolean},
+  options?:{preview?:boolean;highlight?:boolean;selected?:boolean;warning?:boolean;buildWarning?:boolean},
 ):THREE.Material {
   const preview=options?.preview??false;
   const highlighted=options?.highlight??false;
   const selected=options?.selected??false;
   const warning=options?.warning??false;
-  if(style==='shaded' && !preview && !highlighted && !selected) return source;
+  const buildWarning=options?.buildWarning??false;
+  if(style==='shaded' && !preview && !highlighted && !selected && !buildWarning) return source;
   let material:THREE.Material;
   if(style==='unshaded' || style==='wireframe') {
     const original=source as THREE.MeshStandardMaterial;
@@ -64,7 +65,15 @@ export function makeDisplayMaterial(
     material.depthWrite=false;
   }
   const colorMaterial=material as THREE.MeshStandardMaterial;
-  if(colorMaterial.color && (preview||highlighted||selected)) {
+  if(buildWarning && colorMaterial.color) {
+    colorMaterial.color.set('#f6cb46');
+    colorMaterial.map=null;
+    colorMaterial.vertexColors=false;
+    if (colorMaterial.emissive) {
+      colorMaterial.emissive.set('#795300');
+      colorMaterial.emissiveIntensity=0.25;
+    }
+  } else if(colorMaterial.color && (preview||highlighted||selected)) {
     colorMaterial.color.lerp(
       new THREE.Color(warning?'#f7af46':selected?'#54df93':'#7bc6ff'),
       selected?0.42:highlighted?0.29:0.22,

@@ -18,9 +18,10 @@ export function footprintAnchor(footprint: PhysicalFootprint): [number, number] 
   return pad ? pad.atMm : [0, 0];
 }
 
-function PartMesh({ part, model, preview = false, warning = false, highlight = false,
+function PartMesh({ part, model, preview = false, warning = false, buildWarning = false, highlight = false,
   selected = false, displayStyle = 'shaded' }: {
   part: LoadedPart; model: PhysicalModel; preview?: boolean; warning?: boolean;
+  buildWarning?: boolean;
   highlight?: boolean; selected?:boolean; displayStyle?:AssemblyDisplayStyle;
 }) {
   // Hover must never replace the raycastable GLB: that invalidates the active
@@ -31,9 +32,9 @@ function PartMesh({ part, model, preview = false, warning = false, highlight = f
     cloned.traverse(node=>{
       if(!(node instanceof THREE.Mesh))return;
       meshes.push(node);
-      if(displayStyle==='shaded'&&!preview&&!selected)return;
+      if(displayStyle==='shaded'&&!preview&&!selected&&!buildWarning)return;
       const make=(source:THREE.Material)=>makeDisplayMaterial(source,displayStyle,{
-        preview,highlight:false,selected,warning,
+        preview,highlight:false,selected,warning,buildWarning,
       });
       node.material=Array.isArray(node.material)
         ?node.material.map(make):make(node.material);
@@ -46,7 +47,7 @@ function PartMesh({ part, model, preview = false, warning = false, highlight = f
       mesh.add(edges);
     }
     return cloned;
-  },[part.scene,preview,warning,displayStyle,selected]);
+  },[part.scene,preview,warning,buildWarning,displayStyle,selected]);
 
   // Hover remains a separate, non-raycast overlay. Replacing the actual
   // raycastable mesh on pointer-over causes a pointer-over/out feedback loop.
@@ -67,13 +68,13 @@ function PartMesh({ part, model, preview = false, warning = false, highlight = f
     return cloned;
   },[part.scene,displayStyle,highlight]);
   useEffect(()=>()=>{
-    if(displayStyle==='shaded'&&!preview&&!selected)return;
+    if(displayStyle==='shaded'&&!preview&&!selected&&!buildWarning)return;
     object.traverse(node=>{
       if(!(node instanceof THREE.Mesh))return;
       for(const material of Array.isArray(node.material)?node.material:[node.material])
         material.dispose();
     });
-  },[object,displayStyle,preview,selected]);
+  },[object,displayStyle,preview,selected,buildWarning]);
   useEffect(()=>()=>{
     hoverObject?.traverse(node=>{
       if(!(node instanceof THREE.Mesh))return;
@@ -144,8 +145,8 @@ function pointsFor(g: PhysicalGraphic): [number, number, number][] {
   return source.map(p => make(p[0],p[1]));
 }
 
-function FootprintLayer({ footprint, preview = false, selected = false }: {
-  footprint: PhysicalFootprint; preview?: boolean; selected?:boolean;
+function FootprintLayer({ footprint, preview = false, selected = false, buildWarning = false }: {
+  footprint: PhysicalFootprint; preview?: boolean; selected?:boolean; buildWarning?:boolean;
 }) {
   const layers = footprint.graphics.filter(g =>
     ['F.Fab', 'B.Fab', 'F.CrtYd', 'B.CrtYd'].includes(g.layer));
@@ -157,7 +158,7 @@ function FootprintLayer({ footprint, preview = false, selected = false }: {
       {layers.map((graphic,index) => {
         const points = pointsFor(graphic);
         return points.length >= 2 && <Line key={index} points={points}
-          color={graphic.layer.endsWith('CrtYd') ? '#8a9ab3' : '#607990'}
+          color={buildWarning ? '#f6cb46' : graphic.layer.endsWith('CrtYd') ? '#8a9ab3' : '#607990'}
           lineWidth={1.1} transparent opacity={preview ? 0.45 : 0.85} />;
       })}
     </group>
@@ -167,7 +168,7 @@ function FootprintLayer({ footprint, preview = false, selected = false }: {
 /** Render the KiCad models with their individual local offsets, rotations
  * and scales. When models are unavailable, show only actual footprint pads. */
 export function ComponentGeometry({
-  footprint, record, showFootprint = false, preview = false, warning = false, highlight = false,
+  footprint, record, showFootprint = false, preview = false, warning = false, buildWarning = false, highlight = false,
   selected = false, displayStyle = 'shaded',
 }: {
   footprint?: PhysicalFootprint;
@@ -175,6 +176,7 @@ export function ComponentGeometry({
   showFootprint?: boolean;
   preview?: boolean;
   warning?: boolean;
+  buildWarning?: boolean;
   highlight?: boolean;
   selected?:boolean;
   displayStyle?:AssemblyDisplayStyle;
@@ -182,7 +184,7 @@ export function ComponentGeometry({
   if (!footprint) return (
     <mesh rotation={[-Math.PI / 2,0,0]}>
       <ringGeometry args={[1.5,2.2,32]} />
-      <meshBasicMaterial color={warning ? '#f4ad40' : selected?'#56d88c' : '#b88c56'}
+      <meshBasicMaterial color={buildWarning ? '#f6cb46' : warning ? '#f4ad40' : selected?'#56d88c' : '#b88c56'}
         side={THREE.DoubleSide} transparent={preview} opacity={preview ? 0.4 : 1} />
     </mesh>
   );
@@ -192,11 +194,11 @@ export function ComponentGeometry({
       {available.map(part => {
         const model = footprint.models[part.index];
         return model && <PartMesh key={`${part.index}:${part.cacheKey}`} part={part} model={model}
-          preview={preview} warning={warning} highlight={highlight}
+          preview={preview} warning={warning} buildWarning={buildWarning} highlight={highlight}
           selected={selected} displayStyle={displayStyle} />;
       })}
       {(showFootprint || available.length === 0) &&
-        <FootprintLayer footprint={footprint} preview={preview}
+        <FootprintLayer footprint={footprint} preview={preview} buildWarning={buildWarning}
           selected={selected} />}
     </group>
   );

@@ -216,8 +216,8 @@ export function WireSegment({
  * references are merged, so the start can also be an exit without stacking
  * artificial solder geometry.
  */
-function SolderedTerminations({occupied,displayStyle,bottomOnly=false,amount=1}:{
-  occupied:ReturnType<typeof solderedBoardSites>;displayStyle:AssemblyDisplayStyle;bottomOnly?:boolean;amount?:number;
+function SolderedTerminations({occupied,displayStyle,bottomOnly=false,amount=1,unconfirmedIds}:{
+  occupied:ReturnType<typeof solderedBoardSites>;displayStyle:AssemblyDisplayStyle;bottomOnly?:boolean;amount?:number;unconfirmedIds?:ReadonlySet<string>;
 }) {
 
   return (
@@ -227,15 +227,16 @@ function SolderedTerminations({occupied,displayStyle,bottomOnly=false,amount=1}:
         const def=board.definition;
         const solderRadius=Math.min(def.padOuterRadiusMm*0.83,def.holeRadiusMm+0.3);
         const barrelRadius=def.holeRadiusMm*0.96;
+        const tint=unconfirmedIds?.has(buildJointKey(board.id,hole,'bottom')) ? GUIDE_WARNING_YELLOW : undefined;
         return (
           <group key={`${board.id}:${hole.column}:${hole.row}`} position={[x,0,z]}>
             <mesh position={[0, -def.thicknessMm / 2, 0]} scale={[amount,1,amount]}>
               <cylinderGeometry args={[barrelRadius, barrelRadius, def.thicknessMm + 0.20, 24]} />
-              <WireSurfaceMaterial displayStyle={displayStyle} color="#C9CDD4" metal/>
+              <WireSurfaceMaterial displayStyle={displayStyle} color={tint ?? "#C9CDD4"} metal/>
             </mesh>
             {!bottomOnly&&<mesh position={[0, 0.09, 0]} scale={[solderRadius*amount, 0.145*amount, solderRadius*amount]}>
               <sphereGeometry args={[1, 24, 12]} />
-              <WireSurfaceMaterial displayStyle={displayStyle} color="#CBCFD6" metal/>
+              <WireSurfaceMaterial displayStyle={displayStyle} color={tint ?? "#CBCFD6"} metal/>
             </mesh>}
             <mesh position={[0, -def.thicknessMm - 0.09, 0]}
               scale={[solderRadius*amount, 0.145*amount, solderRadius*amount]}>
@@ -330,9 +331,10 @@ function ExposedCopperSpan({start,end,radius,displayStyle,color=COPPER_WIRE_COLO
 /** A continuous copper conductor beneath separate, flat-terminated insulation sleeves.
  * The invisible canonical span meshes are still used for all picking and editing. */
 export function ContinuousWireBody({wire,primary,selected,selectedSegments,insulation,
-  selectedWhole,mismatch,displayStyle,traced,constructionPreview}:{
+  selectedWhole,mismatch,displayStyle,traced,constructionPreview,tint}:{
   wire:WirePath;primary:string;selected:boolean;
   insulation?: readonly {start:number;end:number}[];
+  tint?:string;
   selectedSegments:readonly number[];selectedWhole:boolean;mismatch:boolean;
   displayStyle:AssemblyDisplayStyle;traced:boolean;constructionPreview:boolean;
 }){
@@ -346,20 +348,21 @@ export function ContinuousWireBody({wire,primary,selected,selectedSegments,insul
   return <group>
     {parts.map(({geometry,metal},i)=><mesh key={i} geometry={geometry} raycast={()=>null}>
       {displayStyle==='shaded'
-        ?<meshStandardMaterial vertexColors
+        ?<meshStandardMaterial vertexColors={!tint} color={tint}
           roughness={metal?COPPER_ROUGHNESS:0.46}
           metalness={metal?COPPER_METALNESS:0.04}
           side={THREE.DoubleSide}/>
         :displayStyle==='wireframe'
-        ?<meshBasicMaterial vertexColors wireframe side={THREE.DoubleSide}/>
+        ?<meshBasicMaterial vertexColors={!tint} color={tint} wireframe side={THREE.DoubleSide}/>
         :displayStyle==='transparent-edges'
-        ?<meshBasicMaterial vertexColors transparent opacity={.28}
+        ?<meshBasicMaterial vertexColors={!tint} color={tint} transparent opacity={.28}
           depthWrite={false} side={THREE.DoubleSide}/>
-        :<meshBasicMaterial vertexColors side={THREE.DoubleSide}/>}
+        :<meshBasicMaterial vertexColors={!tint} color={tint} side={THREE.DoubleSide}/>}
     </mesh>)}
   </group>;
 }
 
+const GUIDE_WARNING_YELLOW='#f6cb46';
 const NO_SELECTED_SEGMENTS: readonly number[] = [];
 
 export function BuildGuideWires({project, build, displayStyle, showWires, showSolder}:{
@@ -370,17 +373,18 @@ export function BuildGuideWires({project, build, displayStyle, showWires, showSo
   const {installed,solderBridges}=useMemo(()=>buildGuideWireLayers(project,build),[project,build]);
   return <group>
     {showSolder && solderBridges.map(wire=>{
+      const tint=build.unconfirmed.bridgeIds.has(wire.id) ? GUIDE_WARNING_YELLOW : undefined;
       if (wire.points.length===2) {
         const [a,b]=wire.points;
         return <ExposedCopperSpan key={wire.id} start={[a[0],a[1]-0.10,a[2]]}
           end={[b[0],b[1]-0.10,b[2]]} radius={wire.diameterMm/2}
-          color="#CBCFD6" displayStyle={opaqueSolderStyle(displayStyle)}/>;
+          color={tint ?? "#CBCFD6"} displayStyle={opaqueSolderStyle(displayStyle)}/>;
       }
       return conductorSpans(wire).map(span=>{
         const bridge=span.segmentIndex===wire.points.length-2;
         const net=nets[wire.id];
-        const color=bridge?'#CBCFD6':span.exposed?COPPER_WIRE_COLOR:
-          net?projectNetColor(project,net):'#FE7439';
+        const color=tint ?? (bridge?'#CBCFD6':span.exposed?COPPER_WIRE_COLOR:
+          net?projectNetColor(project,net):'#FE7439');
         return <WireSegment key={`${wire.id}:${span.segmentIndex}:${span.spanIndex}`}
           start={span.start} end={span.end} color={color} radius={wire.diameterMm/2}
           displayStyle={bridge ? opaqueSolderStyle(displayStyle) : displayStyle} solderBridge={bridge} metal={span.exposed}/>;
@@ -390,6 +394,7 @@ export function BuildGuideWires({project, build, displayStyle, showWires, showSo
       const net=nets[wire.id];
       return <ContinuousWireBody key={wire.id} wire={wire}
         primary={net?projectNetColor(project,net):'#FE7439'} displayStyle={displayStyle}
+        tint={build.unconfirmed.wireIds.has(wire.id) ? GUIDE_WARNING_YELLOW : undefined}
         selected={false} selectedSegments={NO_SELECTED_SEGMENTS} selectedWhole={false}
         mismatch={false} traced={false} constructionPreview={false}/>;
     })}
@@ -487,10 +492,10 @@ export function BuildGuideBridge({preview,displayStyle,showSolder,showWires,
   </group>;
 }
 
-export function BuildGuideSolder({sites,displayStyle,amount}:{
-  sites:ReturnType<typeof solderedBoardSites>; displayStyle:AssemblyDisplayStyle; amount?:number;
+export function BuildGuideSolder({sites,displayStyle,amount,unconfirmedIds}:{
+  sites:ReturnType<typeof solderedBoardSites>; displayStyle:AssemblyDisplayStyle; amount?:number; unconfirmedIds?:ReadonlySet<string>;
 }) {
-  return <SolderedTerminations occupied={sites} displayStyle={displayStyle} amount={amount} bottomOnly/>;
+  return <SolderedTerminations occupied={sites} displayStyle={displayStyle} amount={amount} unconfirmedIds={unconfirmedIds} bottomOnly/>;
 }
 
 function WireMesh({ wire, originalWire, selected, editing, project, displayStyle, netId, traced,showSolder,previewVertexIndices,mismatch }: {

@@ -278,7 +278,7 @@
 - Preparation does not count as installation.
 - Reviewing an object does not count as installation.
 - An object appears in the physical assembly only when its installation operation is reached.
-- Every subsequent stage reflects the physical work already completed.
+- Every assembly substep shows completed work plus the results of earlier planned substeps. Shade unconfirmed earlier work yellow and keep its checklist status unchanged.
 - All animations use the existing geometry and materials.
 - The assembly grows progressively from an empty board to the finished circuit.
 - The interface remains Protobo throughout the entire process.

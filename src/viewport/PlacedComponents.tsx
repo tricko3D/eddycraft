@@ -22,7 +22,7 @@ import {beginLoading,type LoadingSession} from '../app/loading-tasks';
 import {useCadPick} from '../cad-interaction/pick-context';
 
 function PlacedModel({ component, footprint, placement, board, solderedSites, tool,
-  preview = false, warning = false, collisionPhase,
+  preview = false, warning = false, buildWarning = false, collisionPhase,
   showComponentGeometry = true, showSolder = true,
   showFootprintComponentSide = false, showFootprintSolderSide = true,
   displayStyle = 'shaded', onComponentMenu, readOnly=false }: {
@@ -39,6 +39,7 @@ function PlacedModel({ component, footprint, placement, board, solderedSites, to
   displayStyle?:AssemblyDisplayStyle;
   preview?: boolean;
   warning?: boolean;
+  buildWarning?: boolean;
   collisionPhase?:number;
   readOnly?:boolean;
   onComponentMenu?: (id: string, x: number, y: number) => void;
@@ -116,7 +117,7 @@ function PlacedModel({ component, footprint, placement, board, solderedSites, to
               The preview flag still disables picking and committed solder,
               but must not turn the GLB into a translucent ghost. */}
           <ComponentGeometry footprint={resolvedFootprint} record={assembledModel}
-            preview={false} warning={warning}
+            preview={false} warning={warning} buildWarning={buildWarning}
             highlight={!preview && hovered && !selected}
             selected={selected||preview} displayStyle={displayStyle}/>
           {collisionPhase!==undefined &&
@@ -144,7 +145,7 @@ function PlacedModel({ component, footprint, placement, board, solderedSites, to
  * Document history and serialization remain untouched. */
 export function PlacedComponents({ onComponentMenu, showComponents = true,showSolder=true,
   showFootprintComponentSide = false, showFootprintSolderSide = true,
-  displayStyle = 'shaded', installedIds, buildPart }: {
+  displayStyle = 'shaded', installedIds, unconfirmedIds, buildPart }: {
   onComponentMenu?: (id: string, x: number, y: number) => void;
   showComponents?:boolean;
   showSolder?:boolean;
@@ -152,6 +153,7 @@ export function PlacedComponents({ onComponentMenu, showComponents = true,showSo
   showFootprintSolderSide?:boolean;
   displayStyle?: AssemblyDisplayStyle;
   installedIds?:ReadonlySet<string>;
+  unconfirmedIds?:ReadonlySet<string>;
   buildPart?: {id:string; offsetMm:number};
 }) {
   const project=useEditor(state=>state.document);
@@ -283,6 +285,7 @@ export function PlacedComponents({ onComponentMenu, showComponents = true,showSo
           showFootprintComponentSide={showFootprintComponentSide && buildPart?.id!==component.id}
           showFootprintSolderSide={showFootprintSolderSide && buildPart?.id!==component.id}
           displayStyle={displayStyle}
+          buildWarning={unconfirmedIds?.has(component.id)}
           collisionPhase={collisionPhases.get(component.id)}
           onComponentMenu={onComponentMenu}/>
       </group>;

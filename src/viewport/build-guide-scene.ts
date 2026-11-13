@@ -59,6 +59,8 @@ export function buildGuideReview(source: ReturnType<typeof deriveBuildSource>): 
       .map(({anchor}) => buildJointKey(anchor.boardId, anchor.hole, anchor.face))),
     completedSolderJointIds: new Set([...source.contactsByHole.values()].map(([contact]) =>
       buildJointKey(contact.boardId, contact.hole, 'bottom'))),
+    unconfirmed: {componentIds:new Set<string>(),wireIds:new Set<string>(),
+      bridgeIds:new Set<string>(),solderJointIds:new Set<string>()},
     preview: undefined,
   };
 }

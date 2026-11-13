@@ -484,7 +484,8 @@ function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, 
         {(visibility.wires || visibility.solder) && <BuildGuideWires project={routingDocument} build={build}
           displayStyle={displayStyle} showWires={visibility.wires} showSolder={visibility.solder}/>}
         {visibility.solder && (visibility.wires || visibility.components) &&
-          <BuildGuideSolder sites={solderSites} displayStyle={displayStyle}/>}
+          <BuildGuideSolder sites={solderSites} displayStyle={displayStyle}
+            unconfirmedIds={build.unconfirmed.solderJointIds}/>}
         {previewSolder.length>0 && <BuildGuideSolder sites={previewSolder} displayStyle={displayStyle}
           amount={frame?.solderAmount}/>}
       </> : <>
@@ -500,7 +501,7 @@ function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, 
           showSolder={visibility.solder}
           showFootprintComponentSide={visibility.footprintComponentSide}
           showFootprintSolderSide={visibility.footprintSolderSide}
-          installedIds={build?.installedComponentIds}
+          installedIds={build?.installedComponentIds} unconfirmedIds={build?.unconfirmed.componentIds}
           buildPart={demo?.componentId && frame && !build?.installedComponentIds.has(demo.componentId)
             ? {id:demo.componentId,offsetMm:frame.offsetMm} : undefined} onComponentMenu={onComponentMenu}/>}
       {build && visibility.board && wireSolderTarget && <PlacementDimensions

@@ -1876,7 +1876,7 @@ export function App() {
   const [findingId, setFindingId] = useState<string | null>(null);
   const buildPreview = useMemo(() => guidePlan
     ? guideReviewOpen ? buildGuideReview(guidePlan.source)
-      : projectBuild(guidePlan, guideSession, guideOperation?.id)
+      : projectBuild(guidePlan, guideSession, guideOperation?.id, true)
     : undefined, [guidePlan, guideOperation, guideReviewOpen, guideSession]);
   useEffect(() => {setGuideStep(0); setFinishedWireOpen(false); setSkipWireDemos(false); setAutoPlayStep(null); setFindingId(null); setGuideStage('terms'); setGuideTermsAccepted(false); setEarlyWires([]); setGuideSession({completedOperationIds:[]}); setPlayback({operationId:'',time:0,playing:false});}, [project]);
   const kicad = project.kicad;
@@ -3339,6 +3339,9 @@ export function App() {
               {guideOpen ? <section className="inspector-panel" aria-label="Build Guide details">
                 <div className="panel-heading">Build Guide details</div>
                 <div className="inspector-scroll build-guide-details">
+                {guideStage==='assembly' && !preparationKind && buildPreview &&
+                  Object.values(buildPreview.unconfirmed).some(ids=>ids.size>0) &&
+                  <p>Yellow shows earlier work you haven’t confirmed.</p>}
 
                 {guideStage==='assembly' && pendingPrerequisite && !finishedWireOpen &&
                   <p>Recommended before this step: {isWirePreparationKind(pendingPrerequisite.kind)
