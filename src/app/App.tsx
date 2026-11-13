@@ -3315,6 +3315,10 @@ export function App() {
                         {detail && <p>{formatMm(detail.lengthMm)} mm from the {detail.vertex===finishedDimensions[0]?.vertex?'wire tip':'previous bend'}.</p>}
                       </li>;
                     })}
+                    <li>
+                      <button type="button" aria-current={finishedWireOpen?'step':undefined}
+                        onClick={openFinishedWire}>{wirePreparationLabels.finished}</button>
+                    </li>
                   </ol>
                 </>}
                 {guideStage==='assembly' && componentPart && <>

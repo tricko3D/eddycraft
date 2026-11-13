@@ -143,7 +143,7 @@
 - Use saved Strip-tool sections when present. For an insulated wire without them, use the copper already visible in the normal CAD tube, including its terminal leads.
 - Do not invent extra end allowances.
 - Do not ask for unexplained tail-length inputs.
-- Show the finished wire as a CAD sketch with separate linear dimensions and angular arcs after preparation.
+- Always end wire preparation with a Finished wire substep, including for straight wires. Show a CAD sketch with separate linear dimensions and angular arcs.
 - Place the one-time finished-wire jump and the skip-preparation control beneath the viewport. Both paths show the same dimensions.
 - Do not represent stripped ends with spheres.
 - Preserve the existing wire material and thickness.
