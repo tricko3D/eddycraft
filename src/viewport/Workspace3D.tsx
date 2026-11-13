@@ -459,7 +459,7 @@ function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, 
           showSolder={visibility.solder} showWires={visibility.wires}
           completed={bridgeCompleted}/>
         {visibility.board && <PlacementDimensions board={bridgePreview.board}
-          target={bridgePreview.holes[0]} bottom nearestEdges pinLabel="First pad"/>}
+          target={bridgePreview.holes[0]} bottom nearestEdges compactLabels/>}
       </>}
       {visibility.board && dimensionBoard && dimensionPart && dimensionTarget &&
         (demo?.kind==='align' || demo?.kind==='install-component' || jointLead) &&

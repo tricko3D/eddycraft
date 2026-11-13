@@ -586,3 +586,7 @@ The owner confirmed the two-nearest-edge placement dimensions. At Make bridge th
 ### Native feedback: solder-only bridges and sidebar navigation
 
 The owner selected solder alone for bridges and reported that the task list could not scroll. The Build Guide plans solder-only bridges, ignores the earlier method preference, and opens Make bridge directly from a labelled bridge task in the shared browser scroll layout. Playback and physical completion retain their existing controls. Native verification uses `target.protobo`: scroll the task list to a Solder bridge entry, select it, and play the pad-first solder demonstration. Full Docker verification passed for `673600086d2eb3e671e7055ac2ada4c60e66378a` (run 43455083685). Native verification remains open.
+
+### Native feedback: keep bridge labels clear of the animation
+
+The owner reported that the dimension text covered the solder deposits. Bridge dimensions now use compact labels sized in screen pixels and positioned near the board-edge ends of the arrows. The two existing pad highlights identify the bridge without a text label over the first pad. Component placement and individual solder dimensions retain their existing labels. Docker verification is pending. The native check is to replay the short bridge from the screenshot and check that both solder deposits and the joining pass remain visible.
