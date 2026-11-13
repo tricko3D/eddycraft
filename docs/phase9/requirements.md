@@ -150,8 +150,8 @@
 - Animate a Sharpie marking one end of the wire.
 - Mark the **insulation**, not the exposed copper.
 - Keep the mark visible during subsequent preparation.
-- Use the marked end as the measurement reference.
-- Measure bend positions from that end.
+- Use the mark to identify the starting end.
+- Measure the first bend from the wire tip at that end, then measure each subsequent bend from the previous instructed bend.
 - Make it clear which end is marked and which is unmarked.
 
 ## 11. Wire bending animation

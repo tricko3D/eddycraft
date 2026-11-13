@@ -3,7 +3,7 @@ import {Quaternion, Vector3} from 'three';
 import {useMemo} from 'react';
 import type {AssemblyDisplayStyle} from '../app/assembly-view-settings';
 import type {deriveBuildSource} from '../domain/build-guide/source';
-import {wirePreparationFrame, type WirePreparationKind} from '../domain/build-guide/wire-preparation';
+import {wirePreparationFocus, wirePreparationFrame, type WirePreparationKind} from '../domain/build-guide/wire-preparation';
 import {add, scaled, subtract, type Vec3} from '../domain/geometry';
 import {BuildGuideSharpie} from './BoardReferenceMark';
 import {ContinuousWireBody} from './Wires';
@@ -17,26 +17,26 @@ export interface WirePreparationPreview {
 
 const NO_SEGMENTS: readonly number[] = [];
 const mm = (distance:number) => `${Number(distance.toFixed(2))} mm`;
-const lift = (point:Vec3, amount:number):Vec3 => add(point,[0,0,amount]);
 
-function Measurement({path, label, offset=3, labelAt}:{
-  path:readonly Vec3[]; label:string; offset?:number; labelAt?:Vec3;
+function Measurement({path, label, offset=[0,0,3], labelAt}:{
+  path:readonly Vec3[]; label:string; offset?:Vec3; labelAt?:Vec3;
 }) {
   const first=path[0], last=path.at(-1)!;
-  const points=path.map(point=>lift(point,offset));
+  const points=path.map(point=>add(point,offset));
   const arrows=[points[0],points.at(-1)!].map((point,index)=>{
     const adjacent=index===0 ? points[1] : points.at(-2)!;
     const delta=subtract(adjacent,point);
     const length=Math.hypot(...delta);
     const wing=add(point,scaled(delta,Math.min(0.9,length/3)/(length||1)));
-    return [add(wing,[0,0,-0.35]),point,add(wing,[0,0,0.35])];
+    const side=scaled(offset,0.35/(Math.hypot(...offset)||1));
+    return [subtract(wing,side),point,add(wing,side)];
   });
   const midpoint=path.length===2 ? scaled(add(first,last),0.5) : path[Math.floor(path.length/2)];
   return <group>
     {[points,[first,points[0]],[last,points.at(-1)!],...arrows].map((line,index)=>
       <Line key={index} points={line.map(point=>[...point] as [number,number,number])}
         color="#15191e" lineWidth={1.2} depthTest={false} raycast={()=>null}/>)}
-    <Html position={lift(labelAt ?? midpoint,offset+1)} center style={{pointerEvents:'none'}}>
+    <Html position={add(labelAt ?? midpoint,scaled(offset,1.3))} center style={{pointerEvents:'none'}}>
       <span style={{background:'#16212a',color:'#fff1ac',padding:'2px 4px',fontSize:12,whiteSpace:'nowrap'}}>{label}</span>
     </Html>
   </group>;
@@ -67,10 +67,15 @@ export function BuildGuideWirePreparation({preview,displayStyle}:{
   const markShown=mark && (kind==='bend' || (kind==='mark' && time>0.52));
   const bend=kind==='bend' ? frame.bend : undefined;
   const pivot=bend && frame.points[bend.vertexIndex];
-  const markDistance=frame.markMm ?? 0;
-  const bendPath=bend && [frame.pointAt(markDistance),
-    ...frame.points.slice(1,bend.vertexIndex).filter((_,index)=>preparation.vertexOffsetsMm[index+1]>markDistance),
-    frame.points[bend.vertexIndex]];
+  const measurement=frame.bendMeasurement;
+  const dimensionOffset=useMemo(()=>{
+    if (kind!=='bend' || !measurement) return [0,0,3] as Vec3;
+    const {direction}=wirePreparationFocus(preparation,kind,bendVertex);
+    const path=measurement.path;
+    const baseline=subtract(path.at(-1)!,path[0]);
+    const normal=new Vector3(...direction).cross(new Vector3(...baseline)).normalize().multiplyScalar(1.7);
+    return [normal.x,normal.y,normal.z] as Vec3;
+  },[preparation,kind,bendVertex,measurement]);
   return <group>
     <ContinuousWireBody wire={displayedWire} primary={color} displayStyle={displayStyle}
       insulation={insulation} selected={false} selectedSegments={NO_SEGMENTS} selectedWhole={false}
@@ -104,10 +109,9 @@ export function BuildGuideWirePreparation({preview,displayStyle}:{
         rotation={[0,0,-0.34]} scale={0.55}>
         <BuildGuideSharpie/>
       </group>}
-    {bend && pivot && bendPath && <>
-      {Math.abs(bend.distanceMm-markDistance)>1e-5 && <Measurement path={bendPath} labelAt={pivot}
-        label={`${mm(Math.abs(bend.distanceMm-markDistance))} from ${mark?'mark':'start'}`}/>}
-      <Html position={add(pivot,[0,0,-2.5])} center style={{pointerEvents:'none'}}>
+    {bend && pivot && measurement && <>
+      <Measurement path={measurement.path} offset={dimensionOffset} label={mm(measurement.lengthMm)}/>
+      <Html position={subtract(pivot,dimensionOffset)} center style={{pointerEvents:'none'}}>
         <span style={{background:'#16212a',color:'#fff1ac',padding:'2px 4px',fontSize:12,whiteSpace:'nowrap'}}>
           {Number((bend.angleRad*180/Math.PI).toFixed(1))}°
         </span>

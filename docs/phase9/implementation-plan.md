@@ -606,3 +606,7 @@ Cut, strip, mark and bend steps now open an isolated wire scene and share the ex
 ### M6 native feedback: framing and playback
 
 Wire preparation uses action names, step instructions in the right panel, and close-up camera targets for the cut, each strip span, the insulation mark, and the active bend. The bend camera looks into the saved bend plane. Mark uses the board-reference Sharpie. Forward navigation starts playback after the camera settles, while completion remains explicit. Full Docker verification passed for `62ffaf4d2e562d4e8d71bd7cbd7442774fcbefe2` (run 43461932162). Native acceptance remains open. Revisit J3 in target.protobo and advance through Strip, Mark, and the first two bends using Next to check automatic playback, local framing, and the right-panel instructions.
+
+### M6 native feedback: dimension each bend from its preceding reference
+
+The first bend is dimensioned from the starting wire tip, and subsequent bends are dimensioned from the preceding instructed bend. The Sharpie identifies the starting end. The viewport dimension and inspector share the same CAD arc length and the camera frames both measurement endpoints. Docker and native verification are pending.

@@ -87,8 +87,22 @@ describe('saved target.protobo wire geometry', () => {
     expect(secondStrip.detail[1][0]).toBeGreaterThan(0);
     const bend = preparation.bends.find(turn=>!turn.terminal)!;
     const focus = wirePreparationFocus(preparation,'bend',bend.vertexIndex);
-    expect(focus.detail).toHaveLength(4);
+    expect(focus.detail).toContainEqual(wirePreparationFrame(preparation,'bend',0,bend.vertexIndex).points[0]);
     const normalAlignment = focus.direction.reduce((sum,value,index)=>sum+value*bend.axis![index],0);
     expect(Math.abs(normalAlignment)).toBeCloseTo(1);
+  });
+  it('measures the first bend from the tip and later bends from the preceding instructed bend', () => {
+    const project: unknown = target;
+    if (!isProjectDocument(project)) throw new Error('Invalid target project excerpt');
+    const {preparation} = deriveBuildSource(project).wires[1];
+    const [first,second,third]=preparation.bends.filter(bend=>!bend.terminal);
+    for (const [previous,bend] of [[undefined,first],[first,second],[second,third]] as const) {
+      const frame=wirePreparationFrame(preparation,'bend',0,bend.vertexIndex);
+      const measurement=frame.bendMeasurement!;
+      expect(measurement.reference).toBe(previous ? 'previous bend' : 'wire tip');
+      expect(measurement.lengthMm).toBeCloseTo(bend.distanceMm-(previous?.distanceMm ?? 0),8);
+      expect(measurement.path[0]).toBe(frame.points[previous?.vertexIndex ?? 0]);
+      expect(measurement.path.at(-1)).toBe(frame.points[bend.vertexIndex]);
+    }
   });
 });

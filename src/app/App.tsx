@@ -3217,11 +3217,11 @@ export function App() {
                         endMm===preparationPart.preparation.lengthMm ? 'at the far end' : `starting ${formatMm(startMm)} mm from the start`}.
                     </p>)}
                   {preparationKind==='mark' && <p>Mark the insulation {formatMm(prepDetails.markMm ?? 0)} mm from the start.
-                    Use this mark as the reference for the bends.</p>}
-                  {preparationKind==='bend' && prepDetails.bend && <p>
+                    Use the mark to identify the starting end.</p>}
+                  {preparationKind==='bend' && prepDetails.bend && prepDetails.bendMeasurement && <p>
                     Bend {Number((prepDetails.bend.angleRad*180/Math.PI).toFixed(1))}° at{' '}
-                    {formatMm(Math.abs(prepDetails.bend.distanceMm-(prepDetails.markMm ?? 0)))} mm
-                    from the {prepDetails.markMm===null?'start':'mark'}.
+                    {formatMm(prepDetails.bendMeasurement.lengthMm)} mm
+                    from the {prepDetails.bendMeasurement.reference}.
                   </p>}
                 </>}
                 {guideStage==='assembly' && componentPart && <>
