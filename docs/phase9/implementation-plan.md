@@ -641,4 +641,4 @@ The assembly viewport includes the physical results of all earlier planned opera
 
 ### Native feedback: compact, numbered checklist
 
-The inspector shows sequential substep rows with individual checkboxes and details for the active substep. Finished wire has its own row and confirms or clears the preparation group when checked. The footer uses the same numbering and offers Mark all as complete at the final substep. Docker and native verification are pending.
+The inspector shows sequential substep rows with individual checkboxes and details for the active substep. Finished wire has its own row and confirms or clears the preparation group when checked. The footer uses the same numbering and offers Mark all as complete at the final substep. Full Docker verification passed for `4c85ebff50b58eb4b9d6123733bf9674b3d5ddb0` (run 43519095061). Native check: open a routed task with at least 10 substeps in target.protobo. Check numbering, individual toggle behavior and the final Mark all as complete action.
