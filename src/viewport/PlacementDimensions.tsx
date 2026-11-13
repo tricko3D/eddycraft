@@ -13,10 +13,11 @@ const tuple = (point: Vec3): [number, number, number] => [...point];
 function DimensionLabel({label, position, compact}: {label:string; position:Vec3; compact?:boolean}) {
   const sprite = useRef<Sprite>(null);
   const worldPosition = useMemo(() => new Vector3(), []);
-  useFrame(({camera, size, viewport}) => {
+  useFrame(({camera, size}) => {
     if (!compact || !sprite.current || !size.height) return;
-    sprite.current.getWorldPosition(worldPosition);
-    const {height} = viewport.getCurrentViewport(camera, worldPosition);
+    sprite.current.getWorldPosition(worldPosition).applyMatrix4(camera.matrixWorldInverse);
+    const depth = camera.type === 'PerspectiveCamera' ? Math.max(0.01, -worldPosition.z) : 1;
+    const height = 2 * depth / camera.projectionMatrix.elements[5];
     // Keep the backing around 20 CSS pixels high as the builder zooms.
     const labelHeight = height * 28 / size.height;
     sprite.current.scale.set(labelHeight * 512 / 80, labelHeight, 1);
