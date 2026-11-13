@@ -617,4 +617,4 @@ The owner approved the consecutive bend measurements. Wire preparation ends with
 
 ### M6 native feedback: sketch dimensions and intermediate steps
 
-The finished wire uses an orthographic sketch of the saved route, with separate linear dimensions and angular arcs. Both shortcuts sit in the viewport controls. The right inspector lists each intermediate wire-preparation operation with its measurements and active state. Docker and native verification are pending.
+The finished wire uses an orthographic sketch of the saved route, with separate linear dimensions and angular arcs. Both shortcuts sit in the viewport controls. The right inspector lists each intermediate wire-preparation operation with its measurements and active state. Docker verification passed for `95b93ae0a061ec9e19a60177edfe8818bdda97f1` (run 43466084950). Native verification remains open. In target.protobo, select J3 and verify the inspector lists the intermediate preparation steps. Open the finished view from the viewport controls and inspect the separate length and angle annotations.
