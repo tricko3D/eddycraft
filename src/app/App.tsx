@@ -1743,15 +1743,26 @@ export function App() {
     ? [...guidePlan.source.contactsByHole.values()].map(contacts=>contacts[0]).find(contact=>
       buildJointKey(contact.boardId,contact.hole,'bottom')===activeJointKey)
     : undefined,[guidePlan,activeJointKey]);
+  const guideJointContacts = useMemo(()=>activeJointKey && guidePlan
+    ? guidePlan.source.wires.flatMap(part=>[part.start,part.end,part.bridgeStart]
+      .filter(site=>site?.faceKey===activeJointKey).map(()=>part.label))
+    : [],[activeJointKey,guidePlan]);
   const guideJointBoard = guideJoint && guidePlan?.source.boards.find(board=>board.id===guideJoint.boardId);
-  const operationId = demoReady || bridgeReady || preparationReady || insertionReady ? guideOperation!.id : '';
+  const twistIds=guideOperation?.kind==='twist' ? guideOperation.wireIds : undefined;
+  const twistWires=useMemo(()=>twistIds && guidePlan
+    ? guidePlan.source.wires.filter(part=>twistIds.includes(part.wire.id)).map(part=>part.wire)
+    : undefined,[twistIds,guidePlan]);
+  const twistReady=Boolean(twistWires?.length && guideJoint && activeJointKey);
+  const wireSolderDemo=Boolean(!componentTask && guideOperation &&
+    (guideOperation.kind==='flip-to-solder' || (guideOperation.kind==='solder' && guideJointBoard)));
+  const operationId = twistReady || wireSolderDemo || demoReady || bridgeReady || preparationReady || insertionReady ? guideOperation!.id : '';
   const demoTime = playback.operationId===operationId ? playback.time : 0;
   const prepDetails = useMemo(()=>preparationKind && preparationPart
     ? wirePreparationFrame(preparationPart.preparation,preparationKind,0,guideOperation?.bendVertex)
     : undefined,[preparationKind,preparationPart,guideOperation?.bendVertex]);
   const stripCount=preparationKind==='strip' ? prepDetails?.stripSpans.length ?? 0 : 0;
   const stripIndex=Math.max(0,Math.min(stripCount-1,Math.floor(demoTime*stripCount)));
-  const demoDuration = insertionReady ? WIRE_INSERTION_MS : bridgeReady ? BRIDGE_DEMO_MS : preparationReady ? Math.max(2500,stripCount*2500) : 1800;
+  const demoDuration = twistReady ? 2500 : insertionReady ? WIRE_INSERTION_MS : bridgeReady ? BRIDGE_DEMO_MS : preparationReady ? Math.max(2500,stripCount*2500) : 1800;
   const showGuideOperation=useCallback((index:number, autoplay:boolean)=>{
     setFinishedWireOpen(false);
     setPlayback({operationId:'',time:0,playing:false});
@@ -1839,12 +1850,13 @@ export function App() {
     if (!board) return;
 
     // The component solder demo already rotates the board geometry to face up.
-    const componentSolder=Boolean(componentPart && guideOperation.kind==='solder' && demoReady);
-    const solderSide=!componentSolder && (Boolean(route) || guideOperation.kind==='solder' ||
+    const flippedSolder=guideOperation.kind==='solder' && (demoReady || wireSolderDemo);
+    const flip=guideOperation.kind==='flip-to-solder';
+    const solderSide=!flippedSolder && !flip && (Boolean(route) || guideOperation.kind==='solder' ||
       componentPart?.placement.side==='bottom');
     const world=(x:number,y:number,z:number):Vec3=>{
       const [wx,wz]=boardToWorldXZ(board,x,z);
-      return componentSolder ? [wx,-y,-wz] : [wx,y,wz];
+      return flippedSolder ? [wx,-y,-wz] : [wx,y,wz];
     };
     const [width,depth]=boardPhysicalSize(board.definition);
     const overview=[world(-width/2,0,-depth/2),world(width/2,0,depth/2)];
@@ -1853,6 +1865,10 @@ export function App() {
       const layout=placementDimensions(board,bridgeStartHole,true,[],true);
       detail=[...bridgePadCenters(board,[bridgeStartHole,bridgeEndHole]),
         ...layout.axes.map(({from})=>world(...from))];
+    } else if (twistReady && guideJoint) {
+      const [x,,z]=boardHoleWorld(board,guideJoint.hole);
+      const y=-board.definition.thicknessMm-4;
+      detail=[[x-2,y,z-2],[x+2,y,z+2]];
     } else if (guideJoint) {
       const layout=placementDimensions(board,guideJoint.hole,true);
       detail=layout.axes.flatMap(({from,to})=>[world(...from),world(...to)]);
@@ -1873,10 +1889,11 @@ export function App() {
     }
     setCameraViewSide(solderSide?'solder':'component');
     setCameraCommand(previous=>({preset:solderSide?'bottom':'isometric',revision:previous.revision+1,
-      guideFrame:{overview,detail,direction:insertionIds ? [0.24,-1,0.46] : undefined},
+      guideFrame:{overview,detail,closeUp:twistReady,
+        direction:twistReady ? [0.7,-0.55,0.7] : insertionIds ? [0.24,-1,0.46] : undefined},
       onSettled:()=>setSettledCamera(previous.revision+1)}));
   },[guideOpen,guideStage,guidePlan,guideOperation,guideSelection,bridgeBoard,bridgeStartHole,bridgeEndHole,
-    componentPart,demoReady,preparationPart,preparationKind,stripIndex,insertionIds,guideJoint,guideJointBoard]);
+    componentPart,demoReady,preparationPart,preparationKind,stripIndex,insertionIds,guideJoint,guideJointBoard,twistReady,wireSolderDemo]);
   const guideReviewOpen = guideStage === 'access';
   const advanceGuide = () => setGuideStage(stage => nextBuildGuideStage(stage, guideTermsAccepted));
   const [findingId, setFindingId] = useState<string | null>(null);
@@ -3147,7 +3164,9 @@ export function App() {
                 wireSolderTarget={guideStage==='assembly' && guideOperation?.kind==='solder' &&
                   !componentTask && guideJointBoard && guideJoint
                   ? {board:guideJointBoard,hole:guideJoint.hole} : undefined}
-                componentDemoTime={guideStage==='assembly' && demoReady ? demoTime : undefined}
+                twistPreview={guideStage==='assembly' && twistReady && twistWires && activeJointKey
+                  ? {wires:twistWires,jointKey:activeJointKey,time:demoTime} : undefined}
+                componentDemoTime={guideStage==='assembly' && (demoReady || wireSolderDemo) ? demoTime : undefined}
                 referenceReplay={referenceReplay} referenceMark={guideOpen && guideStage!=='terms'
                   ? guideStage==='reference'?'animate':'fixed' : undefined} darkMode={isDarkTheme} visibility={assemblyView.visibility}
                 displayStyle={assemblyView.style} projection={assemblyView.projection}
@@ -3299,8 +3318,8 @@ export function App() {
               setGuideStep(preparedWireInstall);
             }}>Place wire</button>}
             {nextSolder>=0 && nextSolder!==guideStep && <button type="button" onClick={()=>{setAutoPlayStep(nextSolder);setGuideStep(nextSolder);}}>Go to ready solder step</button>}
-            {guideOperation?.kind==='twist' && <span>Twist the prepared wire ends together before placing the bundle.</span>}
-            {(demoReady || bridgeReady || preparationReady || insertionReady) && guideOperation && <div role="group" aria-label={insertionReady?'Wire insertion demonstration':bridgeReady?'Bridge demonstration':preparationReady?'Wire preparation demonstration':'Component demonstration'}>
+            {guideOperation?.kind==='twist' && <span>Twist the exposed ends before placing the bundle.</span>}
+            {(demoReady || bridgeReady || preparationReady || insertionReady || twistReady || wireSolderDemo) && guideOperation && <div role="group" aria-label={twistReady?'Twist demonstration':wireSolderDemo?'Wire solder demonstration':insertionReady?'Wire insertion demonstration':bridgeReady?'Bridge demonstration':preparationReady?'Wire preparation demonstration':'Component demonstration'}>
               <button type="button" onClick={()=>{setAutoPlayStep(null);setPlayback({
                 operationId, time:demoTime>=1?0:demoTime,
                 playing:!(playback.operationId===operationId && playback.playing),
@@ -3355,6 +3374,10 @@ export function App() {
                   {!preparationKind && buildPreview &&
                     Object.values(buildPreview.unconfirmed).some(ids=>ids.size>0) &&
                     <p className="build-guide-warning">Yellow: unconfirmed work</p>}
+                  {guideOperation?.kind==='solder' && guideJointBoard && guideJoint && <p>
+                    {guideJointBoard.name}, hole {guideJoint.hole.column+1}, {guideJoint.hole.row+1}
+                    {guideJointContacts.length>0 && ` · ${[...new Set(guideJointContacts)].join(' / ')}`}
+                  </p>}
                   <ol className="build-guide-step-list" aria-label="Task substeps">
                     {checklistRows.map((row,position)=>{
                       const active=position===currentChecklistIndex;

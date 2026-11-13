@@ -650,3 +650,7 @@ Mark all as complete is available from any unfinished substep in the viewport fo
 ### M7 native feedback: orbit performance
 
 The owner approved the native M7 behavior and reported slower orbiting in a populated guide. Static guide wire surfaces are batched by material finish and retain CAD geometry and warning colors. Transparent mode keeps individually sorted wires. Static solder barrels and fillets use instancing. Guide mode skips editor hit filtering and ray bounds while retaining viewport navigation controls. Full Docker verification passed on `26e65596bb6f567fec96f80b7f4c87a6ab74d034` (run 43522496168). Native check: orbit and zoom the same populated step in target.protobo, then verify warning colors and ordinary CAD navigation on returning to 3D Circuit. Native orbit performance and the separate multi-board coverage check remain open.
+
+### M7 joined-board coverage and M8 shared-joint playback
+
+The insertion regression exercises a wire joining rotated board instances and checks both world-space anchors and replay deduplication. The first M8 viewport increment animates the existing shared-end twist shape at the planned hole and gives wire flip and solder substeps playback. The twist plays just below the board, with no change to the checklist. Docker and native verification are pending.

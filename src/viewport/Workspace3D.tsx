@@ -1,6 +1,7 @@
 import {componentWorldMeshes} from '../domain/mesh-collisions';
 import {placementExtent} from '../domain/placement-validation';
 import {PlacementDimensions} from './PlacementDimensions';
+import {SharedWireTwists} from './SharedWireTwists';
 import {buildJointKey, type deriveBuildSource} from '../domain/build-guide/source';
 import {componentDemoFrame} from '../domain/build-guide/component-animation';
 import {INITIAL_CAD_CAMERA} from '../domain/build-guide/reference-mark';
@@ -43,6 +44,7 @@ import {cameraGridY,cameraUpY,reflectCameraHeight,
   cameraFacingSide,type CameraViewSide} from './camera-view-side';
 import { useEditor } from '../app/store';
 import type {BoardProjection} from '../domain/placement-validation';
+import {boardHoleWorld} from '../domain/geometry/board-frames';
 import {projectRayToBoard} from '../domain/geometry/board-projector';
 import type { NavigationInput } from '../app/navigation-input';
 import type { AssemblyDisplayStyle, AssemblyVisibility } from '../app/assembly-view-settings';
@@ -67,6 +69,7 @@ interface Workspace3DProps {
   componentDemoTime?: number;
   wirePreparation?: WirePreparationPreview;
   wireInsertion?: WireInsertionPreview;
+  twistPreview?: {wires: readonly PhysicalWire[]; jointKey:string; time:number};
   wireSolderTarget?: {board: BoardInstance; hole: BoardHole};
   bridgePreview?: BridgePreview;
   dimensionPart?: ReturnType<typeof deriveBuildSource>['components'][number];
@@ -426,7 +429,7 @@ function CameraFaceObserver({onFacingChange}:{
 }
 
 function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, navigationInput, viewSide,
-  onViewportReady, viewportEpoch, onComponentMenu, onProjector,zoomLocked,routePreview,build,componentDemoTime,wirePreparation,wireInsertion,wireSolderTarget,bridgePreview,dimensionPart,buildFinding,referenceMark,referenceReplay,onFacingChange }:
+  onViewportReady, viewportEpoch, onComponentMenu, onProjector,zoomLocked,routePreview,build,componentDemoTime,wirePreparation,wireInsertion,twistPreview,wireSolderTarget,bridgePreview,dimensionPart,buildFinding,referenceMark,referenceReplay,onFacingChange }:
   Omit<Workspace3DProps,'onFacingSideChange'> & {
     onViewportReady:()=>void;viewportEpoch:string;zoomLocked:boolean;
     onFacingChange:(side:CameraViewSide)=>void}) {
@@ -488,6 +491,16 @@ function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, 
             unconfirmedIds={build.unconfirmed.solderJointIds}/>}
         {previewSolder.length>0 && <BuildGuideSolder sites={previewSolder} displayStyle={displayStyle}
           amount={frame?.solderAmount}/>}
+        {previewSolder.length>0 && componentDemoTime!==undefined && componentDemoTime<0.94 &&
+          previewSolder.map(({board,hole})=>{
+            const [x,,z]=boardHoleWorld(board,hole);
+            const lift=5*Math.min(1,Math.abs(componentDemoTime-0.55)*2);
+            return <mesh key={board.id} position={[x+1,-board.definition.thicknessMm-2-lift,z]}
+              rotation={[0,0,0.5]} raycast={()=>null}>
+              <coneGeometry args={[0.45,3.8,12]}/>
+              <meshStandardMaterial color="#79848c" roughness={0.45}/>
+            </mesh>;
+          })}
       </> : <>
         {(visibility.wires||reviewingWireVertices) &&
           <Wires displayStyle={displayStyle} showSolder={visibility.solder}/>}
@@ -504,6 +517,9 @@ function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, 
           installedIds={build?.installedComponentIds} unconfirmedIds={build?.unconfirmed.componentIds}
           buildPart={demo?.componentId && frame && !build?.installedComponentIds.has(demo.componentId)
             ? {id:demo.componentId,offsetMm:frame.offsetMm} : undefined} onComponentMenu={onComponentMenu}/>}
+      {build && visibility.wires && twistPreview && <SharedWireTwists wires={twistPreview.wires}
+        displayStyle={displayStyle} time={twistPreview.time} offsetY={-4}
+        showSite={anchor=>buildJointKey(anchor.boardId,anchor.hole,anchor.face)===twistPreview.jointKey}/>}
       {build && visibility.board && wireSolderTarget && <PlacementDimensions
         board={wireSolderTarget.board} target={wireSolderTarget.hole} bottom nearestEdges compactLabels/>}
       {build && wireInsertion && visibility.wires && <BuildGuideWireInsertion preview={wireInsertion}
@@ -548,7 +564,7 @@ function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, 
 }
 
 export function Workspace3D({ darkMode, visibility, displayStyle, projection,viewSide,onFacingSideChange,
-  cameraCommand, navigationInput, onComponentMenu, onProjector,routePreview,build,componentDemoTime,wirePreparation,wireInsertion,wireSolderTarget,bridgePreview,dimensionPart,buildFinding,referenceMark,referenceReplay }: Workspace3DProps) {
+  cameraCommand, navigationInput, onComponentMenu, onProjector,routePreview,build,componentDemoTime,wirePreparation,wireInsertion,twistPreview,wireSolderTarget,bridgePreview,dimensionPart,buildFinding,referenceMark,referenceReplay }: Workspace3DProps) {
   const preferWires=useEditor(state=>state.tool==='wire');
   const preferredWireId=useEditor(state=>state.tool==='wire'
     ?state.activeWireId??state.selectedWireId:null);
@@ -735,7 +751,7 @@ export function Workspace3D({ darkMode, visibility, displayStyle, projection,vie
           onViewportReady={()=>onViewportReady(viewportEpoch)}
           viewportEpoch={viewportEpoch} zoomLocked={!build&&Boolean(overlap)}
           onComponentMenu={onComponentMenu}
-          onProjector={build?undefined:handleProjector} routePreview={routePreview} build={build} componentDemoTime={componentDemoTime} wirePreparation={wirePreparation} wireInsertion={wireInsertion} wireSolderTarget={wireSolderTarget} bridgePreview={bridgePreview} dimensionPart={dimensionPart} buildFinding={buildFinding} referenceMark={referenceMark} referenceReplay={referenceReplay} />
+          onProjector={build?undefined:handleProjector} routePreview={routePreview} build={build} componentDemoTime={componentDemoTime} wirePreparation={wirePreparation} wireInsertion={wireInsertion} twistPreview={twistPreview} wireSolderTarget={wireSolderTarget} bridgePreview={bridgePreview} dimensionPart={dimensionPart} buildFinding={buildFinding} referenceMark={referenceMark} referenceReplay={referenceReplay} />
       </Canvas>
       </ViewportErrorBoundary>
       {!build&&overlap&&<OverlapPicker state={overlap} project={project}

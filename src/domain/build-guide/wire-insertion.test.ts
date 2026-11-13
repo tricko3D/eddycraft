@@ -1,5 +1,8 @@
 import {describe,expect,it} from 'vitest';
-import {isProjectDocument} from '../document';
+import {alignJoinedBoard} from '../board-assembly';
+import {boardHoleWorld} from '../geometry/board-frames';
+import {twistDemoFrame} from './twist-animation';
+import {assemblyBoards,createDocument,isProjectDocument} from '../document';
 import target from './fixtures/target-assembly.json';
 import {planBuild} from './planner';
 import {projectBuild} from './projection';
@@ -105,5 +108,39 @@ describe('Build Guide wire insertion',()=>{
     expect(later.completedBridges.has(bridges[1].wireIds![0])).toBe(false);
     expect(later.unconfirmed.wireIds.size).toBeGreaterThan(0);
     expect(projectBuild(plan,session,first.id,true).unconfirmed.componentIds.size).toBe(0);
+  });
+  it('seats a wire between joined boards with different local orientations',()=>{
+    const project=createDocument();
+    const [primary]=assemblyBoards(project);
+    const boards=alignJoinedBoard([primary,{...primary,id:'secondary',name:'Board 2'}],
+      primary.id,'east','secondary','north')!;
+    const [first,second]=boards;
+    expect(second.joinedTo?.boardId).toBe(first.id);
+    expect(second.rotationQuarterTurns).not.toBe(first.rotationQuarterTurns);
+    project.boardInstances=boards;
+    const hole={column:3,row:4};
+    const [x,,z]=boardHoleWorld(first,hole), [tx,,tz]=boardHoleWorld(second,hole);
+    const y=-first.definition.thicknessMm-0.06;
+    project.wires=[{id:'across-boards',diameterMm:0.54,
+      start:{boardId:first.id,hole,face:'bottom'},
+      end:{kind:'connected',anchor:{boardId:second.id,hole,face:'bottom'}},
+      points:[[x,y,z],[x,y-1,z],[tx,y-1,tz],[tx,y,tz]]}];
+    const plan=planBuild(project);
+    const insertion=plan.operations.find(step=>step.kind==='install-wires')!;
+    const initial:BuildSession={completedOperationIds:[]};
+    const [part]=wireInsertionParts(plan.source.wires,insertion.wireIds!,new Set());
+    expect(part.start.located).toBe(true);
+    expect(part.end?.located).toBe(true);
+    expect(part.start.pointMm).toEqual([x,y,z]);
+    expect(part.end?.pointMm).toEqual([tx,y,tz]);
+    const completed=projectBuild(plan,completeBuildOperation(plan,initial,insertion.id),insertion.id);
+    expect(wireInsertionParts(plan.source.wires,insertion.wireIds!,completed.installedWireIds)).toEqual([]);
+  });
+
+  it('aligns the shared ends before winding the existing twist geometry',()=>{
+    expect(twistDemoFrame(0)).toEqual({separation:0.75,turns:0});
+    expect(twistDemoFrame(0.42)).toEqual({separation:0,turns:0});
+    expect(twistDemoFrame(0.65).turns).toBeGreaterThan(0);
+    expect(twistDemoFrame(1)).toEqual({separation:0,turns:1});
   });
 });
