@@ -54,7 +54,8 @@ export interface CameraCommand {
   revision: number;
   /** When provided, focus this world-space point without changing orbit orientation. */
   focus?: [number, number, number];
-  guideFrame?: {overview: readonly (readonly [number,number,number])[]; detail: readonly (readonly [number,number,number])[]; closeUp?: boolean};
+  guideFrame?: {overview: readonly (readonly [number,number,number])[]; detail: readonly (readonly [number,number,number])[]; closeUp?: boolean; direction?: readonly [number,number,number]; quick?: boolean};
+  onSettled?: () => void;
 }
 
 export type BoardProjector = (clientX:number,clientY:number)=>BoardProjection|null;
@@ -195,7 +196,7 @@ function CameraController({ command }: { command: CameraCommand }) {
     const orbit = controls as unknown as { target: THREE.Vector3; update: () => void } | null;
     const target = command.focus ? new THREE.Vector3(...command.focus) : new THREE.Vector3();
     if (command.guideFrame && !command.focus && orbit) {
-      const {overview,detail,closeUp}=command.guideFrame;
+      const {overview,detail,closeUp,direction:heading,quick}=command.guideFrame;
       const aspect=Math.max(0.01,size.width/Math.max(1,size.height));
       const boundsFor=(points:typeof overview)=>new THREE.Box3().setFromPoints(
         points.map(point=>new THREE.Vector3(...point)));
@@ -205,13 +206,15 @@ function CameraController({ command }: { command: CameraCommand }) {
       detailBounds.getCenter(target);
       const extent=detailBounds.getSize(new THREE.Vector3());
       const overviewSize=overviewBounds.getSize(new THREE.Vector3());
-      const finalHeight=closeUp ? Math.max(10,extent.z+7,(extent.x+10)/aspect,extent.y+7) :
+      const finalHeight=closeUp ? Math.max(7,Math.hypot(extent.x,extent.y,extent.z)+4,
+        (Math.hypot(extent.x,extent.y,extent.z)+4)/aspect) :
         Math.max(24,extent.z+16,(extent.x+30)/aspect,extent.y+20);
       const wideHeight=Math.max(finalHeight,overviewSize.z*1.35,overviewSize.x*1.35/aspect);
       const startTarget=orbit.target.clone();
       const startOffset=camera.position.clone().sub(startTarget);
       const fromDirection=startOffset.clone().normalize();
-      const toDirection=new THREE.Vector3(0,command.preset==='bottom'?-1:1,0.12).normalize();
+      const toDirection=(heading ? new THREE.Vector3(...heading) :
+        new THREE.Vector3(0,command.preset==='bottom'?-1:1,0.12)).normalize();
       const rotation=new THREE.Quaternion().setFromUnitVectors(fromDirection,toDirection);
       const turn=new THREE.Quaternion();
       const direction=new THREE.Vector3();
@@ -223,7 +226,9 @@ function CameraController({ command }: { command: CameraCommand }) {
       let elapsed=0;
       animate.current=(delta)=>{
         elapsed+=Math.min(delta,0.05);
-        const reset=ease(elapsed/0.32), rotate=ease((elapsed-0.32)/0.48), zoom=ease((elapsed-0.8)/0.42);
+        const reset=quick ? 0 : ease(elapsed/0.32);
+        const rotate=quick ? ease(elapsed/0.4) : ease((elapsed-0.32)/0.48);
+        const zoom=quick ? rotate : ease((elapsed-0.8)/0.42);
         orbit.target.copy(startTarget).lerp(overviewCenter,reset).lerp(target,zoom);
         const height=THREE.MathUtils.lerp(THREE.MathUtils.lerp(startHeight,wideHeight,reset),finalHeight,zoom);
         direction.copy(fromDirection).applyQuaternion(turn.identity().slerp(rotation,rotate));
@@ -235,7 +240,10 @@ function CameraController({ command }: { command: CameraCommand }) {
         }
         orbit.update();
         invalidate();
-        if (elapsed>=1.22) animate.current=null;
+        if (elapsed>=(quick ? 0.4 : 1.22)) {
+          animate.current=null;
+          command.onSettled?.();
+        }
       };
       invalidate();
       return;

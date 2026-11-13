@@ -602,3 +602,7 @@ Selecting a build task starts a camera move that backs out to the owning board, 
 ### M6 progress: isolated wire preparation playback
 
 Cut, strip, mark and bend steps now open an isolated wire scene and share the existing playback and completion controls. The tube renderer accepts an explicit insulation profile for preview, while ordinary CAD retains its existing sleeve calculation. The animation uses the source arc length, strip intervals, reference sleeve and ordered turns. The final meaningful bend folds in the terminal legs without adding separate instructions. Full Docker verification passed for `2fa38e099cf24435d1f30e5cb0a438316312fa87` (run 43459526752). Native gate: in `target.protobo`, open J3 pin 3 to Board 1, hole 27, 33 (ENC_L_SDA), play Cut (132.01 mm), Strip, Mark and each Bend. Check that the board stays hidden, the ink lands on insulation, and the last bend matches the CAD route including its terminal legs.
+
+### M6 native feedback: framing and playback
+
+Wire preparation uses action names, step instructions in the right panel, and close-up camera targets for the cut, each strip span, the insulation mark, and the active bend. The bend camera looks into the saved bend plane. Mark uses the board-reference Sharpie. Forward navigation starts playback after the camera settles, while completion remains explicit. Docker and native verification are pending.

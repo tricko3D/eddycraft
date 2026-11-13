@@ -2,7 +2,7 @@ import {describe, expect, it} from 'vitest';
 import {isProjectDocument} from '../document';
 import target from './fixtures/target-wire-excerpt.json';
 import {deriveBuildSource} from './source';
-import {reconstructWirePoints, wirePreparationFrame} from './wire-preparation';
+import {reconstructWirePoints, wirePreparationFocus, wirePreparationFrame} from './wire-preparation';
 
 describe('saved target.protobo wire geometry', () => {
   it('reads the source project schema and reconstructs the real routes', () => {
@@ -73,5 +73,22 @@ describe('saved target.protobo wire geometry', () => {
     const final=wirePreparationFrame(preparation,'bend',1,bends.at(-1)!.vertexIndex);
     final.points.forEach((point,index)=>point.forEach((value,axis)=>
       expect(value).toBeCloseTo(wire.points[index][axis]-wire.points[0][axis],8)));
+  });
+  it('frames the local wire action and looks into the first bend plane', () => {
+    const project: unknown = target;
+    if (!isProjectDocument(project)) throw new Error('Invalid target project excerpt');
+    const {preparation} = deriveBuildSource(project).wires[1];
+    const cut = wirePreparationFocus(preparation,'cut');
+    expect(cut.detail.at(-1)).toEqual(cut.overview.at(-1));
+    expect(cut.detail.at(-1)![0]-cut.detail[0][0]).toBeCloseTo(5);
+    const firstStrip = wirePreparationFocus(preparation,'strip',undefined,0);
+    const secondStrip = wirePreparationFocus(preparation,'strip',undefined,1);
+    expect(firstStrip.detail[1][0]).toBeLessThan(0);
+    expect(secondStrip.detail[1][0]).toBeGreaterThan(0);
+    const bend = preparation.bends.find(turn=>!turn.terminal)!;
+    const focus = wirePreparationFocus(preparation,'bend',bend.vertexIndex);
+    expect(focus.detail).toHaveLength(4);
+    const normalAlignment = focus.direction.reduce((sum,value,index)=>sum+value*bend.axis![index],0);
+    expect(Math.abs(normalAlignment)).toBeCloseTo(1);
   });
 });

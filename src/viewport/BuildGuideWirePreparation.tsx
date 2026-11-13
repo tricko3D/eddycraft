@@ -5,6 +5,7 @@ import type {AssemblyDisplayStyle} from '../app/assembly-view-settings';
 import type {deriveBuildSource} from '../domain/build-guide/source';
 import {wirePreparationFrame, type WirePreparationKind} from '../domain/build-guide/wire-preparation';
 import {add, scaled, subtract, type Vec3} from '../domain/geometry';
+import {BuildGuideSharpie} from './BoardReferenceMark';
 import {ContinuousWireBody} from './Wires';
 
 export interface WirePreparationPreview {
@@ -18,8 +19,8 @@ const NO_SEGMENTS: readonly number[] = [];
 const mm = (distance:number) => `${Number(distance.toFixed(2))} mm`;
 const lift = (point:Vec3, amount:number):Vec3 => add(point,[0,0,amount]);
 
-function Measurement({path, label, offset=3}:{
-  path:readonly Vec3[]; label:string; offset?:number;
+function Measurement({path, label, offset=3, labelAt}:{
+  path:readonly Vec3[]; label:string; offset?:number; labelAt?:Vec3;
 }) {
   const first=path[0], last=path.at(-1)!;
   const points=path.map(point=>lift(point,offset));
@@ -35,7 +36,7 @@ function Measurement({path, label, offset=3}:{
     {[points,[first,points[0]],[last,points.at(-1)!],...arrows].map((line,index)=>
       <Line key={index} points={line.map(point=>[...point] as [number,number,number])}
         color="#15191e" lineWidth={1.2} depthTest={false} raycast={()=>null}/>)}
-    <Html position={lift(midpoint,offset+1)} center style={{pointerEvents:'none'}}>
+    <Html position={lift(labelAt ?? midpoint,offset+1)} center style={{pointerEvents:'none'}}>
       <span style={{background:'#16212a',color:'#fff1ac',padding:'2px 4px',fontSize:12,whiteSpace:'nowrap'}}>{label}</span>
     </Html>
   </group>;
@@ -75,7 +76,8 @@ export function BuildGuideWirePreparation({preview,displayStyle}:{
       insulation={insulation} selected={false} selectedSegments={NO_SEGMENTS} selectedWhole={false}
       mismatch={false} traced={false} constructionPreview={false}/>
     {kind==='cut' && <>
-      <Measurement path={[frame.points[0],end]} label={mm(preparation.lengthMm)}/>
+      <Measurement path={[frame.points[0],end]} labelAt={frame.pointAt(Math.max(0,preparation.lengthMm-2))}
+        label={`Cut at ${mm(preparation.lengthMm)}`}/>
       {time>0 && time<0.9 && <group position={end}>
         {[-1,1].map(sign=><mesh key={sign}
           position={[0,0,sign*(wire.diameterMm/3+3*Math.min(1,Math.abs(time-0.62)/0.45))]}
@@ -97,18 +99,15 @@ export function BuildGuideWirePreparation({preview,displayStyle}:{
         Math.min(0.45,(preparation.referenceSleeve!.endMm-preparation.referenceSleeve!.startMm)/2),24]}/>
       <meshBasicMaterial color="#20212a"/>
     </mesh>}
-    {kind==='mark' && mark && <>
-      {time>0 && time<0.92 && <mesh position={add(mark,[0,2+6*Math.abs(time-0.52),0])} raycast={()=>null}>
-        <coneGeometry args={[0.65,4,16]}/><meshStandardMaterial color="#252937"/>
-      </mesh>}
-      <Html position={lift(mark,3)} center style={{pointerEvents:'none'}}>
-        <span style={{background:'#16212a',color:'#fff1ac',padding:'2px 4px',fontSize:12,whiteSpace:'nowrap'}}>Mark insulation</span>
-      </Html>
-    </>}
+    {kind==='mark' && mark && time>0 && time<0.92 &&
+      <group position={add(mark,[0,wire.diameterMm/2+8*Math.abs(time-0.52),0])}
+        rotation={[0,0,-0.34]} scale={0.55}>
+        <BuildGuideSharpie/>
+      </group>}
     {bend && pivot && bendPath && <>
-      {bendPath.length>1 && <Measurement path={bendPath}
+      {Math.abs(bend.distanceMm-markDistance)>1e-5 && <Measurement path={bendPath} labelAt={pivot}
         label={`${mm(Math.abs(bend.distanceMm-markDistance))} from ${mark?'mark':'start'}`}/>}
-      <Html position={lift(pivot,-2)} center style={{pointerEvents:'none'}}>
+      <Html position={add(pivot,[0,2,-2])} center style={{pointerEvents:'none'}}>
         <span style={{background:'#16212a',color:'#fff1ac',padding:'2px 4px',fontSize:12,whiteSpace:'nowrap'}}>
           {Number((bend.angleRad*180/Math.PI).toFixed(1))}°
         </span>

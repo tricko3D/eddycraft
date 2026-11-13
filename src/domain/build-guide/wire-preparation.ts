@@ -215,3 +215,38 @@ export function wirePreparationFrame(
     stripIndex:Math.min(stripSpans.length-1,Math.floor(stripProgress)),
     bend:bends.find(bend=>bend.vertexIndex===bendVertex)};
 }
+
+export const wirePreparationLabels: Record<WirePreparationKind, string> = {
+  cut: 'Cut wire', strip: 'Strip insulation', mark: 'Mark insulation', bend: 'Bend wire',
+};
+
+export function wirePreparationFocus(
+  preparation: ReturnType<typeof deriveWirePreparation>,
+  kind: WirePreparationKind, bendVertex?: number, stripIndex = 0,
+) {
+  const start = wirePreparationFrame(preparation,kind,0,bendVertex);
+  const end = wirePreparationFrame(preparation,kind,1,bendVertex);
+  const overview = [...start.points,...end.points];
+  const nearby = (distance:number, radius:number) => [Math.max(0,distance-radius),
+    distance,Math.min(preparation.lengthMm,distance+radius)].map(start.pointAt);
+  const span = start.stripSpans[stripIndex];
+  const bend = start.bend;
+  let detail = overview;
+  let direction:Vec3 = [0,0.55,1];
+  if (kind==='cut') {
+    detail=nearby(preparation.lengthMm,5);
+  } else if (kind==='strip' && span) {
+    detail=nearby((span.startMm+span.endMm)/2,Math.max(2,(span.endMm-span.startMm)/2+1));
+  } else if (kind==='mark' && start.markMm!==null) {
+    detail=nearby(start.markMm,3);
+  } else if (kind==='bend' && bend?.axis) {
+    const distance=bend.distanceMm;
+    const reach=4;
+    const tail=Math.min(preparation.lengthMm,distance+reach);
+    detail=[start.pointAt(Math.max(0,distance-reach)),start.pointAt(distance),
+      start.pointAt(tail),end.pointAt(tail)];
+    const normal=bend.axis[1]<0 ? scaled(bend.axis,-1) : bend.axis;
+    direction=add(normal,scaled(preparation.segments[bend.vertexIndex-1].direction!,0.16));
+  }
+  return {overview,detail,direction};
+}

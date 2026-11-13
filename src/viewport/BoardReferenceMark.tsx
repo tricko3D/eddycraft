@@ -24,6 +24,13 @@ export function BoardReferenceMark({board, animate}: {board: BoardInstance; anim
       <meshBasicMaterial color="#19191b"/>
     </mesh>
     {animate && <group ref={marker} position={[0, 9, 0]} rotation={[0, 0, -0.18]}>
+      <BuildGuideSharpie/>
+    </group>}
+  </group>;
+}
+
+export function BuildGuideSharpie() {
+  return <group>
       <mesh position={[0, 8, 0]} raycast={()=>null}>
         <cylinderGeometry args={[1.5, 1.35, 12, 16]}/>
         <meshStandardMaterial color="#b7b9bd"/>
@@ -32,6 +39,5 @@ export function BoardReferenceMark({board, animate}: {board: BoardInstance; anim
         <cylinderGeometry args={[1.28, 0.38, 2.1, 16]}/>
         <meshStandardMaterial color="#222226"/>
       </mesh>
-    </group>}
   </group>;
 }
