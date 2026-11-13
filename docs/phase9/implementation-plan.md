@@ -570,3 +570,7 @@ The owner clarified that alignment and insertion measure from the component's ou
 ### M5 native feedback: dimension to the nearest edge pin
 
 The component outline still selects the closest physical board edge. Both arrows then land on the same through-hole pin, ranked first by proximity to that edge and then to the perpendicular dot-side edge. Each label shows millimetres from the physical edge and hole spacings from the first drilled row or column. Components without mapped through-hole pins retain outline dimensions. Solder continues to dimension its actual joint. The configured Docker workflow passed on `db49f667448680393fde192fd0434b01ee2bccf3` (run 43448777542). Native verification remains open.
+
+### M5 native feedback: pin tie-break and dimension contrast
+
+The U1 native screenshot showed pin 19 selected over the nearer pin on the same row. Tied pins now use the nearer perpendicular board edge for selection. The perpendicular arrow still measures from the dot-side edge. Dimension strokes, arrowheads and the target ring are black. The labels retain light text on a dark backing. The regression covers a nearer pin opposite the dot-side reference. Docker and native verification are pending.

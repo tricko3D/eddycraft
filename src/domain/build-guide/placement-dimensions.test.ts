@@ -44,6 +44,21 @@ describe('placement dimensions',()=>{
     ]);
   });
 
+  it('uses the nearer pin on a tied row while keeping the opposite dot-side arrow',()=>{
+    const outline={left:-9,right:3,top:-21,bottom:1};
+    const pins=[
+      {hole:{column:6,row:1},padNumber:'19'},
+      {hole:{column:1,row:1},padNumber:'20'},
+    ];
+    const rotated={...board,rotationQuarterTurns:2 as const};
+    const layout=placementDimensions(rotated,outline,false,pins);
+    expect(layout.padNumber).toBe('20');
+    expect(layout.axes).toMatchObject([
+      {axis:'z',from:[-8,0.08,-24],to:[-8,0.08,-18],mm:6,pitches:1},
+      {axis:'x',dotSide:true,from:[12,0.08,-18],to:[-8,0.08,-18],mm:20,pitches:9},
+    ]);
+  });
+
   it('keeps the second measurement perpendicular and dot-facing after board rotation',()=>{
     const rotated={...board,rotationQuarterTurns:2 as const};
     const layout=placementDimensions(rotated,{column:5,row:0},true);

@@ -5,7 +5,8 @@ import type {BoardHole, BoardInstance} from '../domain/document';
 import {add, scaled, subtract, type Vec3} from '../domain/geometry';
 import {placementDimensions, type PlacementOutline} from '../domain/build-guide/placement-dimensions';
 
-const ink = '#fff1ac';
+const labelInk = '#fff1ac';
+const lineInk = '#000000';
 const tuple = (point: Vec3): [number, number, number] => [...point];
 
 function DimensionLabel({label, position}: {label:string; position:Vec3}) {
@@ -19,7 +20,7 @@ function DimensionLabel({label, position}: {label:string; position:Vec3}) {
     const width = Math.min(512, ctx.measureText(label).width + 24);
     ctx.fillStyle = '#16212a';
     ctx.fillRect((512-width)/2, 12, width, 56);
-    ctx.fillStyle = ink;
+    ctx.fillStyle = labelInk;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(label, 256, 40, 488);
@@ -39,7 +40,7 @@ export function PlacementDimensions({board,target,bottom,pinLabel,edgePins}: {
 }) {
   const layout = placementDimensions(board,target,bottom,edgePins);
   const label = layout.padNumber ? `Pin ${layout.padNumber}` : pinLabel;
-  const stroke = (points: Vec3[]) => <Line points={points.map(tuple)} color={ink}
+  const stroke = (points: Vec3[]) => <Line points={points.map(tuple)} color={lineInk}
     lineWidth={1.35} depthTest={false} depthWrite={false} renderOrder={23} raycast={()=>null}/>;
   return <group position={[board.positionMm[0],0,board.positionMm[1]]}
     rotation={[0,board.rotationQuarterTurns*Math.PI/2,0]}>
