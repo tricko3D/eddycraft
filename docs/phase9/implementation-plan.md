@@ -444,7 +444,7 @@ A milestone should have focused commits containing its source changes and tests.
 - [x] Existing dev systems inspected for the architecture described above.
 - [x] Implementation boundaries, dependencies, milestones and verification gates defined.
 - [x] M1 source contract and pure tests. CAD copper fallback and underside source scope passed the Docker gate.
-- [ ] M2 task graph, ledger and scene projection. The initial dependency and ledger increment passed Docker verification. Component access ordering and projection tests passed Docker verification. CAD-derived twists and pad-first bridge operations implemented, pending verification.
+- [x] M2 task graph, ledger and scene projection. Full routed target and Docker verification passed.
 - [ ] M3 reusable read-only rendering.
 - [ ] M4 wizard and access review.
 - [ ] M5 component physical installation vertical slice.
@@ -454,7 +454,7 @@ A milestone should have focused commits containing its source changes and tests.
 - [ ] M9 persistence, change review and 1:1 PDF.
 - [ ] M10 native full-build acceptance.
 
-M1 passed the Docker gate. The owner confirmed twist-first. M2 is in progress.
+M1 and M2 passed their Docker gates. M3 is next: inject the read-only projection into the existing CAD renderer and verify editor regressions.
 
 ### M1 progress: wire preparation
 
@@ -486,4 +486,4 @@ M1 passed the Docker gate. The owner confirmed twist-first. M2 is in progress.
 - Requirements 4–5, 12–14, 18–19. Confirmed shared ends depend on all member preparations. A twisted bundle installs together, and each affected hole waits for all its contacts before soldering. Explicit completion drives the pure scene projection. The planner keeps one task per source component or wire.
 - Files: `src/domain/build-guide/planner.ts`, `session.ts`, `projection.ts` and `planner.test.ts`. Targeted tests combine the saved routed fixture with a synthetic shared end. The first increment includes an explicit thin-wire bridge choice and underside-only wire operations.
 - Verification: `npm run verify:local` passed on `protobo-p9-docker` for `207290b74632aedcad794205970ee5ead0fa5b1f` (run 43406608030, 526 Vitest tests). This follow-up adds a component access and partial projection regression; its first Docker run (43407036599) passed Vitest and Rust but found a TypeScript error in the test helper. The corrected helper passed full Docker verification on `0ebcb433eb33b4e6c59b964eb98b30ff24c4f56c` (run 43407368186, all seven checks and 527 Vitest tests). Native visual checks begin with the renderer milestones.
-- Follow-up: reuse the CAD shared-end detector, then twist before bundle insertion. For both bridge methods, finish both pad joints before completing the bridge. The pure projection records a solder-only bridge separately from installed wire geometry. The full target test retains 120 routed wire records, 11 placements, and the original board and pin geometry. It excludes schematic artwork and model assets and replaces machine-specific import paths. The Docker result for this follow-up is pending.
+- Follow-up: reuse the CAD shared-end detector, then twist before bundle insertion. For both bridge methods, finish both pad joints before completing the bridge. The pure projection records a solder-only bridge separately from installed wire geometry. The full target test retains 120 routed wire records, 11 placements, and the original board and pin geometry. It excludes schematic artwork and model assets and replaces machine-specific import paths. Full `npm run verify:local` passed on `protobo-p9-docker` for `1c86f8bccdecffc96f0f833ad31484473d745483` (run 43409709509). All seven checks and 529 Vitest tests passed, including complete simulation of the 120-wire, 11-component target and both pad-first bridge methods. Native visual checks are pending the renderer and animation milestones.
