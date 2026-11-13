@@ -219,7 +219,7 @@ export function planBuild(project: ProjectDocument, choices: BuildPlanChoices = 
       blocked.push({sourceKey: key, reason: 'This solder junction needs review before construction.'});
     }
   }
-  const ordered = orderOperations(operations);
+  const ordered = orderTaskOperations(operations, tasks);
   if (ordered.length !== operations.length) {
     blocked.push({sourceKey: project.id, reason: 'The selected access and insertion dependencies cannot all be satisfied.'});
   }
@@ -233,14 +233,35 @@ function orderOperations(operations: readonly BuildOperation[]): BuildOperation[
   const completed = new Set<string>();
   const ordered: BuildOperation[] = [];
   while (pending.size) {
-    const ready = [...pending].filter(step => step.prerequisites.every(id => completed.has(id)));
-    // Finish ready joints before introducing unrelated routes. A bridge may
-    // still wait for the particular wires and pins that share its pads.
-    const next = ready.find(step=>step.kind==='make-bridge' || step.kind==='solder') ?? ready[0];
+    const next = [...pending].find(step => step.prerequisites.every(id => completed.has(id)));
     if (!next) break;
     pending.delete(next);
     completed.add(next.id);
     ordered.push(next);
   }
+  return ordered;
+}
+
+/** Walk the same task sequence the guide presents, inserting only dependencies
+ * needed by the operation being visited. */
+function orderTaskOperations(operations: readonly BuildOperation[],
+  tasks: ReadonlyMap<string, BuildTask>): BuildOperation[] {
+  const byId = new Map(operations.map(step=>[step.id,step]));
+  const visiting = new Set<string>();
+  const emitted = new Set<string>();
+  const ordered: BuildOperation[] = [];
+  function visit(id:string): boolean {
+    if (emitted.has(id)) return true;
+    const step=byId.get(id);
+    if (!step || visiting.has(id)) return false;
+    visiting.add(id);
+    const ready=step.prerequisites.every(visit);
+    visiting.delete(id);
+    if (!ready) return false;
+    emitted.add(id);
+    ordered.push(step);
+    return true;
+  }
+  for (const task of tasks.values()) for (const id of task.operationIds) visit(id);
   return ordered;
 }

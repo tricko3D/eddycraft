@@ -668,4 +668,4 @@ The insertion regression exercises a wire joining rotated board instances and ch
 
 Native visual checks remain open for the twist preview's full bundle fidelity, the solder tool and contact timing, and transitions between component-side and underside tasks. This audit covers source and automated checks. Docker verification is pending.
 
-Native follow-up: ready solder joints and bridges now precede unrelated wire installations in the recommended sequence. Wire insertion updates its moving group on the render clock while the timeline updates at a lower rate. Native placement smoothness remains to be checked.
+Native follow-up: the planner now walks the task sequence and pulls forward only the operations each step depends on. This keeps later wires out of early bridge, placement and solder previews. Wire insertion updates its moving group on the render clock while the timeline updates at a lower rate. Native placement smoothness remains to be checked.

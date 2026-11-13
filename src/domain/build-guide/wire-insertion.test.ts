@@ -80,7 +80,7 @@ describe('Build Guide wire insertion',()=>{
     const previous=projectBuild(plan,session,first.id);
     const later=projectBuild(plan,session,second.id);
     expect(previous.installedComponentIds.size).toBeGreaterThan(0);
-    expect(previous.installedWireIds.size).toBeGreaterThan(0);
+    expect(previous.installedWireIds.size).toBe(0);
     expect(later.installedComponentIds).toEqual(previous.installedComponentIds);
     expect(later.installedWireIds).toEqual(previous.installedWireIds);
     expect(later.completedBridges.get(first.wireIds![0])).toBe('solder-only');
@@ -106,9 +106,22 @@ describe('Build Guide wire insertion',()=>{
     const later=projectBuild(plan,session,bridges[1].id,true);
     expect(later.unconfirmed.bridgeIds.has(bridges[0].wireIds![0])).toBe(true);
     expect(later.completedBridges.has(bridges[1].wireIds![0])).toBe(false);
-    expect(later.unconfirmed.wireIds.size).toBeGreaterThan(0);
+    expect(later.unconfirmed.wireIds.size).toBe(1);
     expect(projectBuild(plan,session,first.id,true).unconfirmed.componentIds.size).toBe(0);
   });
+  it('keeps the first routed wire solder step free of later unrelated routes',()=>{
+    const project:unknown=target;
+    if (!isProjectDocument(project)) throw new Error('Invalid routed fixture');
+    const bridgeMethods=new Map(project.wires.filter(wire=>wire.solderBridgeStart)
+      .map(wire=>[wire.id,'solder-only'] as const));
+    const plan=planBuild(project,{bridgeMethods});
+    const firstWire=plan.operations.find(step=>step.kind==='install-wires')!;
+    const solder=plan.operations.find(step=>step.kind==='solder' && step.taskId===firstWire.taskId)!;
+    expect(solder.prerequisites).toContain(firstWire.id);
+    const scene=projectBuild(plan,{completedOperationIds:[]},solder.id,true);
+    expect(scene.installedWireIds).toEqual(new Set(firstWire.wireIds));
+  });
+
   it('seats a wire between joined boards with different local orientations',()=>{
     const project=createDocument();
     const [primary]=assemblyBoards(project);
