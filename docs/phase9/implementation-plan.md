@@ -598,3 +598,7 @@ The owner approved the compact bridge labels and requested opaque solder. Bridge
 ### Native feedback: frame the selected build task
 
 Selecting a build task starts a camera move that backs out to the owning board, turns to the working face, then closes in on the component, route, solder joint or bridge and its dimensions. Manual orbit and zoom can interrupt the move. Camera movement is separate from the physical playback and completion ledger. Wire preparation and insertion demonstrations remain later milestones. Full Docker verification passed for `86db3f10e31052df66d78ebe7466bdb0940883ad` (run 43457678506). Native verification remains open. In `target.protobo`, select a component, the J3 Cut task and a Solder bridge in succession to verify the camera movement from both faces. Play the bridge to verify opaque deposits and span.
+
+### M6 progress: isolated wire preparation playback
+
+Cut, strip, mark and bend steps now open an isolated wire scene and share the existing playback and completion controls. The tube renderer accepts an explicit insulation profile for preview, while ordinary CAD retains its existing sleeve calculation. The animation uses the source arc length, strip intervals, reference sleeve and ordered turns. The final meaningful bend folds in the terminal legs without adding separate instructions. Docker verification and native acceptance are pending.

@@ -131,6 +131,7 @@ export function deriveWirePreparation(
  * Terminal turns remain part of the shape even when omitted from instruction. */
 export function reconstructWirePoints(
   preparation: ReturnType<typeof deriveWirePreparation>,
+  turnAngle: (bend: ReturnType<typeof deriveWirePreparation>['bends'][number]) => number = bend => bend.angleRad,
 ): Vec3[] {
   const points = [preparation.origin];
   const turns = new Map(preparation.bends.map(bend => [bend.vertexIndex, bend]));
@@ -141,8 +142,9 @@ export function reconstructWirePoints(
       const [x, y, z] = direction;
       const [u, v, w] = turn.axis;
       const cross: Vec3 = [v * z - w * y, w * x - u * z, u * y - v * x];
-      const cos = Math.cos(turn.angleRad);
-      direction = add(add(scaled(direction, cos), scaled(cross, Math.sin(turn.angleRad))),
+      const angle = turnAngle(turn);
+      const cos = Math.cos(angle);
+      direction = add(add(scaled(direction, cos), scaled(cross, Math.sin(angle))),
         scaled(turn.axis, dot(turn.axis, direction) * (1 - cos)));
     } else if (turn || !preparation.segments[index - 1]?.direction) {
       // Source heading is authoritative when no unique turn plane exists.
@@ -153,4 +155,63 @@ export function reconstructWirePoints(
       : points.at(-1)!);
   });
   return points;
+}
+
+export type WirePreparationKind = 'cut' | 'strip' | 'mark' | 'bend';
+
+export function isWirePreparationKind(kind: string | undefined): kind is WirePreparationKind {
+  return kind === 'cut' || kind === 'strip' || kind === 'mark' || kind === 'bend';
+}
+
+export function wirePreparationFrame(
+  preparation: ReturnType<typeof deriveWirePreparation>,
+  kind: WirePreparationKind, time: number, bendVertex?: number,
+) {
+  const progress = Math.max(0, Math.min(1, time));
+  const {lengthMm, vertexOffsetsMm, referenceSleeve, bends} = preparation;
+  const selectedVertex = bendVertex ?? Infinity;
+  const lastBend = bends.filter(bend => !bend.terminal).at(-1);
+  const straight = (distance: number): Vec3 => [distance - lengthMm / 2, 0, 0];
+  const points = kind === 'bend' ? reconstructWirePoints(preparation, bend => {
+    if (bend.vertexIndex < selectedVertex) return bend.angleRad;
+    if (bend.vertexIndex === selectedVertex) return bend.angleRad * progress;
+    if (bend.terminal && bendVertex === lastBend?.vertexIndex)
+      return bend.angleRad * Math.max(0, (progress - 0.85) / 0.15);
+    return 0;
+  }).map(point => subtract(point, preparation.origin)) : vertexOffsetsMm.map(straight);
+
+  const pointAt = (distance: number): Vec3 => {
+    const index = Math.max(0, vertexOffsetsMm.findIndex(offset => offset >= distance) - 1);
+    const length = preparation.segments[index].lengthMm;
+    return add(points[index], scaled(subtract(points[index + 1], points[index]),
+      length ? (distance - vertexOffsetsMm[index]) / length : 0));
+  };
+  const stripSpans: LengthSpan[] = [];
+  for (const span of preparation.stripSpans) {
+    const previous = stripSpans.at(-1);
+    if (previous && Math.abs(previous.endMm - span.startMm) < 1e-6) previous.endMm = span.endMm;
+    else stripSpans.push({startMm:span.startMm,endMm:span.endMm});
+  }
+  const stripProgress = kind === 'strip' ? progress * stripSpans.length : stripSpans.length;
+  const exposed = kind === 'cut' ? [] : stripSpans.flatMap((span,index) => {
+    const amount = Math.max(0,Math.min(1,stripProgress-index));
+    if (!amount) return [];
+    const length=(span.endMm-span.startMm)*amount;
+    return [span.startMm === 0 ? {startMm:span.endMm-length,endMm:span.endMm}
+      : {startMm:span.startMm,endMm:span.startMm+length}];
+  });
+  const insulation: {start:number;end:number}[] = [];
+  if (preparation.construction==='insulated') {
+    let cursor=0;
+    for (const span of exposed) {
+      if (span.startMm>cursor) insulation.push({start:cursor,end:span.startMm});
+      cursor=span.endMm;
+    }
+    if (cursor<lengthMm) insulation.push({start:cursor,end:lengthMm});
+  }
+  const markMm=referenceSleeve && referenceSleeve.startMm+
+    Math.min(1,(referenceSleeve.endMm-referenceSleeve.startMm)/2);
+  return {points,pointAt,insulation,stripSpans,markMm,
+    stripIndex:Math.min(stripSpans.length-1,Math.floor(stripProgress)),
+    bend:bends.find(bend=>bend.vertexIndex===bendVertex)};
 }

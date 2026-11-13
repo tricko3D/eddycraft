@@ -2,7 +2,7 @@ import {describe, expect, it} from 'vitest';
 import {isProjectDocument} from '../document';
 import target from './fixtures/target-wire-excerpt.json';
 import {deriveBuildSource} from './source';
-import {reconstructWirePoints} from './wire-preparation';
+import {reconstructWirePoints, wirePreparationFrame} from './wire-preparation';
 
 describe('saved target.protobo wire geometry', () => {
   it('reads the source project schema and reconstructs the real routes', () => {
@@ -49,5 +49,29 @@ describe('saved target.protobo wire geometry', () => {
     expect(routed.preparation.referenceSleeve?.startMm).toBeCloseTo(0.7, 8);
     expect(routed.preparation.referenceSleeve?.endMm).toBeCloseTo(routed.preparation.lengthMm - 0.7, 8);
     expect(project).toEqual(snapshot);
+  });
+
+  it('previews the real cut, strip, mark and ordered bends without changing arc lengths', () => {
+    const project: unknown = target;
+    if (!isProjectDocument(project)) throw new Error('Invalid target project excerpt');
+    const {wire,preparation} = deriveBuildSource(project).wires[1];
+    const cut=wirePreparationFrame(preparation,'cut',1);
+    expect(cut.points.at(-1)![0]-cut.points[0][0]).toBeCloseTo(preparation.lengthMm,8);
+    expect(cut.insulation).toEqual([{start:0,end:preparation.lengthMm}]);
+    const strip=wirePreparationFrame(preparation,'strip',1);
+    expect(strip.insulation[0].start).toBeCloseTo(preparation.referenceSleeve!.startMm,8);
+    const mark=wirePreparationFrame(preparation,'mark',1);
+    expect(mark.markMm).toBeGreaterThan(preparation.referenceSleeve!.startMm);
+    expect(mark.markMm).toBeLessThan(preparation.referenceSleeve!.endMm);
+    const bends=preparation.bends.filter(bend=>!bend.terminal);
+    for (const bend of bends) {
+      const before=wirePreparationFrame(preparation,'bend',0,bend.vertexIndex).points;
+      const after=wirePreparationFrame(preparation,'bend',1,bend.vertexIndex).points;
+      expect(after.slice(0,bend.vertexIndex+1)).toEqual(before.slice(0,bend.vertexIndex+1));
+      expect(after[bend.vertexIndex+1]).not.toEqual(before[bend.vertexIndex+1]);
+    }
+    const final=wirePreparationFrame(preparation,'bend',1,bends.at(-1)!.vertexIndex);
+    final.points.forEach((point,index)=>point.forEach((value,axis)=>
+      expect(value).toBeCloseTo(wire.points[index][axis]-wire.points[0][axis],8)));
   });
 });

@@ -328,17 +328,18 @@ function ExposedCopperSpan({start,end,radius,displayStyle,color=COPPER_WIRE_COLO
 
 /** A continuous copper conductor beneath separate, flat-terminated insulation sleeves.
  * The invisible canonical span meshes are still used for all picking and editing. */
-function ContinuousWireBody({wire,primary,selected,selectedSegments,
+export function ContinuousWireBody({wire,primary,selected,selectedSegments,insulation,
   selectedWhole,mismatch,displayStyle,traced,constructionPreview}:{
   wire:WirePath;primary:string;selected:boolean;
+  insulation?: readonly {start:number;end:number}[];
   selectedSegments:readonly number[];selectedWhole:boolean;mismatch:boolean;
   displayStyle:AssemblyDisplayStyle;traced:boolean;constructionPreview:boolean;
 }){
   const parts=useMemo(()=>buildCleanWireTube({
     ...wire,diameterMm:wire.diameterMm+(selected?.12:traced?.05:0),
   },{primary,mismatch,constructionPreview,
-    selectedSegments:selected?selectedSegments:[],selectedWhole:selected&&selectedWhole}),
-    [wire,primary,mismatch,constructionPreview,selected,selectedSegments,selectedWhole,traced]);
+    selectedSegments:selected?selectedSegments:[],selectedWhole:selected&&selectedWhole},insulation),
+    [wire,primary,mismatch,constructionPreview,selected,selectedSegments,selectedWhole,traced,insulation]);
   useEffect(()=>()=>parts.forEach(part=>part.geometry.dispose()),[parts]);
   if(!parts.length)return null;
   return <group>

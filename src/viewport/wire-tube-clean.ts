@@ -87,7 +87,7 @@ function copperElbow(point:Vec3,r:number,hex:string):WireTubePart{
 /** Render a smooth main conductor and separate truly straight, capped copper
  * downleads. The overlapping smooth elbow prevents open seams. The insulation
  * ends in a flat annulus on the straight run, before the terminal bend. */
-export function buildCleanWireTube(wire:WirePath,look:TubeLook):WireTubePart[]{
+export function buildCleanWireTube(wire:WirePath,look:TubeLook,sleeve?: readonly {start:number;end:number}[]):WireTubePart[]{
   if(wire.points.length<2)return [];
   const layout=terminalLeadLayout(wire);
   if(layout.total<1e-6)return [];
@@ -96,7 +96,8 @@ export function buildCleanWireTube(wire:WirePath,look:TubeLook):WireTubePart[]{
     return [straightCopperLead(wire.points[0],wire.points[1],inner,copperColour(look,0))];
   const middle=wire.points.slice(layout.startLead?1:0,layout.endLead?-1:undefined);
   const {offsets}=layout;
-  const insulation=wireInsulationRanges(wire,layout);
+  const insulation=sleeve?.map(({start,end})=>({start:Math.max(start,layout.startTrim),
+    end:Math.min(end,layout.total-layout.endTrim)})) ?? wireInsulationRanges(wire,layout);
   const parts:WireTubePart[]=[];
   const length=layout.total-layout.startTrim-layout.endTrim;
   if(middle.length>=2&&length>1e-6){
