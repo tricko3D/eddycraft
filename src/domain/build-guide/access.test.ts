@@ -24,6 +24,25 @@ describe('Build Guide access findings', () => {
     expect(j3?.message).toContain('A solder bridge ties J3 pin 4 (ENC_L_SDA) to J3 pin 3 (unused in the schematic).');
   });
 
+  it('offers an early-wire choice only for a same-face route beneath a component', () => {
+    const project: unknown = structuredClone(fullTarget);
+    if (!isProjectDocument(project)) throw new Error('Invalid target fixture');
+    const source = deriveBuildSource(project);
+    const route = source.wires.find(item => item.supportsBottomWiring && !item.bridgeStart)!;
+    const component = source.components[0];
+    const componentId = component.placement.componentId;
+    const segment = route.wire.points.slice(1).map((to,index)=>[route.wire.points[index],to] as const)
+      .find(([from,to])=>from[1]===to[1] && Math.hypot(from[0]-to[0],from[2]-to[2])>1)!;
+    const [[ax,y,az],[bx,,bz]] = segment;
+    const x = (ax+bx)/2, z = (az+bz)/2;
+    const bodies = [{componentId, min:[x-0.3,y-4,z-0.3] as const, max:[x+0.3,y-2,z+0.3] as const}];
+    expect(findBuildAccess({...source,wires:[route]}, {bodies}).some(finding=>finding.earlyWire)).toBe(false);
+    const underside = {...component, placement:{...component.placement,side:'bottom' as const}};
+    const finding = findBuildAccess({...source,wires:[route],components:[underside]}, {bodies})
+      .find(item=>item.earlyWire);
+    expect(finding?.earlyWire).toEqual({wireId:route.wire.id,componentId});
+  });
+
   it('skips an isolated wire crossing below a terminal', () => {
     const project: unknown = structuredClone(target);
     if (!isProjectDocument(project)) throw new Error('Invalid target fixture');

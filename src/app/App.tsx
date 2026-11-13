@@ -1,3 +1,4 @@
+import {deriveBuildSource} from '../domain/build-guide/source';
 import {componentWorldMeshes, modelCollisionPairs} from '../domain/mesh-collisions';
 import {nextBuildGuideStage, type BuildGuideStage} from '../domain/build-guide/navigation';
 import {findBuildAccess, type BuildAccessFinding} from '../domain/build-guide/access';
@@ -1651,14 +1652,15 @@ export function App() {
   const show3D = activeTab !== 'schematic';
   const [referenceReplay, setReferenceReplay] = useState(0);
   const [guideBridgeMethods, setGuideBridgeMethods] = useState<ReadonlyMap<string, 'solder-only' | 'thin-wire'>>(new Map());
+  const [earlyWires, setEarlyWires] = useState<NonNullable<BuildAccessFinding['earlyWire']>[]>([]);
   const guidePlan = useMemo(() => {
     if (!guideOpen) return undefined;
     const bridgeMethods = new Map<string, 'solder-only' | 'thin-wire'>();
     for (const wire of project.wires) {
       if (wire.solderBridgeStart) bridgeMethods.set(wire.id, guideBridgeMethods.get(wire.id) ?? 'solder-only');
     }
-    return planBuild(project, {bridgeMethods});
-  }, [guideOpen, project, guideBridgeMethods]);
+    return planBuild(project, {bridgeMethods, earlyWires});
+  }, [guideOpen, project, guideBridgeMethods, earlyWires]);
   const [guideStep, setGuideStep] = useState(0);
   const [bridgeTaskFocus, setBridgeTaskFocus] = useState<string | null>(null);
   useEffect(() => {
@@ -1681,21 +1683,33 @@ export function App() {
     ? guideReviewOpen ? buildGuideReview(guidePlan.source)
       : projectBuild(guidePlan, {completedOperationIds: []}, guideOperation?.id)
     : undefined, [guidePlan, guideOperation, guideReviewOpen]);
-  useEffect(() => {setGuideStep(0); setFindingId(null); setGuideStage('terms'); setGuideTermsAccepted(false); setGuideBridgeMethods(new Map()); setBridgeTaskFocus(null);}, [project]);
+  useEffect(() => {setGuideStep(0); setFindingId(null); setGuideStage('terms'); setGuideTermsAccepted(false); setGuideBridgeMethods(new Map()); setBridgeTaskFocus(null); setEarlyWires([]);}, [project]);
   const kicad = project.kicad;
   const modelRecords=useModelAssets(state=>state.records);
   const guideFindings = useMemo(() => {
-    if (!guidePlan || guideStage !== 'access') return [];
+    if (!guideOpen || guideStage !== 'access') return [];
     const bodies = (project.placements ?? []).flatMap(placement => {
       const model = componentWorldMeshes(project, placement, modelRecords);
       if (!model) return [];
       return [{componentId: placement.componentId, min: model.bounds.min.toArray(),
         max: model.bounds.max.toArray()}];
     });
-    return findBuildAccess(guidePlan.source, {bodies, intersectingPairs: modelCollisionPairs(project, modelRecords)});
-  }, [guidePlan, guideStage, project, modelRecords]);
+    return findBuildAccess(deriveBuildSource(project), {bodies, intersectingPairs: modelCollisionPairs(project, modelRecords)});
+  }, [guideOpen, guideStage, project, modelRecords]);
   const findingIndex = guideFindings.findIndex(finding => finding.id === findingId);
   const guideFinding = guideFindings[findingIndex];
+  const earlyWireChoice = guideFinding?.earlyWire;
+  const earlyWireConfirmed = Boolean(earlyWireChoice && earlyWires.some(choice =>
+    choice.wireId===earlyWireChoice.wireId && choice.componentId===earlyWireChoice.componentId));
+  const toggleEarlyWire = () => {
+    if (!earlyWireChoice) return;
+    setEarlyWires(previous => {
+      const choices = previous;
+      return earlyWireConfirmed ? choices.filter(choice =>
+        choice.wireId!==earlyWireChoice.wireId || choice.componentId!==earlyWireChoice.componentId)
+        : [...choices, earlyWireChoice];
+    });
+  };
   const inspectFinding = (finding: BuildAccessFinding) => {
     setFindingId(finding.id);
     setCameraViewSide(finding.side ?? 'solder');
@@ -3062,6 +3076,9 @@ export function App() {
                 {guideStage==='access' && <><h2>Assembly access</h2>
                   <p>{guideFinding?.message ?? (guideFindings.length ? 'Use the arrows under the viewport to inspect assembly concerns.' : 'No assembly concerns were found in the available design geometry.')}</p>
                   {guideFinding && <button type="button" onClick={()=>inspectFinding(guideFinding)}>Focus finding</button>}
+                  {earlyWireChoice && <button type="button" onClick={toggleEarlyWire}>
+                    {earlyWireConfirmed?'Restore normal build order':'Install this wire before the component'}
+                  </button>}
                 </>}
               </section> : managerTab==='circuit'?<Inspector
                 onCollapse={()=>setInspectorOpen(false)}

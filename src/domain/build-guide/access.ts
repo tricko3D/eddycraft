@@ -11,6 +11,7 @@ export interface BuildAccessFinding {
   side?: 'component' | 'solder';
   focus: Vec3;
   message: string;
+  earlyWire?: {wireId: string; componentId: string};
 }
 
 export function findBuildAccess(source: ReturnType<typeof deriveBuildSource>,
@@ -93,7 +94,7 @@ export function findBuildAccess(source: ReturnType<typeof deriveBuildSource>,
       message: `The 3D bodies of ${name(a)} and ${name(b)} intersect. Check the physical parts or change their placement before assembly.`});
   }
 
-  for (const {wire, label} of source.wires) {
+  for (const {wire, label, supportsBottomWiring} of source.wires) {
     const side = wire.start.face;
     const overhead = (geometry.bodies ?? []).filter(body =>
       components.get(body.componentId)?.placement.side === side);
@@ -116,6 +117,8 @@ export function findBuildAccess(source: ReturnType<typeof deriveBuildSource>,
         if (!span || span[1] - span[0] <= 1e-5) continue;
         const focus = add(from, scaled(subtract(to,from), (span[0]+span[1])/2));
         findings.push({id: JSON.stringify(['under-body', wire.id, componentId]),
+          earlyWire: supportsBottomWiring && !wire.solderBridgeStart && wire.end.kind==='connected'
+            ? {wireId:wire.id, componentId} : undefined,
           wireIds: [wire.id], componentBounds: [body], side: side === 'top' ? 'component' : 'solder', focus,
           message: `${label} runs beneath ${name(componentId)} on the same board face. Check whether the wire must go in before the component.`});
         break;
