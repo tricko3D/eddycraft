@@ -3144,7 +3144,7 @@ export function App() {
             <span>{guideOperation ? `${guideStep+1} / ${guidePlan.operations.length} · ${guideOperation.kind.replaceAll('-', ' ')}`
               : 'No available assembly substeps'}</span>
             {nextSolder>=0 && nextSolder!==guideStep && <button type="button" onClick={()=>setGuideStep(nextSolder)}>Go to ready solder step</button>}
-            {guideOperation && !demoOperation && !bridgeReady && <span>Demonstration pending</span>}
+            {guideOperation && !demoOperation && !bridgeReady && <span>{guideOperation.kind==='cut' ? 'Wire cutting demonstration pending' : 'Demonstration pending'}</span>}
             {demoOperation && !demoReady && <span>Complete the earlier steps to preview this operation.</span>}
             {(demoReady || bridgeReady) && guideOperation && <div role="group" aria-label={bridgeReady?'Bridge demonstration':'Component demonstration'}>
               <button type="button" onClick={()=>setPlayback({

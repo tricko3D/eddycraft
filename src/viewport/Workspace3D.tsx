@@ -219,7 +219,7 @@ function CameraController({ command }: { command: CameraCommand }) {
       const ease=(t:number)=>{const x=THREE.MathUtils.clamp(t,0,1);return x*x*(3-2*x);};
       let elapsed=0;
       animate.current=(delta)=>{
-        elapsed+=delta;
+        elapsed+=Math.min(delta,0.05);
         const reset=ease(elapsed/0.32), rotate=ease((elapsed-0.32)/0.48), zoom=ease((elapsed-0.8)/0.42);
         orbit.target.copy(startTarget).lerp(overviewCenter,reset).lerp(target,zoom);
         const height=THREE.MathUtils.lerp(THREE.MathUtils.lerp(startHeight,wideHeight,reset),finalHeight,zoom);
