@@ -61,7 +61,9 @@
 - Support keyboard arrow navigation.
 - Allow navigation backward and forward.
 - Show the current substep number.
-- Keep physical completion separate from simply viewing a substep.
+- Use Mark as complete in place of Next on a task's final substep. It confirms that task and advances to another unfinished task when available.
+- Show completion and attention indicators beside tasks and substeps.
+- Keep physical completion separate from viewing. Let the builder navigate, play and confirm tasks freely. Use dependencies as advisory guidance and keep completed work visible.
 - Track completed work.
 - Save build progress between sessions.
 

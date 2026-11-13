@@ -630,3 +630,7 @@ The Install wire substep returns to the existing build scene and renders the cur
 ### M7 native feedback: discoverable placement and accumulated assembly
 
 Place wire stays reachable from preparation before its dependencies are complete. The footer offers a jump to the next required operation, and physical completion is available for planned operations even when a demonstration is pending. Earlier installed components, wires, completed bridges and solder deposits remain in the assembly view. Completed standalone bridges use the same solid span as the demonstration, and both follow the solder visibility setting. Full Docker verification passed on `cba531cea3f8d36965c60eb7476c699b4677b132` (run 43507841927). Native check: open a Cut wire entry in target.protobo and use Place wire before its dependencies are complete. Follow Go to required step and complete the required work. Confirm the installed wire and earlier components remain when advancing to a bridge, and that a completed bridge remains on the board when viewing the next one.
+
+### Native feedback: task checklist and cumulative assembly
+
+The final substep confirms the task and advances. Navigation and playback remain available out of sequence, with prerequisite guidance retained. Both panels show completion and attention. Scene projection applies each confirmed operation independently and carries earlier completed geometry through the assembly views. Docker and native verification are pending.

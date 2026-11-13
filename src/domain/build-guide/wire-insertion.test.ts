@@ -3,7 +3,7 @@ import {isProjectDocument} from '../document';
 import target from './fixtures/target-assembly.json';
 import {planBuild} from './planner';
 import {projectBuild} from './projection';
-import {completeBuildOperation,nextIncompletePrerequisite,type BuildSession} from './session';
+import {completeBuildOperation,completeBuildTask,nextIncompletePrerequisite,type BuildSession} from './session';
 import {wireInsertionOffset,wireInsertionParts} from './wire-insertion';
 
 describe('Build Guide wire insertion',()=>{
@@ -24,7 +24,8 @@ describe('Build Guide wire insertion',()=>{
     const stepIndex=plan.operations.findIndex(step=>step.kind==='install-wires');
     const step=plan.operations[stepIndex];
     let session:BuildSession={completedOperationIds:[]};
-    expect(completeBuildOperation(plan,session,step.id)).toBe(session);
+    const outOfOrder=completeBuildOperation(plan,session,step.id);
+    expect(projectBuild(plan,outOfOrder).installedWireIds).toEqual(new Set(step.wireIds));
     for (const earlier of plan.operations.slice(0,stepIndex)) {
       session=completeBuildOperation(plan,session,earlier.id);
     }
@@ -52,6 +53,13 @@ describe('Build Guide wire insertion',()=>{
     const bridges=plan.operations.filter(step=>step.kind==='make-bridge');
     const [first,second]=bridges;
     let session:BuildSession={completedOperationIds:[]};
+    const outOfOrder=completeBuildTask(plan,session,first.taskId);
+    const projected=projectBuild(plan,outOfOrder,second.id);
+    expect(projected.completedBridges.get(first.wireIds![0])).toBe('solder-only');
+    expect(projected.completedBridges.has(second.wireIds![0])).toBe(false);
+    expect(projected.installedWireIds.size).toBe(0);
+    expect(projected.installedComponentIds.size).toBe(0);
+    expect(completeBuildTask(plan,outOfOrder,first.taskId)).toBe(outOfOrder);
     let prerequisite=nextIncompletePrerequisite(plan,session,first);
     while (prerequisite) {
       const updated=completeBuildOperation(plan,session,prerequisite.id);

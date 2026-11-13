@@ -7,8 +7,7 @@ export interface BuildSession {
 export function completeBuildOperation(plan: BuildPlan, session: BuildSession, operationId: string): BuildSession {
   const operation = plan.operations.find(step => step.id === operationId);
   const completed = new Set(session.completedOperationIds);
-  if (!operation || completed.has(operationId) ||
-      operation.prerequisites.some(id => !completed.has(id))) return session;
+  if (!operation || completed.has(operationId)) return session;
   return {completedOperationIds: [...session.completedOperationIds, operationId]};
 }
 
@@ -33,4 +32,12 @@ export function nextIncompletePrerequisite(plan: BuildPlan, session: BuildSessio
     pending.push(...(byId.get(id)?.prerequisites ?? []));
   }
   return plan.operations.find(step=>missing.has(step.id));
+}
+
+export function completeBuildTask(plan: BuildPlan, session: BuildSession, taskId: string): BuildSession {
+  const task = plan.tasks.find(item=>item.id===taskId);
+  if (!task) return session;
+  const completed = new Set(session.completedOperationIds);
+  const remaining = task.operationIds.filter(id=>!completed.has(id));
+  return remaining.length ? {completedOperationIds:[...session.completedOperationIds,...remaining]} : session;
 }

@@ -2400,3 +2400,7 @@ button.component-lock-icon:focus-visible {outline:2px solid light-dark(#2fc37b,#
   fill: currentColor; stroke: light-dark(#f6f7fa,#292826); stroke-width: 5px;
   paint-order: stroke; font: 14px system-ui; text-anchor: middle; dominant-baseline: central;
 }
+
+.guide-check { display: inline-block; width: 1.4em; font-weight: 700; color: light-dark(#8a5100,#ffc873); }
+.guide-check.done { color: light-dark(#216943,#9bdfaf); }
+.build-guide-task-list button[aria-current="step"] { outline: 2px solid light-dark(#216943,#9bdfaf); outline-offset: -2px; }

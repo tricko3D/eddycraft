@@ -39,8 +39,8 @@ describe('build plan and physical completion', () => {
     expect(plan.operations.filter(step => step.kind === 'solder' && step.jointKey === jointKey)).toHaveLength(1);
 
     let session: BuildSession = {completedOperationIds: []};
-    expect(completeBuildOperation(plan, session, solder.id)).toBe(session);
-    expect(completeBuildOperation(plan, session, twist.id)).toBe(session);
+    expect(completeBuildOperation(plan, session, solder.id).completedOperationIds).toEqual([solder.id]);
+    expect(completeBuildOperation(plan, session, twist.id).completedOperationIds).toEqual([twist.id]);
     expect(projectBuild(plan, session, install.id).installedWireIds.size).toBe(0);
     expect(projectBuild(plan, session, install.id).preview).toBe(install);
 
