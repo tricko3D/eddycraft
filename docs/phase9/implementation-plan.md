@@ -449,8 +449,8 @@ A milestone should have focused commits containing its source changes and tests.
 - [ ] M4 wizard and access review. Owner approved the revised native review. The confirmed-order control passed Docker verification.
 - [ ] M5 component physical installation vertical slice. Initial playback and completion passed Docker verification. The owner approved nearest-edge placement dimensions. Native bridge playback verification is pending.
 - [ ] M6 exact wire preparation. Cut, strip, mark and bend playback passed Docker verification. Native acceptance is pending.
-- [ ] M7 progressive wire insertion. Playback and progressive projection passed Docker verification. Native acceptance is pending.
-- [ ] M8 twisting, board flip and solder dependencies.
+- [x] M7 progressive wire insertion. Owner approved native behavior and orbit follow-up. Joined-board insertion regression passed Docker verification.
+- [ ] M8 twisting, board flip and solder dependencies. Initial playback passed Docker verification. Native acceptance and deferred-joint guidance remain open.
 - [ ] M9 persistence, change review and 1:1 PDF.
 - [ ] M10 native full-build acceptance.
 
@@ -653,4 +653,4 @@ The owner approved the native M7 behavior and reported slower orbiting in a popu
 
 ### M7 joined-board coverage and M8 shared-joint playback
 
-The insertion regression exercises a wire joining rotated board instances and checks both world-space anchors and replay deduplication. The first M8 viewport increment animates the existing shared-end twist shape at the planned hole and gives wire flip and solder substeps playback. The twist plays just below the board, with no change to the checklist. Docker and native verification are pending.
+The insertion regression exercises a wire joining rotated board instances and checks both world-space anchors and replay deduplication. The first M8 viewport increment animates the existing shared-end twist shape at the planned hole and gives wire flip and solder substeps playback. The twist plays just below the board, with no change to the checklist. Full Docker verification passed for `fc08531e12b28bdfd75e5a6ebb6743e1ee81493a` (run 43524334467). Native check: open a wire task with a Twist row in target.protobo, play Twist, Place wire bundle, Flip to solder, and Solder. Inspect the shared site and the later joint while scrubbing. Deferred-joint guidance and the complete shared-hole acceptance gate remain open.
