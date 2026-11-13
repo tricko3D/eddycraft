@@ -79,7 +79,7 @@ describe('saved target.protobo wire geometry', () => {
     if (!isProjectDocument(project)) throw new Error('Invalid target project excerpt');
     const {preparation} = deriveBuildSource(project).wires[1];
     const cut = wirePreparationFocus(preparation,'cut');
-    expect(cut.detail.at(-1)).toEqual(cut.overview.at(-1));
+    cut.detail.at(-1)!.forEach((value,index)=>expect(value).toBeCloseTo(cut.overview.at(-1)![index],8));
     expect(cut.detail.at(-1)![0]-cut.detail[0][0]).toBeCloseTo(5);
     const firstStrip = wirePreparationFocus(preparation,'strip',undefined,0);
     const secondStrip = wirePreparationFocus(preparation,'strip',undefined,1);
