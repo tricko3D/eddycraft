@@ -15,6 +15,13 @@ describe('saved target.protobo wire geometry', () => {
     expect(source.wires).toHaveLength(3);
     const [bridge, routed, shortRoute] = source.wires;
     expect(bridge.bridgeStart?.holeKey).toBe(bridge.start.holeKey);
+    expect(source.contactsByHole.get(bridge.start.holeKey)).toMatchObject([
+      {kind: 'wire', wireId: bridge.wire.id, contact: 'start'},
+    ]);
+    expect(source.contactsByHole.get(bridge.end!.holeKey)).toMatchObject([
+      {kind: 'wire', wireId: bridge.wire.id, contact: 'end'},
+      {kind: 'wire', wireId: routed.wire.id, contact: 'start'},
+    ]);
     expect(bridge.preparation.lengthMm).toBeCloseTo(2.54, 8);
     expect(bridge.preparation.referenceSleeve).toBeNull();
     expect(bridge.preparation.stripSpans).toEqual([]);

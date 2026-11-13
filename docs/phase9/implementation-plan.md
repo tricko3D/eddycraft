@@ -443,7 +443,7 @@ A milestone should have focused commits containing its source changes and tests.
 - [x] All 19 sections and 217 individual agreed requirements committed to docs/phase9/requirements.md.
 - [x] Existing dev systems inspected for the architecture described above.
 - [x] Implementation boundaries, dependencies, milestones and verification gates defined.
-- [ ] M1 source contract and pure tests. Wire preparation passed Docker verification. Source identities and routed fixture tests are in review; solder-face decisions and the milestone gate remain open.
+- [ ] M1 source contract and pure tests. Wire preparation passed Docker verification. Source identities and routed fixture tests passed Docker verification. Physical hole membership is implemented. Owner decisions about solder faces and bridge instructions remain open.
 - [ ] M2 task graph, ledger and scene projection.
 - [ ] M3 reusable read-only rendering.
 - [ ] M4 wizard and access review.
@@ -460,7 +460,7 @@ The next development change on p9 is **M1**, not a toolbar, a mock animation or 
 
 - Scope: requirements 8–11. Derive cumulative wire length, persisted exposed spans, a sleeve reference region and ordered turns from saved points. Terminal hole-entry turns are classified separately and retained by the reconstruction. Missing endpoint/exposure and ambiguous bend geometry are surfaced.
 - Files: `src/domain/build-guide/wire-preparation.ts` and its pure tests. `src/wiring/engine/terminal-leads.ts` extracts the existing terminal layout for reuse by the guide and the unchanged tube rendering path in `src/viewport/wire-tube-clean.ts`; its test imports the shared function.
-- Verification: the parent `a7d2bf366dfde915895d0d9f86f3a3f7669a80dc` passed the full P9 Docker workflow (run 43397544767). This increment is pending its own Docker result. The targeted cases use synthetic geometry. A representative routed project is still required by the M1 gate. Native visual acceptance begins with the visual milestones.
+- Verification: the parent `a7d2bf366dfde915895d0d9f86f3a3f7669a80dc` passed the full P9 Docker workflow (run 43397544767). The source adapter and routed fixture tests passed full Docker verification on commit `07d3f177fa8d4f7b0f1ce6fb4c6432e0e25c27d3` (run 43399812236, 523 Vitest tests passed). The targeted cases use synthetic geometry. A representative routed project is still required by the M1 gate. Native visual acceptance begins with the visual milestones.
 - Next increment on `p9`: wire and component source identities, exact physical contacts, net and pin labels, face-qualified joint identities and routed fixture tests. The owner was asked to confirm solder-face semantics and the default shared-end twist order before those choices enter the dependency planner.
 
 ### M1 progress: source identities and routed geometry
@@ -468,4 +468,10 @@ The next development change on p9 is **M1**, not a toolbar, a mock animation or 
 - Scope: requirements 6, 8–11 and 13–15. Added a pure `ProjectDocument` adapter for original placements, through-hole pin attachments, wire endpoints, original graph net labels/colours, board-qualified holes, face-qualified contact keys and declared solder junctions. Endpoint labels require matching terminal geometry and use the shared lead assignments. An explicit soldered-hole junction retains all physically possible faces.
 - Files: `src/domain/build-guide/source.ts`, `source.test.ts`, `target-wire-excerpt.test.ts` and `fixtures/target-wire-excerpt.json`. The fixture preserves the board frame and wire records 0, 1 and 51 from the owner-provided `target.protobo` (SHA-256 `c82a609c17f2aa2abefac9f951c0826692ec35d86f0745be6185fcabc46d0d02`). The complete project has 120 connected wires, including 76 bare solder bridges and 44 insulated wires. None of the insulated wires has saved stripping intervals. Explicit stripping is exercised by synthetic tests pending an owner-provided saved example.
 - Verification: `0a07256e6c525a6c59b82c8241a30c98ef75a72d` passed `npm run verify:local` on `protobo-p9-docker` (run 43399061128). The uploaded report confirms tooling, TypeScript, Vitest, the frontend bundle, Tauri icon generation and both Rust suites passed. This increment is pending its own Docker result.
-- Next on `p9`: resolve which solder face to use for wire anchors, pins and ambiguous soldered-hole junctions. Group physical contacts for the planner, including contacts on both faces of one drilled hole. Confirm shared-end twist ordering before M2. M1 is data-only and has no native visual check.
+- Next on `p9`: resolve which solder face to use for wire anchors, pins and ambiguous soldered-hole junctions. Confirm shared-end twist ordering before M2. M1 is data-only and has no native visual check.
+
+### M1 progress: physical hole membership
+
+- `src/domain/build-guide/source.ts` now indexes each valid physical contact by its owning drilled hole across both faces. It retains distinct pin instances, wire ends, solder bridges and explicit contacts, and avoids counting an adjacent-pad bridge's coincident start twice. No solder operation or twist ordering is assigned by this source index.
+- `source.test.ts` covers opposing-face contacts with matching coordinates on a second board, and `target-wire-excerpt.test.ts` checks the saved shared hole between a bridge and an insulated route. Docker verification for this change is pending.
+- Open owner decisions: soldering face for each type of contact, review of ambiguous explicit hole faces, whether adjacent-pad bridges require a bare conductor or solder only, and shared-end twist order before M2. The routed target lacks explicit stripping on insulated routes.

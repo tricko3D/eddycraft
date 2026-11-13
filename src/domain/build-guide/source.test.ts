@@ -79,6 +79,25 @@ describe('build source identities', () => {
     expect(result.start.label).toBe('Board 1, hole 4, 5');
   });
 
+  it('groups all installed participants needed at a physical hole across both faces', () => {
+    const {project, primary, secondary, hole, wire} = fixture();
+    const [x, , z] = boardHoleWorld(primary, hole);
+    const otherSide: PhysicalWire = {
+      ...wire, id: 'top-wire', start: {...wire.start, face: 'top'},
+      end: {kind: 'open'}, points: [[x, 0.06, z], [x, 0.7, z]],
+    };
+    project.wires = [...project.wires, otherSide];
+    const source = deriveBuildSource(project);
+    expect(source.contactsByHole.get(buildHoleKey(primary.id, hole))).toMatchObject([
+      {kind: 'pin', componentId: 'u1', padIndex: 0},
+      {kind: 'wire', wireId: wire.id, face: 'bottom', contact: 'start'},
+      {kind: 'wire', wireId: otherSide.id, face: 'top', contact: 'start'},
+    ]);
+    expect(source.contactsByHole.get(buildHoleKey(secondary.id, hole))).toMatchObject([
+      {kind: 'pin', componentId: 'u2', padIndex: 0},
+    ]);
+  });
+
   it('preserves both possible faces for an explicit through-hole contact without a saved face', () => {
     const {project, primary, wire} = fixture();
     const hole = {column: 8, row: 8};

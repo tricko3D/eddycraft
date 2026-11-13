@@ -110,5 +110,43 @@ export function deriveBuildSource(project: ProjectDocument) {
     return {key: JSON.stringify(['junction', junction.id]), junction, valid, faces};
   });
 
-  return {boards, components, wires, junctions};
+  type HoleContact = {boardId: string; hole: HoleAddress} & (
+    | {kind: 'pin'; componentId: string; padIndex: number}
+    | {kind: 'wire'; wireId: string; contact: 'start' | 'end' | 'bridge'; face: WireAnchor['face']}
+    | {kind: 'junction'; junctionId: string; wireId: string; faces: readonly WireAnchor['face'][]}
+  );
+  const contactsByHole = new Map<string, HoleContact[]>();
+  const recordContact = (contact: HoleContact) => {
+    const key = buildHoleKey(contact.boardId, contact.hole);
+    const contacts = contactsByHole.get(key) ?? [];
+    contacts.push(contact);
+    contactsByHole.set(key, contacts);
+  };
+  for (const {placement, board, leads} of components) {
+    if (!board) continue;
+    for (const {attachment, padIndex} of leads) {
+      recordContact({kind: 'pin', boardId: board.id, hole: attachment.hole,
+        componentId: placement.componentId, padIndex});
+    }
+  }
+  for (const {wire, start, end, bridgeStart} of wires) {
+    const contacts = [['start', start], ['end', end], ['bridge', bridgeStart]] as const;
+    for (const [contact, location] of contacts) {
+      if (!location?.located) continue;
+      const {boardId, hole, face} = location.anchor;
+      if (contact === 'bridge' && (
+        (start.located && start.faceKey === location.faceKey) ||
+        (end?.located && end.faceKey === location.faceKey)
+      )) continue;
+      recordContact({kind: 'wire', boardId, hole, face, wireId: wire.id, contact});
+    }
+  }
+  for (const {junction, valid, faces} of junctions) {
+    if (valid && junction.kind === 'solderedHole') {
+      recordContact({kind: 'junction', boardId: junction.boardId, hole: junction.hole,
+        junctionId: junction.id, wireId: junction.wireIds[0], faces});
+    }
+  }
+
+  return {boards, components, wires, junctions, contactsByHole};
 }
