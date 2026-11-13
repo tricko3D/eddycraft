@@ -4,7 +4,7 @@ import {FinishedWireSketch} from '../viewport/FinishedWireSketch';
 import {wireInsertionOffset, WIRE_INSERTION_MS} from '../domain/build-guide/wire-insertion';
 import {finishedWireDimensions, isWirePreparationKind, wirePreparationFocus, wirePreparationFrame, wirePreparationLabels} from '../domain/build-guide/wire-preparation';
 import {isComponentDemo} from '../domain/build-guide/component-animation';
-import {completeBuildTask, nextIncompletePrerequisite, nextReadyTaskSolder, type BuildSession} from '../domain/build-guide/session';
+import {completeBuildTask, setBuildOperationsChecked, nextIncompletePrerequisite, nextReadyTaskSolder, type BuildSession} from '../domain/build-guide/session';
 import {deriveBuildSource} from '../domain/build-guide/source';
 import {componentWorldMeshes, modelCollisionPairs} from '../domain/mesh-collisions';
 import {nextBuildGuideStage, type BuildGuideStage} from '../domain/build-guide/navigation';
@@ -1691,12 +1691,18 @@ export function App() {
     activeTask.operationIds.every(id=>completedGuideSteps.has(id)));
   const taskEndsWithPreparation = isWirePreparationKind(finalTaskStep?.step.kind);
   const finalPreparationStep = taskSteps.filter(({step})=>isWirePreparationKind(step.kind)).at(-1);
-  const preparationComplete = Boolean(finalPreparationStep && taskSteps.every(({step})=>
-    !isWirePreparationKind(step.kind) || completedGuideSteps.has(step.id)));
-  const atTaskEnd = finalTaskStep?.index===guideStep && (!taskEndsWithPreparation || finishedWireOpen);
   const operationLabel = (step:BuildOperation) => isWirePreparationKind(step.kind)
     ? wirePreparationLabels[step.kind] : step.kind==='install-wires'
-      ? (step.wireIds?.length===1?'Place wire':'Place wire bundle') : step.kind.replaceAll('-', ' ');
+      ? (step.wireIds?.length===1?'Place wire':'Place wire bundle') : step.kind[0].toUpperCase()+step.kind.slice(1).replaceAll('-', ' ');
+  const preparationIds = taskSteps.filter(({step})=>isWirePreparationKind(step.kind)).map(({step})=>step.id);
+  const checklistRows = taskSteps.flatMap(({step,index})=>{
+    const row={key:step.id,label:operationLabel(step),index,finished:false,ids:[step.id]};
+    return index===finalPreparationStep?.index ? [row,{
+      key:'finished-wire',label:wirePreparationLabels.finished,index,finished:true,ids:preparationIds,
+    }] : [row];
+  });
+  const currentChecklistIndex = checklistRows.findIndex(row=>row.index===guideStep && row.finished===finishedWireOpen);
+  const atTaskEnd = finalTaskStep?.index===guideStep && (!taskEndsWithPreparation || finishedWireOpen);
   const demoOperation = isComponentDemo(guideOperation, Boolean(componentTask));
   const demoReady = demoOperation;
   const insertionOperation = guideOperation?.kind==='install-wires' ? guideOperation : undefined;
@@ -3285,8 +3291,7 @@ export function App() {
               onClick={()=>moveGuideStep(-1)}>←</button>
             <button type="button" onClick={()=>{setFinishedWireOpen(false);setGuideStage('access');}}>Back to access review</button>
             {guideOperation?.kind==='make-bridge' && <span>Bridge preview</span>}
-            <span>{guideOperation ? `${guideStep+1} / ${guidePlan.operations.length} · ${preparationKind ? wirePreparationLabels[preparationKind] : insertionOperation ?
-              (insertionIds?.length===1?'Place wire':'Place wire bundle') : guideOperation.kind.replaceAll('-', ' ')}`
+            <span>{guideOperation ? `${currentChecklistIndex+1} / ${checklistRows.length} · ${checklistRows[currentChecklistIndex]?.label ?? operationLabel(guideOperation)}`
               : 'No available assembly substeps'}</span>
             {preparedWireInstall>=0 && <button type="button" onClick={()=>{
               setFinishedWireOpen(false);
@@ -3327,7 +3332,7 @@ export function App() {
                   }}>Show preparation steps</button>}
                 </div>}
             {atTaskEnd ? <button type="button" onClick={completeActiveTask} disabled={taskComplete && !hasOtherUnfinishedTask}>
-              {taskComplete ? (hasOtherUnfinishedTask?'Continue':'Completed') : 'Mark as complete'}
+              {taskComplete ? (hasOtherUnfinishedTask?'Continue':'Completed') : 'Mark all as complete'}
             </button> : <button type="button" disabled={guideStep+1>=guidePlan.operations.length && !preparationKind}
               aria-label="Next substep" onClick={()=>moveGuideStep(1)}>→</button>}
           </div>}
@@ -3339,75 +3344,49 @@ export function App() {
               {guideOpen ? <section className="inspector-panel" aria-label="Build Guide details">
                 <div className="panel-heading">Build Guide details</div>
                 <div className="inspector-scroll build-guide-details">
-                {guideStage==='assembly' && !preparationKind && buildPreview &&
-                  Object.values(buildPreview.unconfirmed).some(ids=>ids.size>0) &&
-                  <p>Yellow shows earlier work you haven’t confirmed.</p>}
-
-                {guideStage==='assembly' && pendingPrerequisite && !finishedWireOpen &&
-                  <p>Recommended before this step: {isWirePreparationKind(pendingPrerequisite.kind)
-                    ? wirePreparationLabels[pendingPrerequisite.kind] : pendingPrerequisite.kind.replaceAll('-', ' ')}
-                    {prerequisiteTask && ` · ${prerequisiteTask.label}`}</p>}
-                {guideStage==='assembly' && insertionOperation && <>
-                  <h2>{insertionIds?.length===1?'Place wire':'Place wire bundle'}</h2>
-                  {guidePlan?.source.wires.filter(part=>insertionIds?.includes(part.wire.id)).map(part=>
-                    <p key={part.key}>{part.label}</p>)}
-                </>}
-                {guideStage==='assembly' && guideOperation?.kind==='solder' && !demoOperation && <p>
-                  Solder the highlighted joint once its contacts are in place, then mark this step complete.
-                </p>}
-                {guideStage==='assembly' && !preparationPart && !componentPart && !insertionOperation && <p>
-                  {guidePlan?.tasks.find(task=>task.id===guideOperation?.taskId)?.label ?? 'Select a build task to see its details.'}
-                </p>}
                 {guideStage==='terms' && <p>Accept the guide terms to begin.</p>}
                 {guideStage==='reference' && <p>The reference mark identifies the component side and board orientation.</p>}
-                {guideStage==='assembly' && preparationKind && preparationPart && prepDetails && <>
-                  <h2>{wirePreparationLabels[preparationKind]}</h2>
-                  <p>{preparationPart.label}</p>
-                  {finishedWireOpen && <>
-                    <p>Total cut length {formatMm(preparationPart.preparation.lengthMm)} mm</p>
-                    <table><thead><tr><th>To</th><th>Length</th><th>Angle</th></tr></thead>
+                {guideStage==='assembly' && activeTask && <>
+                  <h2 className="build-guide-task-heading">{activeTask.label}</h2>
+                  {!preparationKind && buildPreview &&
+                    Object.values(buildPreview.unconfirmed).some(ids=>ids.size>0) &&
+                    <p className="build-guide-warning">Yellow: unconfirmed work</p>}
+                  <ol className="build-guide-step-list" aria-label="Task substeps">
+                    {checklistRows.map((row,position)=>{
+                      const active=position===currentChecklistIndex;
+                      const checked=row.ids.every(id=>completedGuideSteps.has(id));
+                      return <li key={row.key} className={active?'active':undefined}>
+                        <span aria-hidden="true" className="guide-step-number">{position+1}.</span>
+                        <input type="checkbox" aria-label={`Mark substep ${position+1}, ${row.label}, complete`}
+                          checked={checked} onChange={event=>{
+                            const checked=event.target.checked;
+                            setGuideSession(previous=>setBuildOperationsChecked(previous,row.ids,checked));
+                          }}/>
+                        <button type="button" aria-current={active?'step':undefined} onClick={()=>{
+                          showGuideOperation(row.index,!row.finished);
+                          if (row.finished) setFinishedWireOpen(true);
+                        }}>{row.label}</button>
+                      </li>;
+                    })}
+                  </ol>
+                  {preparationPart && prepDetails && <div className="build-guide-current-details">
+                    {preparationKind==='cut' && <p>Cut length: {formatMm(preparationPart.preparation.lengthMm)} mm</p>}
+                    {preparationKind==='strip' && prepDetails.stripSpans.map(({startMm,endMm})=>
+                      <p key={startMm}>Strip {formatMm(endMm-startMm)} mm {startMm===0?'at the start':
+                        endMm===preparationPart.preparation.lengthMm?'at the far end':`from ${formatMm(startMm)} mm`}.</p>)}
+                    {preparationKind==='mark' && <p>Mark {formatMm(prepDetails.markMm ?? 0)} mm from the starting tip.</p>}
+                    {preparationKind==='bend' && prepDetails.bend && prepDetails.bendMeasurement &&
+                      <p>{Number((prepDetails.bend.angleRad*180/Math.PI).toFixed(1))}° · {' '}
+                        {formatMm(prepDetails.bendMeasurement.lengthMm)} mm from the {prepDetails.bendMeasurement.reference}</p>}
+                    {finishedWireOpen && <table aria-label="Finished wire dimensions">
+                      <thead><tr><th>To</th><th>Length</th><th>Angle</th></tr></thead>
                       <tbody>{finishedDimensions.map((dimension,index)=><tr key={dimension.vertex}>
                         <td>{dimension.angleDeg===null?'End tip':`Bend ${index+1}`}</td>
                         <td>{formatMm(dimension.lengthMm)} mm</td>
                         <td>{dimension.angleDeg===null?'':`${Number(dimension.angleDeg.toFixed(1))}°`}</td>
                       </tr>)}</tbody>
-                    </table>
-                    <p>Lengths run from the starting tip to the first bend, then between consecutive bends.</p>
-                  </>}
-                </>}
-                {guideStage==='assembly' && activeTask && <ol className="build-guide-step-list" aria-label="Task substeps">
-                    {taskSteps.map(({step,index})=>{
-                      const kind=step.kind;
-                      const detail=kind==='bend' ? finishedDimensions.find(dimension=>dimension.vertex===step.bendVertex) : undefined;
-                      const active=!finishedWireOpen && index===guideStep;
-                      const complete=completedGuideSteps.has(step.id);
-                      return <li key={step.id}>
-                        <button type="button" aria-current={active?'step':undefined} onClick={()=>showGuideOperation(index,true)}>
-                          <span className={complete?'guide-check done':'guide-check'} aria-label={complete?'Complete':'Needs attention'}>{complete?'✓':'!'}</span>
-                          {operationLabel(step)}{detail && ` · ${Number(detail.angleDeg?.toFixed(1))}°`}
-                        </button>
-                        {kind==='cut' && preparationPart && <p>{formatMm(preparationPart.preparation.lengthMm)} mm</p>}
-                        {kind==='strip' && prepDetails?.stripSpans.map(({startMm,endMm})=>
-                          <p key={startMm}>Strip {formatMm(endMm-startMm)} mm {startMm===0?'at the start':
-                            endMm===preparationPart?.preparation.lengthMm?'at the far end':`from ${formatMm(startMm)} mm`}.</p>)}
-                        {kind==='mark' && prepDetails && <p>Mark the insulation {formatMm(prepDetails.markMm ?? 0)} mm from the starting tip.</p>}
-                        {detail && <p>{formatMm(detail.lengthMm)} mm from the {detail.vertex===finishedDimensions[0]?.vertex?'wire tip':'previous bend'}.</p>}
-                        {finalPreparationStep?.index===index &&
-                          <div><button type="button" aria-current={finishedWireOpen?'step':undefined}
-                            onClick={()=>{showGuideOperation(index,false);setFinishedWireOpen(true);}}>
-                            <span className={preparationComplete?'guide-check done':'guide-check'}
-                              aria-label={preparationComplete?'Complete':'Needs attention'}>
-                              {preparationComplete?'✓':'!'}</span>
-                            {wirePreparationLabels.finished}</button></div>}
-                      </li>;
-                    })}
-                  </ol>}
-                {guideStage==='assembly' && componentPart && <>
-                  <h2>{componentTask?.label}</h2>
-                  {guideOperation?.kind==='install-component' && guideSession.completedOperationIds.includes(guideOperation.id) && nextSolder<0 &&
-                    !componentTask?.operationIds.some(id=>guidePlan?.operations.some(step=>step.id===id && step.kind==='solder')) &&
-                    <p>This component has no solder step of its own. Its shared pads are handled when the remaining contacts are installed.</p>}
-                  <p>{componentPart.board?.name} · {componentPart.placement.side==='top'?'Component side':'Solder side'} · Hole {componentPart.placement.anchorHole.column+1}, {componentPart.placement.anchorHole.row+1}</p>
+                    </table>}
+                  </div>}
                 </>}
                 {guideStage==='access' && <><h2>Assembly access</h2>
                   <p>{guideFinding?.message ?? (guideFindings.length ? 'Use the arrows under the viewport to inspect assembly concerns.' : 'No assembly concerns were found in the available design geometry.')}</p>

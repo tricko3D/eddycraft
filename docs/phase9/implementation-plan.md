@@ -638,3 +638,7 @@ The final substep confirms the task and advances. Navigation and playback remain
 ### Native feedback: show earlier assembly work when jumping ahead
 
 The assembly viewport includes the physical results of all earlier planned operations, even if the builder jumped ahead. Unconfirmed components, wires, bridges and solder joints use yellow shading. Confirmation stays independent of the preview, and the current operation remains available for demonstration. The wire preparation view remains isolated. Full Docker verification passed on `9630a0c97b3f75f1e198ad167454d4943c008cd9` (run 43511055286). Native check: in a fresh target.protobo guide, jump to the fifth component placement and confirm that the preceding four appear yellow. Confirm one earlier component and revisit the fifth to check that only its confirmed predecessor uses normal materials. Repeat on a later wire or bridge to check that earlier routed work carries forward.
+
+### Native feedback: compact, numbered checklist
+
+The inspector shows sequential substep rows with individual checkboxes and details for the active substep. Finished wire has its own row and confirms or clears the preparation group when checked. The footer uses the same numbering and offers Mark all as complete at the final substep. Docker and native verification are pending.

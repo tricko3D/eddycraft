@@ -61,8 +61,8 @@
 - Support keyboard arrow navigation.
 - Allow navigation backward and forward.
 - Show the current substep number.
-- Use Mark as complete in place of Next on a task's final substep. It confirms that task and advances to another unfinished task when available.
-- Show completion and attention indicators beside tasks and substeps.
+- Use Mark all as complete in place of Next on a task's final substep. It confirms that task and advances to another unfinished task when available.
+- Show task status in the left panel and numbered, individually checkable substeps in the right panel. Give Finished wire its own row. Show details for the current substep.
 - Keep physical completion separate from viewing. Let the builder navigate, play and confirm tasks freely. Use dependencies as advisory guidance and keep completed work visible.
 - Track completed work.
 - Save build progress between sessions.

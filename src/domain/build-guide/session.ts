@@ -41,3 +41,14 @@ export function completeBuildTask(plan: BuildPlan, session: BuildSession, taskId
   const remaining = task.operationIds.filter(id=>!completed.has(id));
   return remaining.length ? {completedOperationIds:[...session.completedOperationIds,...remaining]} : session;
 }
+
+export function setBuildOperationsChecked(session: BuildSession, operationIds: readonly string[],
+  checked: boolean): BuildSession {
+  const completed = new Set(session.completedOperationIds);
+  for (const id of operationIds) {
+    if (checked) completed.add(id);
+    else completed.delete(id);
+  }
+  if (completed.size===session.completedOperationIds.length) return session;
+  return {completedOperationIds:[...completed]};
+}

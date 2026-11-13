@@ -2385,10 +2385,21 @@ button.component-lock-icon:focus-visible {outline:2px solid light-dark(#2fc37b,#
 
 .build-guide-substep-controls { flex-wrap: wrap; padding: 4px; }
 .build-guide-substep-controls .build-guide-wire-actions { display: flex; align-items: center; gap: 6px; margin: 0; }
-.build-guide-step-list { padding-left: 20px; }
-.build-guide-step-list li { margin-block: 8px; }
-.build-guide-step-list p { margin: 3px 0; }
-.build-guide-step-list button[aria-current="step"] { outline: 2px solid var(--accent); }
+.build-guide-task-heading { font-size: 14px; margin-block: 12px 8px; overflow-wrap: anywhere; }
+.build-guide-warning { font-size: 11px; color: light-dark(#785000,#f2ca70); }
+.build-guide-step-list { list-style: none; margin: 0; padding: 0; }
+.build-guide-step-list li {
+  display: grid; grid-template-columns: 3ch auto minmax(0,1fr); align-items: center;
+  gap: 6px; min-height: 29px; padding-inline: 4px; border-radius: 3px;
+}
+.build-guide-step-list li.active { background: light-dark(#e5f2e9,#4b5549); }
+.build-guide-step-list button {
+  border: 0; background: transparent; color: inherit; font: inherit; text-align: left;
+  padding: 4px 0; cursor: pointer; overflow-wrap: anywhere;
+}
+.build-guide-step-list input { margin: 0; accent-color: light-dark(#216943,#9bdfaf); }
+.guide-step-number { text-align: right; font-variant-numeric: tabular-nums; }
+.build-guide-current-details { margin-block-start: 10px; font-size: 12px; }
 .finished-wire-sketch {
   position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3;
   background: light-dark(#f6f7fa,#292826); color: light-dark(#20252d,#e3ded7);
