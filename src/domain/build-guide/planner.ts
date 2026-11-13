@@ -48,7 +48,6 @@ export function planBuild(project: ProjectDocument, choices: BuildPlanChoices): 
   const wireInstall = new Map<string, BuildOperation>();
   const jointTwists = new Map<string, BuildOperation>();
   const wireSource = new Map(source.wires.map(entry => [entry.wire.id, entry]));
-  const earlyWireIds = new Set(choices.earlyWires?.map(choice => choice.wireId));
   const bundleByWire = new Map<string, Set<string>>();
 
   function add(taskId: string, kind: BuildOperationKind,
@@ -57,7 +56,7 @@ export function planBuild(project: ProjectDocument, choices: BuildPlanChoices): 
   ) {
     const operation: BuildOperation = {
       id: JSON.stringify([taskId, kind, details.jointKey ?? details.bendVertex ?? null,
-        kind === 'install-wires' ? details.wireIds : null]),
+        kind === 'install-wires' || kind === 'twist' ? details.wireIds : null]),
       taskId, kind, ...details,
       prerequisites: [...new Set(after.map(step => step.id))],
     };
@@ -134,6 +133,13 @@ export function planBuild(project: ProjectDocument, choices: BuildPlanChoices): 
   }
 
 
+  const earlyWires = (choices.earlyWires ?? []).filter(({wireId, componentId}) => {
+    if (prepared.has(wireId) && componentInstall.has(componentId)) return true;
+    blocked.push({sourceKey: wireSource.get(wireId)?.key ?? wireId,
+      reason: 'The confirmed access exception requires a buildable wire and component.'});
+    return false;
+  });
+  const earlyWireIds = new Set(earlyWires.map(choice => choice.wireId));
   for (const [wireId, step] of prepared) {
     if (wireInstall.has(wireId)) continue;
     const wireIds = [...bundleByWire.get(wireId)!];
@@ -152,7 +158,7 @@ export function planBuild(project: ProjectDocument, choices: BuildPlanChoices): 
     for (const id of wireIds) wireInstall.set(id, install);
   }
 
-  for (const {wireId, componentId} of choices.earlyWires ?? []) {
+  for (const {wireId, componentId} of earlyWires) {
     const wire = wireInstall.get(wireId);
     const component = componentInstall.get(componentId);
     if (!wire || !component) {

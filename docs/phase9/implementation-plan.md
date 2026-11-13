@@ -444,7 +444,7 @@ A milestone should have focused commits containing its source changes and tests.
 - [x] Existing dev systems inspected for the architecture described above.
 - [x] Implementation boundaries, dependencies, milestones and verification gates defined.
 - [x] M1 source contract and pure tests. CAD copper fallback and underside source scope passed the Docker gate.
-- [ ] M2 task graph, ledger and scene projection. The initial dependency and ledger increment is awaiting Docker verification.
+- [ ] M2 task graph, ledger and scene projection. The initial dependency and ledger increment passed Docker verification. Component access ordering coverage added.
 - [ ] M3 reusable read-only rendering.
 - [ ] M4 wizard and access review.
 - [ ] M5 component physical installation vertical slice.
@@ -485,5 +485,5 @@ M1 passed the Docker gate. The owner confirmed twist-first. M2 is in progress.
 
 - Requirements 4–5, 12–14, 18–19. Confirmed shared ends depend on all member preparations. A twisted bundle installs together, and each affected hole waits for all its contacts before soldering. Explicit completion drives the pure scene projection. The planner keeps one task per source component or wire.
 - Files: `src/domain/build-guide/planner.ts`, `session.ts`, `projection.ts` and `planner.test.ts`. Targeted tests combine the saved routed fixture with a synthetic shared end. The first increment includes an explicit thin-wire bridge choice and underside-only wire operations.
-- Verification: pending `npm run verify:local` on the configured Docker runner. Native visual checks begin with the renderer milestones.
+- Verification: `npm run verify:local` passed on `protobo-p9-docker` for `207290b74632aedcad794205970ee5ead0fa5b1f` (run 43406608030, 526 Vitest tests). This follow-up adds a component access and partial projection regression; its Docker result is pending. Native visual checks begin with the renderer milestones.
 - Next: settle how twist sites are selected and how solder-only bridges are sequenced. Add end-to-end component/access and full target reconstruction coverage before closing M2.
