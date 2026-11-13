@@ -78,7 +78,8 @@
 - Present these exceptions as separate, explained steps.
 - Do not move all wires before components unnecessarily.
 - Respect physical access for inserting and soldering wires.
-- Handle solder bridges, wiring levels and board faces in the correct sequence.
+- Handle solder bridges and wiring levels in the correct sequence. The initial guide supports bottom-side wiring and underside wire soldering. Surface other wire faces as outside the current guide scope.
+- Let the builder choose whether to make an adjacent-pad bridge with solder alone or a short piece of thin stripped wire.
 - Distinguish preparing, inserting, twisting and soldering.
 
 ## 6. Component placement instructions
@@ -138,8 +139,7 @@
 - Show the exact insulation sections that need removal.
 - Animate the insulation being stripped away.
 - Show the exposed copper appearing.
-- Use the stripping already defined in the design.
-- Do not assume standard stripping lengths.
+- Use saved Strip-tool sections when present. For an insulated wire without them, use the copper already visible in the normal CAD tube, including its terminal leads.
 - Do not invent extra end allowances.
 - Do not ask for unexplained tail-length inputs.
 - Do not represent stripped ends with spheres.

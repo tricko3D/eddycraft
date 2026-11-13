@@ -83,13 +83,16 @@ export function deriveBuildSource(project: ProjectDocument) {
   const wires = project.wires.map(wire => {
     const start = describeAnchor(wire.start, wire.points[0]);
     const end = wire.end.kind === 'connected' ? describeAnchor(wire.end.anchor, wire.points.at(-1)) : null;
+    const bridgeStart = wire.solderBridgeStart ? describeAnchor(wire.solderBridgeStart, wire.points.at(-2)) : null;
     const netId = graph.wireNets[wire.id] ?? null;
     const netName = netId ? displayKiCadNetName(netId) : null;
     return {
       key: JSON.stringify(['wire', wire.id]),
       wire, start, end, netId, netName, color: projectNetColor(project, netId),
       label: `${start.label} to ${end?.label ?? 'open end'}${netName ? ` (${netName})` : ''}`,
-      bridgeStart: wire.solderBridgeStart ? describeAnchor(wire.solderBridgeStart, wire.points.at(-2)) : null,
+      bridgeStart,
+      supportsBottomWiring: start.anchor.face === 'bottom' &&
+        (!end || end.anchor.face === 'bottom') && (!bridgeStart || bridgeStart.anchor.face === 'bottom'),
       preparation: deriveWirePreparation(wire, boardsById),
     };
   });

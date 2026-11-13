@@ -37,7 +37,7 @@ Start from the present `p9` checkout, whose baseline is `dev`. **Do not consult,
 ### Fixed architectural boundaries
 
 - **Original design:** `ProjectDocument` is the authoritative final design. Do not mutate it to play an animation. Use real `PhysicalWire.points`, `diameterMm`, `construction`, `exposedIntervals`, endpoint anchors, component placements, board transforms, solder sites and KiCad electrical graph.
-- **Source fidelity:** `exposedSegments` in `src/wiring/engine/stripping.ts` represents persisted source stripping. `conductorSpans` in `src/viewport/wire-appearance.ts` adds small **display-only** exposed tips. Never infer a cut/strip length from these visual additions. Never invent extra allowances, a 20 mm stripped end, fabricated bends or pin dimensions.
+- **Source fidelity:** `exposedSegments` in `src/wiring/engine/stripping.ts` represents persisted Strip-tool intervals and takes precedence. With no saved intervals, use the existing CAD tube's visible copper and sleeve boundaries. Bare conductors require no strip action. Never add cut allowances, fabricated bends or pin dimensions.
 - **Planning:** Pure `src/domain/build-guide` modules derive deterministic major tasks, physical substeps, exact identities and dependency edges from the design and reviewed access findings. One component or wire is one major visible task. Shared joints are dependencies, not merged "Wires 28, 41" tasks.
 - **Physical build record:** Only explicitly completed operations install, twist or solder objects. Navigation, playback and design review do not perform construction or change completion.
 - **Projection:** A pure function exposes the installed components, installed wires, completed twists and completed solder joints from the build record, plus one transient current-operation preview. An empty board builds progressively into the final source scene. Never render future installed objects during early tasks.
@@ -92,7 +92,7 @@ For each handoff or resumed session, record in [docs/phase9/implementation-plan.
 - Open blockers/unknown source data, unresolved bugs, and the precise next increment.
 - The branch and commit SHA supporting that record.
 
-**The first incomplete milestone at the present planning checkpoint is M1.** Do not begin by adding a wizard, toolbar or mock animation. Prove the exact physical source contracts first.
+Check the current checkpoint in the Phase 9 implementation plan. Prove the physical source contracts before building the wizard or animation.
 
 
 ## Product invariants

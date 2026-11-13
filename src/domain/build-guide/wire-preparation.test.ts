@@ -30,6 +30,7 @@ describe('saved wire preparation', () => {
     const {wire, boards} = fixture();
     const snapshot = structuredClone(wire);
     const prep = deriveWirePreparation(wire, boards);
+    expect(prep.exposureSource).toBe('saved');
     expect(prep.lengthMm).toBeCloseTo(14.7, 10);
     expect(prep.exposed.map(({segmentIndex, startT, endT}) => ({segmentIndex, startT, endT})))
       .toEqual(wire.exposedIntervals);
@@ -62,14 +63,16 @@ describe('saved wire preparation', () => {
     const prep = deriveWirePreparation({...wire, end: {kind: 'open'}, exposedIntervals: undefined}, boards);
     expect(prep.bends.map(bend => bend.terminal)).toEqual([true, false, false]);
     expect(prep.missingEndAnchor).toBe(true);
-    expect(prep.missingStartExposure).toBe(true);
-    expect(prep.stripSpans).toEqual([]);
-    expect(prep.referenceSleeve).toEqual({startMm: 0, endMm: prep.lengthMm});
+    expect(prep.missingStartExposure).toBe(false);
+    expect(prep.exposureSource).toBe('cadCopper');
+    expect(prep.referenceSleeve?.startMm).toBeCloseTo(1.38);
+    expect(prep.referenceSleeve?.endMm).toBeCloseTo(prep.lengthMm - 1.38);
   });
 
   it('reports bare conductor with no stripping action or sleeve', () => {
     const {wire, boards} = fixture();
     const prep = deriveWirePreparation({...wire, construction: 'bareWire'}, boards);
+    expect(prep.exposureSource).toBe('bareWire');
     expect(prep.exposed).toHaveLength(4);
     expect(prep.exposed.every(span => span.startT === 0 && span.endT === 1)).toBe(true);
     expect(prep.stripSpans).toEqual([]);

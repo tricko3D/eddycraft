@@ -3,7 +3,8 @@ import type {BoardInstance} from '../document';
 import {add, dot, scaled, subtract, type Vec3} from '../geometry';
 import {exposedSegments} from '../../wiring/engine/stripping';
 import {terminalLeadLayout} from '../../wiring/engine/terminal-leads';
-import type {PhysicalWire, WireAnchor} from '../../wiring/model/wire';
+import {wireInsulationRanges} from '../../wiring/engine/wire-appearance';
+import type {ExposedWireInterval, PhysicalWire, WireAnchor} from '../../wiring/model/wire';
 
 const DIRECTION_TOLERANCE = 1e-10;
 const ANCHOR_TOLERANCE_MM = 1e-4;
@@ -36,6 +37,29 @@ function firstSleeveSpan(exposed: readonly LengthSpan[], total: number): LengthS
   return total > cursor ? {startMm: cursor, endMm: total} : null;
 }
 
+/** Complement of the sleeve that the existing CAD tube actually renders. */
+function cadExposedSegments(
+  wire: PhysicalWire, layout: ReturnType<typeof terminalLeadLayout>,
+): ExposedWireInterval[] {
+  const {lengths, offsets, total} = layout;
+  const copper: LengthSpan[] = [];
+  let cursor = 0;
+  for (const {start, end} of wireInsulationRanges(wire, layout)) {
+    if (start > cursor) copper.push({startMm: cursor, endMm: start});
+    cursor = end;
+  }
+  if (cursor < total) copper.push({startMm: cursor, endMm: total});
+  return lengths.flatMap((length, segmentIndex) => {
+    if (length <= 0) return [];
+    const offset = offsets[segmentIndex];
+    return copper.flatMap(({startMm, endMm}) => {
+      const startT = startMm <= offset ? 0 : (startMm - offset) / length;
+      const endT = endMm >= offsets[segmentIndex + 1] ? 1 : (endMm - offset) / length;
+      return endT > startT ? [{segmentIndex, startT, endT}] : [];
+    });
+  });
+}
+
 export function deriveWirePreparation(
   wire: PhysicalWire, boards: ReadonlyMap<string, BoardInstance>,
 ) {
@@ -47,15 +71,18 @@ export function deriveWirePreparation(
       ? scaled(subtract(wire.points[index + 1], wire.points[index]), 1 / lengthMm)
       : null,
   }));
-  const exposed = exposedSegments(wire).map(interval => {
+  const bare = wire.construction === 'bareWire';
+  const saved = exposedSegments(wire);
+  const useCadCopper = !bare && saved.length === 0;
+  const intervals = useCadCopper ? cadExposedSegments(wire, layout) : saved;
+  const exposed = intervals.map(interval => {
     const {segmentIndex, startT, endT} = interval;
     return {
       ...interval,
-      startMm: offsets[segmentIndex] + lengths[segmentIndex] * startT,
-      endMm: offsets[segmentIndex] + lengths[segmentIndex] * endT,
+      startMm: startT === 0 ? offsets[segmentIndex] : offsets[segmentIndex] + lengths[segmentIndex] * startT,
+      endMm: endT === 1 ? offsets[segmentIndex + 1] : offsets[segmentIndex] + lengths[segmentIndex] * endT,
     };
   });
-  const bare = wire.construction === 'bareWire';
   const startTerminal = layout.startLead &&
     terminalBend(boards.get(wire.start.boardId), wire.start, wire.points[0], wire.points[1]);
   const endTerminal = layout.endLead && wire.end.kind === 'connected' &&
@@ -88,6 +115,7 @@ export function deriveWirePreparation(
     origin: wire.points[0], lengthMm: total, vertexOffsetsMm: offsets, segments,
     construction: bare ? 'bareWire' as const : 'insulated' as const,
     exposed, stripSpans: bare ? [] : exposed,
+    exposureSource: bare ? 'bareWire' as const : useCadCopper ? 'cadCopper' as const : 'saved' as const,
     referenceSleeve: bare ? null : firstSleeveSpan(exposed, total),
     bends,
     missingEndAnchor: wire.end.kind === 'open',

@@ -1,22 +1,7 @@
 import type {PhysicalWire} from '../wiring/model/wire';
-import {wireVisualSpans} from '../wiring/engine/stripping';
 
-/** Display-only end stripping; saved insulation and electrical geometry stay intact. */
-export function conductorSpans(wire:PhysicalWire){
-  const lengths=wire.points.slice(1).map((p,i)=>Math.hypot(...p.map((v,k)=>v-wire.points[i][k])));
-  const total=lengths.reduce((a,b)=>a+b,0),strip=Math.min(.7,total/4);
-  const intervals=[...(wire.exposedIntervals??[])];let offset=0;
-  lengths.forEach((length,segmentIndex)=>{
-    if(length>1e-6){
-      const head=Math.min(length,strip-offset);
-      if(head>0)intervals.push({segmentIndex,startT:0,endT:head/length});
-      const tail=Math.max(0,total-strip-offset);
-      if(tail<length)intervals.push({segmentIndex,startT:tail/length,endT:1});
-    }
-    offset+=length;
-  });
-  return wireVisualSpans({...wire,exposedIntervals:intervals});
-}
+export {conductorSpans} from '../wiring/engine/wire-appearance';
+
 export function sharedWireEnds(wires:readonly PhysicalWire[]){
   const sites=new Map<string,{point:PhysicalWire['points'][number];sign:number;height:number;ids:Set<string>}>();
   for(const wire of wires){

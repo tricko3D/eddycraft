@@ -13,6 +13,7 @@ describe('saved target.protobo wire geometry', () => {
     const snapshot = structuredClone(project);
     const source = deriveBuildSource(project);
     expect(source.wires).toHaveLength(3);
+    expect(source.wires.every(wire => wire.supportsBottomWiring)).toBe(true);
     const [bridge, routed, shortRoute] = source.wires;
     expect(bridge.bridgeStart?.holeKey).toBe(bridge.start.holeKey);
     expect(source.contactsByHole.get(bridge.start.holeKey)).toMatchObject([
@@ -39,10 +40,14 @@ describe('saved target.protobo wire geometry', () => {
         expect(value).toBeCloseTo(wire.points[index][axis], 8)));
     }
     for (const {preparation} of [routed, shortRoute]) {
-      expect(preparation.stripSpans).toEqual([]);
-      expect(preparation.missingStartExposure).toBe(true);
-      expect(preparation.missingEndExposure).toBe(true);
+      expect(preparation.exposureSource).toBe('cadCopper');
+      expect(preparation.stripSpans[0].startMm).toBe(0);
+      expect(preparation.stripSpans.at(-1)?.endMm).toBe(preparation.lengthMm);
+      expect(preparation.missingStartExposure).toBe(false);
+      expect(preparation.missingEndExposure).toBe(false);
     }
+    expect(routed.preparation.referenceSleeve?.startMm).toBeCloseTo(0.7, 8);
+    expect(routed.preparation.referenceSleeve?.endMm).toBeCloseTo(routed.preparation.lengthMm - 0.7, 8);
     expect(project).toEqual(snapshot);
   });
 });

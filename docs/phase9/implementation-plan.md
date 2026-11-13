@@ -39,7 +39,7 @@ The following inventory was checked against **dev**, not the former Phase 9 bran
 | Project and saved physical design | src/domain/document.ts | Boards, KiCad data, placements, physical wires, junctions, validation |
 | Physical wire source | src/wiring/model/wire.ts | Actual points, diameter, anchors, exposed intervals, bare-wire construction |
 | Persisted stripping operations | src/wiring/engine/stripping.ts | Authoritative exposedSegments and per-segment stripped intervals |
-| Display-only wire ends | src/viewport/wire-appearance.ts | **Not** authoritative for manufacturing, see source-data rule below |
+| CAD copper tips and sleeve limits | src/wiring/engine/wire-appearance.ts | Shared renderer geometry and default stripping source when the wire has no saved Strip-tool sections |
 | Complete conductor and sleeve meshes | src/viewport/wire-tube-clean.ts | Reuse buildCleanWireTube for original materials, copper cores, insulation and caps |
 | Board-leg interpretation | terminalLeadLayout in src/viewport/wire-tube-clean.ts | Classify trivial hole-entry legs without altering actual wire geometry |
 | Board views | src/viewport/BoardsScene.tsx and Board.tsx | Same boards, outlines, copper, holes and materials |
@@ -130,6 +130,8 @@ The render adapter uses existing native component, board, wire, solder and twist
 
 ### Default ordering and exceptions
 
+The initial guide supports bottom-side wiring and underside wire soldering. Surface other wire faces as outside the current guide scope. Top-mounted component pins in the target project solder from the underside. Preserve original face information for future support. Let the builder choose solder alone or a short piece of thin stripped wire for each adjacent-pad bridge without changing the design.
+
 Components are normally scheduled before wires. An early wire is moved **only** when a confirmed physical access dependency requires installing it before a named obstructing component. A conservative bounding-box overlap is a **finding for review**, not an automatic, certain obstruction.
 
 For each component, its visible task owns alignment, pin insertion, board flip and solder substeps where joints are ready. For each wire, its visible task owns cut, strip, insulation mark, meaningful bends, insertion and relevant twist/solder work.
@@ -154,11 +156,11 @@ Major task: **Place U1, ESP32**
 Major task: **ESP32 GND to TMC2209 GND**
 
 - Cut exactly the source modelled length
-- Strip exactly the persisted exposed sections
+- Strip the saved sections, or the visible CAD copper when no sections were saved
 - Mark insulation close to the start
 - Bend A, then meaningful bend B, etc.
-- Insert source route into actual board holes
-- Twist required shared exposed ends, if applicable and ready
+- Complete any required shared-end twist and insertion in the confirmed physical sequence
+- Insert the source route into actual board holes when no shared-end twist is needed
 - Solder only eligible joints
 
 The sidebar contains these **two major task rows**. Substeps and central arrows live under the existing viewport. There is no substep list in the sidebar.
@@ -171,9 +173,7 @@ This is a foundation milestone and must pass automated invariants **before** wir
 
 PhysicalWire provides points (a 3D polyline), diameterMm, start/end anchors, construction and optional exposedIntervals indexed by segment. Use src/wiring/engine/stripping.ts to resolve persisted exposed intervals. The physical cut length displayed by the guide is the **sum of the source polyline segment lengths**. No automatic 3 mm/5 mm tails, no guessed stripping interval and no unexplained bend allowance.
 
-The existing conductorSpans helper in src/viewport/wire-appearance.ts automatically adds up to 0.7 mm of **display-only** exposed copper at the tips. Those tips are **not** an instruction to strip material. The preparation renderer must have an explicit manufacturing-exact mode that uses the canonical persisted intervals, without those display-only additions. Update the shared renderer API if needed, not the wire source data.
-
-If a necessary physical connection has insufficient explicitly modelled exposed copper, the guide must indicate the uncertainty or need to revise the design instead of silently introducing an arbitrary strip length.
+Saved Strip-tool intervals take precedence. For an insulated wire with no saved intervals, use the complement of the existing CAD tube's insulation ranges, including the terminal leads and sleeve setbacks. The guide and editor share the geometry calculation. Bare conductors have no stripping operation. If saved intervals leave a required contact insulated, surface that in review without adding material assumptions.
 
 ### Straighten / reconstruct without new design data
 
@@ -221,7 +221,7 @@ Use the full original electrical graph and KiCad component/pad references. Descr
 | Component insertion | Move actual part and pins along the board normal through drilled holes in one continuous motion | Installed component exactly at design placement; prior objects unchanged |
 | Board flip | Animate the assembled board group, its dot and all installed objects rotating together | Solder face visible, correct real pin protrusions |
 | Wire cut | Original segment lengths summed and presented straight; real dimension extension lines, arrows, gap and readable mm text | Straight wire of exactly source-modelled length |
-| Wire strip | Original exposedIntervals mapped to cumulative length; animate sleeve segments retracting/removing and copper underneath revealing | Precisely the source-designed exposed intervals; no added stripping |
+| Wire strip | Saved exposedIntervals or visible CAD copper mapped to cumulative length; animate sleeve removal to reveal copper | The resolved exposed spans, with original cut length |
 | Wire mark | Sharpie sweeps a short mark along the real insulating sleeve near the designated end | Ink stays on insulation during subsequent bends |
 | Wire bend | Animate one actual source turn at a time in its real plane, preserving previously formed turns and every segment length | Exact source polyline reconstructed, with terminal bends still physically present |
 | Wire insertion | Move already-bent wire into correct holes following actual board face, anchors and route | Original wire geometry placed on board; previously installed items remain |
@@ -326,7 +326,7 @@ Gate: a real routed design can be constructed incrementally, wire by wire, witho
 
 Integrate shared-end twists from the existing renderer, precise dependency handling and already-tested solder fillet geometry. Sequence individual hole operations under the correct parent task, including real assembled-board flipping.
 
-Tests: shared ends are twisted only after prerequisites; no premature fillets or automatic coils; each eligible solder site shows once; no double-solder for shared pins; both board faces and actual joint coordinates work.
+Tests: shared ends are twisted only after prerequisites; no premature fillets or automatic coils; each eligible solder site shows once; no double-solder for shared pins; underside wire soldering and actual joint coordinates work.
 
 Gate: an assembly with shared wires and component pins is visually and logically complete.
 
@@ -342,7 +342,7 @@ Gate: an ongoing real build can survive restarts and design revisions and produc
 
 Test representative projects end to end, including a genuinely **routed** multi-wire design. Note: dev's benchmarks/botty-fisher/compact-unrouted.protobo explicitly contains **zero wires**, and dev's board.protobo is an autorouter input, **not** a fully routed fixture. Neither may be used to claim wire-assembly coverage. Prepare or obtain an appropriate routed fixture on p9 and verify its provenance before using it.
 
-Exercise incomplete source data, joined boards, missing imported GLBs, reference dots, multiple leads, both faces, all animation scrub positions, UI scaling, tool visibility, and long build plans.
+Exercise incomplete source data, joined boards, missing imported GLBs, reference dots, multiple leads, bottom-side wiring, all animation scrub positions, UI scaling, tool visibility, and long build plans.
 
 Run npm run verify:local:frontend for each frontend milestone and full npm run verify:local where available. Where the connected environment cannot execute builds, mark the milestone **unverified** until native checks are provided. Check actual viewport screenshots or short screen captures for the animation gates.
 
@@ -403,7 +403,7 @@ For each demonstration capture at least t=0, t=0.5 and t=1, plus a replay and ma
 
 ### Test fixture strategy
 
-Keep dev's documented unwired benchmark exactly as it is. Add new explicitly named routed assembly fixtures on p9 only after their provenance and saved wire count have been validated. Provide a minimal two-component fixture, a multi-bend/partial-strip wire, an access-occluded wire, a shared-hole/twist case, joined boards, top/bottom installations and a larger real routed circuit. Capture screenshot comparisons against the same saved source document and model assets. Missing GLB assets produce a stated limitation, not silent guessed component geometry.
+Keep dev's documented unwired benchmark exactly as it is. Add new explicitly named routed assembly fixtures on p9 only after their provenance and saved wire count have been validated. Provide a minimal two-component fixture, a multi-bend/partial-strip wire, an access-occluded wire, a shared-hole/twist case, joined boards, underside wiring and a larger real routed circuit. Capture screenshot comparisons against the same saved source document and model assets. Missing GLB assets produce a stated limitation, not silent guessed component geometry.
 
 ## 14. Project organisation and implementation discipline
 
@@ -426,7 +426,7 @@ A milestone should have focused commits containing its source changes and tests.
 
 ## 15. Boundaries and open source-data limitations
 
-- Do not invent a physical stripping length where the saved design has no exposed intervals. Surface missing physical preparation data.
+- With no saved Strip-tool intervals, derive default stripping from visible CAD copper. Keep the saved design immutable.
 - Do not give bare metal an imaginary insulation sleeve just to apply a reference mark.
 - Do not claim that a precise manufacturer pin dimension exists when dev's component-leads logic describes an approximate visual radius.
 - Do not infer electrical connections from wire proximity or crossing geometry. Only explicit saved contacts and graph relationships count.
@@ -443,7 +443,7 @@ A milestone should have focused commits containing its source changes and tests.
 - [x] All 19 sections and 217 individual agreed requirements committed to docs/phase9/requirements.md.
 - [x] Existing dev systems inspected for the architecture described above.
 - [x] Implementation boundaries, dependencies, milestones and verification gates defined.
-- [ ] M1 source contract and pure tests. Wire preparation passed Docker verification. Source identities and routed fixture tests passed Docker verification. Physical hole membership is implemented. Owner decisions about solder faces and bridge instructions remain open.
+- [ ] M1 source contract and pure tests. CAD copper fallback and underside source scope implemented, pending Docker verification.
 - [ ] M2 task graph, ledger and scene projection.
 - [ ] M3 reusable read-only rendering.
 - [ ] M4 wizard and access review.
@@ -454,7 +454,7 @@ A milestone should have focused commits containing its source changes and tests.
 - [ ] M9 persistence, change review and 1:1 PDF.
 - [ ] M10 native full-build acceptance.
 
-The next development change on p9 is **M1**, not a toolbar, a mock animation or a separate app shell. This branch is intended for real implementation work after the plan, not just documentation.
+M2 starts after the M1 Docker gate and clarification of shared-end twist order.
 
 ### M1 progress: wire preparation
 
@@ -466,12 +466,17 @@ The next development change on p9 is **M1**, not a toolbar, a mock animation or 
 ### M1 progress: source identities and routed geometry
 
 - Scope: requirements 6, 8–11 and 13–15. Added a pure `ProjectDocument` adapter for original placements, through-hole pin attachments, wire endpoints, original graph net labels/colours, board-qualified holes, face-qualified contact keys and declared solder junctions. Endpoint labels require matching terminal geometry and use the shared lead assignments. An explicit soldered-hole junction retains all physically possible faces.
-- Files: `src/domain/build-guide/source.ts`, `source.test.ts`, `target-wire-excerpt.test.ts` and `fixtures/target-wire-excerpt.json`. The fixture preserves the board frame and wire records 0, 1 and 51 from the owner-provided `target.protobo` (SHA-256 `c82a609c17f2aa2abefac9f951c0826692ec35d86f0745be6185fcabc46d0d02`). The complete project has 120 connected wires, including 76 bare solder bridges and 44 insulated wires. None of the insulated wires has saved stripping intervals. Explicit stripping is exercised by synthetic tests pending an owner-provided saved example.
+- Files: `src/domain/build-guide/source.ts`, `source.test.ts`, `target-wire-excerpt.test.ts` and `fixtures/target-wire-excerpt.json`. The fixture preserves the board frame and wire records 0, 1 and 51 from the owner-provided `target.protobo` (SHA-256 `c82a609c17f2aa2abefac9f951c0826692ec35d86f0745be6185fcabc46d0d02`). The complete project has 120 connected wires, including 76 bare solder bridges and 44 insulated wires. None of the insulated wires has saved stripping intervals. The target exercises the normal CAD copper defaults. Saved Strip-tool intervals are covered by focused synthetic tests.
 - Verification: `0a07256e6c525a6c59b82c8241a30c98ef75a72d` passed `npm run verify:local` on `protobo-p9-docker` (run 43399061128). The uploaded report confirms tooling, TypeScript, Vitest, the frontend bundle, Tauri icon generation and both Rust suites passed. This increment is pending its own Docker result.
-- Next on `p9`: resolve which solder face to use for wire anchors, pins and ambiguous soldered-hole junctions. Confirm shared-end twist ordering before M2. M1 is data-only and has no native visual check.
+- Next on `p9`: use underside wiring and soldering in the first planner. Confirm shared-end twist ordering before M2. M1 is data-only and has no native visual check.
 
 ### M1 progress: physical hole membership
 
 - `src/domain/build-guide/source.ts` now indexes each valid physical contact by its owning drilled hole across both faces. It retains distinct pin instances, wire ends, solder bridges and explicit contacts, and avoids counting an adjacent-pad bridge's coincident start twice. No solder operation or twist ordering is assigned by this source index.
 - `source.test.ts` covers opposing-face contacts with matching coordinates on a second board, and `target-wire-excerpt.test.ts` checks the saved shared hole between a bridge and an insulated route. Full `npm run verify:local` passed on `protobo-p9-docker` for `78caa443bb0170d9812e51089076137f5ffcae57` (run 43400197639). The uploaded report confirms all seven checks passed, including 524 Vitest tests.
-- Open owner decisions: soldering face for each type of contact, review of ambiguous explicit hole faces, whether adjacent-pad bridges require a bare conductor or solder only, and shared-end twist order before M2. The routed target lacks explicit stripping on insulated routes.
+- The owner selected bottom-side wiring for the initial guide and a builder choice of solder alone or thin stripped wire for adjacent-pad bridges. Shared-end twist order awaits confirmation.
+
+### M1 progress: visible CAD copper defaults
+
+- Requirements 5, 8–11 and 14: saved stripping wins. The guide shares the CAD tube sleeve range calculation to get visible copper when no Strip-tool sections are saved. The routed target now tests actual default strip dimensions. Source metadata identifies wire routes with underside anchors. Bridge selection belongs to the planner and review workflow.
+- Changed the shared wire appearance calculations, the CAD wire tube adapter, the Build Guide source and wire preparation, and their targeted tests. No native visual gate is required for this source increment. Verification is pending on the configured Docker runner.

@@ -2,40 +2,13 @@ import * as THREE from 'three';
 import type {WirePath} from '../domain/document';
 import type {Vec3} from '../domain/geometry';
 import {terminalLeadLayout} from '../wiring/engine/terminal-leads';
-import {conductorSpans} from './wire-appearance';
+import {wireInsulationRanges} from '../wiring/engine/wire-appearance';
 import {roundedWireCurve,type TubeLook} from './wire-tube';
 import {COPPER_WIRE_COLOR} from './copper-material';
 
 export interface WireTubePart {geometry:THREE.BufferGeometry;metal:boolean}
-type Range={start:number;end:number};
 const RADIAL=32;
 const Z=new THREE.Vector3(0,0,1);
-function ranges(wire:WirePath,layout:ReturnType<typeof terminalLeadLayout>){
-  const {offsets}=layout;
-  const insulated:Range[]=[];
-  if(wire.construction!=='bareWire'){
-    for(const span of conductorSpans(wire)){
-      if(span.exposed)continue;
-      const a=wire.points[span.segmentIndex],b=wire.points[span.segmentIndex+1];
-      const length=layout.lengths[span.segmentIndex],offset=offsets[span.segmentIndex];
-      const fraction=(p:Vec3)=>length<1e-7?0:Math.max(0,Math.min(1,
-        ((p[0]-a[0])*(b[0]-a[0])+
-         (p[1]-a[1])*(b[1]-a[1])+
-         (p[2]-a[2])*(b[2]-a[2]))/(length*length)));
-      const start=Math.max(layout.insulationStart,offset+length*fraction(span.start));
-      const end=Math.min(layout.insulationEnd,offset+length*fraction(span.end));
-      if(end-start>1e-4)insulated.push({start,end});
-    }
-  }
-  insulated.sort((a,b)=>a.start-b.start);
-  const merged:Range[]=[];
-  for(const range of insulated){
-    const prev=merged.at(-1);
-    if(prev&&range.start<=prev.end+1e-4)prev.end=Math.max(prev.end,range.end);
-    else merged.push({...range});
-  }
-  return {offsets,insulation:merged};
-}
 class Slice extends THREE.Curve<THREE.Vector3>{
   constructor(private readonly base:THREE.CurvePath<THREE.Vector3>,
     private readonly start:number,private readonly end:number){super();}
@@ -122,7 +95,8 @@ export function buildCleanWireTube(wire:WirePath,look:TubeLook):WireTubePart[]{
   if(wire.points.length===2&&layout.startLead)
     return [straightCopperLead(wire.points[0],wire.points[1],inner,copperColour(look,0))];
   const middle=wire.points.slice(layout.startLead?1:0,layout.endLead?-1:undefined);
-  const {offsets,insulation}=ranges(wire,layout);
+  const {offsets}=layout;
+  const insulation=wireInsulationRanges(wire,layout);
   const parts:WireTubePart[]=[];
   const length=layout.total-layout.startTrim-layout.endTrim;
   if(middle.length>=2&&length>1e-6){
