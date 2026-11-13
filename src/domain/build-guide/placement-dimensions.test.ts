@@ -16,6 +16,17 @@ describe('placement dimensions',()=>{
     expect(top.axes[1]).toMatchObject({axis:'z',dotSide:true,from:[x,0.08,-24],mm:24,pitches:10});
   });
 
+  it('measures the component outline when the anchor is on the opposite end of the part',()=>{
+    const anchor={column:7,row:10};
+    const outline={left:-5,right:5,top:-21,bottom:1};
+    const layout=placementDimensions(board,outline);
+    expect(placementDimensions(board,anchor).axes[0].axis).toBe('x');
+    expect(layout.target).toBeUndefined();
+    expect(layout.axes[0]).toMatchObject({axis:'z',from:[0,0.08,-24],to:[0,0.08,-21],mm:3});
+    expect(layout.axes[1]).toMatchObject({axis:'x',dotSide:true,from:[-12,0.08,-10],to:[-5,0.08,-10],mm:7});
+    expect(layout.axes.every(axis=>axis.pitches===undefined)).toBe(true);
+  });
+
   it('keeps the second measurement perpendicular and dot-facing after board rotation',()=>{
     const rotated={...board,rotationQuarterTurns:2 as const};
     const layout=placementDimensions(rotated,{column:5,row:0},true);

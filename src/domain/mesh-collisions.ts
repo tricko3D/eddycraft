@@ -52,6 +52,7 @@ export function componentWorldMeshes(
   project:ProjectDocument,
   placement:ComponentPlacement,
   records:Record<string,ModelRecord>,
+  coordinateSpace: 'world' | 'board' = 'world',
 ):WorldComponent|null {
   const boards=assemblyBoards(project);
   const primary=boards[0]?.id;
@@ -64,10 +65,12 @@ export function componentWorldMeshes(
   if(!footprint||!record?.parts.length)return null;
 
   const frame=componentFrame(owner.definition,placement,footprint);
-  const root=new THREE.Matrix4()
-    .makeTranslation(owner.positionMm[0],0,owner.positionMm[1])
-    .multiply(new THREE.Matrix4().makeRotationY(owner.rotationQuarterTurns*Math.PI/2))
-    .multiply(new THREE.Matrix4().makeTranslation(...frame.position))
+  const root=new THREE.Matrix4();
+  if (coordinateSpace==='world') {
+    root.makeTranslation(owner.positionMm[0],0,owner.positionMm[1])
+      .multiply(new THREE.Matrix4().makeRotationY(owner.rotationQuarterTurns*Math.PI/2));
+  }
+  root.multiply(new THREE.Matrix4().makeTranslation(...frame.position))
     .multiply(new THREE.Matrix4().makeRotationY(frame.rotationY))
     .multiply(new THREE.Matrix4().makeScale(1,frame.normal,1))
     .multiply(new THREE.Matrix4().makeTranslation(-frame.anchor[0],0,-frame.anchor[1]));

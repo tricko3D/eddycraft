@@ -1,3 +1,5 @@
+import {componentWorldMeshes} from '../domain/mesh-collisions';
+import {placementExtent} from '../domain/placement-validation';
 import {PlacementDimensions} from './PlacementDimensions';
 import {buildJointKey, type deriveBuildSource} from '../domain/build-guide/source';
 import {componentDemoFrame} from '../domain/build-guide/component-animation';
@@ -366,9 +368,27 @@ function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, 
   const dimensionBoard=dimensionPart?.board;
   const jointLead=dimensionPart?.leads.find(({attachment:{hole}})=>
     dimensionBoard && buildJointKey(dimensionBoard.id,hole,'bottom')===demo?.jointKey);
-  const anchorLead=dimensionPart?.leads.find(lead=>lead.padNumber==='1') ??
-    dimensionPart?.leads.find(lead=>lead.padNumber===dimensionPart?.footprint?.anchorPad);
-  const dimensionLead=demo?.kind==='solder'?jointLead:anchorLead;
+  const dimensionRecord = useModelAssets(state => dimensionPart?.component
+    ? state.records[dimensionPart.component.footprint] : undefined);
+  const outline = useMemo(() => {
+    if (!dimensionBoard || !dimensionPart) return undefined;
+    const part = dimensionPart.component;
+    const model = part && dimensionRecord ? componentWorldMeshes(routingDocument,
+      dimensionPart.placement, {[part.footprint]: dimensionRecord}, 'board') : null;
+    if (model) {
+      const bounds=new THREE.Box3();
+      const vertex=new THREE.Vector3();
+      for (const {geometry,matrix} of model.meshes) {
+        const position=geometry.getAttribute('position');
+        for (let i=0;i<position.count;i++)
+          bounds.expandByPoint(vertex.fromBufferAttribute(position,i).applyMatrix4(matrix));
+      }
+      if (!bounds.isEmpty()) return {left:bounds.min.x,right:bounds.max.x,top:bounds.min.z,bottom:bounds.max.z};
+    }
+    if (dimensionPart.footprint)
+      return placementExtent(dimensionBoard.definition,dimensionPart.placement,dimensionPart.footprint);
+  }, [routingDocument,dimensionBoard,dimensionPart,dimensionRecord]);
+  const dimensionTarget = demo?.kind==='solder' ? jointLead?.attachment.hole : outline;
   const solderSites=build && visibility.solder ? buildGuideSolderSites(routingDocument,build,visibility) : [];
   const previewSolder=build && demo?.jointKey && frame?.solderAmount && visibility.solder &&
     !build.completedSolderJointIds.has(demo.jointKey)
@@ -406,12 +426,12 @@ function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, 
           installedIds={build?.installedComponentIds}
           buildPart={demo?.componentId && frame && !build?.installedComponentIds.has(demo.componentId)
             ? {id:demo.componentId,offsetMm:frame.offsetMm} : undefined} onComponentMenu={onComponentMenu}/>}
-      {visibility.board && dimensionBoard && dimensionPart &&
+      {visibility.board && dimensionBoard && dimensionPart && dimensionTarget &&
         (demo?.kind==='align' || demo?.kind==='install-component' || jointLead) &&
         <PlacementDimensions board={dimensionBoard}
-          hole={dimensionLead?.attachment.hole ?? dimensionPart.placement.anchorHole}
+          target={dimensionTarget}
           bottom={demo?.kind==='solder' || dimensionPart.placement.side==='bottom'}
-          pinLabel={dimensionLead ? `Pin ${dimensionLead.padNumber}` : undefined}/>}
+          pinLabel={demo?.kind==='solder' && jointLead ? `Pin ${jointLead.padNumber}` : undefined}/>}
       </group>
       {build && buildFinding && <BuildAccessOverlay project={routingDocument}
         finding={buildFinding} visibility={visibility}/>}

@@ -562,3 +562,7 @@ The owner approved the initial component motion and requested the missing dimens
 The owner rejected using the dot corner grid for both dimensions. The primary arrow now runs directly from the physical edge closest to the target hole. The perpendicular measurement uses the dot-side edge on the other axis, keeping the hole tied to the marked orientation. Millimetres include the board margin; pitch counts start at the outermost drilled hole. Tests cover an off-centre target, board rotation, the solder face, and tied edge distances. Native verification remains open.
 
 The configured Docker workflow passed on `6d5934c519beac3ecb6820768169692f1e6eb17e` (run 43446076571). For the native check, revisit the alignment from the screenshot and inspect the short nearest-edge arrow and its perpendicular dot-side reference. Solder uses the same layout on the underside.
+
+### M5 native feedback: measure the component outline
+
+The owner clarified that alignment and insertion measure from the component's outer edge, independent of pin 1. The guide uses the placed CAD model's board-local projected outline, or the saved footprint outline when the model is unavailable. It shows the shortest edge gap and the perpendicular dot-side gap in millimetres. Only soldering keeps hole-based dimensions and pitch counts. A regression covers the case where the pin and the component body have different closest edges. Docker and native verification are pending.
