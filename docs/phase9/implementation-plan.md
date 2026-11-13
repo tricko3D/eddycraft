@@ -447,7 +447,7 @@ A milestone should have focused commits containing its source changes and tests.
 - [x] M2 task graph, ledger and scene projection. Full routed target and Docker verification passed.
 - [x] M3 reusable read-only rendering. Docker and native acceptance passed.
 - [ ] M4 wizard and access review. Owner approved the revised native review. The confirmed-order control passed Docker verification.
-- [ ] M5 component physical installation vertical slice. Initial playback and completion are awaiting verification.
+- [ ] M5 component physical installation vertical slice. Initial playback and completion passed Docker verification. Native verification is pending.
 - [ ] M6 exact wire preparation.
 - [ ] M7 progressive wire insertion.
 - [ ] M8 twisting, board flip and solder dependencies.
@@ -549,4 +549,6 @@ The owner approved the revised native access findings and bridge wording. Animat
 
 The development guide now previews component alignment and pin insertion using the existing placement model and lead geometry. Play, pause, scrub and replay are independent of the physical completion ledger. Completing a step records it explicitly. The assembled geometry rotates for the solder demonstration, including the board reference dot and installed parts, and only the ready solder site is previewed.
 
-Docker verification is pending. Native acceptance and the physical fidelity of the first component sequence remain open. Wire operation demonstrations, animation refinements and durable completion are later work.
+The configured Docker workflow passed on `b1832a1dc58b913e5e407764c8448e78bff88c85` (run 43442329686). Native acceptance and the physical fidelity of the first component sequence remain open. Wire operation demonstrations, animation refinements and durable completion are later work.
+
+Native check on target.protobo: enter assembly from access review. Use the first component task (U1), play Align, mark it complete, then scrub Install at start, midpoint and end. Replay must leave the build ledger unchanged. Mark Install complete and verify the model remains when viewing the next substep. In Flip to solder, check that the component, board and dot rotate together. At a ready Solder substep check that only its target pad previews solder. No other components should appear until their installation steps.
