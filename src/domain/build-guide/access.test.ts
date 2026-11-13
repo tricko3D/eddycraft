@@ -1,5 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {isProjectDocument} from '../document';
+import fullTarget from './fixtures/target-assembly.json';
 import target from './fixtures/target-wire-excerpt.json';
 import {deriveBuildSource} from './source';
 import {findBuildAccess} from './access';
@@ -10,6 +11,15 @@ describe('Build Guide access findings', () => {
     if (!isProjectDocument(project)) throw new Error('Invalid target fixture');
     project.wires = project.wires.slice(0, 2);
     expect(findBuildAccess(deriveBuildSource(project))).toEqual([]);
+  });
+
+  it('reports saved routes with a bridge at each end in the full target', () => {
+    const project: unknown = fullTarget;
+    if (!isProjectDocument(project)) throw new Error('Invalid target fixture');
+    const findings = findBuildAccess(deriveBuildSource(project));
+    const bridgeChains = findings.filter(finding => finding.id.includes('bridge-chain'));
+    expect(bridgeChains.length).toBeGreaterThan(0);
+    expect(bridgeChains.every(finding => finding.wireIds.length >= 3)).toBe(true);
   });
 
   it('reports a route crossing underneath a real underside terminal', () => {

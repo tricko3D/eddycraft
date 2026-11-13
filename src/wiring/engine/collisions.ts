@@ -182,25 +182,25 @@ export interface ComponentObstacle {
   min:Vec3;
   max:Vec3;
 }
-function segmentIntersectsEnvelope(
+export function segmentEnvelopeRange(
   a:Vec3,b:Vec3,obstacle:ComponentObstacle,radius:number,flat=false,
-):boolean {
+):[number,number]|null {
   let t0=0,t1=1;
   for(let i=0;i<3;i++){
     const padding=flat&&i===1?0:radius;
     const min=obstacle.min[i]-padding,max=obstacle.max[i]+padding;
     const d=b[i]-a[i];
     if(Math.abs(d)<EPS){
-      if(a[i]<min||a[i]>max)return false;
+      if(a[i]<min||a[i]>max)return null;
       continue;
     }
     const near=Math.min((min-a[i])/d,(max-a[i])/d);
     const far=Math.max((min-a[i])/d,(max-a[i])/d);
     t0=Math.max(t0,near);
     t1=Math.min(t1,far);
-    if(t0>t1)return false;
+    if(t0>t1)return null;
   }
-  return true;
+  return [t0,t1];
 }
 export function validateComponentGeometry(
   wire:PhysicalWire,obstacles:readonly ComponentObstacle[],
@@ -232,7 +232,7 @@ export function validateComponentGeometry(
       ];
     }
     for(const obstacle of obstacles){
-      if(segmentIntersectsEnvelope(from,to,obstacle,radius,
+      if(segmentEnvelopeRange(from,to,obstacle,radius,
         Boolean(wire.solderBridgeStart&&index===wire.points.length-2))){
         faults.push({code:'component',index,componentId:obstacle.componentId});
         break;

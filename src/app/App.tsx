@@ -1,3 +1,4 @@
+import {componentWorldMeshes, modelCollisionPairs} from '../domain/mesh-collisions';
 import {nextBuildGuideStage, type BuildGuideStage} from '../domain/build-guide/navigation';
 import {findBuildAccess, type BuildAccessFinding} from '../domain/build-guide/access';
 import {buildGuideReview} from '../viewport/build-guide-scene';
@@ -1685,13 +1686,19 @@ export function App() {
   const modelRecords=useModelAssets(state=>state.records);
   const guideFindings = useMemo(() => {
     if (!guidePlan || guideStage !== 'access') return [];
-    return findBuildAccess(guidePlan.source);
-  }, [guidePlan, guideStage]);
+    const bodies = (project.placements ?? []).flatMap(placement => {
+      const model = componentWorldMeshes(project, placement, modelRecords);
+      if (!model) return [];
+      return [{componentId: placement.componentId, min: model.bounds.min.toArray(),
+        max: model.bounds.max.toArray()}];
+    });
+    return findBuildAccess(guidePlan.source, {bodies, intersectingPairs: modelCollisionPairs(project, modelRecords)});
+  }, [guidePlan, guideStage, project, modelRecords]);
   const findingIndex = guideFindings.findIndex(finding => finding.id === findingId);
   const guideFinding = guideFindings[findingIndex];
   const inspectFinding = (finding: BuildAccessFinding) => {
     setFindingId(finding.id);
-    setCameraViewSide('solder');
+    setCameraViewSide(finding.side ?? 'solder');
     const [x, y, z] = finding.focus;
     setCameraCommand(previous => ({...previous, focus: [x, y, z], revision: previous.revision + 1}));
   };
@@ -3021,7 +3028,7 @@ export function App() {
             <button type="button" disabled={findingIndex<=0} aria-label="Previous finding"
               onClick={()=>inspectFinding(guideFindings[findingIndex-1])}>←</button>
             <span>{guideFinding ? `${findingIndex+1} / ${guideFindings.length}` :
-              guideFindings.length ? `${guideFindings.length} access findings` : 'No blocked insertion paths found'}</span>
+              guideFindings.length ? `${guideFindings.length} access findings` : 'No assembly concerns found'}</span>
             <button type="button" disabled={findingIndex+1>=guideFindings.length} aria-label="Next finding"
               onClick={()=>inspectFinding(guideFindings[findingIndex+1])}>→</button>
             <button type="button" onClick={()=>{setFindingId(null);advanceGuide();}}>Preview assembly steps</button>
@@ -3053,7 +3060,7 @@ export function App() {
             <div className="inspector-column" style={inspectorStyle}>
               {guideOpen ? <section aria-label="Build Guide details">
                 {guideStage==='access' && <><h2>Assembly access</h2>
-                  <p>{guideFinding?.message ?? (guideFindings.length ? 'Use the arrows under the viewport to inspect insertion paths.' : 'No wire routes were found in the straight approach to an underside terminal.')}</p>
+                  <p>{guideFinding?.message ?? (guideFindings.length ? 'Use the arrows under the viewport to inspect assembly concerns.' : 'No assembly concerns were found in the available design geometry.')}</p>
                   {guideFinding && <button type="button" onClick={()=>inspectFinding(guideFinding)}>Focus finding</button>}
                 </>}
               </section> : managerTab==='circuit'?<Inspector
