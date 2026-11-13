@@ -621,4 +621,8 @@ The finished wire uses an orthographic sketch of the saved route, with separate 
 
 ### M6 native feedback: final preparation substep
 
-Finished wire is always the final entry in the right-hand preparation list, including for straight wires. The entry opens the same sketch as Next and the existing shortcuts. Viewing the sketch leaves physical completion separate.
+Finished wire is always the final entry in the right-hand preparation list, including for straight wires. The entry opens the same sketch as Next and the existing shortcuts. Viewing the sketch leaves physical completion separate. Docker verification passed (run 43466477936).
+
+### M7 progress: insert prepared wires in the assembly
+
+The Install wire substep returns to the existing build scene and renders the current operation’s prepared wire or bundle through the CAD tube renderer. The viewport shows the target holes and moves the unchanged route toward the underside, pauses at alignment, then seats its ends at the saved coordinates. It retains the existing dependency gate and only records installation through Mark step complete. The test checks routed fixture identity, exact seating and exclusion of installed or future wires. Native acceptance remains open. M8 still owns animated twisting and shared-hole solder demonstrations.

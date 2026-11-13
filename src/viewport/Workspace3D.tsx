@@ -16,7 +16,7 @@ import {convertCameraProjection,resizeOrthographicCamera,
 import { BoardsScene } from './BoardsScene';
 import {viewportPalette} from './viewport-theme';
 import {BuildGuideWirePreparation, type WirePreparationPreview} from './BuildGuideWirePreparation';
-import { BuildGuideBridge, BuildGuideSolder, BuildGuideWires, Wires, type BridgePreview } from './Wires';
+import { BuildGuideBridge, BuildGuideWireInsertion, BuildGuideSolder, BuildGuideWires, Wires, type BridgePreview, type WireInsertionPreview } from './Wires';
 import {AutoRoutePreview} from './AutoRoutePreview';
 import type {PhysicalWire} from '../wiring/model/wire';
 import { ElectricalOverlay } from './ElectricalOverlay';
@@ -66,6 +66,7 @@ interface Workspace3DProps {
   build?: BuildProjection;
   componentDemoTime?: number;
   wirePreparation?: WirePreparationPreview;
+  wireInsertion?: WireInsertionPreview;
   bridgePreview?: BridgePreview;
   dimensionPart?: ReturnType<typeof deriveBuildSource>['components'][number];
   buildFinding?: BuildAccessFinding;
@@ -424,7 +425,7 @@ function CameraFaceObserver({onFacingChange}:{
 }
 
 function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, navigationInput, viewSide,
-  onViewportReady, viewportEpoch, onComponentMenu, onProjector,zoomLocked,routePreview,build,componentDemoTime,wirePreparation,bridgePreview,dimensionPart,buildFinding,referenceMark,referenceReplay,onFacingChange }:
+  onViewportReady, viewportEpoch, onComponentMenu, onProjector,zoomLocked,routePreview,build,componentDemoTime,wirePreparation,wireInsertion,bridgePreview,dimensionPart,buildFinding,referenceMark,referenceReplay,onFacingChange }:
   Omit<Workspace3DProps,'onFacingSideChange'> & {
     onViewportReady:()=>void;viewportEpoch:string;zoomLocked:boolean;
     onFacingChange:(side:CameraViewSide)=>void}) {
@@ -503,6 +504,8 @@ function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, 
           installedIds={build?.installedComponentIds}
           buildPart={demo?.componentId && frame && !build?.installedComponentIds.has(demo.componentId)
             ? {id:demo.componentId,offsetMm:frame.offsetMm} : undefined} onComponentMenu={onComponentMenu}/>}
+      {build && wireInsertion && visibility.wires && <BuildGuideWireInsertion preview={wireInsertion}
+        build={build} displayStyle={displayStyle} showBoard={visibility.board}/>}
       {build && bridgePreview && <>
         <BuildGuideBridge preview={bridgePreview} displayStyle={displayStyle}
           showSolder={visibility.solder} showWires={visibility.wires}
@@ -543,7 +546,7 @@ function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, 
 }
 
 export function Workspace3D({ darkMode, visibility, displayStyle, projection,viewSide,onFacingSideChange,
-  cameraCommand, navigationInput, onComponentMenu, onProjector,routePreview,build,componentDemoTime,wirePreparation,bridgePreview,dimensionPart,buildFinding,referenceMark,referenceReplay }: Workspace3DProps) {
+  cameraCommand, navigationInput, onComponentMenu, onProjector,routePreview,build,componentDemoTime,wirePreparation,wireInsertion,bridgePreview,dimensionPart,buildFinding,referenceMark,referenceReplay }: Workspace3DProps) {
   const preferWires=useEditor(state=>state.tool==='wire');
   const preferredWireId=useEditor(state=>state.tool==='wire'
     ?state.activeWireId??state.selectedWireId:null);
@@ -729,7 +732,7 @@ export function Workspace3D({ darkMode, visibility, displayStyle, projection,vie
           onViewportReady={()=>onViewportReady(viewportEpoch)}
           viewportEpoch={viewportEpoch} zoomLocked={!build&&Boolean(overlap)}
           onComponentMenu={onComponentMenu}
-          onProjector={build?undefined:handleProjector} routePreview={routePreview} build={build} componentDemoTime={componentDemoTime} wirePreparation={wirePreparation} bridgePreview={bridgePreview} dimensionPart={dimensionPart} buildFinding={buildFinding} referenceMark={referenceMark} referenceReplay={referenceReplay} />
+          onProjector={build?undefined:handleProjector} routePreview={routePreview} build={build} componentDemoTime={componentDemoTime} wirePreparation={wirePreparation} wireInsertion={wireInsertion} bridgePreview={bridgePreview} dimensionPart={dimensionPart} buildFinding={buildFinding} referenceMark={referenceMark} referenceReplay={referenceReplay} />
       </Canvas>
       </ViewportErrorBoundary>
       {!build&&overlap&&<OverlapPicker state={overlap} project={project}

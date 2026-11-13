@@ -1,6 +1,7 @@
 import {placementDimensions} from '../domain/build-guide/placement-dimensions';
 import {bridgePadCenters, BRIDGE_DEMO_MS} from '../domain/build-guide/bridge-animation';
 import {FinishedWireSketch} from '../viewport/FinishedWireSketch';
+import {WIRE_INSERTION_MS} from '../domain/build-guide/wire-insertion';
 import {finishedWireDimensions, isWirePreparationKind, wirePreparationFocus, wirePreparationFrame, wirePreparationLabels} from '../domain/build-guide/wire-preparation';
 import {isComponentDemo} from '../domain/build-guide/component-animation';
 import {completeBuildOperation, nextReadyTaskSolder, type BuildSession} from '../domain/build-guide/session';
@@ -1681,6 +1682,10 @@ export function App() {
   const componentPart = componentTask && guidePlan?.source.components.find(part=>part.key===componentTask.id);
   const demoOperation = isComponentDemo(guideOperation, Boolean(componentTask));
   const demoReady = demoOperation && guideOperation?.prerequisites.every(id=>guideSession.completedOperationIds.includes(id));
+  const insertionOperation = guideOperation?.kind==='install-wires' ? guideOperation : undefined;
+  const insertionIds = insertionOperation?.wireIds;
+  const insertionReady = Boolean(insertionIds?.length &&
+    insertionOperation?.prerequisites.every(id=>guideSession.completedOperationIds.includes(id)));
   const guideBridgeId = guideOperation?.kind==='make-bridge' ? guideOperation.wireIds?.[0] : undefined;
   const nextSolder = guidePlan && componentTask ? nextReadyTaskSolder(guidePlan,guideSession,componentTask.id) : -1;
   const bridgePart = guideBridgeId ? guidePlan?.source.wires.find(item=>item.wire.id===guideBridgeId) : undefined;
@@ -1704,14 +1709,19 @@ export function App() {
     setFinishedWireOpen(true);
     setInspectorOpen(true);
   },[guidePlan,preparationPart]);
-  const operationId = demoReady || bridgeReady || preparationReady ? guideOperation!.id : '';
+  const preparedWireInstall = finishedWireOpen && preparationPart && guidePlan
+    ? guidePlan.operations.findIndex(step=>step.kind==='install-wires' &&
+      step.wireIds?.includes(preparationPart.wire.id) &&
+      step.prerequisites.every(id=>guideSession.completedOperationIds.includes(id)))
+    : -1;
+  const operationId = demoReady || bridgeReady || preparationReady || insertionReady ? guideOperation!.id : '';
   const demoTime = playback.operationId===operationId ? playback.time : 0;
   const prepDetails = useMemo(()=>preparationKind && preparationPart
     ? wirePreparationFrame(preparationPart.preparation,preparationKind,0,guideOperation?.bendVertex)
     : undefined,[preparationKind,preparationPart,guideOperation?.bendVertex]);
   const stripCount=preparationKind==='strip' ? prepDetails?.stripSpans.length ?? 0 : 0;
   const stripIndex=Math.max(0,Math.min(stripCount-1,Math.floor(demoTime*stripCount)));
-  const demoDuration = bridgeReady ? BRIDGE_DEMO_MS : preparationReady ? Math.max(2500,stripCount*2500) : 1800;
+  const demoDuration = insertionReady ? WIRE_INSERTION_MS : bridgeReady ? BRIDGE_DEMO_MS : preparationReady ? Math.max(2500,stripCount*2500) : 1800;
   const moveGuideStep=useCallback((direction:-1|1)=>{
     if (!guidePlan) return;
     const {operations}=guidePlan;
@@ -1805,6 +1815,9 @@ export function App() {
         ({hole:attachment.hole,padNumber})));
       detail=[world(outline.left,0,outline.top),world(outline.right,0,outline.bottom),
         ...layout.axes.map(({from})=>world(...from))];
+    } else if (insertionIds) {
+      detail=guidePlan.source.wires.filter(part=>insertionIds.includes(part.wire.id))
+        .flatMap(part=>part.wire.points);
     } else if (route) {
       detail=guideOperation.bendVertex===undefined ? route.wire.points :
         route.wire.points.slice(Math.max(0,guideOperation.bendVertex-1),guideOperation.bendVertex+2);
@@ -1813,7 +1826,7 @@ export function App() {
     setCameraCommand(previous=>({preset:solderSide?'bottom':'isometric',revision:previous.revision+1,
       guideFrame:{overview,detail},onSettled:()=>setSettledCamera(previous.revision+1)}));
   },[guideOpen,guideStage,guidePlan,guideOperation,guideSelection,bridgeBoard,bridgeStartHole,bridgeEndHole,
-    componentPart,demoReady,preparationPart,preparationKind,stripIndex]);
+    componentPart,demoReady,preparationPart,preparationKind,stripIndex,insertionIds]);
   const guideReviewOpen = guideStage === 'access';
   const advanceGuide = () => setGuideStage(stage => nextBuildGuideStage(stage, guideTermsAccepted));
   const [findingId, setFindingId] = useState<string | null>(null);
@@ -3076,6 +3089,8 @@ export function App() {
                 wirePreparation={guideStage==='assembly' && preparationKind && preparationKind!=='finished' && preparationPart
                   ? {part:preparationPart,kind:preparationKind,time:demoTime,bendVertex:guideOperation?.bendVertex}
                   : undefined}
+                wireInsertion={guideStage==='assembly' && insertionReady && insertionIds && guidePlan
+                  ? {source:guidePlan.source.wires,wireIds:insertionIds,time:demoTime} : undefined}
                 componentDemoTime={guideStage==='assembly' && demoReady ? demoTime : undefined}
                 referenceReplay={referenceReplay} referenceMark={guideOpen && guideStage!=='terms'
                   ? guideStage==='reference'?'animate':'fixed' : undefined} darkMode={isDarkTheme} visibility={assemblyView.visibility}
@@ -3220,12 +3235,19 @@ export function App() {
               onClick={()=>moveGuideStep(-1)}>←</button>
             <button type="button" onClick={()=>{setFinishedWireOpen(false);setGuideStage('access');}}>Back to access review</button>
             {guideOperation?.kind==='make-bridge' && <span>Bridge preview</span>}
-            <span>{guideOperation ? `${guideStep+1} / ${guidePlan.operations.length} · ${preparationKind ? wirePreparationLabels[preparationKind] : guideOperation.kind.replaceAll('-', ' ')}`
+            <span>{guideOperation ? `${guideStep+1} / ${guidePlan.operations.length} · ${preparationKind ? wirePreparationLabels[preparationKind] : insertionOperation ?
+              (insertionIds?.length===1?'Install wire':'Install wire bundle') : guideOperation.kind.replaceAll('-', ' ')}`
               : 'No available assembly substeps'}</span>
+            {preparedWireInstall>=0 && <button type="button" onClick={()=>{
+              setFinishedWireOpen(false);
+              setAutoPlayStep(preparedWireInstall);
+              setGuideStep(preparedWireInstall);
+            }}>Go to wire installation</button>}
             {nextSolder>=0 && nextSolder!==guideStep && <button type="button" onClick={()=>{setAutoPlayStep(nextSolder);setGuideStep(nextSolder);}}>Go to ready solder step</button>}
-            {guideOperation && !demoOperation && !bridgeReady && !preparationReady && !finishedWireOpen && <span>{guideOperation.kind==='cut' ? 'Wire cutting demonstration pending' : 'Demonstration pending'}</span>}
+            {guideOperation && !demoOperation && !bridgeReady && !preparationReady && !insertionOperation && !finishedWireOpen && <span>{guideOperation.kind==='cut' ? 'Wire cutting demonstration pending' : 'Demonstration pending'}</span>}
+            {insertionOperation && !insertionReady && <span>Complete the required preparation and assembly steps before installing this wire.</span>}
             {demoOperation && !demoReady && <span>Complete the earlier steps to preview this operation.</span>}
-            {(demoReady || bridgeReady || preparationReady) && guideOperation && <div role="group" aria-label={bridgeReady?'Bridge demonstration':preparationReady?'Wire preparation demonstration':'Component demonstration'}>
+            {(demoReady || bridgeReady || preparationReady || insertionReady) && guideOperation && <div role="group" aria-label={insertionReady?'Wire insertion demonstration':bridgeReady?'Bridge demonstration':preparationReady?'Wire preparation demonstration':'Component demonstration'}>
               <button type="button" onClick={()=>{setAutoPlayStep(null);setPlayback({
                 operationId, time:demoTime>=1?0:demoTime,
                 playing:!(playback.operationId===operationId && playback.playing),
@@ -3264,7 +3286,12 @@ export function App() {
                 <div className="panel-heading">Build Guide details</div>
                 <div className="inspector-scroll build-guide-details">
 
-                {guideStage==='assembly' && !preparationPart && !componentPart && <p>
+                {guideStage==='assembly' && insertionOperation && <>
+                  <h2>{insertionIds?.length===1?'Install wire':'Install wire bundle'}</h2>
+                  {guidePlan?.source.wires.filter(part=>insertionIds?.includes(part.wire.id)).map(part=>
+                    <p key={part.key}>{part.label}</p>)}
+                </>}
+                {guideStage==='assembly' && !preparationPart && !componentPart && !insertionOperation && <p>
                   {guidePlan?.tasks.find(task=>task.id===guideOperation?.taskId)?.label ?? 'Select a build task to see its details.'}
                 </p>}
                 {guideStage==='terms' && <p>Accept the guide terms to begin.</p>}

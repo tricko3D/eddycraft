@@ -31,7 +31,8 @@ import {conductorSpans} from './wire-appearance';
 import {projectStripBoundary} from './wire-strip-preview';
 import {buildCleanWireTube} from './wire-tube-clean';
 import {COPPER_METALNESS,COPPER_ROUGHNESS,COPPER_WIRE_COLOR} from './copper-material';
-import {buildJointKey} from '../domain/build-guide/source';
+import {wireInsertionOffset, wireInsertionParts} from '../domain/build-guide/wire-insertion';
+import {buildJointKey, type deriveBuildSource} from '../domain/build-guide/source';
 import {buildGuideWireLayers, type BuildProjection} from './build-guide-scene';
 import {SharedWireTwists} from './SharedWireTwists';
 
@@ -385,6 +386,33 @@ export function BuildGuideWires({project, build, displayStyle}:{
     })}
     <SharedWireTwists wires={installed} displayStyle={displayStyle}
       showSite={anchor=>build.completedTwistJointIds.has(buildJointKey(anchor.boardId,anchor.hole,anchor.face))}/>
+  </group>;
+}
+
+export interface WireInsertionPreview {
+  source: ReturnType<typeof deriveBuildSource>['wires'];
+  wireIds: readonly string[];
+  time: number;
+}
+
+export function BuildGuideWireInsertion({preview,build,displayStyle,showBoard}:{
+  preview: WireInsertionPreview; build: BuildProjection; displayStyle: AssemblyDisplayStyle;
+  showBoard: boolean;
+}) {
+  const parts=wireInsertionParts(preview.source,preview.wireIds,build.installedWireIds);
+  const sites=new Map(parts.flatMap(part=>[part.start,part.end].flatMap(site=>
+    site?.pointMm ? [[site.faceKey,site.pointMm] as const] : [])));
+  return <group>
+    {showBoard && [...sites].map(([key,[x,y,z]])=><mesh key={key}
+      position={[x,y-0.03,z]} rotation={[Math.PI/2,0,0]} raycast={()=>null}>
+      <ringGeometry args={[0.66,0.85,24]}/>
+      <meshBasicMaterial color="#ffd265" side={THREE.DoubleSide}/>
+    </mesh>)}
+    <group position={[...wireInsertionOffset(preview.time)]}>
+      {parts.map(({wire,color})=><ContinuousWireBody key={wire.id} wire={wire} primary={color}
+        displayStyle={displayStyle} selected={false} selectedSegments={NO_SELECTED_SEGMENTS}
+        selectedWhole={false} mismatch={false} traced={false} constructionPreview={false}/>)}
+    </group>
   </group>;
 }
 
