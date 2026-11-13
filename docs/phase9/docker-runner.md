@@ -91,6 +91,8 @@ For stronger isolation later, a disposable Windows VM or dedicated server remain
 
 ## Troubleshooting
 
+**Windows PowerShell reports `NativeCommandError: Network ... Creating` immediately after a successful Docker image build:** Earlier versions of `scripts/p9-runner.ps1` treated Docker Compose's normal stderr status output as a terminating PowerShell error during the registration probe. This has been fixed on `p9`. Pull the latest branch with `git pull` and run `.\scripts\p9-runner.ps1 start` again. **Do not delete the Docker volume or rebuild from scratch.** The built image and any registration state remain usable.
+
 **Docker command not found:** Install/start Docker Desktop. Ensure Linux containers are enabled. The image uses linux/amd64 and expects a Windows x64 host; ARM hosts would require emulation or a separate build.
 
 **Docker reports insufficient resources:** Docker Desktop needs enough free disk and memory to compile the Linux Tauri dependencies. Adjust `mem_limit` and `cpus` in `.github/runner/compose.yml` only if necessary.
