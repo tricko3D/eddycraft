@@ -83,8 +83,8 @@ describe('build plan and physical completion', () => {
     const plan = planBuild(project, {twistJointKeys: [], earlyWires: [{wireId: first.id, componentId}]});
     expect(plan.blocked).toEqual([]);
     const installs = (steps: typeof plan.operations) => steps.flatMap(step =>
-      step.kind === 'install-component' ? [step.componentId] :
-        step.kind === 'install-wires' ? step.wireIds! : []);
+      step.kind === 'install-component' && step.componentId ? [step.componentId] :
+        step.kind === 'install-wires' ? step.wireIds ?? [] : []);
     expect(installs(baseline.operations)).toEqual([componentId, first.id, unrelated.id]);
     expect(installs(plan.operations)).toEqual([first.id, componentId, unrelated.id]);
     const solder = plan.operations.find(step => step.kind === 'solder' && step.jointKey === jointKey)!;
