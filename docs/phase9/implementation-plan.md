@@ -446,8 +446,8 @@ A milestone should have focused commits containing its source changes and tests.
 - [x] M1 source contract and pure tests. CAD copper fallback and underside source scope passed the Docker gate.
 - [x] M2 task graph, ledger and scene projection. Full routed target and Docker verification passed.
 - [x] M3 reusable read-only rendering. Docker and native acceptance passed.
-- [ ] M4 wizard and access review. Owner approved the revised native review. The confirmed-order control is pending verification.
-- [ ] M5 component physical installation vertical slice.
+- [ ] M4 wizard and access review. Owner approved the revised native review. The confirmed-order control passed Docker verification.
+- [ ] M5 component physical installation vertical slice. Initial playback and completion are awaiting verification.
 - [ ] M6 exact wire preparation.
 - [ ] M7 progressive wire insertion.
 - [ ] M8 twisting, board flip and solder dependencies.
@@ -543,4 +543,10 @@ The owner confirmed that the first native wire-over-wire example should be omitt
 
 ### M4 review acceptance and confirmed ordering
 
-The owner approved the revised native access findings and bridge wording. Animated highlights, route fixes, and bridge demonstration verification remain deferred as agreed. A same-face obstruction finding now offers a reversible, explicit choice to plan the named underside wire before the named component. Advisory findings leave the assembly order alone until the choice is made. The fixture and CAD document remain unchanged. The in-memory choice feeds the existing M2 planner. The order-choice regression and Docker result are pending. Once this control is verified, the next milestone is the component installation and solder demonstration.
+The owner approved the revised native access findings and bridge wording. Animated highlights, route fixes, and bridge demonstration verification remain deferred as agreed. A same-face obstruction finding now offers a reversible, explicit choice to plan the named underside wire before the named component. Advisory findings leave the assembly order alone until the choice is made. The fixture and CAD document remain unchanged. The in-memory choice feeds the existing M2 planner. The order-choice regression passed the configured Docker workflow on `9185e44` (run 43429004251). Once this control is verified, the next milestone is the component installation and solder demonstration.
+
+### M5 progress: component playback and completion
+
+The development guide now previews component alignment and pin insertion using the existing placement model and lead geometry. Play, pause, scrub and replay are independent of the physical completion ledger. Completing a step records it explicitly. The assembled geometry rotates for the solder demonstration, including the board reference dot and installed parts, and only the ready solder site is previewed.
+
+Docker verification is pending. Native acceptance and the physical fidelity of the first component sequence remain open. Wire operation demonstrations, animation refinements and durable completion are later work.

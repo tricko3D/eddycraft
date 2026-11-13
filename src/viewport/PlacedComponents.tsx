@@ -144,7 +144,7 @@ function PlacedModel({ component, footprint, placement, board, solderedSites, to
  * Document history and serialization remain untouched. */
 export function PlacedComponents({ onComponentMenu, showComponents = true,showSolder=true,
   showFootprintComponentSide = false, showFootprintSolderSide = true,
-  displayStyle = 'shaded', installedIds }: {
+  displayStyle = 'shaded', installedIds, buildPart }: {
   onComponentMenu?: (id: string, x: number, y: number) => void;
   showComponents?:boolean;
   showSolder?:boolean;
@@ -152,6 +152,7 @@ export function PlacedComponents({ onComponentMenu, showComponents = true,showSo
   showFootprintSolderSide?:boolean;
   displayStyle?: AssemblyDisplayStyle;
   installedIds?:ReadonlySet<string>;
+  buildPart?: {id:string; offsetMm:number};
 }) {
   const project=useEditor(state=>state.document);
   const modelRecords=useModelAssets(state=>state.records);
@@ -170,8 +171,8 @@ export function PlacedComponents({ onComponentMenu, showComponents = true,showSo
   const components = useEditor(state=>state.document.kicad?.components);
   const footprints = useEditor(state=>state.document.kicad?.footprints);
   const savedPlacements = useEditor(state=>state.document.placements);
-  const placements = useMemo(()=>installedIds?savedPlacements?.filter(p=>installedIds.has(p.componentId)):savedPlacements,
-    [installedIds,savedPlacements]);
+  const placements = useMemo(()=>installedIds?savedPlacements?.filter(p=>installedIds.has(p.componentId)||p.componentId===buildPart?.id):savedPlacements,
+    [installedIds,savedPlacements,buildPart?.id]);
   const gesture = useEditor(state=>installedIds?null:state.placementGesture);
   const placementLoad=useRef<LoadingSession|null>(null);
   useEffect(()=>{
@@ -271,15 +272,16 @@ export function PlacedComponents({ onComponentMenu, showComponents = true,showSo
       const instance=boardInstances.find(item=>item.id===(placement.boardId??primaryId))??
         boardInstances[0];
       return <group key={component.id}
-        position={[instance.positionMm[0],0,instance.positionMm[1]]}
+        position={[instance.positionMm[0],buildPart?.id===component.id
+          ? buildPart.offsetMm*(placement.side==='top'?1:-1) : 0,instance.positionMm[1]]}
         rotation={[0,instance.rotationQuarterTurns*Math.PI/2,0]}>
         <PlacedModel component={component}
           footprint={footprints?.[component.footprint]}
           placement={placement} board={instance.definition}
           solderedSites={solderedByBoard.get(instance.id)??new Set<string>()} tool={tool}
           showComponentGeometry={showComponents} showSolder={!installedIds&&showSolder} readOnly={Boolean(installedIds)}
-          showFootprintComponentSide={showFootprintComponentSide}
-          showFootprintSolderSide={showFootprintSolderSide}
+          showFootprintComponentSide={showFootprintComponentSide && buildPart?.id!==component.id}
+          showFootprintSolderSide={showFootprintSolderSide && buildPart?.id!==component.id}
           displayStyle={displayStyle}
           collisionPhase={collisionPhases.get(component.id)}
           onComponentMenu={onComponentMenu}/>

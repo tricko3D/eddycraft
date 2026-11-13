@@ -1,3 +1,4 @@
+import {componentDemoFrame} from '../domain/build-guide/component-animation';
 import {INITIAL_CAD_CAMERA} from '../domain/build-guide/reference-mark';
 import type {BuildAccessFinding} from '../domain/build-guide/access';
 import {BuildAccessOverlay} from './BuildAccessOverlay';
@@ -56,6 +57,7 @@ interface Workspace3DProps {
   darkMode: boolean;
   routePreview?: readonly PhysicalWire[];
   build?: BuildProjection;
+  componentDemoTime?: number;
   buildFinding?: BuildAccessFinding;
   referenceReplay?: number;
   referenceMark?: 'animate' | 'fixed';
@@ -346,7 +348,7 @@ function CameraFaceObserver({onFacingChange}:{
 }
 
 function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, navigationInput, viewSide,
-  onViewportReady, viewportEpoch, onComponentMenu, onProjector,zoomLocked,routePreview,build,buildFinding,referenceMark,referenceReplay,onFacingChange }:
+  onViewportReady, viewportEpoch, onComponentMenu, onProjector,zoomLocked,routePreview,build,componentDemoTime,buildFinding,referenceMark,referenceReplay,onFacingChange }:
   Omit<Workspace3DProps,'onFacingSideChange'> & {
     onViewportReady:()=>void;viewportEpoch:string;zoomLocked:boolean;
     onFacingChange:(side:CameraViewSide)=>void}) {
@@ -355,6 +357,12 @@ function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, 
   const reviewingWireVertices=useEditor(state=>Boolean(state.saveMergeReview));
   const routingDocument=useEditor(state=>state.document);
   const palette=viewportPalette(darkMode);
+  const demo=componentDemoTime===undefined?undefined:build?.preview;
+  const frame=demo?componentDemoFrame(demo.kind,componentDemoTime!):undefined;
+  const solderSites=build && visibility.solder ? buildGuideSolderSites(routingDocument,build,visibility) : [];
+  const previewSolder=build && demo?.jointKey && frame?.solderAmount && visibility.solder &&
+    !build.completedSolderJointIds.has(demo.jointKey)
+    ? buildGuideSolderSites(routingDocument,{...build,completedSolderJointIds:new Set([demo.jointKey])},visibility) : [];
   return (
     <>
       <color attach="background" args={[palette.background]} />
@@ -364,12 +372,14 @@ function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, 
       <directionalLight position={[-25, 18, -15]} intensity={0.8} />
       {visibility.grid && <gridHelper args={[250, 100, palette.gridMajor, palette.gridMinor]}
         position={[0,cameraGridY(viewSide),0]} />}
+      <group rotation={[frame?.boardAngle??0,0,0]}>
       {visibility.board && <BoardsScene displayStyle={displayStyle} showCopper={visibility.copper} showHoles={visibility.holes} readOnly={Boolean(build)} referenceMark={referenceMark} referenceReplay={referenceReplay}/>}
       {build ? <>
         {visibility.wires && <BuildGuideWires project={routingDocument} build={build} displayStyle={displayStyle}/>}
         {visibility.solder && (visibility.wires || visibility.components) &&
-          <BuildGuideSolder sites={buildGuideSolderSites(routingDocument, build, visibility)}
-            displayStyle={displayStyle}/>}
+          <BuildGuideSolder sites={solderSites} displayStyle={displayStyle}/>}
+        {previewSolder.length>0 && <BuildGuideSolder sites={previewSolder} displayStyle={displayStyle}
+          amount={frame?.solderAmount}/>}
       </> : <>
         {(visibility.wires||reviewingWireVertices) &&
           <Wires displayStyle={displayStyle} showSolder={visibility.solder}/>}
@@ -383,7 +393,10 @@ function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, 
           showSolder={visibility.solder}
           showFootprintComponentSide={visibility.footprintComponentSide}
           showFootprintSolderSide={visibility.footprintSolderSide}
-          installedIds={build?.installedComponentIds} onComponentMenu={onComponentMenu}/>}
+          installedIds={build?.installedComponentIds}
+          buildPart={demo?.componentId && frame && !build?.installedComponentIds.has(demo.componentId)
+            ? {id:demo.componentId,offsetMm:frame.offsetMm} : undefined} onComponentMenu={onComponentMenu}/>}
+      </group>
       {build && buildFinding && <BuildAccessOverlay project={routingDocument}
         finding={buildFinding} visibility={visibility}/>}
       <ProjectionController projection={projection}/>
@@ -407,7 +420,7 @@ function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, 
 }
 
 export function Workspace3D({ darkMode, visibility, displayStyle, projection,viewSide,onFacingSideChange,
-  cameraCommand, navigationInput, onComponentMenu, onProjector,routePreview,build,buildFinding,referenceMark,referenceReplay }: Workspace3DProps) {
+  cameraCommand, navigationInput, onComponentMenu, onProjector,routePreview,build,componentDemoTime,buildFinding,referenceMark,referenceReplay }: Workspace3DProps) {
   const preferWires=useEditor(state=>state.tool==='wire');
   const preferredWireId=useEditor(state=>state.tool==='wire'
     ?state.activeWireId??state.selectedWireId:null);
@@ -593,7 +606,7 @@ export function Workspace3D({ darkMode, visibility, displayStyle, projection,vie
           onViewportReady={()=>onViewportReady(viewportEpoch)}
           viewportEpoch={viewportEpoch} zoomLocked={!build&&Boolean(overlap)}
           onComponentMenu={onComponentMenu}
-          onProjector={build?undefined:handleProjector} routePreview={routePreview} build={build} buildFinding={buildFinding} referenceMark={referenceMark} referenceReplay={referenceReplay} />
+          onProjector={build?undefined:handleProjector} routePreview={routePreview} build={build} componentDemoTime={componentDemoTime} buildFinding={buildFinding} referenceMark={referenceMark} referenceReplay={referenceReplay} />
       </Canvas>
       </ViewportErrorBoundary>
       {!build&&overlap&&<OverlapPicker state={overlap} project={project}

@@ -1,3 +1,5 @@
+import {isComponentDemo} from '../domain/build-guide/component-animation';
+import {completeBuildOperation, type BuildSession} from '../domain/build-guide/session';
 import {deriveBuildSource} from '../domain/build-guide/source';
 import {componentWorldMeshes, modelCollisionPairs} from '../domain/mesh-collisions';
 import {nextBuildGuideStage, type BuildGuideStage} from '../domain/build-guide/navigation';
@@ -1671,19 +1673,45 @@ export function App() {
     setBridgeTaskFocus(null);
   }, [bridgeTaskFocus, guidePlan]);
   const guideOperation = guidePlan?.operations[guideStep];
+  const [guideSession, setGuideSession] = useState<BuildSession>({completedOperationIds: []});
+  const [playback, setPlayback] = useState({operationId: '', time: 0, playing: false});
+  const componentTask = guidePlan?.tasks.find(task=>task.id===guideOperation?.taskId && task.kind==='component');
+  const componentPart = componentTask && guidePlan?.source.components.find(part=>part.key===componentTask.id);
+  const demoOperation = isComponentDemo(guideOperation, Boolean(componentTask));
+  const demoReady = demoOperation && guideOperation?.prerequisites.every(id=>guideSession.completedOperationIds.includes(id));
+  const operationId = demoReady ? guideOperation!.id : '';
+  const demoTime = playback.operationId===operationId ? playback.time : 0;
   const guideBridgeId = guideOperation?.wireIds?.[0];
   const showBridgeChoice = guideBridgeId && guideOperation && (guideOperation.kind === 'make-bridge' ||
     guideOperation.kind === 'cut' && guideBridgeMethods.has(guideBridgeId));
   const [guideStage, setGuideStage] = useState<BuildGuideStage>('terms');
   const [guideTermsAccepted, setGuideTermsAccepted] = useState(false);
+  useEffect(() => {
+    if (!guideOpen || guideStage!=='assembly' || !operationId ||
+      playback.operationId!==operationId || !playback.playing) return;
+    let previousTime: number | undefined;
+    let frame = 0;
+    const tick = (now: number) => {
+      const delta = previousTime===undefined ? 0 : (now-previousTime)/1800;
+      previousTime=now;
+      setPlayback(previous=>{
+        if(previous.operationId!==operationId || !previous.playing)return previous;
+        const time=Math.min(1,previous.time+delta);
+        return {...previous,time,playing:time<1};
+      });
+      frame=requestAnimationFrame(tick);
+    };
+    frame=requestAnimationFrame(tick);
+    return ()=>cancelAnimationFrame(frame);
+  }, [guideOpen, guideStage, operationId, playback.operationId, playback.playing]);
   const guideReviewOpen = guideStage === 'access';
   const advanceGuide = () => setGuideStage(stage => nextBuildGuideStage(stage, guideTermsAccepted));
   const [findingId, setFindingId] = useState<string | null>(null);
   const buildPreview = useMemo(() => guidePlan
     ? guideReviewOpen ? buildGuideReview(guidePlan.source)
-      : projectBuild(guidePlan, {completedOperationIds: []}, guideOperation?.id)
-    : undefined, [guidePlan, guideOperation, guideReviewOpen]);
-  useEffect(() => {setGuideStep(0); setFindingId(null); setGuideStage('terms'); setGuideTermsAccepted(false); setGuideBridgeMethods(new Map()); setBridgeTaskFocus(null); setEarlyWires([]);}, [project]);
+      : projectBuild(guidePlan, guideSession, guideOperation?.id)
+    : undefined, [guidePlan, guideOperation, guideReviewOpen, guideSession]);
+  useEffect(() => {setGuideStep(0); setFindingId(null); setGuideStage('terms'); setGuideTermsAccepted(false); setGuideBridgeMethods(new Map()); setBridgeTaskFocus(null); setEarlyWires([]); setGuideSession({completedOperationIds:[]}); setPlayback({operationId:'',time:0,playing:false});}, [project]);
   const kicad = project.kicad;
   const modelRecords=useModelAssets(state=>state.records);
   const guideFindings = useMemo(() => {
@@ -2917,6 +2945,7 @@ export function App() {
               style={{visibility:show3D?'visible':'hidden',
                 pointerEvents:show3D?'auto':'none'}}>
               <Workspace3D build={buildPreview} buildFinding={guideFinding}
+                componentDemoTime={guideStage==='assembly' && demoReady ? demoTime : undefined}
                 referenceReplay={referenceReplay} referenceMark={guideOpen && guideStage!=='terms'
                   ? guideStage==='reference'?'animate':'fixed' : undefined} darkMode={isDarkTheme} visibility={assemblyView.visibility}
                 displayStyle={assemblyView.style} projection={assemblyView.projection}
@@ -3045,7 +3074,12 @@ export function App() {
               guideFindings.length ? `${guideFindings.length} access findings` : 'No assembly concerns found'}</span>
             <button type="button" disabled={findingIndex+1>=guideFindings.length} aria-label="Next finding"
               onClick={()=>inspectFinding(guideFindings[findingIndex+1])}>→</button>
-            <button type="button" onClick={()=>{setFindingId(null);advanceGuide();}}>Preview assembly steps</button>
+            <button type="button" onClick={()=>{
+              setFindingId(null);
+              setCameraViewSide('component');
+              setCameraCommand(previous=>({preset:'isometric',revision:previous.revision+1}));
+              advanceGuide();
+            }}>Preview assembly steps</button>
           </div>}
           {guideOpen && guideStage==='assembly' && guidePlan && <div role="group" aria-label="Build Guide substeps"
             className="document-camera-controls">
@@ -3054,6 +3088,21 @@ export function App() {
             <button type="button" onClick={()=>setGuideStage('access')}>Back to access review</button>
             <span>{guideOperation ? `${guideStep+1} / ${guidePlan.operations.length} · ${guideOperation.kind.replaceAll('-', ' ')}`
               : 'No available assembly substeps'}</span>
+            {demoOperation && !demoReady && <span>Complete the earlier steps to preview this operation.</span>}
+            {demoReady && guideOperation && <div role="group" aria-label="Component demonstration">
+              <button type="button" onClick={()=>setPlayback({
+                operationId, time:demoTime>=1?0:demoTime,
+                playing:!(playback.operationId===operationId && playback.playing),
+              })}>{playback.operationId===operationId && playback.playing?'Pause':'Play'}</button>
+              <input type="range" aria-label="Animation position" min={0} max={1} step={0.01} value={demoTime}
+                onChange={event=>setPlayback({operationId,time:Number(event.target.value),playing:false})}/>
+              <button type="button" onClick={()=>setPlayback({operationId,time:0,playing:true})}>Replay</button>
+              <button type="button"
+                disabled={completeBuildOperation(guidePlan,guideSession,guideOperation.id)===guideSession}
+                onClick={()=>setGuideSession(previous=>completeBuildOperation(guidePlan,previous,guideOperation.id))}>
+                {guideSession.completedOperationIds.includes(guideOperation.id)?'Completed':'Mark step complete'}
+              </button>
+            </div>}
             {showBridgeChoice && guideBridgeId && guideOperation && <CadSelect ariaLabel="Method for this bridge"
               value={guideBridgeMethods.get(guideBridgeId) ?? ''}
               options={[{value:'',label:'Choose bridge method'},{value:'solder-only',label:'Solder only'},
@@ -3073,10 +3122,14 @@ export function App() {
             <ResizeGrip direction="right" onResize={setInspectorWidth} />
             <div className="inspector-column" style={inspectorStyle}>
               {guideOpen ? <section aria-label="Build Guide details">
+                {guideStage==='assembly' && componentPart && <>
+                  <h2>{componentTask?.label}</h2>
+                  <p>{componentPart.board?.name} · {componentPart.placement.side==='top'?'Component side':'Solder side'} · Hole {componentPart.placement.anchorHole.column+1}, {componentPart.placement.anchorHole.row+1}</p>
+                </>}
                 {guideStage==='access' && <><h2>Assembly access</h2>
                   <p>{guideFinding?.message ?? (guideFindings.length ? 'Use the arrows under the viewport to inspect assembly concerns.' : 'No assembly concerns were found in the available design geometry.')}</p>
                   {guideFinding && <button type="button" onClick={()=>inspectFinding(guideFinding)}>Focus finding</button>}
-                  {earlyWireChoice && <button type="button" onClick={toggleEarlyWire}>
+                  {earlyWireChoice && <button type="button" disabled={guideSession.completedOperationIds.length>0} onClick={toggleEarlyWire}>
                     {earlyWireConfirmed?'Restore normal build order':'Install this wire before the component'}
                   </button>}
                 </>}

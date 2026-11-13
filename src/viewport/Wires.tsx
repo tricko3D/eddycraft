@@ -211,8 +211,8 @@ export function WireSegment({
  * references are merged, so the start can also be an exit without stacking
  * artificial solder geometry.
  */
-function SolderedTerminations({occupied,displayStyle,bottomOnly=false}:{
-  occupied:ReturnType<typeof solderedBoardSites>;displayStyle:AssemblyDisplayStyle;bottomOnly?:boolean;
+function SolderedTerminations({occupied,displayStyle,bottomOnly=false,amount=1}:{
+  occupied:ReturnType<typeof solderedBoardSites>;displayStyle:AssemblyDisplayStyle;bottomOnly?:boolean;amount?:number;
 }) {
 
   return (
@@ -224,16 +224,16 @@ function SolderedTerminations({occupied,displayStyle,bottomOnly=false}:{
         const barrelRadius=def.holeRadiusMm*0.96;
         return (
           <group key={`${board.id}:${hole.column}:${hole.row}`} position={[x,0,z]}>
-            <mesh position={[0, -def.thicknessMm / 2, 0]}>
+            <mesh position={[0, -def.thicknessMm / 2, 0]} scale={[amount,1,amount]}>
               <cylinderGeometry args={[barrelRadius, barrelRadius, def.thicknessMm + 0.20, 24]} />
               <WireSurfaceMaterial displayStyle={displayStyle} color="#C9CDD4" metal/>
             </mesh>
-            {!bottomOnly&&<mesh position={[0, 0.09, 0]} scale={[solderRadius, 0.145, solderRadius]}>
+            {!bottomOnly&&<mesh position={[0, 0.09, 0]} scale={[solderRadius*amount, 0.145*amount, solderRadius*amount]}>
               <sphereGeometry args={[1, 24, 12]} />
               <WireSurfaceMaterial displayStyle={displayStyle} color="#CBCFD6" metal/>
             </mesh>}
             <mesh position={[0, -def.thicknessMm - 0.09, 0]}
-              scale={[solderRadius, 0.145, solderRadius]}>
+              scale={[solderRadius*amount, 0.145*amount, solderRadius*amount]}>
               <sphereGeometry args={[1, 24, 12]} />
               <WireSurfaceMaterial displayStyle={displayStyle} color="#CBCFD6" metal/>
             </mesh>
@@ -383,10 +383,10 @@ export function BuildGuideWires({project, build, displayStyle}:{
   </group>;
 }
 
-export function BuildGuideSolder({sites,displayStyle}:{
-  sites:ReturnType<typeof solderedBoardSites>; displayStyle:AssemblyDisplayStyle;
+export function BuildGuideSolder({sites,displayStyle,amount}:{
+  sites:ReturnType<typeof solderedBoardSites>; displayStyle:AssemblyDisplayStyle; amount?:number;
 }) {
-  return <SolderedTerminations occupied={sites} displayStyle={displayStyle} bottomOnly/>;
+  return <SolderedTerminations occupied={sites} displayStyle={displayStyle} amount={amount} bottomOnly/>;
 }
 
 function WireMesh({ wire, originalWire, selected, editing, project, displayStyle, netId, traced,showSolder,previewVertexIndices,mismatch }: {
