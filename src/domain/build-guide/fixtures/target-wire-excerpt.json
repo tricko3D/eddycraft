@@ -1,0 +1,226 @@
+{
+  "schemaVersion": 2,
+  "id": "597506bb-dfd3-4c1f-a634-edcc1ed13b00",
+  "name": "Botty_Fisher_Perfboard_V1",
+  "board": {
+    "id": "perfboard-10x15",
+    "label": "Perfboard 10 × 15 cm",
+    "columns": 35,
+    "rows": 55,
+    "pitchMm": 2.54,
+    "thicknessMm": 1.6,
+    "holeRadiusMm": 0.5,
+    "padOuterRadiusMm": 0.95,
+    "outlineWidthMm": 100,
+    "outlineDepthMm": 150,
+    "edgeTabs": false
+  },
+  "boardInstances": [
+    {
+      "id": "board-primary",
+      "name": "Board 1",
+      "definition": {
+        "id": "perfboard-10x15",
+        "label": "Perfboard 10 × 15 cm",
+        "columns": 35,
+        "rows": 55,
+        "pitchMm": 2.54,
+        "thicknessMm": 1.6,
+        "holeRadiusMm": 0.5,
+        "padOuterRadiusMm": 0.95,
+        "outlineWidthMm": 100,
+        "outlineDepthMm": 150,
+        "edgeTabs": false
+      },
+      "positionMm": [
+        0,
+        0
+      ],
+      "rotationQuarterTurns": 0
+    }
+  ],
+  "wires": [
+    {
+      "construction": "bareWire",
+      "diameterMm": 0.54,
+      "end": {
+        "anchor": {
+          "boardId": "board-primary",
+          "face": "bottom",
+          "hole": {
+            "column": 1,
+            "row": 6
+          }
+        },
+        "kind": "connected"
+      },
+      "id": "f3a202f1-f03e-4b88-83c1-48fc607ac17b",
+      "points": [
+        [
+          -40.64,
+          -1.6600000000000001,
+          -55.88
+        ],
+        [
+          -40.64,
+          -1.6600000000000001,
+          -53.34
+        ]
+      ],
+      "solderBridgeStart": {
+        "boardId": "board-primary",
+        "face": "bottom",
+        "hole": {
+          "column": 1,
+          "row": 5
+        }
+      },
+      "start": {
+        "boardId": "board-primary",
+        "face": "bottom",
+        "hole": {
+          "column": 1,
+          "row": 5
+        }
+      }
+    },
+    {
+      "construction": "insulated",
+      "diameterMm": 0.54,
+      "end": {
+        "anchor": {
+          "boardId": "board-primary",
+          "face": "bottom",
+          "hole": {
+            "column": 26,
+            "row": 32
+          }
+        },
+        "kind": "connected"
+      },
+      "id": "9d6a1155-b4a8-423f-a841-bc7f8901e90a",
+      "points": [
+        [
+          -40.64,
+          -1.6600000000000001,
+          -53.34
+        ],
+        [
+          -40.64,
+          -2.0500000000000003,
+          -53.34
+        ],
+        [
+          -41.486666666666665,
+          -2.0500000000000003,
+          -53.34
+        ],
+        [
+          -41.486666666666665,
+          -2.0500000000000003,
+          -36.406666666666666
+        ],
+        [
+          -22.86,
+          -2.0500000000000003,
+          -36.406666666666666
+        ],
+        [
+          -22.86,
+          -2.0500000000000003,
+          11.853333333333333
+        ],
+        [
+          22.86,
+          -2.0500000000000003,
+          11.853333333333333
+        ],
+        [
+          22.86,
+          -2.0500000000000003,
+          12.7
+        ],
+        [
+          22.86,
+          -1.6600000000000001,
+          12.7
+        ]
+      ],
+      "start": {
+        "boardId": "board-primary",
+        "face": "bottom",
+        "hole": {
+          "column": 1,
+          "row": 6
+        }
+      }
+    },
+    {
+      "construction": "insulated",
+      "diameterMm": 0.54,
+      "end": {
+        "anchor": {
+          "boardId": "board-primary",
+          "face": "bottom",
+          "hole": {
+            "column": 28,
+            "row": 8
+          }
+        },
+        "kind": "connected"
+      },
+      "id": "06fdf70d-a37e-4f3a-b0ae-ce168efb8ed2",
+      "points": [
+        [
+          38.1,
+          -1.6600000000000001,
+          -50.8
+        ],
+        [
+          38.1,
+          -2.0500000000000003,
+          -50.8
+        ],
+        [
+          36.406666666666666,
+          -2.0500000000000003,
+          -50.8
+        ],
+        [
+          36.406666666666666,
+          -2.0500000000000003,
+          -47.413333333333334
+        ],
+        [
+          34.71333333333334,
+          -2.0500000000000003,
+          -47.413333333333334
+        ],
+        [
+          34.71333333333334,
+          -2.0500000000000003,
+          -48.26
+        ],
+        [
+          27.94,
+          -2.0500000000000003,
+          -48.26
+        ],
+        [
+          27.94,
+          -1.6600000000000001,
+          -48.26
+        ]
+      ],
+      "start": {
+        "boardId": "board-primary",
+        "face": "bottom",
+        "hole": {
+          "column": 32,
+          "row": 7
+        }
+      }
+    }
+  ],
+  "placements": []
+}
