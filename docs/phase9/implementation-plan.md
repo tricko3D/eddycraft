@@ -577,4 +577,4 @@ The U1 native screenshot showed pin 19 selected over the nearer pin on the same 
 
 ### M5 native feedback: use the nearer edge on both axes
 
-The screenshot confirmed that U1 pin 20 was selected, but the horizontal arrow still ran to the far dot-side edge. Placement now dimensions both axes to the nearby board edges. The existing board dot provides the separate orientation reference. Black strokes and solder-hole dimensions retain their existing behavior. The routed target regression checks pin 20 and both distances (24.6 mm and 29.28 mm). Docker verification is pending.
+The screenshot confirmed that U1 pin 20 was selected, but the horizontal arrow still ran to the far dot-side edge. Placement now dimensions both axes to the nearby board edges. The existing board dot provides the separate orientation reference. Black strokes and solder-hole dimensions retain their existing behavior. The routed target regression checks pin 20 and both distances (24.6 mm and 29.28 mm). The configured Docker workflow passed on `a01653fdc3e92b4aa06ba304739e3c620e8dccf2` (run 43451407522). Native verification remains open.
