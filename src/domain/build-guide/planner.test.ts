@@ -2,6 +2,7 @@ import {describe, expect, it} from 'vitest';
 import {isProjectDocument, type PhysicalFootprint} from '../document';
 import type {PhysicalWire} from '../../wiring/model/wire';
 import target from './fixtures/target-wire-excerpt.json';
+import fullTarget from './fixtures/target-assembly.json';
 import {planBuild} from './planner';
 import {projectBuild} from './projection';
 import {completeBuildOperation, type BuildSession} from './session';
@@ -24,10 +25,9 @@ function fixture() {
 describe('build plan and physical completion', () => {
   it('twists after each member is prepared, installs the bundle, then solders', () => {
     const {project, first, second, unrelated, jointKey} = fixture();
-    const choices = {twistJointKeys: [jointKey]};
-    const plan = planBuild(project, choices);
+    const plan = planBuild(project);
     expect(plan.blocked).toEqual([]);
-    expect(planBuild(project, choices).operations).toEqual(plan.operations);
+    expect(planBuild(project).operations).toEqual(plan.operations);
     expect(plan.tasks.filter(task => task.kind === 'wire')).toHaveLength(3);
     const twist = plan.operations.find(step => step.kind === 'twist')!;
     const install = plan.operations.find(step => step.kind === 'install-wires' && step.wireIds?.includes(first.id))!;
@@ -79,8 +79,8 @@ describe('build plan and physical completion', () => {
         footprint: footprint.id, libraryId: footprint.id, sheetPath: '/', pins: {}}]};
     project.placements = [{componentId, anchorHole: first.start.hole,
       rotationQuarterTurns: 0, side: 'top'}];
-    const baseline = planBuild(project, {twistJointKeys: []});
-    const plan = planBuild(project, {twistJointKeys: [], earlyWires: [{wireId: first.id, componentId}]});
+    const baseline = planBuild(project);
+    const plan = planBuild(project, {earlyWires: [{wireId: first.id, componentId}]});
     expect(plan.blocked).toEqual([]);
     const installs = (steps: typeof plan.operations) => steps.flatMap(step =>
       step.kind === 'install-component' && step.componentId ? [step.componentId] :
@@ -103,16 +103,53 @@ describe('build plan and physical completion', () => {
     expect(projectBuild(plan, session).completedSolderJointIds.has(jointKey)).toBe(true);
   });
 
-  it('defers solder at both pads until the selected thin bridge is installed', () => {
-    const {project, bridge, first, jointKey} = fixture();
-    project.wires = [bridge, first];
-    const pending = planBuild(project, {twistJointKeys: []});
-    expect(pending.blocked).toHaveLength(1);
-    expect(pending.operations.some(step => step.kind === 'solder' && step.jointKey === jointKey)).toBe(false);
-    const plan = planBuild(project, {twistJointKeys: [], bridgeMethods: new Map([[bridge.id, 'thin-wire']])});
+  it('completes the full routed target using the thin-wire bridge option', () => {
+    const project: unknown = fullTarget;
+    if (!isProjectDocument(project)) throw new Error('Invalid routed target assembly fixture');
+    const bridgeMethods = new Map(project.wires.filter(wire => wire.solderBridgeStart)
+      .map(wire => [wire.id, 'thin-wire'] as const));
+    const plan = planBuild(project, {bridgeMethods});
     expect(plan.blocked).toEqual([]);
-    const solder = plan.operations.find(step => step.kind === 'solder' && step.jointKey === jointKey)!;
-    const installs = plan.operations.filter(step => step.kind === 'install-wires');
-    for (const install of installs) expect(solder.prerequisites).toContain(install.id);
+    let session: BuildSession = {completedOperationIds: []};
+    for (const step of plan.operations) session = completeBuildOperation(plan, session, step.id);
+    expect(session.completedOperationIds).toHaveLength(plan.operations.length);
+    const scene = projectBuild(plan, session);
+    expect(scene.installedWireIds).toEqual(new Set(project.wires.map(wire => wire.id)));
+    expect(scene.installedComponentIds).toEqual(new Set(project.placements!.map(part => part.componentId)));
+    expect(scene.completedBridges.size).toBe(bridgeMethods.size);
+    expect(scene.completedSolderJointIds.size).toBe(plan.source.contactsByHole.size);
   });
+
+  it.each(['thin-wire', 'solder-only'] as const)(
+    'solders both pads before making a %s bridge', method => {
+      const {project, bridge, first, jointKey} = fixture();
+      project.wires = [bridge, first];
+      expect(planBuild(project).blocked).toHaveLength(1);
+      const plan = planBuild(project, {bridgeMethods: new Map([[bridge.id, method]])});
+      expect(plan.blocked).toEqual([]);
+      expect(plan.operations.some(step => step.kind === 'twist')).toBe(false);
+      const make = plan.operations.find(step => step.kind === 'make-bridge')!;
+      const solders = plan.operations.filter(step => step.kind === 'solder' && make.prerequisites.includes(step.id));
+      expect(solders).toHaveLength(2);
+      const sharedPad = solders.find(step => step.jointKey === jointKey)!;
+      const routed = plan.operations.find(step => step.kind === 'install-wires' && step.wireIds?.includes(first.id))!;
+      expect(sharedPad.prerequisites).toContain(routed.id);
+      expect(plan.operations.filter(step => step.kind === 'cut' && step.wireIds?.includes(bridge.id)))
+        .toHaveLength(method === 'thin-wire' ? 1 : 0);
+
+      let session: BuildSession = {completedOperationIds: []};
+      for (const step of plan.operations) {
+        if (step === make) {
+          const scene = projectBuild(plan, session, make.id);
+          expect(scene.completedSolderJointIds.has(jointKey)).toBe(true);
+          expect(scene.completedBridges.has(bridge.id)).toBe(false);
+          expect(scene.installedWireIds.has(bridge.id)).toBe(false);
+        }
+        session = completeBuildOperation(plan, session, step.id);
+      }
+      const scene = projectBuild(plan, session);
+      expect(scene.completedBridges.get(bridge.id)).toBe(method);
+      expect(scene.installedWireIds.has(bridge.id)).toBe(method === 'thin-wire');
+    },
+  );
 });

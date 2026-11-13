@@ -79,7 +79,7 @@
 - Do not move all wires before components unnecessarily.
 - Respect physical access for inserting and soldering wires.
 - Handle solder bridges and wiring levels in the correct sequence. The initial guide supports bottom-side wiring and underside wire soldering. Surface other wire faces as outside the current guide scope.
-- Let the builder choose whether to make an adjacent-pad bridge with solder alone or a short piece of thin stripped wire.
+- Let the builder choose whether to make an adjacent-pad bridge with solder alone or a short piece of thin stripped wire. Apply solder to both pads before making the bridge.
 - Distinguish preparing, inserting, twisting and soldering.
 
 ## 6. Component placement instructions
@@ -189,7 +189,7 @@
 - Detect wires sharing the same solder hole.
 - Preserve their physical installation dependencies.
 - Prepare each wire separately.
-- Identify which ends must be twisted together.
+- Use the CAD view’s shared-end detection to identify which underside ends to twist together.
 - Distinguish marked and unmarked ends.
 - Twist the prepared shared ends together before inserting the bundle into the hole.
 - Animate the exposed ends being twisted together.

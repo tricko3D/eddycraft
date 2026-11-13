@@ -6,6 +6,7 @@ export function projectBuild(plan: BuildPlan, session: BuildSession, previewOper
   const completed = new Set<string>();
   const installedComponentIds = new Set<string>();
   const installedWireIds = new Set<string>();
+  const completedBridges = new Map<string, 'thin-wire' | 'solder-only'>();
   const completedTwistJointIds = new Set<string>();
   const completedSolderJointIds = new Set<string>();
 
@@ -14,10 +15,15 @@ export function projectBuild(plan: BuildPlan, session: BuildSession, previewOper
     completed.add(step.id);
     if (step.kind === 'install-component') installedComponentIds.add(step.componentId!);
     if (step.kind === 'install-wires') for (const id of step.wireIds!) installedWireIds.add(id);
+    if (step.kind === 'make-bridge') {
+      const [id] = step.wireIds!;
+      completedBridges.set(id, step.bridgeMethod!);
+      if (step.bridgeMethod === 'thin-wire') installedWireIds.add(id);
+    }
     if (step.kind === 'twist') completedTwistJointIds.add(step.jointKey!);
     if (step.kind === 'solder') completedSolderJointIds.add(step.jointKey!);
   }
 
-  return {installedComponentIds, installedWireIds, completedTwistJointIds, completedSolderJointIds,
+  return {installedComponentIds, installedWireIds, completedBridges, completedTwistJointIds, completedSolderJointIds,
     preview: plan.operations.find(step => step.id === previewOperationId)};
 }

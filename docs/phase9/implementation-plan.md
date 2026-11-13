@@ -130,7 +130,7 @@ The render adapter uses existing native component, board, wire, solder and twist
 
 ### Default ordering and exceptions
 
-The initial guide supports bottom-side wiring and underside wire soldering. Surface other wire faces as outside the current guide scope. Top-mounted component pins in the target project solder from the underside. Preserve original face information for future support. Let the builder choose solder alone or a short piece of thin stripped wire for each adjacent-pad bridge without changing the design.
+The initial guide supports bottom-side wiring and underside wire soldering. Surface other wire faces as outside the current guide scope. Top-mounted component pins in the target project solder from the underside. Preserve original face information for future support. Let the builder choose solder alone or a short piece of thin stripped wire for each adjacent-pad bridge without changing the design. Complete the pad joints before adding either bridge. Other contacts at the pads must be installed before those joints are soldered.
 
 Components are normally scheduled before wires. An early wire is moved **only** when a confirmed physical access dependency requires installing it before a named obstructing component. A conservative bounding-box overlap is a **finding for review**, not an automatic, certain obstruction.
 
@@ -140,7 +140,7 @@ Dependencies form a directed acyclic graph, not a flat list constructed and reor
 
 Solder eligibility requires **all relevant component pins and wire ends to be inserted**, plus required twists performed. Where a later wire must enter the hole, soldering is deferred to the latest prerequisite owner's substeps. A flip can be shared within a task, but a hole is soldered once per physical joint.
 
-For a shared end bundle, prepare member wires individually; schedule twisting when all required ends are available and before the physical step that fixes the bundle into its final shared-hole placement, then solder only when all contacts are present. If the physical geometry requires another order, surface it as a documented access decision, not an invented automatic rearrangement.
+Use the editor’s shared-wire-end detection for underside twist sites. For a shared end bundle, prepare member wires individually; schedule twisting when all required ends are available and before the physical step that fixes the bundle into its final shared-hole placement, then solder only when all contacts are present. If the physical geometry requires another order, surface it as a documented access decision, not an invented automatic rearrangement.
 
 ### Hierarchy and navigation example
 
@@ -444,7 +444,7 @@ A milestone should have focused commits containing its source changes and tests.
 - [x] Existing dev systems inspected for the architecture described above.
 - [x] Implementation boundaries, dependencies, milestones and verification gates defined.
 - [x] M1 source contract and pure tests. CAD copper fallback and underside source scope passed the Docker gate.
-- [ ] M2 task graph, ledger and scene projection. The initial dependency and ledger increment passed Docker verification. Component access ordering and projection tests passed Docker verification. Bridge sequencing and twist-site selection remain open.
+- [ ] M2 task graph, ledger and scene projection. The initial dependency and ledger increment passed Docker verification. Component access ordering and projection tests passed Docker verification. CAD-derived twists and pad-first bridge operations implemented, pending verification.
 - [ ] M3 reusable read-only rendering.
 - [ ] M4 wizard and access review.
 - [ ] M5 component physical installation vertical slice.
@@ -486,4 +486,4 @@ M1 passed the Docker gate. The owner confirmed twist-first. M2 is in progress.
 - Requirements 4–5, 12–14, 18–19. Confirmed shared ends depend on all member preparations. A twisted bundle installs together, and each affected hole waits for all its contacts before soldering. Explicit completion drives the pure scene projection. The planner keeps one task per source component or wire.
 - Files: `src/domain/build-guide/planner.ts`, `session.ts`, `projection.ts` and `planner.test.ts`. Targeted tests combine the saved routed fixture with a synthetic shared end. The first increment includes an explicit thin-wire bridge choice and underside-only wire operations.
 - Verification: `npm run verify:local` passed on `protobo-p9-docker` for `207290b74632aedcad794205970ee5ead0fa5b1f` (run 43406608030, 526 Vitest tests). This follow-up adds a component access and partial projection regression; its first Docker run (43407036599) passed Vitest and Rust but found a TypeScript error in the test helper. The corrected helper passed full Docker verification on `0ebcb433eb33b4e6c59b964eb98b30ff24c4f56c` (run 43407368186, all seven checks and 527 Vitest tests). Native visual checks begin with the renderer milestones.
-- Next: settle how twist sites are selected and how solder-only bridges are sequenced. Add end-to-end component/access and full target reconstruction coverage before closing M2.
+- Follow-up: reuse the CAD shared-end detector, then twist before bundle insertion. For both bridge methods, finish both pad joints before completing the bridge. The pure projection records a solder-only bridge separately from installed wire geometry. The full target test retains 120 routed wire records, 11 placements, and the original board and pin geometry. It excludes schematic artwork and model assets and replaces machine-specific import paths. The Docker result for this follow-up is pending.

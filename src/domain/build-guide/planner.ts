@@ -1,9 +1,12 @@
 import type {ProjectDocument} from '../document';
+import {sharedWireEnds} from '../../wiring/engine/shared-wire-ends';
 import {buildJointKey, deriveBuildSource} from './source';
 
 export type BuildOperationKind =
   | 'align' | 'install-component' | 'cut' | 'strip' | 'mark' | 'bend'
-  | 'twist' | 'install-wires' | 'flip-to-solder' | 'solder';
+  | 'twist' | 'install-wires' | 'flip-to-solder' | 'solder' | 'make-bridge';
+
+type BridgeMethod = 'thin-wire' | 'solder-only';
 
 export interface BuildOperation {
   id: string;
@@ -14,6 +17,7 @@ export interface BuildOperation {
   wireIds?: readonly string[];
   jointKey?: string;
   bendVertex?: number;
+  bridgeMethod?: BridgeMethod;
 }
 
 export interface BuildTask {
@@ -31,13 +35,11 @@ export interface BuildPlan {
 }
 
 export interface BuildPlanChoices {
-  /** Confirmed bottom-face joint keys whose routed ends are to be twisted. */
-  twistJointKeys: readonly string[];
-  bridgeMethods?: ReadonlyMap<string, 'thin-wire' | 'solder-only'>;
+  bridgeMethods?: ReadonlyMap<string, BridgeMethod>;
   earlyWires?: readonly {wireId: string; componentId: string}[];
 }
 
-export function planBuild(project: ProjectDocument, choices: BuildPlanChoices): BuildPlan {
+export function planBuild(project: ProjectDocument, choices: BuildPlanChoices = {}): BuildPlan {
   const source = deriveBuildSource(project);
   const tasks = new Map<string, BuildTask & {operationIds: string[]}>();
   const operations: BuildOperation[] = [];
@@ -48,6 +50,7 @@ export function planBuild(project: ProjectDocument, choices: BuildPlanChoices): 
   const wireInstall = new Map<string, BuildOperation>();
   const jointTwists = new Map<string, BuildOperation>();
   const wireSource = new Map(source.wires.map(entry => [entry.wire.id, entry]));
+  const bridges = new Map<string, {taskId: string; method: BridgeMethod; jointKeys: readonly string[]; cut?: BuildOperation}>();
   const bundleByWire = new Map<string, Set<string>>();
 
   function add(taskId: string, kind: BuildOperationKind,
@@ -56,7 +59,8 @@ export function planBuild(project: ProjectDocument, choices: BuildPlanChoices): 
   ) {
     const operation: BuildOperation = {
       id: JSON.stringify([taskId, kind, details.jointKey ?? details.bendVertex ?? null,
-        kind === 'install-wires' || kind === 'twist' ? details.wireIds : null]),
+        kind === 'install-wires' || kind === 'twist' ? details.wireIds : null,
+        ...(details.bridgeMethod ? [details.bridgeMethod] : [])]),
       taskId, kind, ...details,
       prerequisites: [...new Set(after.map(step => step.id))],
     };
@@ -82,9 +86,9 @@ export function planBuild(project: ProjectDocument, choices: BuildPlanChoices): 
     tasks.set(key, {id: key, kind: 'wire', label, operationIds: []});
     const bridgeMethod = choices.bridgeMethods?.get(wire.id);
     const standaloneBridge = bridgeStart?.located && end?.located &&
-      bridgeStart.faceKey === start.faceKey && wire.points.length === 2;
+      bridgeStart.faceKey === start.faceKey && end.faceKey !== start.faceKey && wire.points.length === 2;
     const reason = !supportsBottomWiring ? 'This guide supports underside wiring.' :
-      bridgeStart && (!standaloneBridge || bridgeMethod !== 'thin-wire')
+      bridgeStart && (!standaloneBridge || !bridgeMethod)
         ? 'The adjacent-pad bridge method needs a supported build operation.' :
       !start.located || !end?.located ? 'A drilled-hole wire endpoint is missing or stale.' :
       preparation.hasDegenerateSegments || preparation.hasUndefinedBendPlane ||
@@ -98,6 +102,11 @@ export function planBuild(project: ProjectDocument, choices: BuildPlanChoices): 
       continue;
     }
     const wireIds = [wire.id];
+    if (standaloneBridge && bridgeMethod) {
+      bridges.set(wire.id, {taskId: key, method: bridgeMethod, jointKeys: [start.faceKey, end.faceKey],
+        cut: bridgeMethod === 'thin-wire' ? add(key, 'cut', {wireIds}) : undefined});
+      continue;
+    }
     let step = add(key, 'cut', {wireIds});
     if (preparation.stripSpans.length) step = add(key, 'strip', {wireIds}, [step]);
     if (preparation.referenceSleeve) step = add(key, 'mark', {wireIds}, [step]);
@@ -108,18 +117,13 @@ export function planBuild(project: ProjectDocument, choices: BuildPlanChoices): 
     bundleByWire.set(wire.id, new Set(wireIds));
   }
 
-  const selectedTwists = new Set(choices.twistJointKeys);
-  for (const contacts of source.contactsByHole.values()) {
-    const {boardId, hole} = contacts[0];
-    const jointKey = buildJointKey(boardId, hole, 'bottom');
-    if (!selectedTwists.delete(jointKey)) continue;
-    const wireIds = [...new Set(contacts.flatMap(contact =>
-      contact.kind === 'wire' && contact.face === 'bottom' && contact.contact !== 'bridge' &&
-        !wireSource.get(contact.wireId)?.bridgeStart
-        ? [contact.wireId] : []))];
+  for (const {anchor, ids} of sharedWireEnds(project.wires)) {
+    if (anchor.face !== 'bottom') continue;
+    const jointKey = buildJointKey(anchor.boardId, anchor.hole, anchor.face);
+    const wireIds = [...ids];
     const prerequisites = wireIds.map(id => prepared.get(id));
-    if (wireIds.length < 2 || prerequisites.some(step => !step)) {
-      blocked.push({sourceKey: jointKey, reason: 'A selected twist needs at least two preparable wire ends.'});
+    if (prerequisites.some(step => !step)) {
+      blocked.push({sourceKey: jointKey, reason: 'A CAD twist has a wire end that needs review.'});
       for (const id of wireIds) prepared.delete(id);
       continue;
     }
@@ -128,10 +132,6 @@ export function planBuild(project: ProjectDocument, choices: BuildPlanChoices): 
     const bundle = new Set(wireIds.flatMap(id => [...bundleByWire.get(id)!]));
     for (const id of bundle) bundleByWire.set(id, bundle);
   }
-  for (const jointKey of selectedTwists) {
-    blocked.push({sourceKey: jointKey, reason: 'A selected twist does not match a saved hole.'});
-  }
-
 
   const earlyWires = (choices.earlyWires ?? []).filter(({wireId, componentId}) => {
     if (prepared.has(wireId) && componentInstall.has(componentId)) return true;
@@ -172,25 +172,43 @@ export function planBuild(project: ProjectDocument, choices: BuildPlanChoices): 
   const componentById = new Map(source.components.map(item => [item.placement.componentId, item]));
   const operationOrder = new Map(orderOperations(operations).map((operation, index) => [operation.id, index]));
   const flips = new Map<string, BuildOperation>();
+  const solderByJoint = new Map<string, BuildOperation>();
   for (const [holeKey, contacts] of source.contactsByHole) {
     if (unsupportedHoles.has(holeKey)) continue;
     const {boardId, hole} = contacts[0];
-    const prerequisites = contacts.map(contact => contact.kind === 'pin'
+    const bridge = contacts.find(contact => contact.kind === 'wire' && bridges.has(contact.wireId));
+    const prerequisites = contacts.filter(contact => contact.kind !== 'wire' || !bridges.has(contact.wireId))
+      .map(contact => contact.kind === 'pin'
       ? componentById.get(contact.componentId)?.placement.side === 'top'
         ? componentInstall.get(contact.componentId) : undefined
       : (contact.kind === 'wire' ? contact.face === 'bottom' : contact.faces.includes('bottom'))
         ? wireInstall.get(contact.wireId) : undefined);
-    if (prerequisites.some(step => !step || !operationOrder.has(step.id))) continue;
+    if (prerequisites.some(step => !step || !operationOrder.has(step.id))) {
+      blocked.push({sourceKey: holeKey, reason: 'A contact at this hole cannot be soldered in the current guide.'});
+      continue;
+    }
     const ready = (prerequisites as BuildOperation[]).sort((a, b) =>
       operationOrder.get(a.id)! - operationOrder.get(b.id)!);
-    const owner = ready.at(-1)!;
-    let flip = flips.get(owner.taskId);
+    const owner = ready.at(-1);
+    const taskId = owner?.taskId ?? (bridge?.kind === 'wire' ? bridges.get(bridge.wireId)?.taskId : undefined);
+    if (!taskId) continue;
+    let flip = flips.get(taskId);
     if (!flip) {
-      flip = add(owner.taskId, 'flip-to-solder', {}, [owner]);
-      flips.set(owner.taskId, flip);
+      flip = add(taskId, 'flip-to-solder', {}, owner ? [owner] : [...componentInstall.values()]);
+      flips.set(taskId, flip);
     }
     const jointKey = buildJointKey(boardId, hole, 'bottom');
-    add(owner.taskId, 'solder', {jointKey}, [...ready, flip]);
+    solderByJoint.set(jointKey, add(taskId, 'solder', {jointKey}, [...ready, flip]));
+  }
+
+  for (const [wireId, bridge] of bridges) {
+    const pads = bridge.jointKeys.map(key => solderByJoint.get(key));
+    if (pads.some(step => !step)) {
+      blocked.push({sourceKey: bridge.taskId, reason: 'Both pad joints must be ready before bridging.'});
+      continue;
+    }
+    add(bridge.taskId, 'make-bridge', {wireIds: [wireId], bridgeMethod: bridge.method},
+      [...pads as BuildOperation[], ...(bridge.cut ? [bridge.cut] : [])]);
   }
 
   for (const {key, junction, valid, faces} of source.junctions) {
