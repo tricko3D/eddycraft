@@ -654,3 +654,16 @@ The owner approved the native M7 behavior and reported slower orbiting in a popu
 ### M7 joined-board coverage and M8 shared-joint playback
 
 The insertion regression exercises a wire joining rotated board instances and checks both world-space anchors and replay deduplication. The first M8 viewport increment animates the existing shared-end twist shape at the planned hole and gives wire flip and solder substeps playback. The twist plays just below the board, with no change to the checklist. Full Docker verification passed for `fc08531e12b28bdfd75e5a6ebb6743e1ee81493a` (run 43524334467). Native check: open a wire task with a Twist row in target.protobo, play Twist, Place wire bundle, Flip to solder, and Solder. Inspect the shared site and the later joint while scrubbing. Deferred-joint guidance and the complete shared-hole acceptance gate remain open.
+
+### M8 native feedback: animation sequence audit
+
+| Sequence | Source review and outcome |
+| --- | --- |
+| Reference dot and access review | The mark belongs to the board. Review uses camera focus on saved geometry. |
+| Component Align → Install → Flip → Solder | Align ends at the insertion start offset. Component placement starts on top, so the explicit physical flip stays and its final pose matches component solder playback. |
+| Cut → Strip → Mark → Bend → Finished wire | Preparation is isolated from the board. The finished sketch shows the saved route. Next, replay, and checklist confirmation remain separate. |
+| Twist → Place wire → Solder | Twist and placement use the underside camera with the board in its CAD pose. The planner had inserted an extra physical flip between placement and solder. Wire-owned solder now uses the same underside orientation as placement. |
+| Adjacent-pad bridge | The camera already opens on the underside. Standalone bridge tasks no longer generate a redundant flip; pad-first animation and completed solder remain. |
+| Camera and replay | Placement shortcuts reset playback. Manual orbit interrupts automatic framing without stranding queued playback. Completed wire and bridge geometry remains static when revisiting a step. |
+
+Native visual checks remain open for the twist preview's full bundle fidelity, the solder tool and contact timing, and transitions between component-side and underside tasks. This audit covers source and automated checks. Docker verification is pending.

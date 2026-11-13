@@ -193,12 +193,15 @@ export function planBuild(project: ProjectDocument, choices: BuildPlanChoices = 
     const taskId = owner?.taskId ?? (bridge?.kind === 'wire' ? bridges.get(bridge.wireId)?.taskId : undefined);
     if (!taskId) continue;
     let flip = flips.get(taskId);
-    if (!flip) {
-      flip = add(taskId, 'flip-to-solder', {}, owner ? [owner] : [...componentInstall.values()]);
+    // Component placement starts on top. Underside wiring and bridges already
+    // approach the solder face, so their joints need no physical flip.
+    if (!flip && owner?.kind==='install-component') {
+      flip = add(taskId, 'flip-to-solder', {}, [owner]);
       flips.set(taskId, flip);
     }
     const jointKey = buildJointKey(boardId, hole, 'bottom');
-    solderByJoint.set(jointKey, add(taskId, 'solder', {jointKey}, [...ready, flip]));
+    const solderAfter = flip ? [...ready,flip] : ready.length ? ready : [...componentInstall.values()];
+    solderByJoint.set(jointKey, add(taskId, 'solder', {jointKey}, solderAfter));
   }
 
   for (const [wireId, bridge] of bridges) {

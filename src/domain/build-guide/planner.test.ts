@@ -36,6 +36,7 @@ describe('build plan and physical completion', () => {
     expect(twist.prerequisites).toHaveLength(2);
     expect(install.prerequisites).toContain(twist.id);
     expect(solder.prerequisites).toContain(install.id);
+    expect(plan.operations.some(step=>step.kind==='flip-to-solder' && step.taskId===install.taskId)).toBe(false);
     expect(plan.operations.filter(step => step.kind === 'solder' && step.jointKey === jointKey)).toHaveLength(1);
 
     let session: BuildSession = {completedOperationIds: []};
@@ -139,6 +140,7 @@ describe('build plan and physical completion', () => {
     expect(make).toMatchObject({bridgeMethod: 'solder-only'});
     const padSteps = plan.operations.filter(operation => make?.prerequisites.includes(operation.id));
     expect(padSteps.map(operation => operation.kind)).toEqual(['solder', 'solder']);
+    expect(plan.operations.some(step=>step.kind==='flip-to-solder' && step.taskId===make?.taskId)).toBe(false);
   });
 
   it('completes the full routed target using the thin-wire bridge option', () => {

@@ -3,7 +3,7 @@ import {placementExtent} from '../domain/placement-validation';
 import {PlacementDimensions} from './PlacementDimensions';
 import {SharedWireTwists} from './SharedWireTwists';
 import {buildJointKey, type deriveBuildSource} from '../domain/build-guide/source';
-import {componentDemoFrame} from '../domain/build-guide/component-animation';
+import {assemblyDemoBoardAngle, componentDemoFrame} from '../domain/build-guide/component-animation';
 import {INITIAL_CAD_CAMERA} from '../domain/build-guide/reference-mark';
 import type {BuildAccessFinding} from '../domain/build-guide/access';
 import {BuildAccessOverlay} from './BuildAccessOverlay';
@@ -66,7 +66,7 @@ interface Workspace3DProps {
   darkMode: boolean;
   routePreview?: readonly PhysicalWire[];
   build?: BuildProjection;
-  componentDemoTime?: number;
+  assemblyDemoTime?: number;
   wirePreparation?: WirePreparationPreview;
   wireInsertion?: WireInsertionPreview;
   twistPreview?: {wires: readonly PhysicalWire[]; jointKey:string; time:number};
@@ -180,10 +180,15 @@ function CameraController({ command }: { command: CameraCommand }) {
   const handledRevision=useRef<number|null>(null);
   const guideController=useRef<typeof controls>(null);
   const animate=useRef<((delta:number)=>void)|null>(null);
+  const onFramingInterrupted=useRef<(() => void)|undefined>(undefined);
   useFrame((_,delta)=>animate.current?.(delta));
   useEffect(()=>{
     const orbit=controls as unknown as THREE.EventDispatcher<{start: object}> | null;
-    const interrupt=()=>{animate.current=null;};
+    const interrupt=()=>{
+      if (!animate.current) return;
+      animate.current=null;
+      onFramingInterrupted.current?.();
+    };
     orbit?.addEventListener('start',interrupt);
     return ()=>orbit?.removeEventListener('start',interrupt);
   },[controls]);
@@ -229,6 +234,7 @@ function CameraController({ command }: { command: CameraCommand }) {
       const startHeight=ortho ? (ortho.top-ortho.bottom)/ortho.zoom : startOffset.length()*fovFactor;
       const ease=(t:number)=>{const x=THREE.MathUtils.clamp(t,0,1);return x*x*(3-2*x);};
       let elapsed=0;
+      onFramingInterrupted.current=command.onSettled;
       animate.current=(delta)=>{
         elapsed+=Math.min(delta,0.05);
         const reset=quick ? 0 : ease(elapsed/0.32);
@@ -429,7 +435,7 @@ function CameraFaceObserver({onFacingChange}:{
 }
 
 function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, navigationInput, viewSide,
-  onViewportReady, viewportEpoch, onComponentMenu, onProjector,zoomLocked,routePreview,build,componentDemoTime,wirePreparation,wireInsertion,twistPreview,wireSolderTarget,bridgePreview,dimensionPart,buildFinding,referenceMark,referenceReplay,onFacingChange }:
+  onViewportReady, viewportEpoch, onComponentMenu, onProjector,zoomLocked,routePreview,build,assemblyDemoTime,wirePreparation,wireInsertion,twistPreview,wireSolderTarget,bridgePreview,dimensionPart,buildFinding,referenceMark,referenceReplay,onFacingChange }:
   Omit<Workspace3DProps,'onFacingSideChange'> & {
     onViewportReady:()=>void;viewportEpoch:string;zoomLocked:boolean;
     onFacingChange:(side:CameraViewSide)=>void}) {
@@ -438,8 +444,9 @@ function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, 
   const reviewingWireVertices=useEditor(state=>Boolean(state.saveMergeReview));
   const routingDocument=useEditor(state=>state.document);
   const palette=viewportPalette(darkMode);
-  const demo=componentDemoTime===undefined?undefined:build?.preview;
-  const frame=demo?componentDemoFrame(demo.kind,componentDemoTime!):undefined;
+  const demo=assemblyDemoTime===undefined?undefined:build?.preview;
+  const frame=demo?componentDemoFrame(demo.kind,assemblyDemoTime!):undefined;
+  const boardAngle=demo ? assemblyDemoBoardAngle(demo.kind,assemblyDemoTime!,Boolean(dimensionPart)) : 0;
   const dimensionBoard=dimensionPart?.board;
   const jointLead=dimensionPart?.leads.find(({attachment:{hole}})=>
     dimensionBoard && buildJointKey(dimensionBoard.id,hole,'bottom')===demo?.jointKey);
@@ -481,7 +488,7 @@ function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, 
       {!wirePreparation && visibility.grid && <gridHelper args={[250, 100, palette.gridMajor, palette.gridMinor]}
         position={[0,cameraGridY(viewSide),0]} />}
       {wirePreparation ? <BuildGuideWirePreparation preview={wirePreparation} displayStyle={displayStyle}/> :
-      <group rotation={[frame?.boardAngle??0,0,0]}>
+      <group rotation={[boardAngle,0,0]}>
       {visibility.board && <BoardsScene displayStyle={displayStyle} showCopper={visibility.copper} showHoles={visibility.holes} readOnly={Boolean(build)} referenceMark={referenceMark} referenceReplay={referenceReplay}/>}
       {build ? <>
         {(visibility.wires || visibility.solder) && <BuildGuideWires project={routingDocument} build={build}
@@ -491,10 +498,10 @@ function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, 
             unconfirmedIds={build.unconfirmed.solderJointIds}/>}
         {previewSolder.length>0 && <BuildGuideSolder sites={previewSolder} displayStyle={displayStyle}
           amount={frame?.solderAmount}/>}
-        {previewSolder.length>0 && componentDemoTime!==undefined && componentDemoTime<0.94 &&
+        {previewSolder.length>0 && assemblyDemoTime!==undefined && assemblyDemoTime<0.94 &&
           previewSolder.map(({board,hole})=>{
             const [x,,z]=boardHoleWorld(board,hole);
-            const lift=5*Math.min(1,Math.abs(componentDemoTime-0.55)*2);
+            const lift=5*Math.min(1,Math.abs(assemblyDemoTime-0.55)*2);
             return <mesh key={board.id} position={[x+1,-board.definition.thicknessMm-2-lift,z]}
               rotation={[0,0,0.5]} raycast={()=>null}>
               <coneGeometry args={[0.45,3.8,12]}/>
@@ -564,7 +571,7 @@ function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, 
 }
 
 export function Workspace3D({ darkMode, visibility, displayStyle, projection,viewSide,onFacingSideChange,
-  cameraCommand, navigationInput, onComponentMenu, onProjector,routePreview,build,componentDemoTime,wirePreparation,wireInsertion,twistPreview,wireSolderTarget,bridgePreview,dimensionPart,buildFinding,referenceMark,referenceReplay }: Workspace3DProps) {
+  cameraCommand, navigationInput, onComponentMenu, onProjector,routePreview,build,assemblyDemoTime,wirePreparation,wireInsertion,twistPreview,wireSolderTarget,bridgePreview,dimensionPart,buildFinding,referenceMark,referenceReplay }: Workspace3DProps) {
   const preferWires=useEditor(state=>state.tool==='wire');
   const preferredWireId=useEditor(state=>state.tool==='wire'
     ?state.activeWireId??state.selectedWireId:null);
@@ -751,7 +758,7 @@ export function Workspace3D({ darkMode, visibility, displayStyle, projection,vie
           onViewportReady={()=>onViewportReady(viewportEpoch)}
           viewportEpoch={viewportEpoch} zoomLocked={!build&&Boolean(overlap)}
           onComponentMenu={onComponentMenu}
-          onProjector={build?undefined:handleProjector} routePreview={routePreview} build={build} componentDemoTime={componentDemoTime} wirePreparation={wirePreparation} wireInsertion={wireInsertion} twistPreview={twistPreview} wireSolderTarget={wireSolderTarget} bridgePreview={bridgePreview} dimensionPart={dimensionPart} buildFinding={buildFinding} referenceMark={referenceMark} referenceReplay={referenceReplay} />
+          onProjector={build?undefined:handleProjector} routePreview={routePreview} build={build} assemblyDemoTime={assemblyDemoTime} wirePreparation={wirePreparation} wireInsertion={wireInsertion} twistPreview={twistPreview} wireSolderTarget={wireSolderTarget} bridgePreview={bridgePreview} dimensionPart={dimensionPart} buildFinding={buildFinding} referenceMark={referenceMark} referenceReplay={referenceReplay} />
       </Canvas>
       </ViewportErrorBoundary>
       {!build&&overlap&&<OverlapPicker state={overlap} project={project}
