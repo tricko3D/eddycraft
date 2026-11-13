@@ -34,11 +34,12 @@ function DimensionLabel({label, position}: {label:string; position:Vec3}) {
   </sprite>;
 }
 
-export function PlacementDimensions({board,target,bottom,pinLabel,edgePins}: {
+export function PlacementDimensions({board,target,bottom,pinLabel,edgePins,nearestEdges}: {
   board: BoardInstance; target: BoardHole | PlacementOutline; bottom?: boolean; pinLabel?: string;
+  nearestEdges?: boolean;
   edgePins?: Parameters<typeof placementDimensions>[3];
 }) {
-  const layout = placementDimensions(board,target,bottom,edgePins);
+  const layout = placementDimensions(board,target,bottom,edgePins,nearestEdges);
   const label = layout.padNumber ? `Pin ${layout.padNumber}` : pinLabel;
   const stroke = (points: Vec3[]) => <Line points={points.map(tuple)} color={lineInk}
     lineWidth={1.35} depthTest={false} depthWrite={false} renderOrder={23} raycast={()=>null}/>;

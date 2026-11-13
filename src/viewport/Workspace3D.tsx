@@ -15,7 +15,7 @@ import {convertCameraProjection,resizeOrthographicCamera,
   type CameraProjection} from './camera-projection';
 import { BoardsScene } from './BoardsScene';
 import {viewportPalette} from './viewport-theme';
-import { BuildGuideSolder, BuildGuideWires, Wires } from './Wires';
+import { BuildGuideBridge, BuildGuideSolder, BuildGuideWires, Wires, type BridgePreview } from './Wires';
 import {AutoRoutePreview} from './AutoRoutePreview';
 import type {PhysicalWire} from '../wiring/model/wire';
 import { ElectricalOverlay } from './ElectricalOverlay';
@@ -53,6 +53,7 @@ export interface CameraCommand {
   revision: number;
   /** When provided, focus this world-space point without changing orbit orientation. */
   focus?: [number, number, number];
+  focusOffset?: [number, number, number];
 }
 
 export type BoardProjector = (clientX:number,clientY:number)=>BoardProjection|null;
@@ -62,7 +63,7 @@ interface Workspace3DProps {
   routePreview?: readonly PhysicalWire[];
   build?: BuildProjection;
   componentDemoTime?: number;
-  bridgePreview?: {id:string;method:'solder-only'|'thin-wire'};
+  bridgePreview?: BridgePreview;
   dimensionPart?: ReturnType<typeof deriveBuildSource>['components'][number];
   buildFinding?: BuildAccessFinding;
   referenceReplay?: number;
@@ -181,7 +182,8 @@ function CameraController({ command }: { command: CameraCommand }) {
       const offset = camera.position.clone()
         .sub(orbit?.target ?? new THREE.Vector3());
       if (offset.lengthSq() < 1) offset.set(...CAMERA_POSITIONS[command.preset]);
-      offset.setLength(Math.min(offset.length(), 48));
+      if (command.focusOffset) offset.set(...command.focusOffset);
+      else offset.setLength(Math.min(offset.length(), 48));
       camera.position.copy(target).add(offset);
     } else {
       const [x, y, z] = CAMERA_POSITIONS[command.preset];
@@ -405,7 +407,7 @@ function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, 
       <group rotation={[frame?.boardAngle??0,0,0]}>
       {visibility.board && <BoardsScene displayStyle={displayStyle} showCopper={visibility.copper} showHoles={visibility.holes} readOnly={Boolean(build)} referenceMark={referenceMark} referenceReplay={referenceReplay}/>}
       {build ? <>
-        {visibility.wires && <BuildGuideWires project={routingDocument} build={build} bridgePreview={bridgePreview} displayStyle={displayStyle}/>}
+        {visibility.wires && <BuildGuideWires project={routingDocument} build={build} displayStyle={displayStyle}/>}
         {visibility.solder && (visibility.wires || visibility.components) &&
           <BuildGuideSolder sites={solderSites} displayStyle={displayStyle}/>}
         {previewSolder.length>0 && <BuildGuideSolder sites={previewSolder} displayStyle={displayStyle}
@@ -426,6 +428,13 @@ function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, 
           installedIds={build?.installedComponentIds}
           buildPart={demo?.componentId && frame && !build?.installedComponentIds.has(demo.componentId)
             ? {id:demo.componentId,offsetMm:frame.offsetMm} : undefined} onComponentMenu={onComponentMenu}/>}
+      {build && bridgePreview && <>
+        <BuildGuideBridge preview={bridgePreview} displayStyle={displayStyle}
+          showSolder={visibility.solder} showWires={visibility.wires}
+          completedJoints={build.completedSolderJointIds} completed={build.completedBridges.has(bridgePreview.id)}/>
+        {visibility.board && <PlacementDimensions board={bridgePreview.board}
+          target={bridgePreview.holes[0]} bottom nearestEdges pinLabel="First pad"/>}
+      </>}
       {visibility.board && dimensionBoard && dimensionPart && dimensionTarget &&
         (demo?.kind==='align' || demo?.kind==='install-component' || jointLead) &&
         <PlacementDimensions board={dimensionBoard}

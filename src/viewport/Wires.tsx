@@ -1,3 +1,5 @@
+import {bridgeDemoFrame, bridgePadCenters, type BridgeMethod} from '../domain/build-guide/bridge-animation';
+import type {BoardHole, BoardInstance} from '../domain/document';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
 import { useFrame, useThree } from '@react-three/fiber';
@@ -356,23 +358,12 @@ function ContinuousWireBody({wire,primary,selected,selectedSegments,
 
 const NO_SELECTED_SEGMENTS: readonly number[] = [];
 
-export function BuildGuideWires({project, build, displayStyle, bridgePreview}:{
+export function BuildGuideWires({project, build, displayStyle}:{
   project:ProjectDocument; build:BuildProjection; displayStyle:AssemblyDisplayStyle;
-  bridgePreview?: {id:string;method:'solder-only'|'thin-wire'};
 }) {
   const nets=electricalForProject(project).wireNets;
   const {installed,solderBridges}=useMemo(()=>buildGuideWireLayers(project,build),[project,build]);
-  const preview=bridgePreview && !build.completedBridges.has(bridgePreview.id)
-    ? project.wires.find(wire=>wire.id===bridgePreview.id && wire.solderBridgeStart) : undefined;
   return <group>
-    {preview && <>
-      <BuildGuideSolder sites={solderedBoardSites(project,preview).filter(({board,hole})=>
-        !build.completedSolderJointIds.has(buildJointKey(board.id,hole,'bottom')))} displayStyle={displayStyle}/>
-      <WireSegment start={preview.points.at(-2)!} end={preview.points.at(-1)!}
-        radius={preview.diameterMm/2} displayStyle={displayStyle} metal
-        color={bridgePreview?.method==='thin-wire'?COPPER_WIRE_COLOR:'#CBCFD6'}
-        solderBridge={bridgePreview?.method!=='thin-wire'}/>
-    </>}
     {solderBridges.flatMap(wire=>conductorSpans(wire).map(span=>{
       const bridge=span.segmentIndex===wire.points.length-2;
       const net=nets[wire.id];
@@ -391,6 +382,67 @@ export function BuildGuideWires({project, build, displayStyle, bridgePreview}:{
     })}
     <SharedWireTwists wires={installed} displayStyle={displayStyle}
       showSite={anchor=>build.completedTwistJointIds.has(buildJointKey(anchor.boardId,anchor.hole,anchor.face))}/>
+  </group>;
+}
+
+export interface BridgePreview {
+  id:string;
+  board:BoardInstance;
+  holes:readonly [BoardHole,BoardHole];
+  diameterMm:number;
+  method:BridgeMethod;
+  time:number;
+}
+
+export function BuildGuideBridge({preview,displayStyle,showSolder,showWires,
+  completedJoints, completed}:{
+  preview:BridgePreview; displayStyle:AssemblyDisplayStyle; showSolder:boolean; showWires:boolean;
+  completedJoints:ReadonlySet<string>; completed:boolean;
+}) {
+  const {board,holes,diameterMm,method,time}=preview;
+  const centers=bridgePadCenters(board,holes);
+  const frame=bridgeDemoFrame(time,method);
+  const radius=diameterMm/2;
+  const wireY=centers[0][1]-radius-0.02-(1-frame.wire)*4;
+  const solderY=centers[0][1]-0.10;
+  return <group>
+    {centers.map(([x,y,z],index)=><mesh key={index} position={[x,y-0.15,z]}
+      rotation={[Math.PI/2,0,0]} renderOrder={25} raycast={()=>null}>
+      <ringGeometry args={[board.definition.padOuterRadiusMm+0.12,board.definition.padOuterRadiusMm+0.35,32]}/>
+      <meshBasicMaterial color="#ffd265" transparent opacity={frame.highlight} side={THREE.DoubleSide}
+        depthTest={false} depthWrite={false}/>
+    </mesh>)}
+    {showSolder && holes.map((hole,index)=>{
+      const amount=index===0 ? frame.firstPad : frame.secondPad;
+      if (!amount || completedJoints.has(buildJointKey(board.id,hole,'bottom'))) return null;
+      return <BuildGuideSolder key={index} sites={[{board,hole}]} displayStyle={displayStyle} amount={amount}/>;
+    })}
+    {!completed && showWires && method==='thin-wire' && frame.wire>0 &&
+      <ExposedCopperSpan start={[centers[0][0],wireY,centers[0][2]]}
+        end={[centers[1][0],wireY,centers[1][2]]} radius={radius} displayStyle={displayStyle}/>}
+    {!completed && showSolder && frame.join>0 && (method==='thin-wire'
+      ? centers.map(([x,y,z],index)=>{
+        const amount=Math.max(0,Math.min(1,frame.join*2-index));
+        return amount>0 && <mesh key={index} position={[x,y-radius-0.04,z]}
+          scale={[radius*1.65*amount,radius*0.8*amount,radius*1.65*amount]} raycast={()=>null}>
+          <sphereGeometry args={[1,16,12]}/>
+          <WireSurfaceMaterial displayStyle={displayStyle} color="#CBCFD6" metal/>
+        </mesh>;
+      })
+      : <ExposedCopperSpan start={[centers[0][0],solderY,centers[0][2]]}
+        end={[centers[0][0]+(centers[1][0]-centers[0][0])*frame.join,solderY,
+          centers[0][2]+(centers[1][2]-centers[0][2])*frame.join]}
+        radius={radius} color="#CBCFD6" displayStyle={displayStyle}/>)}
+    {showSolder && ((frame.firstPad>0 && frame.firstPad<1) ||
+      (frame.secondPad>0 && frame.secondPad<1) || (frame.join>0 && frame.join<1)) && (() => {
+      const solderingSecond = frame.secondPad>0 && frame.secondPad<1;
+      const travel = frame.join>0 ? method==='thin-wire' ? Number(frame.join>=0.5) : frame.join
+        : Number(solderingSecond);
+      const x=centers[0][0]+(centers[1][0]-centers[0][0])*travel;
+      const z=centers[0][2]+(centers[1][2]-centers[0][2])*travel;
+      return <ExposedCopperSpan start={[x,solderY-radius,z]} end={[x+2,solderY-5,z+2]}
+        radius={0.17} color="#79848c" displayStyle={displayStyle}/>;
+    })()}
   </group>;
 }
 

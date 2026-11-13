@@ -12,6 +12,7 @@ export interface PlacementOutline {
 
 export function placementDimensions(board: BoardInstance, targetGeometry: BoardHole | PlacementOutline, bottom = false,
   edgePins: readonly {hole: BoardHole; padNumber: string}[] = [],
+  nearestEdges = false,
 ) {
   const def = board.definition;
   const [width, depth] = boardPhysicalSize(def);
@@ -48,7 +49,7 @@ export function placementDimensions(board: BoardInstance, targetGeometry: BoardH
   const nearestPerpendicular = byGap.find(axis => axis.axis !== nearest.axis)!;
   // Placement uses the shortest gap on each axis. Solder retains its
   // dot-side reference for locating an individual joint.
-  const reference = outline ? nearestPerpendicular
+  const reference = outline || nearestEdges ? nearestPerpendicular
     : axes.find(axis => axis.axis !== nearest.axis && axis.dotSide)!;
   const selectedEdges = [nearest, reference];
   const pinDistance = (pin: typeof edgePins[number], edge: typeof nearest) => {
