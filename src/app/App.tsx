@@ -8,6 +8,8 @@ import {nextBuildGuideStage, type BuildGuideStage} from '../domain/build-guide/n
 import {findBuildAccess, type BuildAccessFinding} from '../domain/build-guide/access';
 import {buildGuideReview} from '../viewport/build-guide-scene';
 import {moveBuildGuideSubstep} from '../domain/build-guide/navigation';
+import type {Vec3} from '../domain/geometry';
+import {buildJointKey} from '../domain/build-guide/source';
 import {planBuild} from '../domain/build-guide/planner';
 import {projectBuild} from '../domain/build-guide/projection';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -81,7 +83,7 @@ import {
 import { WindowChrome } from './WindowChrome';
 import type { BoardProjector, CameraCommand, ViewPreset } from '../viewport/Workspace3D';
 import {toggleCameraViewSide,type CameraViewSide} from '../viewport/camera-view-side';
-import { isStagedOffBoard } from '../domain/placement-validation';
+import { isStagedOffBoard, placementExtent } from '../domain/placement-validation';
 import {componentPlacementAtBoardXZ} from '../domain/component-board-transfer';
 import {decideEditorCommand,modeFromSession} from '../editor/machine';
 import {contextActions,type ActionContext} from '../editor/context-actions';
@@ -89,7 +91,7 @@ import {canMoveSelection} from '../editor/selection-policy';
 import {selectionTarget} from '../editor/selection';
 import {contextualWCommand} from './contextual-w';
 import {startPointerDrag,type PointerDragSession} from '../input/pointer-controller';
-import {rotateBoardVector} from '../domain/board-assembly';
+import {boardPhysicalSize, rotateBoardVector} from '../domain/board-assembly';
 import {boardHoleWorld, boardToWorldXZ} from '../domain/geometry/board-frames';
 import {
   loadNavigationPreference, resolveNavigationInput, storeNavigationPreference,
@@ -1665,6 +1667,7 @@ export function App() {
     return planBuild(project, {bridgeMethods, earlyWires});
   }, [guideOpen, project, earlyWires]);
   const [guideStep, setGuideStep] = useState(0);
+  const [guideSelection, setGuideSelection] = useState(0);
   const guideOperation = guidePlan?.operations[guideStep];
   const [guideSession, setGuideSession] = useState<BuildSession>({completedOperationIds: []});
   const [playback, setPlayback] = useState({operationId: '', time: 0, playing: false});
@@ -1703,16 +1706,48 @@ export function App() {
     return ()=>cancelAnimationFrame(frame);
   }, [guideOpen, guideStage, operationId, playback.operationId, playback.playing,demoDuration]);
   useEffect(() => {
-    if (!guideOpen || guideStage!=='assembly' || !bridgeBoard || !bridgeStartHole || !bridgeEndHole) return;
-    const [start,end]=bridgePadCenters(bridgeBoard,[bridgeStartHole,bridgeEndHole]);
-    setCameraViewSide('solder');
-    const dimensionEdges=placementDimensions(bridgeBoard,bridgeStartHole,true,[],true).axes.map(({from})=>{
-      const [x,z]=boardToWorldXZ(bridgeBoard,from[0],from[2]);
-      return [x,from[1],z] as [number,number,number];
-    });
-    setCameraCommand(previous=>({preset:'bottom',revision:previous.revision+1,
-      bridgeFrame:[start,end,...dimensionEdges]}));
-  },[guideOpen,guideStage,bridgeBoard,bridgeStartHole,bridgeEndHole]);
+    if (!guideOpen || guideStage!=='assembly' || !guidePlan || !guideOperation) return;
+    const route=guidePlan.source.wires.find(part=>part.key===guideOperation.taskId);
+    const joint=guideOperation.jointKey && [...guidePlan.source.contactsByHole.values()]
+      .map(contacts=>contacts[0]).find(contact=>
+        buildJointKey(contact.boardId,contact.hole,'bottom')===guideOperation.jointKey);
+    const board=bridgeBoard ?? (joint && guidePlan.source.boards.find(item=>item.id===joint.boardId)) ??
+      componentPart?.board ?? guidePlan.source.boards.find(item=>item.id===route?.start.anchor.boardId);
+    if (!board) return;
+
+    // The component solder demo already rotates the board geometry to face up.
+    const componentSolder=Boolean(componentPart && guideOperation.kind==='solder' && demoReady);
+    const solderSide=!componentSolder && (Boolean(route) || guideOperation.kind==='solder' ||
+      componentPart?.placement.side==='bottom');
+    const world=(x:number,y:number,z:number):Vec3=>{
+      const [wx,wz]=boardToWorldXZ(board,x,z);
+      return componentSolder ? [wx,-y,-wz] : [wx,y,wz];
+    };
+    const [width,depth]=boardPhysicalSize(board.definition);
+    const overview=[world(-width/2,0,-depth/2),world(width/2,0,depth/2)];
+    let detail: readonly Vec3[]=overview;
+    if (bridgeStartHole && bridgeEndHole) {
+      const layout=placementDimensions(board,bridgeStartHole,true,[],true);
+      detail=[...bridgePadCenters(board,[bridgeStartHole,bridgeEndHole]),
+        ...layout.axes.map(({from})=>world(...from))];
+    } else if (joint) {
+      const layout=placementDimensions(board,joint.hole,true);
+      detail=layout.axes.flatMap(({from,to})=>[world(...from),world(...to)]);
+    } else if (componentPart?.footprint && guideOperation.kind!=='flip-to-solder') {
+      const outline=placementExtent(board.definition,componentPart.placement,componentPart.footprint);
+      const layout=placementDimensions(board,outline,solderSide,componentPart.leads.map(({attachment,padNumber})=>
+        ({hole:attachment.hole,padNumber})));
+      detail=[world(outline.left,0,outline.top),world(outline.right,0,outline.bottom),
+        ...layout.axes.map(({from})=>world(...from))];
+    } else if (route) {
+      detail=guideOperation.bendVertex===undefined ? route.wire.points :
+        route.wire.points.slice(Math.max(0,guideOperation.bendVertex-1),guideOperation.bendVertex+2);
+    }
+    setCameraViewSide(solderSide?'solder':'component');
+    setCameraCommand(previous=>({preset:solderSide?'bottom':'isometric',revision:previous.revision+1,
+      guideFrame:{overview,detail}}));
+  },[guideOpen,guideStage,guidePlan,guideOperation,guideSelection,bridgeBoard,bridgeStartHole,bridgeEndHole,
+    componentPart,demoReady]);
   const guideReviewOpen = guideStage === 'access';
   const advanceGuide = () => setGuideStage(stage => nextBuildGuideStage(stage, guideTermsAccepted));
   const [findingId, setFindingId] = useState<string | null>(null);
@@ -2846,7 +2881,7 @@ export function App() {
                       guidePlan.operations.findIndex(operation=>operation.taskId===task.id);
                     return <button key={task.id} type="button" disabled={index<0}
                       aria-current={guideOperation?.taskId===task.id?'step':undefined}
-                      onClick={()=>setGuideStep(index)}>{bridgeIndex>=0 ? 'Solder bridge · ' : ''}{task.label}</button>;
+                      onClick={()=>{setGuideStep(index);setGuideSelection(value=>value+1);}}>{bridgeIndex>=0 ? 'Solder bridge · ' : ''}{task.label}</button>;
                   })}
                 </div>
               </section> : <>
@@ -2939,7 +2974,8 @@ export function App() {
                   aria-label={cameraViewSide==='component'?'View solder side':'View component side'}
                   aria-pressed={cameraViewSide==='solder'}
                   title={cameraViewSide==='component'?'Flip to solder side':'Flip to component side'}
-                  onClick={()=>setCameraViewSide(toggleCameraViewSide)}>
+                  onClick={()=>{setCameraCommand(command=>command.guideFrame ? {...command,guideFrame:undefined} : command);
+                    setCameraViewSide(toggleCameraViewSide);}}>
                   <svg width="19" height="19" viewBox="0 0 24 24"
                     fill="none" stroke="currentColor" strokeWidth="1.8"
                     strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -3108,6 +3144,7 @@ export function App() {
             <span>{guideOperation ? `${guideStep+1} / ${guidePlan.operations.length} · ${guideOperation.kind.replaceAll('-', ' ')}`
               : 'No available assembly substeps'}</span>
             {nextSolder>=0 && nextSolder!==guideStep && <button type="button" onClick={()=>setGuideStep(nextSolder)}>Go to ready solder step</button>}
+            {guideOperation && !demoOperation && !bridgeReady && <span>Demonstration pending</span>}
             {demoOperation && !demoReady && <span>Complete the earlier steps to preview this operation.</span>}
             {(demoReady || bridgeReady) && guideOperation && <div role="group" aria-label={bridgeReady?'Bridge demonstration':'Component demonstration'}>
               <button type="button" onClick={()=>setPlayback({

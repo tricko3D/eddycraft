@@ -594,3 +594,7 @@ The owner reported that the dimension text covered the solder deposits. Bridge d
 ### Native feedback: opaque bridge solder
 
 The owner approved the compact bridge labels and requested opaque solder. Bridge deposits and the joining pass use solid materials during playback, and recorded bridges keep a solid span. The reported J3 pin 3 to Board 1, hole 27, 33 (ENC_L_SDA) connection is a standalone adjacent-pad bridge in the routed fixture. Its solder-only plan and pad prerequisites are covered by a regression. Verify that the named sidebar task opens Make bridge and that its joining pass is opaque. Docker verification is pending.
+
+### Native feedback: frame the selected build task
+
+Selecting a build task starts a camera move that backs out to the owning board, turns to the working face, then closes in on the component, route, solder joint or bridge and its dimensions. Manual orbit and zoom can interrupt the move. Camera movement is separate from the physical playback and completion ledger. Wire preparation and insertion demonstrations remain later milestones. Docker verification is pending for the camera update.

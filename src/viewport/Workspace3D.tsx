@@ -53,7 +53,7 @@ export interface CameraCommand {
   revision: number;
   /** When provided, focus this world-space point without changing orbit orientation. */
   focus?: [number, number, number];
-  bridgeFrame?: readonly (readonly [number,number,number])[];
+  guideFrame?: {overview: readonly (readonly [number,number,number])[]; detail: readonly (readonly [number,number,number])[]};
 }
 
 export type BoardProjector = (clientX:number,clientY:number)=>BoardProjection|null;
@@ -100,9 +100,9 @@ const CAMERA_POSITIONS: Record<ViewPreset, readonly [number, number, number]> = 
  * The orbit target is tracked on each controls change, preserving an arbitrary
  * pan target and zoom distance when swapping the physical face considered up.
  */
-function SideAwareOrbitControls({side,topDown,projection,navigationInput,enabled,zoomEnabled}:{
+function SideAwareOrbitControls({side,topDown,projection,navigationInput,enabled,zoomEnabled,guided}:{
   side:CameraViewSide;topDown:boolean;projection:CameraProjection;
-  navigationInput:NavigationInput;enabled:boolean;zoomEnabled:boolean;
+  navigationInput:NavigationInput;enabled:boolean;zoomEnabled:boolean;guided:boolean;
 }) {
   const {camera,invalidate}=useThree();
   const [preparedKey,setPreparedKey]=useState<string|null>(null);
@@ -112,7 +112,7 @@ function SideAwareOrbitControls({side,topDown,projection,navigationInput,enabled
   const orbitRef=useRef<ComponentRef<typeof OrbitControls>>(null);
 
   useLayoutEffect(()=>{
-    if(previousSide.current!==side){
+    if(previousSide.current!==side && !guided){
       camera.position.y=reflectCameraHeight(camera.position.y,target.current.y);
     }
     // A top-down direction is parallel to the normal Y-up vector.
@@ -124,7 +124,7 @@ function SideAwareOrbitControls({side,topDown,projection,navigationInput,enabled
     // A new OrbitControls must be constructed after the up-axis changes.
     setPreparedKey(controllerKey);
     invalidate();
-  },[side,topDown,controllerKey,camera,invalidate]);
+  },[side,topDown,controllerKey,camera,invalidate,guided]);
 
   if(preparedKey!==controllerKey)return null;
   return <OrbitControls key={controllerKey} ref={orbitRef}
@@ -170,35 +170,72 @@ function ProjectionController({projection}:{projection:CameraProjection}){
 function CameraController({ command }: { command: CameraCommand }) {
   const { camera, controls, invalidate, size } = useThree();
   const handledRevision=useRef<number|null>(null);
-  const bridgeController=useRef<typeof controls>(null);
+  const guideController=useRef<typeof controls>(null);
+  const animate=useRef<((delta:number)=>void)|null>(null);
+  useFrame((_,delta)=>animate.current?.(delta));
+  useEffect(()=>{
+    const orbit=controls as unknown as THREE.EventDispatcher<{start: object}> | null;
+    const interrupt=()=>{animate.current=null;};
+    orbit?.addEventListener('start',interrupt);
+    return ()=>orbit?.removeEventListener('start',interrupt);
+  },[controls]);
 
   useEffect(() => {
     // Remounting OrbitControls when the normal flips must not reset the camera
     // back to the last preset, otherwise the face toggle cannot preserve view.
-    const framingBridge=Boolean(command.bridgeFrame && !command.focus);
-    if (framingBridge && !controls) return;
+    const framingGuide=Boolean(command.guideFrame && !command.focus);
+    if (!framingGuide) animate.current=null;
+    if (framingGuide && !controls) return;
     if (handledRevision.current===command.revision &&
-      (!framingBridge || bridgeController.current===controls)) return;
+      (!framingGuide || guideController.current===controls)) return;
     handledRevision.current=command.revision;
-    bridgeController.current=framingBridge ? controls : null;
+    guideController.current=framingGuide ? controls : null;
     const orbit = controls as unknown as { target: THREE.Vector3; update: () => void } | null;
     const target = command.focus ? new THREE.Vector3(...command.focus) : new THREE.Vector3();
-    if (command.bridgeFrame && !command.focus) {
-      const bounds=new THREE.Box3().setFromPoints(command.bridgeFrame.map(point=>new THREE.Vector3(...point)));
-      bounds.getCenter(target);
-      const extent=bounds.getSize(new THREE.Vector3());
+    if (command.guideFrame && !command.focus && orbit) {
+      const {overview,detail}=command.guideFrame;
       const aspect=Math.max(0.01,size.width/Math.max(1,size.height));
-      // Leave room for the arrowheads and dimension labels at the edge of the frame.
-      const height=Math.max(24,extent.z+16,(extent.x+30)/aspect);
-      const offset=new THREE.Vector3(0,-1,0.12);
-      if (camera instanceof THREE.PerspectiveCamera) {
-        offset.setLength(height/(2*Math.tan(THREE.MathUtils.degToRad(camera.getEffectiveFOV()/2))));
-      } else if (camera instanceof THREE.OrthographicCamera) {
-        camera.zoom=(camera.top-camera.bottom)/height;
-        camera.updateProjectionMatrix();
-        offset.setLength(60);
-      }
-      camera.position.copy(target).add(offset);
+      const boundsFor=(points:typeof overview)=>new THREE.Box3().setFromPoints(
+        points.map(point=>new THREE.Vector3(...point)));
+      const overviewBounds=boundsFor(overview);
+      const detailBounds=boundsFor(detail.length ? detail : overview);
+      const overviewCenter=overviewBounds.getCenter(new THREE.Vector3());
+      detailBounds.getCenter(target);
+      const extent=detailBounds.getSize(new THREE.Vector3());
+      const overviewSize=overviewBounds.getSize(new THREE.Vector3());
+      const finalHeight=Math.max(24,extent.z+16,(extent.x+30)/aspect,extent.y+20);
+      const wideHeight=Math.max(finalHeight,overviewSize.z*1.35,overviewSize.x*1.35/aspect);
+      const startTarget=orbit.target.clone();
+      const startOffset=camera.position.clone().sub(startTarget);
+      const fromDirection=startOffset.clone().normalize();
+      const toDirection=new THREE.Vector3(0,command.preset==='bottom'?-1:1,0.12).normalize();
+      const rotation=new THREE.Quaternion().setFromUnitVectors(fromDirection,toDirection);
+      const turn=new THREE.Quaternion();
+      const direction=new THREE.Vector3();
+      const ortho=camera instanceof THREE.OrthographicCamera ? camera : null;
+      const fovFactor=camera instanceof THREE.PerspectiveCamera
+        ? 2*Math.tan(THREE.MathUtils.degToRad(camera.getEffectiveFOV()/2)) : 1;
+      const startHeight=ortho ? (ortho.top-ortho.bottom)/ortho.zoom : startOffset.length()*fovFactor;
+      const ease=(t:number)=>{const x=THREE.MathUtils.clamp(t,0,1);return x*x*(3-2*x);};
+      let elapsed=0;
+      animate.current=(delta)=>{
+        elapsed+=delta;
+        const reset=ease(elapsed/0.32), rotate=ease((elapsed-0.32)/0.48), zoom=ease((elapsed-0.8)/0.42);
+        orbit.target.copy(startTarget).lerp(overviewCenter,reset).lerp(target,zoom);
+        const height=THREE.MathUtils.lerp(THREE.MathUtils.lerp(startHeight,wideHeight,reset),finalHeight,zoom);
+        direction.copy(fromDirection).applyQuaternion(turn.identity().slerp(rotation,rotate));
+        camera.position.copy(orbit.target).addScaledVector(direction,ortho ? startOffset.length() :
+          Math.min(260,height/fovFactor));
+        if (ortho) {
+          ortho.zoom=(ortho.top-ortho.bottom)/height;
+          ortho.updateProjectionMatrix();
+        }
+        orbit.update();
+        invalidate();
+        if (elapsed>=1.22) animate.current=null;
+      };
+      invalidate();
+      return;
     } else if (command.focus) {
       const offset = camera.position.clone()
         .sub(orbit?.target ?? new THREE.Vector3());
@@ -474,7 +511,7 @@ function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, 
       {build && buildFinding && <BuildAccessOverlay project={routingDocument}
         finding={buildFinding} visibility={visibility}/>}
       <ProjectionController projection={projection}/>
-      <SideAwareOrbitControls side={viewSide} topDown={cameraCommand.preset==='top'}
+      <SideAwareOrbitControls guided={Boolean(cameraCommand.guideFrame && !cameraCommand.focus)} side={viewSide} topDown={cameraCommand.preset==='top'}
         projection={projection} navigationInput={navigationInput}
         enabled={Boolean(build)||(!manipulating && !wireHandleDragging)} zoomEnabled={!zoomLocked}/>
       <CameraController command={cameraCommand} />
