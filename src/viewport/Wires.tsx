@@ -395,9 +395,9 @@ export interface BridgePreview {
 }
 
 export function BuildGuideBridge({preview,displayStyle,showSolder,showWires,
-  completedJoints, completed}:{
+  completed}:{
   preview:BridgePreview; displayStyle:AssemblyDisplayStyle; showSolder:boolean; showWires:boolean;
-  completedJoints:ReadonlySet<string>; completed:boolean;
+  completed:boolean;
 }) {
   const {board,holes,diameterMm,method,time}=preview;
   const centers=bridgePadCenters(board,holes);
@@ -412,9 +412,9 @@ export function BuildGuideBridge({preview,displayStyle,showSolder,showWires,
       <meshBasicMaterial color="#ffd265" transparent opacity={frame.highlight} side={THREE.DoubleSide}
         depthTest={false} depthWrite={false}/>
     </mesh>)}
-    {showSolder && holes.map((hole,index)=>{
+    {!completed && showSolder && holes.map((hole,index)=>{
       const amount=index===0 ? frame.firstPad : frame.secondPad;
-      if (!amount || completedJoints.has(buildJointKey(board.id,hole,'bottom'))) return null;
+      if (!amount) return null;
       return <BuildGuideSolder key={index} sites={[{board,hole}]} displayStyle={displayStyle} amount={amount}/>;
     })}
     {!completed && showWires && method==='thin-wire' && frame.wire>0 &&

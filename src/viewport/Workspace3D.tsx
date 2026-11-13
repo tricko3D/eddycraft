@@ -391,7 +391,13 @@ function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, 
       return placementExtent(dimensionBoard.definition,dimensionPart.placement,dimensionPart.footprint);
   }, [routingDocument,dimensionBoard,dimensionPart,dimensionRecord]);
   const dimensionTarget = demo?.kind==='solder' ? jointLead?.attachment.hole : outline;
-  const solderSites=build && visibility.solder ? buildGuideSolderSites(routingDocument,build,visibility) : [];
+  const bridgeCompleted = Boolean(bridgePreview && build?.completedBridges.has(bridgePreview.id));
+  const bridgePadKeys = bridgePreview && !bridgeCompleted
+    ? new Set(bridgePreview.holes.map(hole=>buildJointKey(bridgePreview.board.id,hole,'bottom'))) : null;
+  const solderSites = build && visibility.solder
+    ? buildGuideSolderSites(routingDocument,build,visibility).filter(
+      ({board,hole})=>!bridgePadKeys?.has(buildJointKey(board.id,hole,'bottom')))
+    : [];
   const previewSolder=build && demo?.jointKey && frame?.solderAmount && visibility.solder &&
     !build.completedSolderJointIds.has(demo.jointKey)
     ? buildGuideSolderSites(routingDocument,{...build,completedSolderJointIds:new Set([demo.jointKey])},visibility) : [];
@@ -431,7 +437,7 @@ function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, 
       {build && bridgePreview && <>
         <BuildGuideBridge preview={bridgePreview} displayStyle={displayStyle}
           showSolder={visibility.solder} showWires={visibility.wires}
-          completedJoints={build.completedSolderJointIds} completed={build.completedBridges.has(bridgePreview.id)}/>
+          completed={bridgeCompleted}/>
         {visibility.board && <PlacementDimensions board={bridgePreview.board}
           target={bridgePreview.holes[0]} bottom nearestEdges pinLabel="First pad"/>}
       </>}
