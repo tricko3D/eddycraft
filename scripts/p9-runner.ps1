@@ -40,8 +40,22 @@ if ($LASTEXITCODE -ne 0) { throw 'Runner image build failed.' }
 
 # Check the named Docker volume for a previous one-time registration.
 # Override the ENTRYPOINT so this check cannot start a second runner.
-& docker @composeArgs run --rm --no-deps --entrypoint /bin/sh runner -c 'test -f /opt/actions-runner/.runner' 2>$null
-$registered = $LASTEXITCODE -eq 0
+# Windows PowerShell 5.1 turns redirected native stderr (including Docker's
+# harmless "Network ... Creating" progress) into a NativeCommandError under
+# ErrorActionPreference=Stop. Suppress it only for this probe, and use the
+# native process exit code to distinguish registered from unregistered.
+$previousErrorActionPreference = $ErrorActionPreference
+try {
+  $ErrorActionPreference = 'Continue'
+  & docker @composeArgs run --rm --no-deps --entrypoint /bin/sh runner -c 'test -f /opt/actions-runner/.runner' 2>$null
+  $probeExitCode = $LASTEXITCODE
+} finally {
+  $ErrorActionPreference = $previousErrorActionPreference
+}
+if ($probeExitCode -notin @(0, 1)) {
+  throw "Runner registration check failed with Docker exit code $probeExitCode."
+}
+$registered = $probeExitCode -eq 0
 
 if ($registered) {
   Write-Host 'Existing registration found. Starting the runner.'
