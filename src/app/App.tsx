@@ -1716,6 +1716,12 @@ export function App() {
   const pendingPrerequisite = guidePlan && guideOperation
     ? nextIncompletePrerequisite(guidePlan,guideSession,guideOperation) : undefined;
   const prerequisiteTask = guidePlan?.tasks.find(task=>task.id===pendingPrerequisite?.taskId);
+  const activeJointKey=guideOperation?.jointKey;
+  const guideJoint = useMemo(()=>activeJointKey && guidePlan
+    ? [...guidePlan.source.contactsByHole.values()].map(contacts=>contacts[0]).find(contact=>
+      buildJointKey(contact.boardId,contact.hole,'bottom')===activeJointKey)
+    : undefined,[guidePlan,activeJointKey]);
+  const guideJointBoard = guideJoint && guidePlan?.source.boards.find(board=>board.id===guideJoint.boardId);
   const operationId = demoReady || bridgeReady || preparationReady || insertionReady ? guideOperation!.id : '';
   const demoTime = playback.operationId===operationId ? playback.time : 0;
   const prepDetails = useMemo(()=>preparationKind && preparationPart
@@ -1786,10 +1792,7 @@ export function App() {
       return;
     }
     const route=guidePlan.source.wires.find(part=>part.key===guideOperation.taskId);
-    const joint=guideOperation.jointKey && [...guidePlan.source.contactsByHole.values()]
-      .map(contacts=>contacts[0]).find(contact=>
-        buildJointKey(contact.boardId,contact.hole,'bottom')===guideOperation.jointKey);
-    const board=bridgeBoard ?? (joint && guidePlan.source.boards.find(item=>item.id===joint.boardId)) ??
+    const board=bridgeBoard ?? guideJointBoard ??
       componentPart?.board ?? guidePlan.source.boards.find(item=>item.id===route?.start.anchor.boardId);
     if (!board) return;
 
@@ -1808,8 +1811,8 @@ export function App() {
       const layout=placementDimensions(board,bridgeStartHole,true,[],true);
       detail=[...bridgePadCenters(board,[bridgeStartHole,bridgeEndHole]),
         ...layout.axes.map(({from})=>world(...from))];
-    } else if (joint) {
-      const layout=placementDimensions(board,joint.hole,true);
+    } else if (guideJoint) {
+      const layout=placementDimensions(board,guideJoint.hole,true);
       detail=layout.axes.flatMap(({from,to})=>[world(...from),world(...to)]);
     } else if (componentPart?.footprint && guideOperation.kind!=='flip-to-solder') {
       const outline=placementExtent(board.definition,componentPart.placement,componentPart.footprint);
@@ -1831,7 +1834,7 @@ export function App() {
       guideFrame:{overview,detail,direction:insertionIds ? [0.24,-1,0.46] : undefined},
       onSettled:()=>setSettledCamera(previous.revision+1)}));
   },[guideOpen,guideStage,guidePlan,guideOperation,guideSelection,bridgeBoard,bridgeStartHole,bridgeEndHole,
-    componentPart,demoReady,preparationPart,preparationKind,stripIndex,insertionIds]);
+    componentPart,demoReady,preparationPart,preparationKind,stripIndex,insertionIds,guideJoint,guideJointBoard]);
   const guideReviewOpen = guideStage === 'access';
   const advanceGuide = () => setGuideStage(stage => nextBuildGuideStage(stage, guideTermsAccepted));
   const [findingId, setFindingId] = useState<string | null>(null);
@@ -3096,6 +3099,9 @@ export function App() {
                   : undefined}
                 wireInsertion={guideStage==='assembly' && insertionReady && insertionIds && guidePlan
                   ? {source:guidePlan.source.wires,wireIds:insertionIds,time:demoTime} : undefined}
+                wireSolderTarget={guideStage==='assembly' && guideOperation?.kind==='solder' &&
+                  !componentTask && guideJointBoard && guideJoint
+                  ? {board:guideJointBoard,hole:guideJoint.hole} : undefined}
                 componentDemoTime={guideStage==='assembly' && demoReady ? demoTime : undefined}
                 referenceReplay={referenceReplay} referenceMark={guideOpen && guideStage!=='terms'
                   ? guideStage==='reference'?'animate':'fixed' : undefined} darkMode={isDarkTheme} visibility={assemblyView.visibility}
@@ -3310,7 +3316,7 @@ export function App() {
                     <p key={part.key}>{part.label}</p>)}
                 </>}
                 {guideStage==='assembly' && guideOperation?.kind==='solder' && !demoOperation && <p>
-                  Solder the highlighted joint, then mark this step complete.
+                  Solder the highlighted joint once its contacts are in place, then mark this step complete.
                 </p>}
                 {guideStage==='assembly' && !preparationPart && !componentPart && !insertionOperation && <p>
                   {guidePlan?.tasks.find(task=>task.id===guideOperation?.taskId)?.label ?? 'Select a build task to see its details.'}

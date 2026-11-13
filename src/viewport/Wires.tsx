@@ -377,13 +377,13 @@ export function BuildGuideWires({project, build, displayStyle, showWires, showSo
           color="#CBCFD6" displayStyle={opaqueSolderStyle(displayStyle)}/>;
       }
       return conductorSpans(wire).map(span=>{
-      const bridge=span.segmentIndex===wire.points.length-2;
-      const net=nets[wire.id];
-      const color=bridge?'#CBCFD6':span.exposed?COPPER_WIRE_COLOR:
-        net?projectNetColor(project,net):'#FE7439';
-      return <WireSegment key={`${wire.id}:${span.segmentIndex}:${span.spanIndex}`}
-        start={span.start} end={span.end} color={color} radius={wire.diameterMm/2}
-        displayStyle={bridge ? opaqueSolderStyle(displayStyle) : displayStyle} solderBridge={bridge} metal={span.exposed}/>;
+        const bridge=span.segmentIndex===wire.points.length-2;
+        const net=nets[wire.id];
+        const color=bridge?'#CBCFD6':span.exposed?COPPER_WIRE_COLOR:
+          net?projectNetColor(project,net):'#FE7439';
+        return <WireSegment key={`${wire.id}:${span.segmentIndex}:${span.spanIndex}`}
+          start={span.start} end={span.end} color={color} radius={wire.diameterMm/2}
+          displayStyle={bridge ? opaqueSolderStyle(displayStyle) : displayStyle} solderBridge={bridge} metal={span.exposed}/>;
       });
     })}
     {showWires && installed.map(wire=>{
