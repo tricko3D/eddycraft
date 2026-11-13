@@ -107,7 +107,7 @@ export function BuildGuideWirePreparation({preview,displayStyle}:{
     {bend && pivot && bendPath && <>
       {Math.abs(bend.distanceMm-markDistance)>1e-5 && <Measurement path={bendPath} labelAt={pivot}
         label={`${mm(Math.abs(bend.distanceMm-markDistance))} from ${mark?'mark':'start'}`}/>}
-      <Html position={add(pivot,[0,2,-2])} center style={{pointerEvents:'none'}}>
+      <Html position={add(pivot,[0,0,-2.5])} center style={{pointerEvents:'none'}}>
         <span style={{background:'#16212a',color:'#fff1ac',padding:'2px 4px',fontSize:12,whiteSpace:'nowrap'}}>
           {Number((bend.angleRad*180/Math.PI).toFixed(1))}°
         </span>

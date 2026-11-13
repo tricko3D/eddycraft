@@ -192,7 +192,12 @@ export function wirePreparationFrame(
     if (previous && Math.abs(previous.endMm - span.startMm) < 1e-6) previous.endMm = span.endMm;
     else stripSpans.push({startMm:span.startMm,endMm:span.endMm});
   }
-  const stripProgress = kind === 'strip' ? progress * stripSpans.length : stripSpans.length;
+  const stripTime = progress * stripSpans.length;
+  const stripIndex = Math.min(stripSpans.length-1,Math.floor(stripTime));
+  // Hold the sleeve intact while the camera crosses to the next strip site.
+  const stripProgress = kind === 'strip' && stripSpans.length
+    ? stripIndex + Math.max(0,Math.min(1,(stripTime-stripIndex-0.22)/0.62))
+    : stripSpans.length;
   const exposed = kind === 'cut' ? [] : stripSpans.flatMap((span,index) => {
     const amount = Math.max(0,Math.min(1,stripProgress-index));
     if (!amount) return [];
@@ -212,7 +217,7 @@ export function wirePreparationFrame(
   const markMm=referenceSleeve && referenceSleeve.startMm+
     Math.min(1,(referenceSleeve.endMm-referenceSleeve.startMm)/2);
   return {points,pointAt,insulation,stripSpans,markMm,
-    stripIndex:Math.min(stripSpans.length-1,Math.floor(stripProgress)),
+    stripIndex,
     bend:bends.find(bend=>bend.vertexIndex===bendVertex)};
 }
 
