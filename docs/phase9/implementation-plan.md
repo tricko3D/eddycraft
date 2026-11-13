@@ -614,3 +614,7 @@ The first bend is dimensioned from the starting wire tip, and subsequent bends a
 ### M6 native feedback: finished-wire dimensions and shortcuts
 
 The owner approved the consecutive bend measurements. Wire preparation ends with the saved shape, bend angles and segment lengths. A one-time jump and a session-wide animation bypass both open the same dimensioned view. A separate action records physical preparation. The right panel uses the scrollable inspector layout and shows instructions or the finished dimensions. Full Docker verification passed for `5b5ee2d20a4aea9e3c29828ffbd83cd2c5e7504f` (run 43464629000). Native check in target.protobo: open the J3 wire, use Show finished wire, then enable Skip preparation animations and select another wire. Both views should show the whole wire, dimension arrows, and the right-panel measurements. Confirm that Mark wire prepared is the action that records completion.
+
+### M6 native feedback: sketch dimensions and intermediate steps
+
+The finished wire uses an orthographic sketch of the saved route, with separate linear dimensions and angular arcs. Both shortcuts sit in the viewport controls. The right inspector lists each intermediate wire-preparation operation with its measurements and active state. Docker and native verification are pending.

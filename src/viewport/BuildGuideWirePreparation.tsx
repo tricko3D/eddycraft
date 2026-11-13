@@ -3,14 +3,14 @@ import {Quaternion, Vector3} from 'three';
 import {useMemo} from 'react';
 import type {AssemblyDisplayStyle} from '../app/assembly-view-settings';
 import type {deriveBuildSource} from '../domain/build-guide/source';
-import {finishedWireDimensions, wirePreparationFrame, type WirePreparationView} from '../domain/build-guide/wire-preparation';
+import {wirePreparationFrame, type WirePreparationKind} from '../domain/build-guide/wire-preparation';
 import {add, scaled, subtract, type Vec3} from '../domain/geometry';
 import {BuildGuideSharpie} from './BoardReferenceMark';
 import {ContinuousWireBody} from './Wires';
 
 export interface WirePreparationPreview {
   part: ReturnType<typeof deriveBuildSource>['wires'][number];
-  kind: WirePreparationView;
+  kind: WirePreparationKind;
   time: number;
   bendVertex?: number;
 }
@@ -64,7 +64,7 @@ export function BuildGuideWirePreparation({preview,displayStyle}:{
     frame.pointAt(Math.max(0,frame.markMm-0.01)));
   const markRotation=markTangent && new Quaternion().setFromUnitVectors(new Vector3(0,1,0),
     new Vector3(...markTangent).normalize());
-  const markShown=mark && (kind==='finished' || kind==='bend' || (kind==='mark' && time>0.52));
+  const markShown=mark && (kind==='bend' || (kind==='mark' && time>0.52));
   const bend=kind==='bend' ? frame.bend : undefined;
   const pivot=bend && frame.points[bend.vertexIndex];
   const measurement=frame.bendMeasurement;
@@ -107,15 +107,6 @@ export function BuildGuideWirePreparation({preview,displayStyle}:{
         rotation={[0,0,-0.34]} scale={0.55}>
         <BuildGuideSharpie/>
       </group>}
-    {kind==='finished' && finishedWireDimensions(preparation).map((dimension,index)=>{
-      const tip=dimension.path.at(-1)!;
-      const span=new Vector3(...subtract(tip,dimension.path[0]));
-      const offset=new Vector3(0.3,1,0.55).cross(span).normalize().multiplyScalar(index%2===0 ? 2.8 : -2.8);
-      const label=dimension.angleDeg===null ? mm(dimension.lengthMm)
-        : `${mm(dimension.lengthMm)} · ${Number(dimension.angleDeg.toFixed(1))}°`;
-      return <Measurement key={dimension.vertex} path={dimension.path} offset={[offset.x,offset.y,offset.z]}
-        labelAt={dimension.midpoint} label={label}/>;
-    })}
     {bend && pivot && measurement && <>
       <Measurement path={measurement.path} offset={dimensionOffset} labelAt={measurement.midpoint}
         label={mm(measurement.lengthMm)}/>

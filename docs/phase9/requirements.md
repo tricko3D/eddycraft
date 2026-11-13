@@ -55,6 +55,7 @@
 - One wire is one major task.
 - Give each major task its own sequential substeps.
 - Do not list individual substeps in the left sidebar.
+- List the selected wire’s intermediate preparation substeps in the right panel and highlight the active substep.
 - Display the current substep beneath the viewport.
 - Use left and right arrows to navigate substeps.
 - Support keyboard arrow navigation.
@@ -142,8 +143,8 @@
 - Use saved Strip-tool sections when present. For an insulated wire without them, use the copper already visible in the normal CAD tube, including its terminal leads.
 - Do not invent extra end allowances.
 - Do not ask for unexplained tail-length inputs.
-- Show the finished wire with bend angles and lengths after preparation.
-- Offer a one-time jump to the finished wire and a mode that skips preparation demonstrations while showing the same dimensions.
+- Show the finished wire as a CAD sketch with separate linear dimensions and angular arcs after preparation.
+- Place the one-time finished-wire jump and the skip-preparation control beneath the viewport. Both paths show the same dimensions.
 - Do not represent stripped ends with spheres.
 - Preserve the existing wire material and thickness.
 

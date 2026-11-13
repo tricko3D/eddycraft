@@ -1,5 +1,6 @@
 import {placementDimensions} from '../domain/build-guide/placement-dimensions';
 import {bridgePadCenters, BRIDGE_DEMO_MS} from '../domain/build-guide/bridge-animation';
+import {FinishedWireSketch} from '../viewport/FinishedWireSketch';
 import {finishedWireDimensions, isWirePreparationKind, wirePreparationFocus, wirePreparationFrame, wirePreparationLabels} from '../domain/build-guide/wire-preparation';
 import {isComponentDemo} from '../domain/build-guide/component-animation';
 import {completeBuildOperation, nextReadyTaskSolder, type BuildSession} from '../domain/build-guide/session';
@@ -1691,8 +1692,8 @@ export function App() {
     isWirePreparationKind(guideOperation?.kind) ? guideOperation.kind : undefined;
   const preparationPart = preparationKind && guidePlan?.source.wires.find(part=>part.key===guideOperation?.taskId);
   const preparationReady = Boolean(preparationKind && preparationKind!=='finished' && preparationPart);
-  const finishedDimensions=useMemo(()=>finishedWireOpen && preparationPart
-    ? finishedWireDimensions(preparationPart.preparation) : [],[finishedWireOpen,preparationPart]);
+  const finishedDimensions=useMemo(()=>preparationPart
+    ? finishedWireDimensions(preparationPart.preparation) : [],[preparationPart]);
   const openFinishedWire=useCallback(()=>{
     if (!guidePlan || !preparationPart) return;
     const index=lastWirePreparationStep(guidePlan.operations,preparationPart.key);
@@ -1764,6 +1765,7 @@ export function App() {
   useEffect(() => {
     if (!guideOpen || guideStage!=='assembly' || !guidePlan || !guideOperation) return;
     if (preparationPart && preparationKind) {
+      if (preparationKind==='finished') return;
       const frame=wirePreparationFocus(preparationPart.preparation,preparationKind,guideOperation.bendVertex,stripIndex);
       setCameraViewSide('component');
       setCameraCommand(previous=>({preset:'isometric',revision:previous.revision+1,
@@ -3071,7 +3073,7 @@ export function App() {
                 bridgePreview={guideStage==='assembly' && bridgeBoard && bridgeStartHole && bridgeEndHole && bridgePart
                   ? {id:bridgePart.wire.id,board:bridgeBoard,holes:[bridgeStartHole,bridgeEndHole],diameterMm:bridgePart.wire.diameterMm,
                     method:'solder-only',time:demoTime} : undefined}
-                wirePreparation={guideStage==='assembly' && preparationKind && preparationPart
+                wirePreparation={guideStage==='assembly' && preparationKind && preparationKind!=='finished' && preparationPart
                   ? {part:preparationPart,kind:preparationKind,time:demoTime,bendVertex:guideOperation?.bendVertex}
                   : undefined}
                 componentDemoTime={guideStage==='assembly' && demoReady ? demoTime : undefined}
@@ -3090,6 +3092,8 @@ export function App() {
               {activeTab==='assembly'&&!buildPreview&&
                 <Shortcuts onAction={runContextAction} position={shortcutPosition}/>}
             </div>
+            {guideOpen && guideStage==='assembly' && finishedWireOpen && preparationPart &&
+              <FinishedWireSketch preparation={preparationPart.preparation} dimensions={finishedDimensions}/>}
             {kicad&&
               <div className="schematic-viewport-layer"
                 style={{visibility:activeTab==='schematic'?'visible':'hidden',
@@ -3211,7 +3215,7 @@ export function App() {
             }}>Preview assembly steps</button>
           </div>}
           {guideOpen && guideStage==='assembly' && guidePlan && <div role="group" aria-label="Build Guide substeps"
-            className="document-camera-controls">
+            className="document-camera-controls build-guide-substep-controls">
             <button type="button" disabled={guideStep===0 && !finishedWireOpen} aria-label="Previous substep"
               onClick={()=>moveGuideStep(-1)}>←</button>
             <button type="button" onClick={()=>{setFinishedWireOpen(false);setGuideStage('access');}}>Back to access review</button>
@@ -3235,18 +3239,7 @@ export function App() {
                 {guideSession.completedOperationIds.includes(guideOperation.id)?'Completed':'Mark step complete'}
               </button>
             </div>}
-            <button type="button" disabled={guideStep+1>=guidePlan.operations.length && (finishedWireOpen || !preparationKind)} aria-label="Next substep"
-              onClick={()=>moveGuideStep(1)}>→</button>
-          </div>}
-        </section>
-        {inspectorOpen && (
-          <>
-            <ResizeGrip direction="right" onResize={setInspectorWidth} />
-            <div className="inspector-column" style={inspectorStyle}>
-              {guideOpen ? <section className="inspector-panel" aria-label="Build Guide details">
-                <div className="panel-heading">Build Guide details</div>
-                <div className="inspector-scroll build-guide-details">
-                {guideStage==='assembly' && preparationPart && <div className="build-guide-wire-actions">
+            {preparationPart && <div className="build-guide-wire-actions">
                   {!finishedWireOpen && <button type="button" onClick={openFinishedWire}>Show finished wire</button>}
                   <label><input type="checkbox" checked={skipWireDemos}
                     onChange={event=>{const skip=event.target.checked;setSkipWireDemos(skip);if(skip)openFinishedWire();}}/>
@@ -3259,6 +3252,18 @@ export function App() {
                     setGuideStep(guidePlan.operations.findIndex(step=>step.taskId===preparationPart.key));
                   }}>Show preparation steps</button>}
                 </div>}
+            <button type="button" disabled={guideStep+1>=guidePlan.operations.length && (finishedWireOpen || !preparationKind)} aria-label="Next substep"
+              onClick={()=>moveGuideStep(1)}>→</button>
+          </div>}
+        </section>
+        {(guideOpen || inspectorOpen) && (
+          <>
+            <ResizeGrip direction="right" onResize={setInspectorWidth} />
+            <div className="inspector-column" style={inspectorStyle}>
+              {guideOpen ? <section className="inspector-panel" aria-label="Build Guide details">
+                <div className="panel-heading">Build Guide details</div>
+                <div className="inspector-scroll build-guide-details">
+
                 {guideStage==='assembly' && !preparationPart && !componentPart && <p>
                   {guidePlan?.tasks.find(task=>task.id===guideOperation?.taskId)?.label ?? 'Select a build task to see its details.'}
                 </p>}
@@ -3286,19 +3291,31 @@ export function App() {
                       Mark wire prepared
                     </button>
                   </>}
-                  {preparationKind==='cut' && <p>Measure and cut {formatMm(preparationPart.preparation.lengthMm)} mm of wire.</p>}
-                  {preparationKind==='strip' && prepDetails.stripSpans.map(({startMm,endMm},index)=>
-                    <p key={startMm} aria-current={index===stripIndex?'step':undefined}>
-                      Strip {formatMm(endMm-startMm)} mm {startMm===0 ? 'at the start' :
-                        endMm===preparationPart.preparation.lengthMm ? 'at the far end' : `starting ${formatMm(startMm)} mm from the start`}.
-                    </p>)}
-                  {preparationKind==='mark' && <p>Mark the insulation {formatMm(prepDetails.markMm ?? 0)} mm from the start.
-                    Use the mark to identify the starting end.</p>}
-                  {preparationKind==='bend' && prepDetails.bend && prepDetails.bendMeasurement && <p>
-                    Bend {Number((prepDetails.bend.angleRad*180/Math.PI).toFixed(1))}° at{' '}
-                    {formatMm(prepDetails.bendMeasurement.lengthMm)} mm
-                    from the {prepDetails.bendMeasurement.reference}.
-                  </p>}
+                  <ol className="build-guide-step-list" aria-label="Wire preparation substeps">
+                    {guidePlan?.operations.map((step,index)=>{
+                      if (step.taskId!==preparationPart.key || !isWirePreparationKind(step.kind)) return null;
+                      const kind=step.kind;
+                      const detail=kind==='bend' ? finishedDimensions.find(dimension=>dimension.vertex===step.bendVertex) : undefined;
+                      const active=!finishedWireOpen && index===guideStep;
+                      return <li key={step.id}>
+                        <button type="button" aria-current={active?'step':undefined} onClick={()=>{
+                          setFinishedWireOpen(false);
+                          setPlayback({operationId:'',time:0,playing:false});
+                          setAutoPlayStep(index);
+                          setGuideStep(index);
+                          setGuideSelection(value=>value+1);
+                        }}>{wirePreparationLabels[kind]}{detail && ` · ${Number(detail.angleDeg?.toFixed(1))}°`}
+                          {guideSession.completedOperationIds.includes(step.id) && ' ✓'}
+                        </button>
+                        {kind==='cut' && <p>{formatMm(preparationPart.preparation.lengthMm)} mm</p>}
+                        {kind==='strip' && prepDetails.stripSpans.map(({startMm,endMm})=>
+                          <p key={startMm}>Strip {formatMm(endMm-startMm)} mm {startMm===0?'at the start':
+                            endMm===preparationPart.preparation.lengthMm?'at the far end':`from ${formatMm(startMm)} mm`}.</p>)}
+                        {kind==='mark' && <p>Mark the insulation {formatMm(prepDetails.markMm ?? 0)} mm from the starting tip.</p>}
+                        {detail && <p>{formatMm(detail.lengthMm)} mm from the {detail.vertex===finishedDimensions[0]?.vertex?'wire tip':'previous bend'}.</p>}
+                      </li>;
+                    })}
+                  </ol>
                 </>}
                 {guideStage==='assembly' && componentPart && <>
                   <h2>{componentTask?.label}</h2>
@@ -3335,7 +3352,7 @@ export function App() {
             </div>
           </>
         )}
-        {!inspectorOpen && <button className="panel-edge-tab panel-edge-right"
+        {!guideOpen && !inspectorOpen && <button className="panel-edge-tab panel-edge-right"
           title="Expand properties inspector" aria-label="Expand properties inspector"
           onClick={() => setInspectorOpen(true)}><PanelRightOpen size={18} /></button>}
       </div>

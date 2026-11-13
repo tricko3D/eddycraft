@@ -358,9 +358,6 @@ button svg { flex: 0 0 auto; }
 .cad-toast button { display: grid; place-items: center; background: transparent; border: 0; color: light-dark(#7b8999,#d4cdc4); padding: 0; }
 .inspector-column { display: flex; flex-direction: column; flex: 0 0 auto; min-width: 212px; max-width: 420px; overflow: hidden; background: var(--surface); }
 .inspector-panel { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
-.build-guide-details { padding: 0 12px 12px; }
-.build-guide-wire-actions { display: grid; gap: 6px; margin-top: 10px; }
-.build-guide-details th, .build-guide-details td { text-align: left; padding: 4px 6px; }
 .inspector-scroll { min-height: 0; flex: 1; overflow-y: auto; scrollbar-width: thin; }
 .inspector-selection { display: flex; align-items: center; gap: 10px; padding: 14px 13px; border-bottom: 1px solid var(--edge-soft); }
 .inspector-selection > svg { color: light-dark(#62728c,#eeeae3); }
@@ -2384,4 +2381,22 @@ button.component-lock-icon:focus-visible {outline:2px solid light-dark(#2fc37b,#
 .cad-overlap-option:focus-visible {
   outline:2px solid var(--accent-ink);
   outline-offset:-2px;
+}
+
+.build-guide-substep-controls { flex-wrap: wrap; padding: 4px; }
+.build-guide-substep-controls .build-guide-wire-actions { display: flex; align-items: center; gap: 6px; margin: 0; }
+.build-guide-step-list { padding-left: 20px; }
+.build-guide-step-list li { margin-block: 8px; }
+.build-guide-step-list p { margin: 3px 0; }
+.build-guide-step-list button[aria-current="step"] { outline: 2px solid var(--accent); }
+.finished-wire-sketch {
+  position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3;
+  background: light-dark(#f6f7fa,#292826); color: light-dark(#20252d,#e3ded7);
+}
+.finished-wire-sketch polyline { fill: none; stroke: currentColor; stroke-width: 1; }
+.finished-wire-sketch .wire-sketch-profile { stroke: light-dark(#175bba,#85b8ff); stroke-width: 2.4; }
+.finished-wire-sketch .wire-sketch-mark { fill: currentColor; }
+.finished-wire-sketch text {
+  fill: currentColor; stroke: light-dark(#f6f7fa,#292826); stroke-width: 5px;
+  paint-order: stroke; font: 14px system-ui; text-anchor: middle; dominant-baseline: central;
 }
