@@ -50,6 +50,8 @@ const AXIS_COLORS: Record<string, string> = {
 };
 
 const OUTLINE_COLOR = '#15202E';
+const opaqueSolderStyle = (style: AssemblyDisplayStyle): AssemblyDisplayStyle =>
+  style === 'unshaded' ? style : 'shaded';
 function WireSurfaceMaterial({displayStyle,color,metal=false}:{
   displayStyle:AssemblyDisplayStyle;color:string;metal?:boolean;
 }) {
@@ -371,7 +373,7 @@ export function BuildGuideWires({project, build, displayStyle}:{
         net?projectNetColor(project,net):'#FE7439';
       return <WireSegment key={`${wire.id}:${span.segmentIndex}:${span.spanIndex}`}
         start={span.start} end={span.end} color={color} radius={wire.diameterMm/2}
-        displayStyle={displayStyle} solderBridge={bridge} metal={span.exposed}/>;
+        displayStyle={bridge ? opaqueSolderStyle(displayStyle) : displayStyle} solderBridge={bridge} metal={span.exposed}/>;
     }))}
     {installed.map(wire=>{
       const net=nets[wire.id];
@@ -405,6 +407,7 @@ export function BuildGuideBridge({preview,displayStyle,showSolder,showWires,
   const radius=diameterMm/2;
   const wireY=centers[0][1]-radius-0.02-(1-frame.wire)*4;
   const solderY=centers[0][1]-0.10;
+  const solderStyle=opaqueSolderStyle(displayStyle);
   return <group>
     {centers.map(([x,y,z],index)=><mesh key={index} position={[x,y-0.15,z]}
       rotation={[Math.PI/2,0,0]} renderOrder={25} raycast={()=>null}>
@@ -415,7 +418,7 @@ export function BuildGuideBridge({preview,displayStyle,showSolder,showWires,
     {!completed && showSolder && holes.map((hole,index)=>{
       const amount=index===0 ? frame.firstPad : frame.secondPad;
       if (!amount) return null;
-      return <BuildGuideSolder key={index} sites={[{board,hole}]} displayStyle={displayStyle} amount={amount}/>;
+      return <BuildGuideSolder key={index} sites={[{board,hole}]} displayStyle={solderStyle} amount={amount}/>;
     })}
     {!completed && showWires && method==='thin-wire' && frame.wire>0 &&
       <ExposedCopperSpan start={[centers[0][0],wireY,centers[0][2]]}
@@ -432,7 +435,7 @@ export function BuildGuideBridge({preview,displayStyle,showSolder,showWires,
       : <ExposedCopperSpan start={[centers[0][0],solderY,centers[0][2]]}
         end={[centers[0][0]+(centers[1][0]-centers[0][0])*frame.join,solderY,
           centers[0][2]+(centers[1][2]-centers[0][2])*frame.join]}
-        radius={radius} color="#CBCFD6" displayStyle={displayStyle}/>)}
+        radius={radius} color="#CBCFD6" displayStyle={solderStyle}/>)}
     {showSolder && ((frame.firstPad>0 && frame.firstPad<1) ||
       (frame.secondPad>0 && frame.secondPad<1) || (frame.join>0 && frame.join<1)) && (() => {
       const solderingSecond = frame.secondPad>0 && frame.secondPad<1;

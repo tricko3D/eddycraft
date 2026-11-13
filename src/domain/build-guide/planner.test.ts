@@ -123,6 +123,20 @@ describe('build plan and physical completion', () => {
     expect(plan.operations[nextReadyTaskSolder(plan,session,task.id)]?.kind).toBe('solder');
   });
 
+  it('plans the reported J3 pin 3 connection as a solder-only bridge', () => {
+    const project: unknown = fullTarget;
+    if (!isProjectDocument(project)) throw new Error('Invalid routed target assembly fixture');
+    const bridgeMethods = new Map(project.wires.filter(wire => wire.solderBridgeStart)
+      .map(wire => [wire.id, 'solder-only'] as const));
+    const plan = planBuild(project, {bridgeMethods});
+    const task = plan.tasks.find(task => task.label === 'J3 pin 3 to Board 1, hole 27, 33 (ENC_L_SDA)');
+    expect(task).toBeDefined();
+    const make = plan.operations.find(operation => operation.taskId === task?.id && operation.kind === 'make-bridge');
+    expect(make).toMatchObject({bridgeMethod: 'solder-only'});
+    const padSteps = plan.operations.filter(operation => make?.prerequisites.includes(operation.id));
+    expect(padSteps.map(operation => operation.kind)).toEqual(['solder', 'solder']);
+  });
+
   it('completes the full routed target using the thin-wire bridge option', () => {
     const project: unknown = fullTarget;
     if (!isProjectDocument(project)) throw new Error('Invalid routed target assembly fixture');

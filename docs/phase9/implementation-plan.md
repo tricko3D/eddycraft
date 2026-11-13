@@ -590,3 +590,7 @@ The owner selected solder alone for bridges and reported that the task list coul
 ### Native feedback: keep bridge labels clear of the animation
 
 The owner reported that the dimension text covered the solder deposits. Bridge dimensions now use compact labels sized in screen pixels and positioned near the board-edge ends of the arrows. The two existing pad highlights identify the bridge without a text label over the first pad. Component placement and individual solder dimensions retain their existing labels. Full Docker verification passed for `02de36b785f4f948510a1130c9a5e21ca858868e` (run 43455898135). Native verification remains open. The native check is to replay the short bridge from the screenshot and check that both solder deposits and the joining pass remain visible.
+
+### Native feedback: opaque bridge solder
+
+The owner approved the compact bridge labels and requested opaque solder. Bridge deposits and the joining pass use solid materials during playback, and recorded bridges keep a solid span. The reported J3 pin 3 to Board 1, hole 27, 33 (ENC_L_SDA) connection is a standalone adjacent-pad bridge in the routed fixture. Its solder-only plan and pad prerequisites are covered by a regression. Verify that the named sidebar task opens Make bridge and that its joining pass is opaque. Docker verification is pending.
