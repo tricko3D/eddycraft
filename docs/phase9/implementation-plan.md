@@ -445,7 +445,7 @@ A milestone should have focused commits containing its source changes and tests.
 - [x] Implementation boundaries, dependencies, milestones and verification gates defined.
 - [x] M1 source contract and pure tests. CAD copper fallback and underside source scope passed the Docker gate.
 - [x] M2 task graph, ledger and scene projection. Full routed target and Docker verification passed.
-- [ ] M3 reusable read-only rendering. Existing viewport adapter and development preview implemented, pending Docker and native verification.
+- [ ] M3 reusable read-only rendering. Existing viewport adapter and development preview implemented, Docker passed, native verification pending.
 - [ ] M4 wizard and access review.
 - [ ] M5 component physical installation vertical slice.
 - [ ] M6 exact wire preparation.
@@ -454,7 +454,7 @@ A milestone should have focused commits containing its source changes and tests.
 - [ ] M9 persistence, change review and 1:1 PDF.
 - [ ] M10 native full-build acceptance.
 
-M1 and M2 passed their Docker gates. M3 is next: inject the read-only projection into the existing CAD renderer and verify editor regressions.
+M1 and M2 passed their Docker gates. M3 passes automated verification. The remaining M3 gate is native visual acceptance on target.protobo before starting M4.
 
 ### M1 progress: wire preparation
 
@@ -492,4 +492,4 @@ M1 and M2 passed their Docker gates. M3 is next: inject the read-only projection
 
 - Requirements 1, 8 and 14. The single CAD Canvas accepts a read-only build projection. Board geometry, component models, wire bodies, solder and twists use the editor's rendering primitives. Guide mode masks editor handles, selection and inferred solder/twists.
 - Changed `App.tsx`, `Workspace3D.tsx`, `Board.tsx`, `BoardsScene.tsx`, `PlacedComponents.tsx`, `Wires.tsx`, `SharedWireTwists.tsx` and `build-guide-scene.ts` plus its focused regression test.
-- Verification: pending the configured Docker runner. Native validation uses the development preview selector beside the 3D Circuit camera/visibility controls. With `target.protobo` open, compare CAD editor, Build Guide: empty and Build Guide: complete. Inspect both camera faces and visibility toggles, try geometry clicks, and verify normal picking after returning to CAD editor. The complete preview uses solder-only bridges as a test choice.
+- Verification: full `npm run verify:local` passed on `protobo-p9-docker` for `cbdd92075d007ed346a4cf516441a7196b440852` (run 43413165744). All seven checks and 530 Vitest tests passed. Native validation uses the development preview selector beside the 3D Circuit camera/visibility controls. With `target.protobo` open, compare CAD editor, Build Guide: empty and Build Guide: complete. Inspect both camera faces and visibility toggles, try geometry clicks, and verify normal picking after returning to CAD editor. The complete preview uses solder-only bridges as a test choice.
