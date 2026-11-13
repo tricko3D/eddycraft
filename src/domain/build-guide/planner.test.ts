@@ -5,7 +5,7 @@ import target from './fixtures/target-wire-excerpt.json';
 import fullTarget from './fixtures/target-assembly.json';
 import {planBuild} from './planner';
 import {projectBuild} from './projection';
-import {completeBuildOperation, type BuildSession} from './session';
+import {completeBuildOperation, type BuildSession, nextReadyTaskSolder} from './session';
 import {buildJointKey} from './source';
 
 function fixture() {
@@ -101,6 +101,26 @@ describe('build plan and physical completion', () => {
     }
     expect(projectBuild(plan, session).installedComponentIds).toEqual(new Set([componentId]));
     expect(projectBuild(plan, session).completedSolderJointIds.has(jointKey)).toBe(true);
+  });
+
+  it('reaches a component solder pad from the routed target without completing unrelated parts', () => {
+    const project: unknown = fullTarget;
+    if (!isProjectDocument(project)) throw new Error('Invalid routed target fixture');
+    const plan = planBuild(project, {bridgeMethods: new Map(project.wires.filter(wire=>wire.solderBridgeStart)
+      .map(wire=>[wire.id,'solder-only'] as const))});
+    const task = plan.tasks.find(item=>item.kind==='component' && plan.operations.some(step=>
+      step.taskId===item.id && step.kind==='solder'))!;
+    expect(task).toBeDefined();
+    let session = {completedOperationIds: [] as readonly string[]};
+    expect(nextReadyTaskSolder(plan,session,task.id)).toBe(-1);
+    for (const step of plan.operations.filter(step=>step.taskId===task.id &&
+      (step.kind==='align'||step.kind==='install-component'))) {
+      session=completeBuildOperation(plan,session,step.id);
+    }
+    const flip=plan.operations[nextReadyTaskSolder(plan,session,task.id)];
+    expect(flip?.kind).toBe('flip-to-solder');
+    session=completeBuildOperation(plan,session,flip.id);
+    expect(plan.operations[nextReadyTaskSolder(plan,session,task.id)]?.kind).toBe('solder');
   });
 
   it('completes the full routed target using the thin-wire bridge option', () => {

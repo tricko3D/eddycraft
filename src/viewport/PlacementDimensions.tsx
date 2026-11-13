@@ -1,0 +1,66 @@
+import {useEffect, useMemo} from 'react';
+import {Line} from '@react-three/drei';
+import {CanvasTexture, SRGBColorSpace} from 'three';
+import type {BoardHole, BoardInstance} from '../domain/document';
+import {add, scaled, subtract, type Vec3} from '../domain/geometry';
+import {placementDimensions} from '../domain/build-guide/placement-dimensions';
+
+const ink = '#fff1ac';
+const tuple = (point: Vec3): [number, number, number] => [...point];
+
+function DimensionLabel({label, position}: {label:string; position:Vec3}) {
+  const texture = useMemo(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 80;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.font = '600 34px system-ui';
+    const width = Math.min(512, ctx.measureText(label).width + 24);
+    ctx.fillStyle = '#16212a';
+    ctx.fillRect((512-width)/2, 12, width, 56);
+    ctx.fillStyle = ink;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, 256, 40, 488);
+    const map = new CanvasTexture(canvas);
+    map.colorSpace = SRGBColorSpace;
+    return map;
+  }, [label]);
+  useEffect(() => () => texture?.dispose(), [texture]);
+  return texture && <sprite position={tuple(position)} scale={[34,5.3,1]} renderOrder={24} raycast={()=>null}>
+    <spriteMaterial map={texture} transparent depthTest={false} depthWrite={false} toneMapped={false}/>
+  </sprite>;
+}
+
+export function PlacementDimensions({board,hole,bottom,pinLabel}: {
+  board: BoardInstance; hole: BoardHole; bottom?: boolean; pinLabel?: string;
+}) {
+  const layout = placementDimensions(board,hole,bottom);
+  const stroke = (points: Vec3[]) => <Line points={points.map(tuple)} color={ink}
+    lineWidth={1.35} depthTest={false} depthWrite={false} renderOrder={23} raycast={()=>null}/>;
+  return <group position={[board.positionMm[0],0,board.positionMm[1]]}
+    rotation={[0,board.rotationQuarterTurns*Math.PI/2,0]}>
+    {[layout.datum,layout.target].map((point,index)=>
+      <mesh key={index} position={tuple(point)} rotation={[-Math.PI/2,0,0]} renderOrder={22} raycast={()=>null}>
+        <ringGeometry args={[0.68,0.96,24]}/>
+        <meshBasicMaterial color={ink} side={2} depthTest={false} depthWrite={false}/>
+      </mesh>)}
+    {pinLabel && <DimensionLabel label={pinLabel} position={add(layout.target,[0,0,4])}/>}
+    {layout.axes.map(({axis,from,to,witnesses,mm,pitches})=>{
+      const direction=scaled(subtract(to,from),1/mm);
+      const size=Math.min(2,mm/4);
+      const perpendicular:Vec3=[direction[2]*size*0.42,0,-direction[0]*size*0.42];
+      const startWing=add(from,scaled(direction,size)), endWing=add(to,scaled(direction,-size));
+      return <group key={axis}>
+        {stroke([witnesses[0],from])}
+        {stroke([witnesses[1],to])}
+        {stroke([from,to])}
+        {stroke([add(startWing,perpendicular),from,subtract(startWing,perpendicular)])}
+        {stroke([add(endWing,perpendicular),to,subtract(endWing,perpendicular)])}
+        <DimensionLabel label={`${Number(mm.toFixed(2))} mm · ${pitches} holes`}
+          position={add(scaled(add(from,to),0.5),axis==='x'?[0,0,Math.sign(from[2])*3]:[Math.sign(from[0])*4,0,0])}/>
+      </group>;
+    })}
+  </group>;
+}

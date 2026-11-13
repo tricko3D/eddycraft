@@ -356,12 +356,23 @@ function ContinuousWireBody({wire,primary,selected,selectedSegments,
 
 const NO_SELECTED_SEGMENTS: readonly number[] = [];
 
-export function BuildGuideWires({project, build, displayStyle}:{
+export function BuildGuideWires({project, build, displayStyle, bridgePreview}:{
   project:ProjectDocument; build:BuildProjection; displayStyle:AssemblyDisplayStyle;
+  bridgePreview?: {id:string;method:'solder-only'|'thin-wire'};
 }) {
   const nets=electricalForProject(project).wireNets;
   const {installed,solderBridges}=useMemo(()=>buildGuideWireLayers(project,build),[project,build]);
+  const preview=bridgePreview && !build.completedBridges.has(bridgePreview.id)
+    ? project.wires.find(wire=>wire.id===bridgePreview.id && wire.solderBridgeStart) : undefined;
   return <group>
+    {preview && <>
+      <BuildGuideSolder sites={solderedBoardSites(project,preview).filter(({board,hole})=>
+        !build.completedSolderJointIds.has(buildJointKey(board.id,hole,'bottom')))} displayStyle={displayStyle}/>
+      <WireSegment start={preview.points.at(-2)!} end={preview.points.at(-1)!}
+        radius={preview.diameterMm/2} displayStyle={displayStyle} metal
+        color={bridgePreview?.method==='thin-wire'?COPPER_WIRE_COLOR:'#CBCFD6'}
+        solderBridge={bridgePreview?.method!=='thin-wire'}/>
+    </>}
     {solderBridges.flatMap(wire=>conductorSpans(wire).map(span=>{
       const bridge=span.segmentIndex===wire.points.length-2;
       const net=nets[wire.id];
