@@ -112,7 +112,7 @@ export function groupScheduledTasks(ordered: readonly BuildOperation[], original
 }
 
 /** Continue forward first, then offer unfinished earlier work after the end. */
-export function nextBuildTaskIndex(plan: BuildPlan, session: BuildSession, taskId: string) {
+export function nextBuildTaskIndex(plan: Pick<BuildPlan, 'tasks' | 'operations'>, session: BuildSession, taskId: string) {
   const completed = new Set(session.completedOperationIds);
   const taskIndex = plan.tasks.findIndex(task => task.id === taskId);
   if (taskIndex < 0) return -1;

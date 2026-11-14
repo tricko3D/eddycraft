@@ -1806,7 +1806,14 @@ export function App() {
     if (!guidePlan || !activeTask) return;
     setGuideSession(previous=>completeBuildTask(guidePlan,previous,activeTask.id));
     const index=nextBuildTaskIndex(guidePlan,guideSession,activeTask.id);
-    if (index<0) return;
+    if (index<0) {
+      const last=guidePlan.operations.at(-1);
+      if (last) {
+        showGuideOperation(guidePlan.operations.length-1,false);
+        setPlayback({operationId:last.id,time:1,playing:false});
+      }
+      return;
+    }
     const next=guidePlan.operations[index];
     const skip=skipWireDemos && isWirePreparationKind(next.kind);
     showGuideOperation(skip ? lastWirePreparationStep(guidePlan.operations,next.taskId) : index,!skip);
@@ -3400,9 +3407,10 @@ export function App() {
                     {guideJointBoard.name}, hole {guideJoint.hole.column+1}, {guideJoint.hole.row+1}
                     {guideJointContacts.length>0 && ` · ${[...new Set(guideJointContacts)].join(' / ')}`}
                   </p>}
-                  {deferredTasks.length>0 && !preparationKind && <p>
-                    Shared connections remain unsoldered here. They are finished during: {deferredTasks.map(task=>task.label).join('; ')}.
-                  </p>}
+                  {deferredTasks.length>0 && !preparationKind && <details>
+                    <summary>Shared connections are finished in {deferredTasks.length} later {deferredTasks.length===1?'task':'tasks'}.</summary>
+                    <ul>{deferredTasks.map(task=><li key={task.id}>{task.label}</li>)}</ul>
+                  </details>}
                   <ol className="build-guide-step-list" aria-label="Task substeps">
                     {checklistRows.map((row,position)=>{
                       const active=position===currentChecklistIndex;

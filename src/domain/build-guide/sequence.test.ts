@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import type {BuildOperation, BuildPlan, BuildTask} from './planner';
+import type {BuildOperation, BuildTask} from './planner';
 import {groupScheduledTasks, nextBuildTaskIndex, scheduleBuildOperations} from './sequence';
 
 const op = (id: string, taskId: string, prerequisites: string[] = []): BuildOperation =>
@@ -34,7 +34,7 @@ describe('one assembly sequence', () => {
 
   it('advances to the next visible unfinished task before returning to skipped earlier work', () => {
     const sequence = groupScheduledTasks([op('a1', 'a'), op('b1', 'b'), op('c1', 'c')], tasks);
-    const plan = sequence as BuildPlan;
+    const plan = sequence;
     expect(nextBuildTaskIndex(plan, {completedOperationIds: []}, 'b')).toBe(2);
     expect(nextBuildTaskIndex(plan, {completedOperationIds: ['b1', 'c1']}, 'c')).toBe(0);
     expect(nextBuildTaskIndex(plan, {completedOperationIds: ['a1', 'b1', 'c1']}, 'c')).toBe(-1);

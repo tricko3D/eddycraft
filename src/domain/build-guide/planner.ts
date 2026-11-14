@@ -200,7 +200,7 @@ export function planBuild(project: ProjectDocument, choices: BuildPlanChoices = 
     // through a generic solder operation before its animation even begins.
     if (bridge) continue;
     const owner = ready.at(-1);
-    const taskId = owner?.taskId ?? (bridge?.kind === 'wire' ? bridges.get(bridge.wireId)?.taskId : undefined);
+    const taskId = owner?.taskId;
     if (!taskId) continue;
     let flip = flips.get(taskId);
     // Component placement starts on top. Underside wiring and bridges already
