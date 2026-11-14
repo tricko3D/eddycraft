@@ -57,7 +57,7 @@ export interface CameraCommand {
   /** When provided, focus this world-space point without changing orbit orientation. */
   focus?: [number, number, number];
   accessCamera?: readonly [number, number, number];
-  guideFrame?: {overview: readonly (readonly [number,number,number])[]; detail: readonly (readonly [number,number,number])[]; closeUp?: boolean; direction?: readonly [number,number,number]; quick?: boolean};
+  guideFrame?: {overview: readonly (readonly [number,number,number])[]; detail: readonly (readonly [number,number,number])[]; closeUp?: boolean; direction?: readonly [number,number,number]; quick?: boolean; preserveAngle?: boolean};
   onSettled?: () => void;
 }
 
@@ -209,7 +209,7 @@ function CameraController({ command }: { command: CameraCommand }) {
     const orbit = controls as unknown as { target: THREE.Vector3; update: () => void } | null;
     const target = command.focus ? new THREE.Vector3(...command.focus) : new THREE.Vector3();
     if (command.guideFrame && !command.focus && orbit) {
-      const {overview,detail,closeUp,direction:heading,quick}=command.guideFrame;
+      const {overview,detail,closeUp,direction:heading,quick,preserveAngle}=command.guideFrame;
       const aspect=Math.max(0.01,size.width/Math.max(1,size.height));
       const boundsFor=(points:typeof overview)=>new THREE.Box3().setFromPoints(
         points.map(point=>new THREE.Vector3(...point)));
@@ -226,7 +226,7 @@ function CameraController({ command }: { command: CameraCommand }) {
       const startTarget=orbit.target.clone();
       const startOffset=camera.position.clone().sub(startTarget);
       const fromDirection=startOffset.clone().normalize();
-      const toDirection=(heading ? new THREE.Vector3(...heading) :
+      const toDirection=preserveAngle ? fromDirection : (heading ? new THREE.Vector3(...heading) :
         new THREE.Vector3(0,command.preset==='bottom'?-1:1,0.12)).normalize();
       const rotation=new THREE.Quaternion().setFromUnitVectors(fromDirection,toDirection);
       const turn=new THREE.Quaternion();

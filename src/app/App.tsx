@@ -1382,6 +1382,17 @@ function ContextMenu({ menu, onClose, onCommand }: {
   );
 }
 
+function BuildGuideCheckbox({checked, onChange, 'aria-label': ariaLabel}: {
+  checked: boolean;
+  onChange: React.ChangeEventHandler<HTMLInputElement>;
+  'aria-label'?: string;
+}) {
+  return <span className="build-guide-checkbox">
+    <input type="checkbox" checked={checked} onChange={onChange} aria-label={ariaLabel}/>
+    <span className="build-guide-checkbox-mark" aria-hidden="true"><Check size={12} strokeWidth={2.5}/></span>
+  </span>;
+}
+
 export function App() {
   // A hidden native WebView may throttle requestAnimationFrame indefinitely.
   // Signal readiness after the React commit, with a brief timer fallback so
@@ -1935,14 +1946,17 @@ export function App() {
     return ()=>cancelAnimationFrame(frame);
   }, [guideOpen, guideStage, operationId, playback.operationId, playback.playing,demoDuration,insertionReady]);
   const [guideFocusRequest, setGuideFocusRequest] = useState(0);
+  const lastGuideFocusRequest = useRef(guideFocusRequest);
   useEffect(() => {
     if (!guideOpen || guideStage!=='assembly' || !guidePlan || !guideOperation) return;
+    const preserveAngle = guideFocusRequest !== lastGuideFocusRequest.current;
+    lastGuideFocusRequest.current = guideFocusRequest;
     if (preparationPart && preparationKind) {
       if (preparationKind==='finished') return;
       const frame=wirePreparationFocus(preparationPart.preparation,preparationKind,guideOperation.bendVertex,stripIndex);
-      setCameraViewSide('component');
-      setCameraCommand(previous=>({preset:'isometric',revision:previous.revision+1,
-        guideFrame:{...frame,closeUp:true,quick:stripIndex>0},
+      if (!preserveAngle) setCameraViewSide('component');
+      setCameraCommand(previous=>({preset:preserveAngle ? previous.preset : 'isometric',revision:previous.revision+1,
+        guideFrame:{...frame,closeUp:true,quick:preserveAngle || stripIndex>0,preserveAngle},
         onSettled:()=>setSettledCamera(previous.revision+1)}));
       return;
     }
@@ -1988,9 +2002,9 @@ export function App() {
       detail=guideOperation.bendVertex===undefined ? route.wire.points :
         route.wire.points.slice(Math.max(0,guideOperation.bendVertex-1),guideOperation.bendVertex+2);
     }
-    setCameraViewSide(solderSide?'solder':'component');
-    setCameraCommand(previous=>({preset:solderSide?'bottom':'isometric',revision:previous.revision+1,
-      guideFrame:{overview,detail,closeUp:twistReady,
+    if (!preserveAngle) setCameraViewSide(solderSide?'solder':'component');
+    setCameraCommand(previous=>({preset:preserveAngle ? previous.preset : solderSide?'bottom':'isometric',revision:previous.revision+1,
+      guideFrame:{overview,detail,closeUp:twistReady,quick:preserveAngle,preserveAngle,
         direction:twistReady ? [0.7,-0.55,0.7] : insertionIds ? [0.24,-1,0.46] : undefined},
       onSettled:()=>setSettledCamera(previous.revision+1)}));
   },[guideFocusRequest,guideOpen,guideStage,guidePlan,guideOperation,guideSelection,bridgeBoard,bridgeStartHole,bridgeEndHole,
@@ -3453,10 +3467,6 @@ export function App() {
             <p>Use a permanent marker to copy the dot shown on each board. Start with the dotted face up
               and the dot at the far corner to match the guide’s orientation.</p>
             <div className="build-guide-intro-actions">
-            <button className="secondary-action" type="button" onClick={()=>{
-              setCameraViewSide('component');
-              setCameraCommand(previous=>({preset:'top',revision:previous.revision+1}));
-            }}>Focus</button>
             <button className="secondary-action" type="button" onClick={()=>setReferenceReplay(value=>value+1)}>Replay</button>
             <button className="primary-action" type="button" onClick={advanceGuide}>Continue</button>
             </div>
@@ -3566,7 +3576,7 @@ export function App() {
               }}>View recommended step</button>}
             {preparationPart && <div className="build-guide-wire-actions">
                   {!finishedWireOpen && <button className="secondary-action" type="button" onClick={openFinishedWire}>Show finished wire</button>}
-                  <label><input className="build-guide-checkbox" type="checkbox" checked={skipWireDemos}
+                  <label><BuildGuideCheckbox checked={skipWireDemos}
                     onChange={event=>{const skip=event.target.checked;setSkipWireDemos(skip);if(skip)openFinishedWire();}}/>
                     Skip preparation animations
                   </label>
@@ -3611,7 +3621,7 @@ export function App() {
                       const checked=row.ids.every(id=>completedGuideSteps.has(id));
                       return <li key={row.key} className={active?'active':undefined}>
                         <span aria-hidden="true" className="guide-step-number">{position+1}.</span>
-                        <input className="build-guide-checkbox" type="checkbox" aria-label={`Mark substep ${position+1}, ${row.label}, complete`}
+                        <BuildGuideCheckbox aria-label={`Mark substep ${position+1}, ${row.label}, complete`}
                           checked={checked} onChange={event=>{
                             const checked=event.target.checked;
                             setGuideSession(previous=>setBuildOperationsChecked(previous,row.ids,checked));
@@ -3695,7 +3705,7 @@ export function App() {
               correctly before applying power.</p>
             <p>This acknowledgement does not affect your statutory rights.</p>
             <div className="build-guide-intro-actions">
-            <label><input className="build-guide-checkbox" type="checkbox" checked={guideTermsAccepted}
+            <label><BuildGuideCheckbox checked={guideTermsAccepted}
               onChange={event=>setGuideTermsAccepted(event.target.checked)}/> I understand</label>
             <button className="primary-action" type="button" disabled={!guideTermsAccepted} onClick={()=>{
               setCameraViewSide('component');
