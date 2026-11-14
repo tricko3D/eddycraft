@@ -1900,10 +1900,6 @@ export function App() {
     setFinishedWireOpen(true);
     setInspectorOpen(true);
   },[guidePlan,preparationPart,activeTask]);
-  const preparedWireInstall = preparationPart && guidePlan
-    ? guidePlan.operations.findIndex(step=>step.kind==='install-wires' &&
-      step.wireIds?.includes(preparationPart.wire.id))
-    : -1;
   const isSolderOperation = guideOperation?.kind==='solder' || guideOperation?.kind==='make-bridge';
   const solderAwaitingPrerequisite = isSolderOperation &&
     guideOperation.prerequisites.some(id=>!completedGuideSteps.has(id));
@@ -3497,7 +3493,7 @@ export function App() {
                 <Shortcuts onAction={runContextAction} position={shortcutPosition}/>}
             </div>
             {guideOpen && guideStage==='assembly' && finishedWireOpen && preparationPart &&
-              <FinishedWireSketch preparation={preparationPart.preparation} dimensions={finishedDimensions}/>}
+              <FinishedWireSketch key={preparationPart.wire.id} preparation={preparationPart.preparation} dimensions={finishedDimensions}/>}
             {kicad&&
               <div className="schematic-viewport-layer"
                 style={{visibility:activeTab==='schematic'?'visible':'hidden',
@@ -3660,7 +3656,15 @@ export function App() {
                   }}><ChevronRight size={16} aria-hidden="true" /></button>
               </div>
               <div className="build-guide-transport-side">
-
+                {!guideReviewOpen && preparationPart && <label className="build-guide-skip-wire">
+                  <BuildGuideCheckbox checked={skipWireDemos}
+                    onChange={event=>{
+                      const skip=event.target.checked;
+                      setSkipWireDemos(skip);
+                      if (skip) openFinishedWire();
+                    }}/>
+                  Skip to finished wire
+                </label>}
                 <button className="document-camera-button" type="button" title={guideReviewOpen ? (guideReferenceMarked ? "Start assembly" : "Mark the board") : "Next step"}
                   aria-label={guideReviewOpen ? (guideReferenceMarked ? "Start assembly" : "Mark the board") : "Next step"}
                   disabled={guideReviewOpen ? guidePlan.tasks.length === 0 : guideTaskIndex < 0 || guideTaskIndex+1>=guidePlan.tasks.length}
@@ -3692,23 +3696,16 @@ export function App() {
               <p className="build-guide-solder-cue build-guide-solder-cue-ready">
                 <img src="/solder-allowed.svg" alt="" width={54} height={54}/> Solder now
               </p>}
-            {preparedWireInstall>=0 && <button className="secondary-action" type="button"
-              onClick={()=>showGuideOperation(preparedWireInstall,true)}>Place wire</button>}
             {nextSolder>=0 && nextSolder!==guideStep && <button className="secondary-action" type="button" onClick={()=>showGuideOperation(nextSolder,true)}>Go to ready solder step</button>}
             {guideOperation?.kind==='twist' && <span>Twist the exposed ends before placing the bundle.</span>}
 
-            {preparationPart && <div className="build-guide-wire-actions">
-                  {!finishedWireOpen && <button className="secondary-action" type="button" onClick={openFinishedWire}>Show finished wire</button>}
-                  <label><BuildGuideCheckbox checked={skipWireDemos}
-                    onChange={event=>{const skip=event.target.checked;setSkipWireDemos(skip);if(skip)openFinishedWire();}}/>
-                    Skip preparation animations
-                  </label>
-                  {finishedWireOpen && <button className="secondary-action" type="button" onClick={()=>{
+            {preparationPart && finishedWireOpen && <div className="build-guide-wire-actions">
+                  <button className="secondary-action" type="button" onClick={()=>{
                     if (!guidePlan) return;
                     setPlayback({operationId:'',time:0,playing:false});
                     setFinishedWireOpen(false);
                     setGuideStep(guidePlan.operations.findIndex(step=>step.taskId===activeTask?.id));
-                  }}>Show preparation steps</button>}
+                  }}>Show preparation steps</button>
                 </div>}
             </div>}
             </div>

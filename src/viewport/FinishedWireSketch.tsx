@@ -1,5 +1,5 @@
 import {Vector3} from 'three';
-import {useMemo} from 'react';
+import {useMemo, useRef, useState} from 'react';
 import {wirePreparationFrame, type deriveWirePreparation, type finishedWireDimensions} from '../domain/build-guide/wire-preparation';
 import type {Vec3} from '../domain/geometry';
 
@@ -11,6 +11,12 @@ export function FinishedWireSketch({preparation,dimensions}:{
   preparation:ReturnType<typeof deriveWirePreparation>;
   dimensions:ReturnType<typeof finishedWireDimensions>;
 }) {
+  const [rotation,setRotation]=useState({yaw:0,pitch:0});
+  const drag=useRef<{pointerId:number;x:number;y:number}|null>(null);
+  const rotate=(dx:number,dy:number)=>setRotation(previous=>({
+    yaw:previous.yaw+dx*0.01,
+    pitch:Math.max(-Math.PI/2,Math.min(Math.PI/2,previous.pitch+dy*0.01)),
+  }));
   const sketch=useMemo(()=>{
     const frame=wirePreparationFrame(preparation,'finished',1);
     // Normal to the dominant bend plane, with an oblique view for spatial routes.
@@ -27,6 +33,8 @@ export function FinishedWireSketch({preparation,dimensions}:{
       x.addScaledVector(normal,-x.dot(normal)).normalize();
     }
     const y=new Vector3().crossVectors(normal,x).normalize();
+    x.applyAxisAngle(y,rotation.yaw);
+    y.applyAxisAngle(x,rotation.pitch);
     const raw=(point:Vec3):Point=>{
       const v=new Vector3(...point);
       return [v.dot(x),-v.dot(y)];
@@ -85,9 +93,31 @@ export function FinishedWireSketch({preparation,dimensions}:{
       return [{arc,pivot,text,label}];
     });
     return {wire:frame.points.map(project),linear,angular,mark:frame.markMm===null?null:project(frame.pointAt(frame.markMm))};
-  },[preparation,dimensions]);
-  return <svg className="finished-wire-sketch" viewBox="0 0 960 600" role="img"
-    aria-label="Finished wire sketch with linear and angular dimensions">
+  },[preparation,dimensions,rotation]);
+  return <svg className="finished-wire-sketch" viewBox="0 0 960 600" role="img" tabIndex={0}
+    aria-label="Finished wire sketch with dimensions. Drag or use arrow keys to rotate."
+    onPointerDown={event=>{
+      if (event.button!==0 || drag.current) return;
+      event.currentTarget.setPointerCapture(event.pointerId);
+      drag.current={pointerId:event.pointerId,x:event.clientX,y:event.clientY};
+    }}
+    onPointerMove={event=>{
+      const previous=drag.current;
+      if (!previous || previous.pointerId!==event.pointerId) return;
+      rotate(event.clientX-previous.x,event.clientY-previous.y);
+      drag.current={pointerId:event.pointerId,x:event.clientX,y:event.clientY};
+    }}
+    onLostPointerCapture={event=>{
+      if (drag.current?.pointerId===event.pointerId) drag.current=null;
+    }}
+    onKeyDown={event=>{
+      const directions:Record<string,Point>={ArrowLeft:[-12,0],ArrowRight:[12,0],ArrowUp:[0,-12],ArrowDown:[0,12]};
+      const direction=directions[event.key];
+      if (!direction) return;
+      event.preventDefault();
+      event.stopPropagation();
+      rotate(...direction);
+    }}>
     <defs><marker id="wire-sketch-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7"
       markerHeight="7" orient="auto-start-reverse"><path d="M0 1L8 4L0 7Z" fill="currentColor"/></marker></defs>
     <polyline className="wire-sketch-profile" points={pointList(sketch.wire)}/>

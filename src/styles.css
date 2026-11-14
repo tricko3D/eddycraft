@@ -2802,3 +2802,7 @@ button.component-lock-icon:focus-visible {outline:2px solid light-dark(#2fc37b,#
 .build-guide-solder-cue img { flex: none; border-radius: 3px; }
 .build-guide-solder-cue-wait { color: light-dark(#a32626, #ff9b9b); }
 .build-guide-solder-cue-ready { color: var(--accent-ink); }
+
+.build-guide-skip-wire { display: inline-flex; align-items: center; gap: 5px; }
+.finished-wire-sketch { cursor: grab; touch-action: none; }
+.finished-wire-sketch:active { cursor: grabbing; }
