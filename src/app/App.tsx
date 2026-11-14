@@ -3157,7 +3157,7 @@ export function App() {
                       {!collapsed && rows}
                       {occurrence === total && percent === 100
                         ? <span className="build-guide-net-occurrence" style={{borderColor: net.color}}>Completed</span>
-                        : total > 1 && <span className="build-guide-net-occurrence" style={{borderColor: net.color}}
+                        : <span className="build-guide-net-occurrence" style={{borderColor: net.color}}
                           aria-label={`Section ${occurrence} of ${total} for ${net.netName}`}>{occurrence}/{total}</span>}
                     </div>;
                   })}
