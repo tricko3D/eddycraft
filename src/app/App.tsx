@@ -3170,7 +3170,7 @@ export function App() {
                       if (!guideReviewOpen) setCameraCommand(previous => ({preset:'isometric', revision:previous.revision+1}));
                       setGuideStage('access');
                     }}>
-                    <Scan size={14} aria-hidden="true" /> Assembly Review
+                    <Scan size={14} aria-hidden="true" /> Sanity Check
                   </button></div>}
                 <div className="browser-scroll build-guide-task-list">
                   {(guideStage==='assembly' || guideReviewOpen) && guidePlan && guideSidebar.groups.map(({run, number, occurrence, total})=>{
@@ -3479,7 +3479,7 @@ export function App() {
             <div role="group" aria-label="Build Guide navigation" className="document-camera-controls build-guide-substep-controls">
             {(guideReviewOpen ? findingIndex >= 0 : currentChecklistIndex >= 0) &&
               <span className="build-guide-position-badge"
-                aria-label={guideReviewOpen ? 'Access finding position' : 'Substep position'}>
+                aria-label={guideReviewOpen ? 'Sanity Check finding position' : 'Substep position'}>
                 {guideReviewOpen ? `${findingIndex+1}/${guideFindings.length}` : `${currentChecklistIndex+1}/${checklistRows.length}`}
               </span>}
             <div className="build-guide-transport">
@@ -3489,7 +3489,7 @@ export function App() {
                 </button>
 
               </div>
-              <div className="build-guide-playback" role="group" aria-label={guideReviewOpen ? "Access findings navigation" : "Substeps and animation playback"}>
+              <div className="build-guide-playback" role="group" aria-label={guideReviewOpen ? "Sanity Check navigation" : "Substeps and animation playback"}>
                 <button className="document-camera-button" type="button"
                   title={finishedWireOpen ? 'Finished wire is shown as a fitted sketch' : guideReviewOpen ? 'Focus finding' : 'Focus current step'}
                   aria-label={guideReviewOpen ? 'Focus finding' : 'Focus current step'}
@@ -3660,8 +3660,8 @@ export function App() {
                     </table>}
                   </div>}
                 </>}
-                {guideStage==='access' && <><h2>Assembly Review</h2>
-                  <ol className="build-guide-findings" aria-label="Assembly Review findings">
+                {guideStage==='access' && <><h2>Sanity Check</h2>
+                  <ol className="build-guide-findings" aria-label="Sanity Check findings">
                     {guideFindings.map((finding, index) => <li key={finding.id}>
                       <button type="button" ref={findingIndex === index ? selectedFindingRow : undefined}
                         aria-current={findingIndex === index ? 'step' : undefined}
@@ -3702,7 +3702,7 @@ export function App() {
         {!guideOpen && !inspectorOpen && <button className="panel-edge-tab panel-edge-right"
           title="Expand properties inspector" aria-label="Expand properties inspector"
           onClick={() => setInspectorOpen(true)}><PanelRightOpen size={18} /></button>}
-        {guideOpen && guideStage==='assembly' && !guideOrientationSeen &&
+        {guideOpen && (guideReviewOpen || guideStage==='assembly') && !guideOrientationSeen &&
           <dialog ref={openGuideOrientation} className="build-guide-intro build-guide-orientation"
             aria-labelledby="build-guide-orientation-title" onCancel={()=>setGuideOrientationSeen(true)}>
             <h2 id="build-guide-orientation-title">Using the Build Guide</h2>
@@ -3716,7 +3716,7 @@ export function App() {
                 <p>See the selected task’s substeps and details. Check off each substep as you finish it.</p>
               </div>
             </div>
-            <p><strong>Check Assembly Review before building.</strong> Go through each finding. If you used
+            <p><strong>Check Sanity Check before building.</strong> Go through each finding. If you used
               only autorouting, the review can help you spot awkward connections or routing that could be
               simpler to assemble by hand.</p>
             <div className="build-guide-intro-actions">
@@ -3726,9 +3726,9 @@ export function App() {
                 setPlayback(previous=>({...previous,playing:false}));
                 setCameraCommand(previous=>({preset:'isometric',revision:previous.revision+1}));
                 setGuideStage('access');
-              }}>Open Assembly Review</button>
+              }}>Open Sanity Check</button>
               <button className="primary-action" type="button" onClick={()=>setGuideOrientationSeen(true)}>
-                Continue building
+                {guideReviewOpen ? 'Show findings' : 'Continue building'}
               </button>
             </div>
           </dialog>}
