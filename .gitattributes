@@ -1,2 +1,4 @@
 # Shell scripts used in Linux/Docker must never acquire Windows CRLF endings.
 .github/runner/*.sh text eol=lf
+
+scripts/*.sh text eol=lf

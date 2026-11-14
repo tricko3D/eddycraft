@@ -1,6 +1,6 @@
 # On-demand Docker GitHub Actions runner for p9
 
-This is the fastest supported testing path for the Phase 9 Build Guide. It runs GitHub Actions inside a **Linux container on your Windows PC**, without installing Node, Rust or Tauri dependencies directly on Windows. You still run the native Protobo app yourself for visual acceptance.
+This is the fastest supported testing path for the Phase 9 Build Guide. It runs GitHub Actions inside a **Linux container on your Windows PC or MacBook**, without installing Node, Rust or Tauri dependencies directly on the host. You still run the native Protobo app yourself for visual acceptance.
 
 **Target:** https://github.com/tricko3D/protocad, branch `p9` only.
 
@@ -9,9 +9,32 @@ This is the fastest supported testing path for the Phase 9 Build Guide. It runs 
 - `.github/runner/entrypoint.sh`: one-time runner registration followed by the foreground agent.
 - `.github/runner/compose.yml`: non-root, bounded Docker service and persistent registration volume.
 - `scripts/p9-runner.ps1`: Windows start, stop and status commands.
+- `scripts/p9-runner.sh`: Mac start, stop and status, detecting Intel or Apple Silicon.
 - `.github/workflows/p9-verify.yml`: automatically verifies each trusted push to `p9` and uploads logs.
 
-## First-time setup
+## MacBook setup and daily use
+
+Start Docker Desktop, then run this from the repository root on `p9`:
+
+```bash
+git pull --ff-only
+bash scripts/p9-runner.sh start
+```
+
+The launcher detects the Docker engine architecture: Apple Silicon uses a native Linux ARM64 image, Intel uses Linux x64. Both use the same verification workflow and custom label `protobo-p9-docker`. The workflow can run on either online computer; it does not wait for both.
+
+On first launch, open [New self-hosted runner](https://github.com/tricko3D/protocad/settings/actions/runners/new). Choose **Linux**, with the architecture printed by the script, and paste only the one-time registration token into the hidden terminal prompt. The container runs Linux even though the host is macOS. The launcher registers in a disposable container, removes its token, then starts the ordinary Compose service. Keep the terminal open. Ctrl+C stops it; later starts reuse the registration.
+
+```bash
+bash scripts/p9-runner.sh stop
+bash scripts/p9-runner.sh status
+```
+
+Mac registrations are named `protobo-p9-mac-<hostname>-<architecture>`, with separate Compose projects and Docker volumes per architecture. They do not replace the Windows runner. The same 8 GB memory / 4 CPU limits apply. Docker must have enough resources available. These are Linux verification results, not a native macOS build, signing, installer or GUI check.
+
+The launcher supports macOS system Bash 3.2. Nine mock-Docker launcher tests cover architecture selection, existing/first registration, token removal, failure handling, stop and status. Shell syntax and those tests passed during implementation. The actual Mac image build and first registration require an owner-run start; they have not been validated on a Mac in the agent environment.
+
+## Windows first-time setup
 
 1. Install [Docker Desktop for Windows](https://docs.docker.com/desktop/setup/install/windows-install/) if needed and start it. Use the **Linux containers** backend (WSL2 works).
 2. Clone this repository locally (or update your existing clone) and switch to `p9`:
@@ -38,7 +61,7 @@ A registration token normally expires after one hour. It is needed **only on the
 
 The image includes Linux dependencies for `cargo test` on both `routing-core` and `src-tauri`. The full verification might still reveal a missing system package or an upstream dependency problem; if so, the failing job log is the evidence needed to adjust this image.
 
-## Normal daily usage
+## Windows daily usage
 
 **Start**, in a PowerShell terminal opened at the repository root:
 
@@ -96,15 +119,15 @@ For stronger isolation later, a disposable Windows VM or dedicated server remain
 
 **Windows PowerShell reports `NativeCommandError: Network ... Creating` immediately after a successful Docker image build:** Earlier versions of `scripts/p9-runner.ps1` treated Docker Compose's normal stderr status output as a terminating PowerShell error during the registration probe. This has been fixed on `p9`. Pull the latest branch with `git pull` and run `.\scripts\p9-runner.ps1 start` again. **Do not delete the Docker volume or rebuild from scratch.** The built image and any registration state remain usable.
 
-**Docker command not found:** Install/start Docker Desktop. Ensure Linux containers are enabled. The image uses linux/amd64 and expects a Windows x64 host; ARM hosts would require emulation or a separate build.
+**Docker command not found:** Install/start Docker Desktop. Ensure Linux containers are enabled. The Windows launcher uses linux/amd64; the Mac launcher automatically selects native linux/arm64 or linux/amd64.
 
 **Docker reports insufficient resources:** Docker Desktop needs enough free disk and memory to compile the Linux Tauri dependencies. Adjust `mem_limit` and `cpus` in `.github/runner/compose.yml` only if necessary.
 
 **Runner never goes online:** Verify the correct repo registration token, GitHub Actions repository permissions, outbound network access and that the runner is still listed under Settings > Actions > Runners.
 
-**Job stays queued:** Confirm the container shows `Listening for Jobs`, GitHub says the runner is online and the labels include `self-hosted`, `Linux`, `X64`, and `protobo-p9-docker`. A workflow pushed only on `p9` does not enable the manual **Run workflow** button on `dev`; use a new `p9` push or rerun an existing run.
+**Job stays queued:** Confirm the container shows `Listening for Jobs`, GitHub says the runner is online and the labels include `self-hosted`, `Linux`, and `protobo-p9-docker` (either `X64` or `ARM64` is accepted). A workflow pushed only on `p9` does not enable the manual **Run workflow** button on `dev`; use a new `p9` push or rerun an existing run.
 
-**Image or runner needs upgrading:** Update the pinned `RUNNER_VERSION` and matching official SHA-256 in `.github/runner/Dockerfile`. A named volume preserves the already-installed runner binary, so after an upgrade you may need to remove the old registration and create a clean volume. Do not run `docker compose down -v` casually, it deletes saved runner state.
+**Image or runner needs upgrading:** Update the pinned `RUNNER_VERSION` and matching official x64 and ARM64 SHA-256 values in `.github/runner/Dockerfile`. A named volume preserves the already-installed runner binary, so after an upgrade you may need to remove the old registration and create a clean volume. Do not run `docker compose down -v` casually, it deletes saved runner state.
 
 **Remove the runner permanently:** Stop the runner, remove its entry in GitHub Settings > Actions > Runners, then remove the Docker Compose resources and volume explicitly:
 

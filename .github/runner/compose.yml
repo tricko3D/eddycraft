@@ -5,13 +5,13 @@ services:
     build:
       context: ../..
       dockerfile: .github/runner/Dockerfile
-    image: protobo-p9-runner:local
-    platform: linux/amd64
+    image: protobo-p9-runner:${PROTOBO_RUNNER_IMAGE_TAG:-local}
+    platform: ${PROTOBO_RUNNER_PLATFORM:-linux/amd64}
     init: true
     restart: "no"
     environment:
       RUNNER_REPO_URL: https://github.com/tricko3D/protocad
-      RUNNER_NAME: protobo-p9-docker
+      RUNNER_NAME: ${PROTOBO_RUNNER_NAME:-protobo-p9-docker}
       RUNNER_LABEL: protobo-p9-docker
     volumes:
       - runner_state:/opt/actions-runner

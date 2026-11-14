@@ -18,7 +18,8 @@ concurrency:
 jobs:
   verify:
     if: github.repository == 'tricko3D/protocad' && github.ref == 'refs/heads/p9'
-    runs-on: [self-hosted, Linux, X64, protobo-p9-docker]
+    # Either Windows/x64 or Mac/ARM64 Docker can claim the same check.
+    runs-on: [self-hosted, Linux, protobo-p9-docker]
     timeout-minutes: 120
 
     steps:

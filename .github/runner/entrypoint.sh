@@ -26,5 +26,7 @@ fi
 
 # Keep the one-hour registration token out of the workflow job's environment.
 unset RUNNER_TOKEN
+# Mac setup registers in a disposable container before starting the service.
+if [[ "${1:-}" == register ]]; then exit 0; fi
 echo "Starting Protobo p9 runner. Use Ctrl+C to stop."
 exec ./run.sh

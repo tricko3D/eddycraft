@@ -1,4 +1,4 @@
-# On-demand Linux/x64 verification runner for Protobo p9.
+# On-demand Linux x64/ARM64 verification runner for Protobo p9.
 # The runner runs as an unprivileged user. No Docker daemon or host socket is included.
 FROM node:24-bookworm
 
@@ -28,12 +28,16 @@ RUN curl --fail --silent --show-error --location https://sh.rustup.rs \
 
 # Official release with pinned, verified tarball checksum.
 ARG RUNNER_VERSION=2.337.0
-ARG RUNNER_SHA256=70920811a4f8ad4328818682bca5c6469c1c942fab52448868071d0063816613
 WORKDIR /opt/actions-runner
-RUN curl --fail --silent --show-error --location --retry 3 \
+RUN case "$(dpkg --print-architecture)" in \
+      amd64) runner_arch=x64; runner_sha=70920811a4f8ad4328818682bca5c6469c1c942fab52448868071d0063816613 ;; \
+      arm64) runner_arch=arm64; runner_sha=9b1dc70626422526e3c94767cf024896beb15da5342a3f4819bf2feac13e0393 ;; \
+      *) echo "Unsupported runner architecture" >&2; exit 1 ;; \
+    esac \
+ && curl --fail --silent --show-error --location --retry 3 \
       --output /tmp/actions-runner.tar.gz \
-      "https://github.com/actions/runner/releases/download/v$RUNNER_VERSION/actions-runner-linux-x64-$RUNNER_VERSION.tar.gz" \
- && echo "$RUNNER_SHA256  /tmp/actions-runner.tar.gz" | sha256sum --check \
+      "https://github.com/actions/runner/releases/download/v$RUNNER_VERSION/actions-runner-linux-$runner_arch-$RUNNER_VERSION.tar.gz" \
+ && echo "$runner_sha  /tmp/actions-runner.tar.gz" | sha256sum --check \
  && tar -xzf /tmp/actions-runner.tar.gz \
  && rm /tmp/actions-runner.tar.gz
 
