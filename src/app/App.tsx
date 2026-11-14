@@ -3155,8 +3155,10 @@ export function App() {
                         <span className="build-guide-net-progress" title="Progress across all steps on this net">{percent}%</span>
                       </button>
                       {!collapsed && rows}
-                      <span className="build-guide-net-occurrence" style={{borderColor: net.color}}
-                        aria-label={`Section ${occurrence} of ${total} for ${net.netName}`}>{occurrence}/{total}</span>
+                      {occurrence === total && percent === 100
+                        ? <span className="build-guide-net-occurrence" style={{borderColor: net.color}}>Completed</span>
+                        : total > 1 && <span className="build-guide-net-occurrence" style={{borderColor: net.color}}
+                          aria-label={`Section ${occurrence} of ${total} for ${net.netName}`}>{occurrence}/{total}</span>}
                     </div>;
                   })}
                 </div>
