@@ -96,12 +96,16 @@ export function compareKiCadSources(
     }
     const fields=(['reference','value','footprint','libraryId','sheetPath'] as const)
       .filter(field=>old[field]!==current[field]);
-    if(fields.length){
+    const previousLabels=old.pinLabels ?? {};
+    const currentLabels=current.pinLabels ?? {};
+    const pinLabelsChanged=Object.keys(previousLabels).length!==Object.keys(currentLabels).length ||
+      Object.entries(previousLabels).some(([number,label])=>currentLabels[number]!==label);
+    if(fields.length || pinLabelsChanged){
       const unsafe=old.footprint!==current.footprint&&placed.has(id);
       changes.push({
         id:'component:'+id,entity:'component',kind:'modified',
         label:old.reference+(old.reference===current.reference?'':' → '+current.reference),
-        detail:'Changed: '+fields.join(', '),
+        detail:'Changed: '+[...fields,...(pinLabelsChanged?['pin labels']:[])].join(', '),
         ...(unsafe?{conflict:'A placed component changed footprint identity. Unplace it to accept the new footprint.',affectedComponentIds:[id]}:{}),
       });
     }

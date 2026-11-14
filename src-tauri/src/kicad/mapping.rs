@@ -429,7 +429,7 @@ mod tests {
     fn component(id: &str, reference: &str) -> ImportedComponent {
         ImportedComponent { id: id.into(), reference: reference.into(), value: "V".into(),
             footprint: "".into(), library_id: "".into(), sheet_path: "/".into(),
-            pins: BTreeMap::new() }
+            pins: BTreeMap::new(), pin_labels: BTreeMap::new() }
     }
     const SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm" viewBox="0 0 2970 2100"/>"#;
     const SCH: &str = r#"

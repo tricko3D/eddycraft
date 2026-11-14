@@ -76,8 +76,19 @@ export function deriveBuildSource(project: ProjectDocument) {
     const label = pins.length === 1
       ? `${pins[0].reference} pin ${pins[0].padNumber}`
       : `${board?.name ?? anchor.boardId}, hole ${anchor.hole.column + 1}, ${anchor.hole.row + 1}`;
+    let displayLabel = label;
+    if (pins.length === 1) {
+      const {componentId, reference, padNumber} = pins[0];
+      const labels = componentsById.get(componentId)?.pinLabels;
+      const pinLabel = labels?.[padNumber]?.trim();
+      const repeated = pinLabel && Object.entries(labels ?? {}).some(([number, name]) =>
+        number !== padNumber && name.trim().toLowerCase() === pinLabel.toLowerCase());
+      displayLabel = pinLabel && pinLabel !== '~'
+        ? `${reference} ${pinLabel}${repeated ? ` (Pin ${padNumber})` : ''}`
+        : `${reference} Pin ${padNumber}`;
+    }
     return {anchor, holeKey, faceKey: buildJointKey(anchor.boardId, anchor.hole, anchor.face),
-      pins, label, pointMm, located};
+      pins, label, displayLabel, pointMm, located};
   };
 
   const wires = project.wires.map(wire => {

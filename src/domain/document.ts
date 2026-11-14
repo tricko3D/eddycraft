@@ -65,6 +65,7 @@ export interface KiCadComponent {
   libraryId: string;
   sheetPath: string;
   pins: Record<string, string>;
+  pinLabels?: Record<string, string>;
 }
 
 /** KiCad's footprint-local coordinates. X is right, Y is down on F.Cu. */
@@ -410,7 +411,9 @@ export function isProjectDocument(input: unknown): input is ProjectDocument {
         && typeof item.libraryId === 'string'
         && typeof item.sheetPath === 'string'
         && item.pins && typeof item.pins === 'object' && !Array.isArray(item.pins)
-        && Object.values(item.pins).every(net => typeof net === 'string'))
+        && Object.values(item.pins).every(net => typeof net === 'string')
+        && (item.pinLabels === undefined || (item.pinLabels && typeof item.pinLabels === 'object'
+          && !Array.isArray(item.pinLabels) && Object.values(item.pinLabels).every(label => typeof label === 'string'))))
       || (kicad.footprints !== undefined &&
         (!kicad.footprints || typeof kicad.footprints !== 'object'
           || Array.isArray(kicad.footprints)

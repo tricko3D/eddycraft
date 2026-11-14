@@ -24,6 +24,8 @@ pub struct ImportedComponent {
     pub library_id: String,
     pub sheet_path: String,
     pub pins: BTreeMap<String, String>,
+    #[serde(default)]
+    pub pin_labels: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -146,6 +148,18 @@ pub fn parse_kicad_xml(source: &str, origin: &str, cli_version: &str) -> Result<
     }
     let comps = root.children().find(|node| node.has_tag_name("components"))
         .ok_or("KiCad netlist has no components section")?;
+    let library_pins: BTreeMap<_, BTreeMap<String, String>> = root.children()
+        .filter(|node| node.has_tag_name("libparts"))
+        .flat_map(|node| node.children().filter(|part| part.has_tag_name("libpart")))
+        .map(|part| {
+            let id = format!("{}:{}", part.attribute("lib").unwrap_or_default(),
+                part.attribute("part").unwrap_or_default());
+            let pins = part.children().filter(|node| node.has_tag_name("pins"))
+                .flat_map(|node| node.children().filter(|pin| pin.has_tag_name("pin")))
+                .filter_map(|pin| Some((pin.attribute("num")?.to_owned(), pin.attribute("name")?.to_owned())))
+                .collect();
+            (id, pins)
+        }).collect();
     let mut components: Vec<ImportedComponent> = comps
         .children()
         .filter(|node| node.has_tag_name("comp"))
@@ -171,9 +185,10 @@ pub fn parse_kicad_xml(source: &str, origin: &str, cli_version: &str) -> Result<
             } else {
                 format!("{sheet_path}:{timestamp}")
             };
+            let pin_labels = library_pins.get(&library_id).cloned().unwrap_or_default();
             ImportedComponent {
                 id, reference, value, footprint, library_id, sheet_path,
-                pins: BTreeMap::new(),
+                pins: BTreeMap::new(), pin_labels,
             }
         })
         .collect();
@@ -191,7 +206,11 @@ pub fn parse_kicad_xml(source: &str, origin: &str, cli_version: &str) -> Result<
                 let number = pin.attribute("pin").unwrap_or_default();
                 if let Some(index) = by_ref.get(reference) {
                     if !number.is_empty() {
-                        components[*index].pins.insert(number.to_string(), name.clone());
+                        let component = &mut components[*index];
+                        component.pins.insert(number.to_string(), name.clone());
+                        if let Some(label) = pin.attribute("pinfunction").filter(|label| !label.trim().is_empty() && *label != "~") {
+                            component.pin_labels.insert(number.to_string(), label.to_string());
+                        }
                     }
                 }
             }

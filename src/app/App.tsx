@@ -3050,8 +3050,13 @@ export function App() {
                 <div className="browser-scroll build-guide-task-list">
                   {guideStage==='assembly' && guidePlan?.tasks.map(task=>{
                     const complete=task.operationIds.length>0 && task.operationIds.every(id=>completedGuideSteps.has(id));
-                    const bridgeIndex=guidePlan.operations.findIndex(operation=>
-                      operation.taskId===task.id && operation.kind==='make-bridge');
+                    const sourceKey=task.sourceTaskId ?? task.id;
+                    const wire=task.kind==='wire' ? guidePlan.source.wires.find(part=>part.key===sourceKey) : undefined;
+                    const isBridge=wire?.wire.solderBridgeStart != null;
+                    const installs=guidePlan.operations.some(operation=>
+                      operation.taskId===task.id && operation.kind==='install-wires');
+                    const action=isBridge ? 'Solder Bridge' : installs ? 'Install Wire' : 'Prepare Wire';
+                    const Icon=isBridge ? GitMerge : installs ? Cable : Scissors;
                     const index=guidePlan.operations.findIndex(operation=>operation.taskId===task.id);
                     return <button key={task.id} type="button" disabled={index<0}
                       aria-current={guideOperation?.taskId===task.id?'step':undefined}
@@ -3064,7 +3069,10 @@ export function App() {
                         setGuideSelection(value=>value+1);
                         setInspectorOpen(true);
                       }}><span className={complete?'guide-check done':'guide-check'} aria-label={complete?'Complete':'Needs attention'}>
-                        {complete?'✓':'!'}</span>{bridgeIndex>=0 ? 'Solder bridge · ' : guidePlan.operations[index]?.kind==='cut' ? 'Cut wire · ' : ''}{task.label}</button>;
+                        {complete?'✓':'!'}</span>{wire ? <span className="build-guide-wire-task">
+                          <span className="build-guide-wire-action"><Icon size={14} aria-hidden="true" />{action}</span>
+                          <span>{(wire.bridgeStart ?? wire.start).displayLabel} → {wire.end?.displayLabel ?? 'Open end'}</span>
+                        </span> : task.label}</button>;
                   })}
                 </div>
               </section> : <>
