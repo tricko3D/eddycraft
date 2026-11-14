@@ -27,7 +27,7 @@ import {listen} from '@tauri-apps/api/event';
 import {
   Box, Cable, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Play, Pause, CircleCheck, CircleDashed, CircleDot, CircleHelp, CircuitBoard,
   Command, Eye, EyeOff, FilePlus2, FolderOpen, GitBranch, GitMerge, Grid2X2,
-  GripVertical, Layers3, Lock, Maximize, Plus,
+  GripVertical, Highlighter, Layers3, Lock, Maximize, Plus,
   MousePointer2, Move3D, PanelLeftClose, PanelLeftOpen,
   PanelRightOpen, PanelRightClose, Ruler, Save as SaveIcon,
   Search, Scan, Settings2, Trash2, Waypoints, RotateCcw, Scissors, ListTree, List, Unplug, X,
@@ -2094,15 +2094,17 @@ export function App() {
       ? 'assembly' : nextBuildGuideStage(stage, guideTermsAccepted));
   };
   const [findingId, setFindingId] = useState<string | null>(null);
+  const [checkedFindings, setCheckedFindings] = useState<ReadonlySet<string>>(() => new Set());
+  const guideStarted = guideOpen && guideStage!=='terms';
   const buildPreview = useMemo(() => guidePlan
     ? guideReviewOpen ? buildGuideReview(guidePlan.source)
       : projectBuild(guidePlan, guideSession, guideOperation?.id, true)
     : undefined, [guidePlan, guideOperation, guideReviewOpen, guideSession]);
-  useEffect(() => {setGuideStep(0); setFinishedWireOpen(false); setSkipWireDemos(false); setAutoPlayStep(null); setFindingId(null); setGuideReferenceMarked(false); setGuideTourStep(0); setGuideStage('terms'); setGuideTermsAccepted(false); setEarlyWires([]); setGuideSession({completedOperationIds:[]}); setPlayback({operationId:'',time:0,playing:false});}, [project]);
+  useEffect(() => {setGuideStep(0); setFinishedWireOpen(false); setSkipWireDemos(false); setAutoPlayStep(null); setFindingId(null); setCheckedFindings(new Set()); setGuideReferenceMarked(false); setGuideTourStep(0); setGuideStage('terms'); setGuideTermsAccepted(false); setEarlyWires([]); setGuideSession({completedOperationIds:[]}); setPlayback({operationId:'',time:0,playing:false});}, [project]);
   const kicad = project.kicad;
   const modelRecords=useModelAssets(state=>state.records);
   const guideFindings = useMemo(() => {
-    if (!guideOpen || guideStage !== 'access') return [];
+    if (!guideStarted) return [];
     const bodies = (project.placements ?? []).flatMap(placement => {
       const model = componentWorldMeshes(project, placement, modelRecords);
       if (!model) return [];
@@ -2110,7 +2112,8 @@ export function App() {
         max: model.bounds.max.toArray()}];
     });
     return findBuildAccess(deriveBuildSource(project), {bodies, intersectingPairs: modelCollisionPairs(project, modelRecords)});
-  }, [guideOpen, guideStage, project, modelRecords]);
+  }, [guideStarted, project, modelRecords]);
+  const sanityChecked = guideFindings.every(finding => checkedFindings.has(finding.id));
   const findingIndex = guideFindings.findIndex(finding => finding.id === findingId);
   const guideFinding = guideFindings[findingIndex];
   const selectedFindingRow = useRef<HTMLButtonElement>(null);
@@ -3240,7 +3243,7 @@ export function App() {
             <div className="browser-column" style={browserStyle}>
               {guideOpen ? <section className="browser-panel" aria-label="Build Guide tasks">
                 <h2 className="panel-heading">Build Guide</h2>
-                  {(guideStage === 'access' || guideStage === 'assembly') && <div className="build-guide-pinned"><button type="button"
+                  {guideStarted && <div className="build-guide-pinned"><button type="button"
                     className="build-guide-access-entry" aria-current={guideStage === 'access' ? 'step' : undefined}
                     onClick={() => {
                       setPlayback({operationId:'',time:0,playing:false});
@@ -3248,10 +3251,24 @@ export function App() {
                       if (!guideReviewOpen) setCameraCommand(previous => ({preset:'isometric', revision:previous.revision+1}));
                       setGuideStage('access');
                     }}>
+                    <span className={sanityChecked?'guide-check done':'guide-check'} aria-hidden="true">{sanityChecked?'✓':'!'}</span>
                     <Scan size={14} aria-hidden="true" /> Sanity Check
+                  </button>
+                  <button type="button" className="build-guide-access-entry"
+                    aria-current={guideStage==='reference' ? 'step' : undefined}
+                    onClick={()=>{
+                      setFindingId(null);
+                      setAutoPlayStep(null);
+                      setPlayback({operationId:'',time:0,playing:false});
+                      setCameraViewSide('component');
+                      setCameraCommand(previous=>({preset:'isometric',revision:previous.revision+1}));
+                      setGuideStage('reference');
+                    }}>
+                    <span className={guideReferenceMarked?'guide-check done':'guide-check'} aria-hidden="true">{guideReferenceMarked?'✓':'!'}</span>
+                    <Highlighter size={14} aria-hidden="true" /> Mark the board
                   </button></div>}
                 <div className="browser-scroll build-guide-task-list">
-                  {(guideStage==='assembly' || guideReviewOpen) && guidePlan && guideSidebar.groups.map(({run, number, occurrence, total})=>{
+                  {guideStarted && guidePlan && guideSidebar.groups.map(({run, number, occurrence, total})=>{
                     const net = run[0].wire;
                     const ids = net?.netId ? guideSidebar.progress.get(net.netId) : undefined;
                     const percent = ids?.size
@@ -3269,7 +3286,7 @@ export function App() {
                         guideSidebar.bridgePads.get(wire.netId)?.has(endpoint.faceKey)
                         ? `${wire.netName} Bridge` : endpoint.displayLabel;
                     return <button key={task.id} type="button" disabled={index<0 || !guideReferenceMarked}
-                      aria-current={!guideReviewOpen && guideOperation?.taskId===task.id?'step':undefined}
+                      aria-current={guideStage==='assembly' && guideOperation?.taskId===task.id?'step':undefined}
                       onClick={()=>{
                         setFindingId(null);
                         setGuideStage('assembly');
@@ -3740,20 +3757,34 @@ export function App() {
                   </div>}
                 </>}
                 {guideStage==='access' && <><h2>Sanity Check</h2>
-                  <ol className="build-guide-findings" aria-label="Sanity Check findings">
-                    {guideFindings.map((finding, index) => <li key={finding.id}>
-                      <button type="button" ref={findingIndex === index ? selectedFindingRow : undefined}
-                        aria-current={findingIndex === index ? 'step' : undefined}
-                        onClick={() => inspectFinding(finding)}>
-                        <span className="build-guide-finding-number">{index + 1}.</span>
-                        <span>{finding.title}</span>
+                  <p>Optional. Check off findings you’ve reviewed, or move on to Mark the board.</p>
+                  {guideFindings.length > 0 ? <ol className="build-guide-step-list" aria-label="Sanity Check findings">
+                    {guideFindings.map((finding, index) => <li key={finding.id} className={findingIndex===index?'active':undefined}>
+                      <span className="guide-step-number" aria-hidden="true">{index+1}.</span>
+                      <BuildGuideCheckbox checked={checkedFindings.has(finding.id)}
+                        aria-label={`Mark finding ${index+1}, ${finding.title}, as reviewed`}
+                        onChange={event=>{
+                          const checked=event.target.checked;
+                          setCheckedFindings(previous=>{
+                            const next=new Set(previous);
+                            if (checked) next.add(finding.id);
+                            else next.delete(finding.id);
+                            return next;
+                          });
+                        }}/>
+                      <button type="button" ref={findingIndex===index ? selectedFindingRow : undefined}
+                        aria-current={findingIndex===index ? 'step' : undefined} onClick={()=>inspectFinding(finding)}>
+                        {finding.title}
                       </button>
                     </li>)}
-                    {guideFindings.length === 0 && <li>No assembly concerns found</li>}
-                  </ol>
+                  </ol> : <p>No assembly concerns found</p>}
                 </>}
                 </div>
                 {(guideStage==='assembly' || guideReviewOpen) && <div className="build-guide-inspector-actions">
+                  {guideReviewOpen && guideFindings.length>0 && <button className="primary-action" type="button"
+                    disabled={sanityChecked} onClick={()=>setCheckedFindings(new Set(guideFindings.map(finding=>finding.id)))}>
+                    {sanityChecked ? 'Completed' : 'Mark all as complete'}
+                  </button>}
                   {guideStage==='assembly' && activeTask && <button className="primary-action" type="button" onClick={completeActiveTask} disabled={taskComplete}>
                     {taskComplete ? 'Completed' : 'Mark all as complete'}
                   </button>}
