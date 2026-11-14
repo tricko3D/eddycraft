@@ -2708,35 +2708,40 @@ button.component-lock-icon:focus-visible {outline:2px solid light-dark(#2fc37b,#
 .build-guide-detail-slot .secondary-action { flex-shrink: 0; white-space: nowrap; }
 .build-guide-inspector-actions { min-height: 48px; box-sizing: border-box; }
 
-.build-guide-orientation {
+.build-guide-tour {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: transparent;
+}
+.build-guide-tour::backdrop { background: transparent; }
+.build-guide-tour-spotlight {
+  position: absolute;
   box-sizing: border-box;
-  width: min(560px, calc(100% - 32px));
-  padding: 20px;
+  border: 2px solid var(--accent-ink);
+  border-radius: 5px;
+  box-shadow: 0 0 0 200vmax #0008;
+}
+.build-guide-tour-card {
+  position: absolute;
+  box-sizing: border-box;
+  width: min(340px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  overflow: auto;
+  padding: 16px;
   border: 1px solid var(--edge);
   border-radius: 8px;
   background: var(--surface);
   color: var(--text);
-  box-shadow: 0 10px 28px #0003;
+  box-shadow: 0 10px 28px #0004;
 }
-.build-guide-orientation::backdrop { background: #0006; }
-.build-guide-orientation-panels {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
-  gap: 8px;
-  margin-block: 12px;
-}
-.build-guide-orientation-panels > div {
-  padding: 10px;
-  border: 1px solid var(--edge);
-  border-radius: 5px;
-  background: var(--surface-alt);
-}
-.build-guide-orientation-panels h3 {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  color: var(--accent-ink);
-  font-size: inherit;
-}
-.build-guide-orientation p { line-height: 1.45; }
+.build-guide-tour-card p { line-height: 1.45; }
+.build-guide-tour-progress { color: var(--muted); font-size: 11px; }
+

@@ -1393,6 +1393,76 @@ function BuildGuideCheckbox({checked, onChange, 'aria-label': ariaLabel}: {
   </span>;
 }
 
+const buildGuideTour = [
+  {anchor: '.build-guide-task-list', side: 'right', title: 'Choose a task on the left',
+    detail: 'The left panel lists components to place and connections to build. Select a task to see its instructions.'},
+  {anchor: '.build-guide-pinned', side: 'right', title: 'Review the Sanity Check',
+    detail: 'Go through the findings before building. If you relied on autorouting, they can flag routes that work electrically but could be easier to assemble by hand.'},
+  {anchor: '.build-guide-details', side: 'left', title: 'Follow the substeps on the right',
+    detail: 'Select a substep to see its animation and details. Check it off when you finish the work on your board.'},
+  {anchor: '.build-guide-playback', side: 'above', title: 'Control the preview',
+    detail: 'Play, replay or scrub through the current substep. Use the arrows to move through the guide.'},
+] as const;
+
+function BuildGuideTour({step, onStep, onFinish}: {
+  step: number;
+  onStep: (step: number) => void;
+  onFinish: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const card = useRef<HTMLElement>(null);
+  const [bounds, setBounds] = useState<DOMRect>();
+  const [cardSize, setCardSize] = useState({width: 340, height: 220});
+  const item = buildGuideTour[step];
+  useEffect(() => {
+    const element = dialog.current;
+    if (element && !element.open) element.showModal();
+  }, []);
+  useEffect(() => {
+    const target = dialog.current?.closest('.work-area')?.querySelector(item.anchor);
+    const panel = card.current;
+    const measure = () => {
+      setBounds(target?.getBoundingClientRect());
+      if (panel) setCardSize({width:panel.offsetWidth,height:panel.offsetHeight});
+    };
+    const observer = new ResizeObserver(measure);
+    if (target) observer.observe(target);
+    if (panel) observer.observe(panel);
+    window.addEventListener('resize', measure);
+    measure();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [item]);
+  const centeredX = bounds ? bounds.left + (bounds.width-cardSize.width)/2 : (window.innerWidth-cardSize.width)/2;
+  const x = bounds && item.side==='right' ? bounds.right+16 :
+    bounds && item.side==='left' ? bounds.left-cardSize.width-16 : centeredX;
+  const y = bounds && item.side==='above' ? bounds.top-cardSize.height-16 :
+    bounds ? bounds.top+16 : (window.innerHeight-cardSize.height)/2;
+  return <dialog ref={dialog} className="build-guide-tour" aria-labelledby="build-guide-tour-title"
+    onCancel={event=>{event.preventDefault();onFinish();}}>
+    {bounds && <div className="build-guide-tour-spotlight" aria-hidden="true"
+      style={{left:bounds.left,top:bounds.top,width:bounds.width,height:bounds.height}}/>}
+    <section ref={card} className="build-guide-intro build-guide-tour-card" style={{
+      left:Math.max(12,Math.min(x,window.innerWidth-cardSize.width-12)),
+      top:Math.max(12,Math.min(y,window.innerHeight-cardSize.height-12)),
+    }}>
+      <span className="build-guide-tour-progress">Step {step+1} of {buildGuideTour.length}</span>
+      <h2 id="build-guide-tour-title">{item.title}</h2>
+      <p>{item.detail}</p>
+      <div className="build-guide-intro-actions">
+        <button className="secondary-action" type="button" onClick={onFinish}>Skip tour</button>
+        {step>0 && <button className="secondary-action" type="button" onClick={()=>onStep(step-1)}>Back</button>}
+        <button className="primary-action" type="button"
+          onClick={()=>step+1===buildGuideTour.length ? onFinish() : onStep(step+1)}>
+          {step+1===buildGuideTour.length ? 'Open Sanity Check' : 'Next'}
+        </button>
+      </div>
+    </section>
+  </dialog>;
+}
+
 export function App() {
   // A hidden native WebView may throttle requestAnimationFrame indefinitely.
   // Signal readiness after the React commit, with a brief timer fallback so
@@ -1905,9 +1975,7 @@ export function App() {
   };
   const [guideStage, setGuideStage] = useState<BuildGuideStage>('terms');
   const [guideOrientationSeen, setGuideOrientationSeen] = useState(false);
-  const openGuideOrientation = useCallback((dialog: HTMLDialogElement | null) => {
-    if (dialog && !dialog.open) dialog.showModal();
-  }, []);
+  const [guideTourStep, setGuideTourStep] = useState(0);
   const [guideTermsAccepted, setGuideTermsAccepted] = useState(false);
   useEffect(()=>{
     if (!guideOpen || guideStage!=='assembly' || autoPlayStep!==guideStep ||
@@ -2020,7 +2088,7 @@ export function App() {
     ? guideReviewOpen ? buildGuideReview(guidePlan.source)
       : projectBuild(guidePlan, guideSession, guideOperation?.id, true)
     : undefined, [guidePlan, guideOperation, guideReviewOpen, guideSession]);
-  useEffect(() => {setGuideStep(0); setFinishedWireOpen(false); setSkipWireDemos(false); setAutoPlayStep(null); setFindingId(null); setGuideOrientationSeen(false); setGuideStage('terms'); setGuideTermsAccepted(false); setEarlyWires([]); setGuideSession({completedOperationIds:[]}); setPlayback({operationId:'',time:0,playing:false});}, [project]);
+  useEffect(() => {setGuideStep(0); setFinishedWireOpen(false); setSkipWireDemos(false); setAutoPlayStep(null); setFindingId(null); setGuideOrientationSeen(false); setGuideTourStep(0); setGuideStage('terms'); setGuideTermsAccepted(false); setEarlyWires([]); setGuideSession({completedOperationIds:[]}); setPlayback({operationId:'',time:0,playing:false});}, [project]);
   const kicad = project.kicad;
   const modelRecords=useModelAssets(state=>state.records);
   const guideFindings = useMemo(() => {
@@ -3703,35 +3771,19 @@ export function App() {
           title="Expand properties inspector" aria-label="Expand properties inspector"
           onClick={() => setInspectorOpen(true)}><PanelRightOpen size={18} /></button>}
         {guideOpen && (guideReviewOpen || guideStage==='assembly') && !guideOrientationSeen &&
-          <dialog ref={openGuideOrientation} className="build-guide-intro build-guide-orientation"
-            aria-labelledby="build-guide-orientation-title" onCancel={()=>setGuideOrientationSeen(true)}>
-            <h2 id="build-guide-orientation-title">Using the Build Guide</h2>
-            <div className="build-guide-orientation-panels">
-              <div>
-                <h3><PanelLeftOpen size={16} aria-hidden="true"/> Left panel</h3>
-                <p>Choose an assembly task, such as placing a component or installing a wire.</p>
-              </div>
-              <div>
-                <h3><PanelRightOpen size={16} aria-hidden="true"/> Right panel</h3>
-                <p>See the selected task’s substeps and details. Check off each substep as you finish it.</p>
-              </div>
-            </div>
-            <p><strong>Check Sanity Check before building.</strong> Go through each finding. If you used
-              only autorouting, the review can help you spot awkward connections or routing that could be
-              simpler to assemble by hand.</p>
-            <div className="build-guide-intro-actions">
-              {!guideReviewOpen && <button className="secondary-action" type="button" onClick={()=>{
-                setGuideOrientationSeen(true);
-                setAutoPlayStep(null);
-                setPlayback(previous=>({...previous,playing:false}));
-                setCameraCommand(previous=>({preset:'isometric',revision:previous.revision+1}));
-                setGuideStage('access');
-              }}>Open Sanity Check</button>}
-              <button className="primary-action" type="button" onClick={()=>setGuideOrientationSeen(true)}>
-                {guideReviewOpen ? 'Show findings' : 'Continue building'}
-              </button>
-            </div>
-          </dialog>}
+          <BuildGuideTour step={guideTourStep} onStep={step=>{
+            setGuideTourStep(step);
+            setAutoPlayStep(null);
+            setPlayback(previous=>({...previous,playing:false}));
+            setGuideStage(step<2 || !guideOperation ? 'access' : 'assembly');
+          }} onFinish={()=>{
+            setGuideOrientationSeen(true);
+            setAutoPlayStep(null);
+            setPlayback(previous=>({...previous,playing:false}));
+            setCameraViewSide('component');
+            setCameraCommand(previous=>({preset:'isometric',revision:previous.revision+1}));
+            setGuideStage('access');
+          }}/>}
         {guideOpen && guideStage==='terms' && <div className="build-guide-ack-overlay">
             <section className="build-guide-intro build-guide-ack-card" role="dialog" aria-labelledby="build-guide-ack-title">
             <h2 id="build-guide-ack-title">Before you build</h2>
