@@ -2793,9 +2793,17 @@ button.component-lock-icon:focus-visible {outline:2px solid light-dark(#2fc37b,#
 
 .assembly-view-trigger:disabled { opacity: .45; cursor: default; pointer-events: none; }
 
+.build-guide-detail-slot .build-guide-prerequisite {
+  height: auto;
+  min-height: 25px;
+  white-space: normal;
+}
+
 .build-guide-solder-cue {
-  display: inline-flex;
+  display: flex;
+  flex: 0 0 100%;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   margin: 2px 0;
   font-weight: 650;

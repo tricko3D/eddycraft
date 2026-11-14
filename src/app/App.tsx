@@ -6,7 +6,7 @@ import {FinishedWireSketch} from '../viewport/FinishedWireSketch';
 import {wireInsertionOffset, WIRE_INSERTION_MS} from '../domain/build-guide/wire-insertion';
 import {finishedWireDimensions, isWirePreparationKind, wirePreparationFocus, wirePreparationFrame, wirePreparationLabels} from '../domain/build-guide/wire-preparation';
 import {assemblyDemoBoardAngle, isComponentDemo} from '../domain/build-guide/component-animation';
-import {completeBuildTask, setBuildOperationsChecked, nextIncompletePrerequisite, nextReadyTaskSolder, type BuildSession} from '../domain/build-guide/session';
+import {completeBuildTask, setBuildOperationsChecked, nextReadyTaskSolder, type BuildSession} from '../domain/build-guide/session';
 import {deriveBuildSource} from '../domain/build-guide/source';
 import {componentWorldMeshes, modelCollisionPairs} from '../domain/mesh-collisions';
 import {nextBuildGuideStage, type BuildGuideStage} from '../domain/build-guide/navigation';
@@ -1904,8 +1904,13 @@ export function App() {
     ? guidePlan.operations.findIndex(step=>step.kind==='install-wires' &&
       step.wireIds?.includes(preparationPart.wire.id))
     : -1;
-  const pendingPrerequisite = guidePlan && guideOperation
-    ? nextIncompletePrerequisite(guidePlan,guideSession,guideOperation) : undefined;
+  const pendingPrerequisiteIndex = guidePlan && guideOperation
+    ? guidePlan.operations.findIndex(step =>
+      guideOperation.prerequisites.includes(step.id) && !completedGuideSteps.has(step.id) &&
+      // These component installs enforce the overall build order, regardless of wire connectivity.
+      (guideOperation.kind !== 'install-wires' || step.kind !== 'install-component'))
+    : -1;
+  const pendingPrerequisite = guidePlan?.operations[pendingPrerequisiteIndex];
   const prerequisiteTask = guidePlan?.tasks.find(task=>task.id===pendingPrerequisite?.taskId);
   const activeJointKey=guideOperation?.jointKey;
   const guideJoint = useMemo(()=>activeJointKey && guidePlan
@@ -3692,14 +3697,11 @@ export function App() {
               onClick={()=>showGuideOperation(preparedWireInstall,true)}>Place wire</button>}
             {nextSolder>=0 && nextSolder!==guideStep && <button className="secondary-action" type="button" onClick={()=>showGuideOperation(nextSolder,true)}>Go to ready solder step</button>}
             {guideOperation?.kind==='twist' && <span>Twist the exposed ends before placing the bundle.</span>}
-            {pendingPrerequisite && !finishedWireOpen && <button className="secondary-action" type="button"
-              title={prerequisiteTask?.label}
-              onClick={()=>{
-                const index=guidePlan.operations.indexOf(pendingPrerequisite);
-                setPlayback({operationId:'',time:0,playing:false});
-                setAutoPlayStep(index);
-                setGuideStep(index);
-              }}>View recommended step</button>}
+            {pendingPrerequisite && prerequisiteTask && !finishedWireOpen &&
+              <button className="secondary-action build-guide-prerequisite" type="button"
+                onClick={()=>showGuideOperation(pendingPrerequisiteIndex,true)}>
+                Prerequisite: {prerequisiteTask.label}, {operationLabel(pendingPrerequisite)}
+              </button>}
             {preparationPart && <div className="build-guide-wire-actions">
                   {!finishedWireOpen && <button className="secondary-action" type="button" onClick={openFinishedWire}>Show finished wire</button>}
                   <label><BuildGuideCheckbox checked={skipWireDemos}

@@ -708,3 +708,5 @@ Final verification for this correction: full `npm run verify:local` PASS on `d0f
 ### 14 November: solder cue artwork
 
 The Phase 9 Build Guide cues show “Do not solder yet” on wire seating and “Solder now” on soldering and bridge steps. Recolored the approval ring in `public/solder-allowed.svg` to match its checkmark. Before/after renders at 54 px and full SVG size confirmed that the artwork outside the ring is pixel-identical. Docker verification and native Build Guide visual acceptance are pending for this change.
+
+The solder cue now has a centered row beneath playback. Prerequisite navigation names the destination task and operation and uses direct unchecked dependencies. At Place wire, generic component-first ordering dependencies are omitted from the shortcut while wire preparation and twists remain eligible. The planner and completion ledger are unchanged. Five focused navigation scenarios passed. Docker and native UI verification remain pending.
