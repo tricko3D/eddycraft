@@ -139,24 +139,58 @@ describe('build plan and physical completion', () => {
     const make = plan.operations.find(operation => operation.taskId === adjacent?.key && operation.kind === 'make-bridge');
     expect(make).toMatchObject({bridgeMethod: 'solder-only'});
     const padSteps = plan.operations.filter(operation => make?.prerequisites.includes(operation.id));
-    expect(padSteps.map(operation => operation.kind)).toEqual(['solder', 'solder']);
+    expect(padSteps.some(operation => operation.kind === 'install-wires')).toBe(true);
+    expect(padSteps.some(operation => operation.kind === 'solder')).toBe(false);
     expect(plan.operations.some(step=>step.kind==='flip-to-solder' && step.taskId===make?.taskId)).toBe(false);
   });
 
-  it('opens the first routed bridge before unrelated wire installations', () => {
-    const project:unknown=fullTarget;
+  it('puts the J3 route visibly before its bridge and never renders future checked work', () => {
+    const project: unknown = fullTarget;
     if (!isProjectDocument(project)) throw new Error('Invalid routed target fixture');
-    const bridgeMethods=new Map(project.wires.filter(wire=>wire.solderBridgeStart)
-      .map(wire=>[wire.id,'solder-only'] as const));
-    const plan=planBuild(project,{bridgeMethods});
-    const firstBridge=plan.operations.find(step=>step.kind==='make-bridge')!;
-    const preview=projectBuild(plan,{completedOperationIds:[]},firstBridge.id,true);
-    const padSteps=plan.operations.filter(step=>firstBridge.prerequisites.includes(step.id));
-    const requiredWires=plan.operations.filter(step=>step.kind==='install-wires' &&
-      padSteps.some(pad=>pad.prerequisites.includes(step.id))).flatMap(step=>step.wireIds!);
-    expect(preview.installedWireIds).toEqual(new Set(requiredWires));
-    expect(preview.installedWireIds.size).toBeLessThan(2);
-    expect(preview.completedBridges.size).toBe(0);
+    const bridgeMethods = new Map(project.wires.filter(wire => wire.solderBridgeStart)
+      .map(wire => [wire.id, 'solder-only'] as const));
+    const plan = planBuild(project, {bridgeMethods});
+    expect(plan.blocked).toEqual([]);
+    const bridge = plan.tasks.find(task => task.label === 'J3 pin 4 to J3 pin 3 (ENC_L_SDA)')!;
+    const route = plan.tasks.find(task => task.label === 'J3 pin 3 to Board 1, hole 27, 33 (ENC_L_SDA)')!;
+    expect(bridge).toBeDefined();
+    expect(route).toBeDefined();
+    expect(plan.tasks.indexOf(route)).toBeLessThan(plan.tasks.indexOf(bridge));
+    // The actual sidebar traversal must equal the complete execution timeline.
+    expect(plan.tasks.flatMap(task => task.operationIds)).toEqual(plan.operations.map(step => step.id));
+    const positions = new Map(plan.operations.map((step, index) => [step.id, index]));
+    const expectedWires = new Set<string>();
+    const expectedComponents = new Set<string>();
+    const expectedBridges = new Set<string>();
+    const expectedJoints = new Set<string>();
+    const expectedTwists = new Set<string>();
+    const confirmed = {completedOperationIds: plan.operations.map(step => step.id)};
+    for (const [index, step] of plan.operations.entries()) {
+      for (const dependency of step.prerequisites) expect(positions.get(dependency)).toBeLessThan(index);
+      for (const session of [{completedOperationIds: []}, confirmed]) {
+        const preview = projectBuild(plan, session, step.id, true);
+        expect(preview.installedWireIds).toEqual(expectedWires);
+        expect(preview.installedComponentIds).toEqual(expectedComponents);
+        expect(new Set(preview.completedBridges.keys())).toEqual(expectedBridges);
+        expect(preview.completedSolderJointIds).toEqual(expectedJoints);
+        expect(preview.completedTwistJointIds).toEqual(expectedTwists);
+        expect(preview.preview).toBe(step);
+      }
+      if (step.kind === 'install-component') expectedComponents.add(step.componentId!);
+      if (step.kind === 'install-wires') step.wireIds!.forEach(id => expectedWires.add(id));
+      if (step.kind === 'solder') expectedJoints.add(step.jointKey!);
+      if (step.kind === 'twist') expectedTwists.add(step.jointKey!);
+      if (step.kind === 'make-bridge') {
+        expectedBridges.add(step.wireIds![0]);
+        const part = plan.source.wires.find(part => part.wire.id === step.wireIds![0])!;
+        expectedJoints.add(part.bridgeStart!.faceKey);
+        expectedJoints.add(part.end!.faceKey);
+      }
+    }
+    // Returning to the beginning must hide even explicitly completed later objects.
+    const beginning = projectBuild(plan, confirmed, plan.operations[0].id, true);
+    expect(beginning.installedWireIds.size + beginning.installedComponentIds.size).toBe(0);
+    expect(confirmed.completedOperationIds).toHaveLength(plan.operations.length);
   });
 
   it('completes the full routed target using the thin-wire bridge option', () => {
@@ -177,7 +211,7 @@ describe('build plan and physical completion', () => {
   });
 
   it.each(['thin-wire', 'solder-only'] as const)(
-    'solders both pads before making a %s bridge', method => {
+    'places shared contacts before a %s bridge and lets its animation solder the pads', method => {
       const {project, bridge, first, jointKey} = fixture();
       project.wires = [bridge, first];
       expect(planBuild(project).blocked).toHaveLength(1);
@@ -186,10 +220,9 @@ describe('build plan and physical completion', () => {
       expect(plan.operations.some(step => step.kind === 'twist')).toBe(false);
       const make = plan.operations.find(step => step.kind === 'make-bridge')!;
       const solders = plan.operations.filter(step => step.kind === 'solder' && make.prerequisites.includes(step.id));
-      expect(solders).toHaveLength(2);
-      const sharedPad = solders.find(step => step.jointKey === jointKey)!;
+      expect(solders).toHaveLength(0);
       const routed = plan.operations.find(step => step.kind === 'install-wires' && step.wireIds?.includes(first.id))!;
-      expect(sharedPad.prerequisites).toContain(routed.id);
+      expect(make.prerequisites).toContain(routed.id);
       expect(plan.operations.filter(step => step.kind === 'cut' && step.wireIds?.includes(bridge.id)))
         .toHaveLength(method === 'thin-wire' ? 1 : 0);
 
@@ -197,7 +230,7 @@ describe('build plan and physical completion', () => {
       for (const step of plan.operations) {
         if (step === make) {
           const scene = projectBuild(plan, session, make.id);
-          expect(scene.completedSolderJointIds.has(jointKey)).toBe(true);
+          expect(scene.completedSolderJointIds.has(jointKey)).toBe(false);
           expect(scene.completedBridges.has(bridge.id)).toBe(false);
           expect(scene.installedWireIds.has(bridge.id)).toBe(false);
         }
@@ -209,3 +242,4 @@ describe('build plan and physical completion', () => {
     },
   );
 });
+

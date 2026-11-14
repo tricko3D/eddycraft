@@ -14,6 +14,7 @@ import {lastWirePreparationStep, moveBuildGuideSubstep} from '../domain/build-gu
 import type {Vec3} from '../domain/geometry';
 import {buildJointKey} from '../domain/build-guide/source';
 import {planBuild, type BuildOperation} from '../domain/build-guide/planner';
+import {nextBuildTaskIndex} from '../domain/build-guide/sequence';
 import {projectBuild} from '../domain/build-guide/projection';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {requestSafeClose} from './window-close';
@@ -1679,11 +1680,20 @@ export function App() {
   const [guideSession, setGuideSession] = useState<BuildSession>({completedOperationIds: []});
   const [playback, setPlayback] = useState({operationId: '', time: 0, playing: false});
   const componentTask = guidePlan?.tasks.find(task=>task.id===guideOperation?.taskId && task.kind==='component');
-  const componentPart = componentTask && guidePlan?.source.components.find(part=>part.key===componentTask.id);
+  const componentPart = componentTask && guidePlan?.source.components.find(part=>part.key===(componentTask.sourceTaskId ?? componentTask.id));
   const activeTask = guidePlan?.tasks.find(task=>task.id===guideOperation?.taskId);
   const completedGuideSteps = useMemo(()=>new Set(guideSession.completedOperationIds),[guideSession]);
   const taskSteps = useMemo(()=>guidePlan?.operations.flatMap((step,index)=>
     activeTask && step.taskId===activeTask.id ? [{step,index}] : []) ?? [],[guidePlan,activeTask]);
+  const deferredTasks = useMemo(()=>{
+    if (!guidePlan || !activeTask) return [];
+    const placements=new Set(taskSteps.filter(({step})=>
+      step.kind==='install-component' || step.kind==='install-wires').map(({step})=>step.id));
+    const owners=new Set(guidePlan.operations.filter(step=>step.taskId!==activeTask.id &&
+      (step.kind==='solder' || step.kind==='make-bridge') &&
+      step.prerequisites.some(id=>placements.has(id))).map(step=>step.taskId));
+    return guidePlan.tasks.filter(task=>owners.has(task.id));
+  },[guidePlan,activeTask,taskSteps]);
   const finalTaskStep = taskSteps.at(-1);
   const hasOtherUnfinishedTask = guidePlan?.tasks.some(task=>task.id!==activeTask?.id &&
     task.operationIds.some(id=>!completedGuideSteps.has(id)));
@@ -1717,20 +1727,20 @@ export function App() {
   const bridgeReady = Boolean(bridgeBoard && bridgeStartHole && bridgeEndHole);
   const preparationKind = finishedWireOpen ? 'finished' :
     isWirePreparationKind(guideOperation?.kind) ? guideOperation.kind : undefined;
-  const preparationPart = preparationKind && guidePlan?.source.wires.find(part=>part.key===guideOperation?.taskId);
+  const preparationPart = preparationKind && guidePlan?.source.wires.find(part=>part.key===(activeTask?.sourceTaskId ?? activeTask?.id));
   const preparationReady = Boolean(preparationKind && preparationKind!=='finished' && preparationPart);
   const finishedDimensions=useMemo(()=>preparationPart
     ? finishedWireDimensions(preparationPart.preparation) : [],[preparationPart]);
   const openFinishedWire=useCallback(()=>{
     if (!guidePlan || !preparationPart) return;
-    const index=lastWirePreparationStep(guidePlan.operations,preparationPart.key);
+    const index=lastWirePreparationStep(guidePlan.operations,activeTask!.id);
     if (index<0) return;
     setAutoPlayStep(null);
     setPlayback({operationId:'',time:0,playing:false});
     setGuideStep(index);
     setFinishedWireOpen(true);
     setInspectorOpen(true);
-  },[guidePlan,preparationPart]);
+  },[guidePlan,preparationPart,activeTask]);
   const preparedWireInstall = preparationPart && guidePlan
     ? guidePlan.operations.findIndex(step=>step.kind==='install-wires' &&
       step.wireIds?.includes(preparationPart.wire.id))
@@ -1779,13 +1789,11 @@ export function App() {
       return;
     }
     if (!finishedWireOpen && direction===1 && preparationPart &&
-      lastWirePreparationStep(operations,preparationPart.key)===guideStep) {
+      lastWirePreparationStep(operations,activeTask!.id)===guideStep) {
       openFinishedWire();
       return;
     }
-    const local=taskSteps.findIndex(item=>item.index===guideStep);
-    const next=taskSteps[local+direction]?.index ??
-      moveBuildGuideSubstep(guideStep,direction,operations.length);
+    const next=moveBuildGuideSubstep(guideStep,direction,operations.length);
     if (next===guideStep) return;
     const nextOperation=operations[next];
     const skip=direction===1 && skipWireDemos && isWirePreparationKind(nextOperation.kind) &&
@@ -1797,8 +1805,7 @@ export function App() {
   const completeActiveTask=()=>{
     if (!guidePlan || !activeTask) return;
     setGuideSession(previous=>completeBuildTask(guidePlan,previous,activeTask.id));
-    const index=guidePlan.operations.findIndex(step=>
-      step.taskId!==activeTask.id && !completedGuideSteps.has(step.id));
+    const index=nextBuildTaskIndex(guidePlan,guideSession,activeTask.id);
     if (index<0) return;
     const next=guidePlan.operations[index];
     const skip=skipWireDemos && isWirePreparationKind(next.kind);
@@ -1858,7 +1865,7 @@ export function App() {
         onSettled:()=>setSettledCamera(previous.revision+1)}));
       return;
     }
-    const route=guidePlan.source.wires.find(part=>part.key===guideOperation.taskId);
+    const route=guidePlan.source.wires.find(part=>part.key===(activeTask?.sourceTaskId ?? activeTask?.id));
     const board=bridgeBoard ?? guideJointBoard ??
       componentPart?.board ?? guidePlan.source.boards.find(item=>item.id===route?.start.anchor.boardId);
     if (!board) return;
@@ -1906,7 +1913,7 @@ export function App() {
         direction:twistReady ? [0.7,-0.55,0.7] : insertionIds ? [0.24,-1,0.46] : undefined},
       onSettled:()=>setSettledCamera(previous.revision+1)}));
   },[guideOpen,guideStage,guidePlan,guideOperation,guideSelection,bridgeBoard,bridgeStartHole,bridgeEndHole,
-    componentPart,demoReady,preparationPart,preparationKind,stripIndex,insertionIds,guideJoint,guideJointBoard,twistReady,componentTask]);
+    componentPart,demoReady,preparationPart,preparationKind,stripIndex,insertionIds,guideJoint,guideJointBoard,twistReady,componentTask,activeTask]);
   const guideReviewOpen = guideStage === 'access';
   const advanceGuide = () => setGuideStage(stage => nextBuildGuideStage(stage, guideTermsAccepted));
   const [findingId, setFindingId] = useState<string | null>(null);
@@ -3038,8 +3045,7 @@ export function App() {
                     const complete=task.operationIds.length>0 && task.operationIds.every(id=>completedGuideSteps.has(id));
                     const bridgeIndex=guidePlan.operations.findIndex(operation=>
                       operation.taskId===task.id && operation.kind==='make-bridge');
-                    const index=bridgeIndex>=0 ? bridgeIndex :
-                      guidePlan.operations.findIndex(operation=>operation.taskId===task.id);
+                    const index=guidePlan.operations.findIndex(operation=>operation.taskId===task.id);
                     return <button key={task.id} type="button" disabled={index<0}
                       aria-current={guideOperation?.taskId===task.id?'step':undefined}
                       onClick={()=>{
@@ -3359,7 +3365,7 @@ export function App() {
                     if (!guidePlan) return;
                     setPlayback({operationId:'',time:0,playing:false});
                     setFinishedWireOpen(false);
-                    setGuideStep(guidePlan.operations.findIndex(step=>step.taskId===preparationPart.key));
+                    setGuideStep(guidePlan.operations.findIndex(step=>step.taskId===activeTask?.id));
                   }}>Show preparation steps</button>}
                 </div>}
             <div className="build-guide-footer-actions">
@@ -3381,6 +3387,10 @@ export function App() {
                 <div className="inspector-scroll build-guide-details">
                 {guideStage==='terms' && <p>Accept the guide terms to begin.</p>}
                 {guideStage==='reference' && <p>The reference mark identifies the component side and board orientation.</p>}
+                {guideStage==='assembly' && Boolean(guidePlan?.blocked.length) && <div role="status" className="build-guide-warning">
+                  <p>Some assembly operations need review:</p>
+                  <ul>{guidePlan?.blocked.map((finding,index)=><li key={index}>{finding.reason}</li>)}</ul>
+                </div>}
                 {guideStage==='assembly' && activeTask && <>
                   <h2 className="build-guide-task-heading">{activeTask.label}</h2>
                   {!preparationKind && buildPreview &&
@@ -3389,6 +3399,9 @@ export function App() {
                   {guideOperation?.kind==='solder' && guideJointBoard && guideJoint && <p>
                     {guideJointBoard.name}, hole {guideJoint.hole.column+1}, {guideJoint.hole.row+1}
                     {guideJointContacts.length>0 && ` · ${[...new Set(guideJointContacts)].join(' / ')}`}
+                  </p>}
+                  {deferredTasks.length>0 && !preparationKind && <p>
+                    Shared connections remain unsoldered here. They are finished during: {deferredTasks.map(task=>task.label).join('; ')}.
                   </p>}
                   <ol className="build-guide-step-list" aria-label="Task substeps">
                     {checklistRows.map((row,position)=>{
@@ -3700,4 +3713,5 @@ export function App() {
     </div>
   );
 }
+
 

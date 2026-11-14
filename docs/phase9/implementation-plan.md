@@ -2,7 +2,7 @@
 
 **Branch:** p9, created directly from dev at a0afd12454f9d083e64deeb7d8930da7f4982b8b.
 **Source of truth:** [requirements.md](./requirements.md), all 19 sections and 217 requirements.
-**Status:** Proposed architecture and ordered implementation work. No Phase 9 application code has been written in p9 yet.
+**Status:** Implementation in progress. The current checkpoint and dated corrections below supersede historical milestone notes.
 **Scope:** Implement Phase 9 on p9, using dev's existing CAD code. Do not use the previous Phase 9 implementation as a reference or dependency. Do not merge into dev until the feature and verification gates pass.
 
 This is an **implementation plan**, not a metaplan. The ordering follows architectural dependencies. Each milestone produces a coherent, verifiable part of the eventual feature, not disconnected animations.
@@ -20,7 +20,7 @@ The same design must drive the plan, dimensions, geometry, animation, descriptiv
 1. Source design data never changes because an instructional animation plays.
 2. A guide action never invents conductor length, exposed spans, wire thickness, endpoint, bend or component location.
 3. A task is not completed by opening it, scrubbing its animation, or navigating past it.
-4. The physical scene contains only operations recorded as completed, plus a temporary preview of the currently viewed operation.
+4. Playback renders only the physical effects of the sequence prefix before the current operation, plus its animation. Completion controls confirmation shading, not historical visibility.
 5. The final completed physical scene matches the source design geometry and material choices.
 6. The preparation scene contains only the wire currently being prepared, not the complete board.
 7. The review is explicitly a review of the final CAD design and does **not** imply that anything has been installed.
@@ -90,7 +90,7 @@ Persist one optional, versioned Build Guide record in ProjectDocument, with vali
 
 Store: design fingerprint, accepted terms, board-reference marks, reviewed findings/answers, stable operation completion IDs, active task/substep, stage, and any explicit user decisions needed for ambiguous source data.
 
-**Completion is independent from navigation or animation time.** A user may inspect step 17 without having physically installed step 4. The build ledger must not silently mark any skipped operation as done. Completion enforces dependencies and can be reversed only with appropriate downstream dependency handling and explicit confirmation.
+**Completion is independent from navigation or animation time.** A user may inspect step 17 without having physically installed step 4. The build ledger must not silently mark any skipped operation as done. Completion is a freely editable checklist. Dependencies determine the planned instruction order, not permission to navigate or check an item.
 
 Starting or resuming a session preserves the original design. A design change triggers a comparison of changed IDs/geometries and invalidates affected operations rather than erasing all progress. Avoid false change warnings when the user merely updates Build Guide progress.
 
@@ -108,7 +108,7 @@ A pure function derives the actual constructed scene **from the BuildSession com
 
 This projection is **not** the entire source document. It may be represented as filtered views of its original object references, but must not duplicate or mutate their geometry. Incomplete build states cannot inherit automatic solder, automatic twists or future wires from the final CAD scene.
 
-The scene is derived from recorded completion, never merely from task index. During an insertion animation the current item is a **temporary preview**, and on confirmed physical completion it becomes part of the persistent built scene. Playback, scrubbing, replay and backward navigation do not change the ledger.
+Instructional scenes are derived from the canonical operation prefix. The current item is a temporary animation; subsequent operations include its physical result regardless of its checkbox. Confirmation only changes shading. Backward navigation hides future geometry without changing the ledger. Ledger-only projection is reserved for inspection without a playback cursor.
 
 ### E. AnimationEvaluator and CAD adapters
 
@@ -130,7 +130,7 @@ The render adapter uses existing native component, board, wire, solder and twist
 
 ### Default ordering and exceptions
 
-The initial guide supports bottom-side wiring and underside wire soldering. Surface other wire faces as outside the current guide scope. Top-mounted component pins in the target project solder from the underside. Preserve original face information for future support. Use solder alone for adjacent-pad bridges without changing the design. Complete both pad joints before adding the bridge. Other contacts at the pads must be installed before those joints are soldered.
+The initial guide supports bottom-side wiring and underside wire soldering. Surface other wire faces as outside the current guide scope. Top-mounted component pins in the target project solder from the underside. Preserve original face information for future support. Use solder alone for adjacent-pad bridges without changing the design. Install the required pin and routed-wire contacts before the bridge operation. The bridge animation owns its pad-tinning phases and final join; do not add generic prerequisite solder operations that pre-complete those pads. Existing solder on a pad shared with a preceding bridge remains visible.
 
 Components are normally scheduled before wires. An early wire is moved **only** when a confirmed physical access dependency requires installing it before a named obstructing component. A conservative bounding-box overlap is a **finding for review**, not an automatic, certain obstruction.
 
@@ -381,7 +381,7 @@ Gate: each of the 19 requirement sections has a demonstrated acceptance result a
 - Every completed bend reconstructs the original polyline, including terminal hole legs.
 - The marker always lies on insulating sleeve when an insulating section exists.
 - Direct pin labels come from a proven physical endpoint; shared-net labels are not represented as direct connections.
-- Completed object sets are derived from the ledger, not from selected step index.
+- Playback object sets equal the exact prefix of the visible instruction sequence, independent of checklist state. Ledger-only inspection remains separate.
 - The shared joint graph prevents solder and twist before required conductors are available.
 - Stable IDs and saved completion survive re-planning; changed source objects trigger targeted invalidation.
 - The renderer receives the exact original object references and materials for completed elements.
@@ -438,6 +438,9 @@ A milestone should have focused commits containing its source changes and tests.
 - Do not overwrite dev or merge p9 before the full integrated acceptance gate.
 
 ## 16. Current checkpoint
+
+**14 November correction in progress:** M2 ordering/projection is reopened following native evidence of future wires appearing at the first bridge. The owner approved a stable Kahn schedule, task rows derived from that same timeline, historical prefix rendering independent of confirmation, and bridge-owned pad tinning. Requirements 4-5, 12-14, 16 and 19 are the current increment. Existing source adapters, physical renderers and animation geometry are reused. Docker verification and native acceptance of this correction are pending.
+
 
 - [x] p9 created directly from the current dev baseline.
 - [x] All 19 sections and 217 individual agreed requirements committed to docs/phase9/requirements.md.
@@ -669,3 +672,17 @@ The insertion regression exercises a wire joining rotated board instances and ch
 Native visual checks remain open for the twist preview's full bundle fidelity, the solder tool and contact timing, and transitions between component-side and underside tasks. This audit covers source and automated checks. Full Docker verification passed for `5a588d6a284a2e003d87e49852680fe73f0b092b` (run 43526343949). Native check: open the first J3 bridge and the first wire solder step, check that unrelated routes stay hidden, then play Place wire through seating and proceed directly to Solder on the same face.
 
 Native follow-up: the planner now walks the task sequence and pulls forward only the operations each step depends on. This keeps later wires out of early bridge, placement and solder previews. The routed fixture checks the first bridge against the exact install prerequisites of its two pads, and checks the first wire's solder step against its bundle. Wire insertion updates its moving group on the render clock while the timeline updates at a lower rate. Native placement smoothness remains to be checked.
+
+
+
+### 14 November: one visible assembly sequence
+
+Replaced the recursive task walk with `sequence.ts`: stable Kahn scheduling with ready heaps, explicit unresolved dependency reporting, and presentation groups derived directly from the scheduled operations. A genuine later return is a named continuation retaining its original source identity and stable operation IDs. Task flattening must exactly equal the execution array. Next/Previous moves in this array; task completion advances forward before revisiting skipped earlier work. Both panels resolve the same task IDs and source identities.
+
+Bridge pad readiness now refers to installed physical contacts. Bridge playback owns pad tinning and joining, rather than depending on generic solder actions that pre-completed the pads and silently pulled future work into the scene. The inspector names later tasks that finish deferred shared connections.
+
+`projectBuild(..., true)` renders only the prefix before the active operation, even if later actions have been checked. The current action remains available for Replay. The ledger-only projection is retained for inspection without a historical cursor. This corrects the earlier claim that one future wire was acceptable at a visually first bridge.
+
+Tests cover the full routed target at every operation boundary with empty and fully checked ledgers, exact sidebar/timeline agreement, dependency ordering, backward navigation, Kahn determinism, cycles/missing prerequisites, task continuations, and forward completion navigation. Existing bridge tests now assert contact placement before bridge-owned solder rather than encoding the old error. A local Node smoke check of the scheduler passed. Full TypeScript/Vitest/build/Rust verification is pending the configured Docker runner; this partial workspace has no npm dependencies. Native acceptance is NOT RUN.
+
+Native gate: open target.protobo on p9. The J3 pin 3 route must visibly precede its dependent J3 pin 4-to-3 bridge. Inspect the first wire placement at t=0, 0.5 and 1; inspect the bridge at t=0, 0.5 and 1 and Replay. Jump backward after marking later work complete: later geometry must disappear while checkmarks remain. Jump forward: only preceding work appears, yellow when unconfirmed. Confirm a middle task: Continue should advance forward before returning to earlier skipped work.

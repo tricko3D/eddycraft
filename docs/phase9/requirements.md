@@ -53,7 +53,7 @@
 - The left panel displays major assembly tasks.
 - One component is one major task.
 - One wire is one major task.
-- Give each major task its own sequential substeps.
+- Give each major task its own sequential substeps. Derive task order from the execution sequence. When physical dependencies require returning to a task, expose an explicit named continuation instead of silently interleaving future work.
 - Do not list individual substeps in the left sidebar.
 - List the selected wire’s intermediate preparation substeps in the right panel and highlight the active substep.
 - Display the current substep beneath the viewport.
@@ -63,7 +63,7 @@
 - Show the current substep number.
 - Keep Mark all as complete visible in the task inspector and the viewport footer while the task is unfinished. On the final substep it replaces Next. It confirms the current task and advances to another unfinished task when available.
 - Show task status in the left panel and numbered, individually checkable substeps in the right panel. Give Finished wire its own row. Show details for the current substep.
-- Keep physical completion separate from viewing. Let the builder navigate, play and confirm tasks freely. Use dependencies as advisory guidance and keep completed work visible.
+- Keep physical completion separate from viewing. Let the builder navigate, play and confirm tasks freely. Dependencies determine the visible instruction order; confirmation is advisory and never gates navigation.
 - Track completed work.
 - Save build progress between sessions.
 
@@ -278,7 +278,8 @@
 - Preparation does not count as installation.
 - Reviewing an object does not count as installation.
 - An object appears in the physical assembly only when its installation operation is reached.
-- Every assembly substep shows completed work plus the results of earlier planned substeps. Shade unconfirmed earlier work yellow and keep its checklist status unchanged.
+- Every assembly substep shows exactly the physical results of the preceding operations in the visible sequence, plus its current animation. Shade unconfirmed earlier work yellow. Future work stays hidden even if checked complete; backward navigation preserves the ledger.
 - All animations use the existing geometry and materials.
 - The assembly grows progressively from an empty board to the finished circuit.
 - The interface remains Protobo throughout the entire process.
+

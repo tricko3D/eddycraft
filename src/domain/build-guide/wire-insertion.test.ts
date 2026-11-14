@@ -109,17 +109,23 @@ describe('Build Guide wire insertion',()=>{
     expect(later.unconfirmed.wireIds.size).toBe(1);
     expect(projectBuild(plan,session,first.id,true).unconfirmed.componentIds.size).toBe(0);
   });
-  it('keeps the first routed wire solder step free of later unrelated routes',()=>{
+  it('defers the first routed wire shared joints to its following bridges',()=>{
     const project:unknown=target;
     if (!isProjectDocument(project)) throw new Error('Invalid routed fixture');
     const bridgeMethods=new Map(project.wires.filter(wire=>wire.solderBridgeStart)
       .map(wire=>[wire.id,'solder-only'] as const));
     const plan=planBuild(project,{bridgeMethods});
     const firstWire=plan.operations.find(step=>step.kind==='install-wires')!;
-    const solder=plan.operations.find(step=>step.kind==='solder' && step.taskId===firstWire.taskId)!;
-    expect(solder.prerequisites).toContain(firstWire.id);
-    const scene=projectBuild(plan,{completedOperationIds:[]},solder.id,true);
+    const bridge=plan.operations.find(step=>step.kind==='make-bridge' && step.prerequisites.includes(firstWire.id))!;
+    expect(bridge).toBeDefined();
+    expect(plan.operations.indexOf(firstWire)).toBeLessThan(plan.operations.indexOf(bridge));
+    const before=projectBuild(plan,{completedOperationIds:[]},firstWire.id,true);
+    expect(before.installedWireIds.size).toBe(0);
+    const scene=projectBuild(plan,{completedOperationIds:[]},bridge.id,true);
     expect(scene.installedWireIds).toEqual(new Set(firstWire.wireIds));
+    const source=plan.source.wires.find(part=>part.wire.id===bridge.wireIds![0])!;
+    expect(scene.completedSolderJointIds.has(source.bridgeStart!.faceKey)).toBe(false);
+    expect(scene.completedSolderJointIds.has(source.end!.faceKey)).toBe(false);
   });
 
   it('seats a wire between joined boards with different local orientations',()=>{
@@ -157,3 +163,4 @@ describe('Build Guide wire insertion',()=>{
     expect(twistDemoFrame(1)).toEqual({separation:0,turns:1});
   });
 });
+

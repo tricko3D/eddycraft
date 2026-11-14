@@ -18,7 +18,9 @@ export function projectBuild(plan: BuildPlan, session: BuildSession, previewOper
   const confirmedJoints = new Set<string>();
   for (const [index,step] of plan.operations.entries()) {
     const confirmed=recorded.has(step.id);
-    if (!confirmed && !(includeEarlier && index<previewIndex)) continue;
+    // Historical playback is strictly a prefix, even when future work is checked.
+    // Without a cursor, retain the ledger projection used for final inspection.
+    if (includeEarlier ? index >= previewIndex : !confirmed) continue;
     if (step.kind === 'install-component') {
       installedComponentIds.add(step.componentId!);
       if (!confirmed) unconfirmed.componentIds.add(step.componentId!);
@@ -55,3 +57,4 @@ export function projectBuild(plan: BuildPlan, session: BuildSession, previewOper
   return {unconfirmed,installedComponentIds, installedWireIds, completedBridges, completedTwistJointIds, completedSolderJointIds,
     preview: previewIndex>=0 ? plan.operations[previewIndex] : undefined};
 }
+

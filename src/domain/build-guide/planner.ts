@@ -1,6 +1,7 @@
 import type {ProjectDocument} from '../document';
 import {sharedWireEnds} from '../../wiring/engine/shared-wire-ends';
 import {buildJointKey, deriveBuildSource} from './source';
+import {scheduleBuildOperations, groupScheduledTasks} from './sequence';
 
 export type BuildOperationKind =
   | 'align' | 'install-component' | 'cut' | 'strip' | 'mark' | 'bend'
@@ -22,6 +23,8 @@ export interface BuildOperation {
 
 export interface BuildTask {
   id: string;
+  /** Source identity remains stable when a task needs a later continuation. */
+  sourceTaskId?: string;
   kind: 'component' | 'wire';
   label: string;
   operationIds: readonly string[];
@@ -166,13 +169,15 @@ export function planBuild(project: ProjectDocument, choices: BuildPlanChoices = 
         reason: 'The confirmed access exception requires a buildable wire and component.'});
       continue;
     }
+    const align = operations.find(step => step.taskId === component.taskId && step.kind === 'align')!;
+    align.prerequisites = [...new Set([...align.prerequisites, wire.id])];
     component.prerequisites = [...new Set([...component.prerequisites, wire.id])];
   }
 
   const componentById = new Map(source.components.map(item => [item.placement.componentId, item]));
-  const operationOrder = new Map(orderOperations(operations).map((operation, index) => [operation.id, index]));
+  const operationOrder = new Map(scheduleBuildOperations(operations, [...tasks.keys()]).ordered.map((operation, index) => [operation.id, index]));
   const flips = new Map<string, BuildOperation>();
-  const solderByJoint = new Map<string, BuildOperation>();
+  const contactsReadyByJoint = new Map<string, BuildOperation[]>();
   for (const [holeKey, contacts] of source.contactsByHole) {
     if (unsupportedHoles.has(holeKey)) continue;
     const {boardId, hole} = contacts[0];
@@ -189,6 +194,11 @@ export function planBuild(project: ProjectDocument, choices: BuildPlanChoices = 
     }
     const ready = (prerequisites as BuildOperation[]).sort((a, b) =>
       operationOrder.get(a.id)! - operationOrder.get(b.id)!);
+    const jointKey = buildJointKey(boardId, hole, 'bottom');
+    contactsReadyByJoint.set(jointKey, ready);
+    // A bridge owns pad tinning and joining. Do not pre-finish these joints
+    // through a generic solder operation before its animation even begins.
+    if (bridge) continue;
     const owner = ready.at(-1);
     const taskId = owner?.taskId ?? (bridge?.kind === 'wire' ? bridges.get(bridge.wireId)?.taskId : undefined);
     if (!taskId) continue;
@@ -199,19 +209,18 @@ export function planBuild(project: ProjectDocument, choices: BuildPlanChoices = 
       flip = add(taskId, 'flip-to-solder', {}, [owner]);
       flips.set(taskId, flip);
     }
-    const jointKey = buildJointKey(boardId, hole, 'bottom');
     const solderAfter = flip ? [...ready,flip] : ready.length ? ready : [...componentInstall.values()];
-    solderByJoint.set(jointKey, add(taskId, 'solder', {jointKey}, solderAfter));
+    add(taskId, 'solder', {jointKey}, solderAfter);
   }
 
   for (const [wireId, bridge] of bridges) {
-    const pads = bridge.jointKeys.map(key => solderByJoint.get(key));
+    const pads = bridge.jointKeys.map(key => contactsReadyByJoint.get(key));
     if (pads.some(step => !step)) {
       blocked.push({sourceKey: bridge.taskId, reason: 'Both pad joints must be ready before bridging.'});
       continue;
     }
     add(bridge.taskId, 'make-bridge', {wireIds: [wireId], bridgeMethod: bridge.method},
-      [...pads as BuildOperation[], ...(bridge.cut ? [bridge.cut] : [])]);
+      [...componentInstall.values(), ...(pads as BuildOperation[][]).flat(), ...(bridge.cut ? [bridge.cut] : [])]);
   }
 
   for (const {key, junction, valid, faces} of source.junctions) {
@@ -219,49 +228,11 @@ export function planBuild(project: ProjectDocument, choices: BuildPlanChoices = 
       blocked.push({sourceKey: key, reason: 'This solder junction needs review before construction.'});
     }
   }
-  const ordered = orderTaskOperations(operations, tasks);
-  if (ordered.length !== operations.length) {
-    blocked.push({sourceKey: project.id, reason: 'The selected access and insertion dependencies cannot all be satisfied.'});
+  const schedule = scheduleBuildOperations(operations, [...tasks.keys()]);
+  for (const step of schedule.unresolved) {
+    blocked.push({sourceKey: step.taskId,
+      reason: `Cannot schedule ${step.kind}: required earlier operations are missing or cyclic.`});
   }
-  const available = new Set(ordered.map(step => step.id));
-  return {source, tasks: [...tasks.values()].map(task => ({...task,
-    operationIds: task.operationIds.filter(id => available.has(id))})), operations: ordered, blocked};
-}
-
-function orderOperations(operations: readonly BuildOperation[]): BuildOperation[] {
-  const pending = new Set(operations);
-  const completed = new Set<string>();
-  const ordered: BuildOperation[] = [];
-  while (pending.size) {
-    const next = [...pending].find(step => step.prerequisites.every(id => completed.has(id)));
-    if (!next) break;
-    pending.delete(next);
-    completed.add(next.id);
-    ordered.push(next);
-  }
-  return ordered;
-}
-
-/** Walk the same task sequence the guide presents, inserting only dependencies
- * needed by the operation being visited. */
-function orderTaskOperations(operations: readonly BuildOperation[],
-  tasks: ReadonlyMap<string, BuildTask>): BuildOperation[] {
-  const byId = new Map(operations.map(step=>[step.id,step]));
-  const visiting = new Set<string>();
-  const emitted = new Set<string>();
-  const ordered: BuildOperation[] = [];
-  function visit(id:string): boolean {
-    if (emitted.has(id)) return true;
-    const step=byId.get(id);
-    if (!step || visiting.has(id)) return false;
-    visiting.add(id);
-    const ready=step.prerequisites.every(visit);
-    visiting.delete(id);
-    if (!ready) return false;
-    emitted.add(id);
-    ordered.push(step);
-    return true;
-  }
-  for (const task of tasks.values()) for (const id of task.operationIds) visit(id);
-  return ordered;
+  const sequence = groupScheduledTasks(schedule.ordered, tasks);
+  return {source, ...sequence, blocked};
 }
