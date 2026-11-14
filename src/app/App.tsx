@@ -3713,6 +3713,17 @@ export function App() {
               {guideOpen ? <section className="inspector-panel" aria-label="Build Guide details">
                 <div className="panel-heading">Build Guide details</div>
                 <div className="inspector-scroll build-guide-details">
+                {placementPreviewOpen && <>
+                  <h2 className="build-guide-task-heading">Placement PDF</h2>
+                  <p>This full-size template shows the board outline, hole grid, and where each component goes.</p>
+                  <p>Choose the sheet for your board and side, then select <strong>Print</strong>. Use
+                    <strong> Actual size (100%)</strong> instead of Fit to page. Measure between the outer
+                    ticks of the printed ruler to confirm it spans 50 mm.</p>
+                  <p>Lay the printout beside the board with the outlines and hole grids oriented the same way.
+                    On the component side, match the printed dot to the dot you marked on the board.
+                    Use the labeled outlines and highlighted holes to place each component.</p>
+                  <p><strong>Save PDF</strong> saves all sheets if you want to print them later.</p>
+                </>}
                 {guideStage==='assembly' && Boolean(guidePlan?.blocked.length) && <div role="status" className="build-guide-warning">
                   <p>Some assembly operations need review:</p>
                   <ul>{guidePlan?.blocked.map((finding,index)=><li key={index}>{finding.reason}</li>)}</ul>
