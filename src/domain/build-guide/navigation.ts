@@ -1,13 +1,14 @@
 import type {BuildOperation} from './planner';
 import {isWirePreparationKind} from './wire-preparation';
 
-export type BuildGuideStage = 'terms' | 'reference' | 'access' | 'assembly';
+export type BuildGuideStage = 'terms' | 'reference' | 'access' | 'assembly' | 'placement-pdf';
 
 export function nextBuildGuideStage(stage: BuildGuideStage, termsAccepted: boolean): BuildGuideStage {
   switch (stage) {
     case 'terms': return termsAccepted ? 'access' : stage;
     case 'reference': return 'assembly';
     case 'access': return 'reference';
+    case 'placement-pdf':
     case 'assembly': return stage;
   }
 }

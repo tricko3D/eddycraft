@@ -1,3 +1,5 @@
+import {PlacementPdf} from './PlacementPdf';
+import {placementSheets} from '../domain/build-guide/placement-sheet';
 import {placementDimensions} from '../domain/build-guide/placement-dimensions';
 import {bridgePadCenters, BRIDGE_DEMO_MS} from '../domain/build-guide/bridge-animation';
 import {FinishedWireSketch} from '../viewport/FinishedWireSketch';
@@ -2088,6 +2090,9 @@ export function App() {
   },[guideFocusRequest,guideOpen,guideStage,guidePlan,guideOperation,guideSelection,bridgeBoard,bridgeStartHole,bridgeEndHole,
     componentPart,demoReady,preparationPart,preparationKind,stripIndex,insertionIds,guideJoint,guideJointBoard,twistReady,componentTask,activeTask]);
   const guideReviewOpen = guideStage === 'access';
+  const placementPreviewOpen = guideOpen && guideStage==='placement-pdf';
+  const placementPages = useMemo(()=>placementPreviewOpen && guidePlan
+    ? placementSheets(guidePlan.source) : [],[placementPreviewOpen,guidePlan]);
   const advanceGuide = () => {
     if (guideStage==='reference') setGuideReferenceMarked(true);
     setGuideStage(stage => stage==='access' && guideReferenceMarked
@@ -3266,6 +3271,14 @@ export function App() {
                     }}>
                     <span className={guideReferenceMarked?'guide-check done':'guide-check'} aria-hidden="true">{guideReferenceMarked?'✓':'!'}</span>
                     <Highlighter size={14} aria-hidden="true" /> Mark the board
+                  </button>
+                  <button className="build-guide-access-entry" type="button"
+                    aria-current={placementPreviewOpen ? 'step' : undefined} onClick={()=>{
+                      setAutoPlayStep(null);
+                      setPlayback(previous=>({...previous,playing:false}));
+                      setGuideStage('placement-pdf');
+                    }}>
+                    <Ruler size={14} aria-hidden="true" /> Placement PDF
                   </button></div>}
                 <div className="browser-scroll build-guide-task-list">
                   {guideStarted && guidePlan && guideSidebar.groups.map(({run, number, occurrence, total})=>{
@@ -3441,8 +3454,8 @@ export function App() {
             {/* Keep the GPU canvas mounted across Schematic tab changes. A hidden
                 layer preserves camera, orbit focus and loaded 3D resources. */}
             <div className="assembly-viewport-layer"
-              style={{visibility:show3D?'visible':'hidden',
-                pointerEvents:show3D?'auto':'none'}}>
+              style={{visibility:show3D && !placementPreviewOpen?'visible':'hidden',
+                pointerEvents:show3D && !placementPreviewOpen?'auto':'none'}}>
               <Workspace3D build={buildPreview} buildFinding={guideFinding}
                 dimensionPart={componentPart || undefined}
                 bridgePreview={guideStage==='assembly' && bridgeBoard && bridgeStartHole && bridgeEndHole && bridgePart
@@ -3521,7 +3534,8 @@ export function App() {
                   <Cable size={16}/><span>Add wire</span>
                 </button>
               </div>}
-            {show3D&&!startupOpen&&<LoadingStatus/>}
+            {placementPreviewOpen && <PlacementPdf sheets={placementPages}/>}
+            {show3D&&!placementPreviewOpen&&!startupOpen&&<LoadingStatus/>}
             {!buildPreview&&editSession&&<div
               className="cad-mode-accept-controls"
               role="group" aria-label="Active editing mode controls">

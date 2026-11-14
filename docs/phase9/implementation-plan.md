@@ -439,6 +439,8 @@ A milestone should have focused commits containing its source changes and tests.
 
 ## 16. Current checkpoint
 
+M9 placement print increment: the sticky Placement PDF row opens a vector sheet preview in the viewport. Export includes all board sheets, and Print opens the macOS or Windows system dialog for the selected sheet. The PDF uses 72 points per inch, preserves board geometry, and includes a 50 mm ruler. Preview, page export and native print input share millimetre geometry. PDF sample rendering checked with Poppler. Native dialog and physical printer measurement remain unverified.
+
 When the user first enters Sanity Check or assembly for the loaded project, the Build Guide now opens an orientation dialog explaining the task and substep panels. The dialog links to the renamed Sanity Check and calls out its value for checking autorouted boards. Native visual verification is pending.
 
 Build Guide UI follow-up: the acknowledgement, wire preparation option and checklist share a CSS-drawn checkbox. Focus has a fixed slot in the playback toolbar for access findings and assembly steps, with a matching action on the board-marking screen. The fitted SVG wire sketch has no camera to reset. Each checklist row includes a brief instruction, with measured details still available for the active step. Native visual comparison on Windows and macOS remains pending.

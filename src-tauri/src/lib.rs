@@ -1,3 +1,4 @@
+mod placement_print;
 pub mod kicad;
 mod assets;
 mod recovery;
@@ -211,6 +212,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_health,
+            placement_print::print_placement_sheet,
+            placement_print::save_placement_pdf,
             show_main_window,
             set_macos_recent_menu,
             routing::run_autorouter,
