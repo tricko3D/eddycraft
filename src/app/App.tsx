@@ -3720,13 +3720,13 @@ export function App() {
               only autorouting, the review can help you spot awkward connections or routing that could be
               simpler to assemble by hand.</p>
             <div className="build-guide-intro-actions">
-              <button className="secondary-action" type="button" onClick={()=>{
+              {!guideReviewOpen && <button className="secondary-action" type="button" onClick={()=>{
                 setGuideOrientationSeen(true);
                 setAutoPlayStep(null);
                 setPlayback(previous=>({...previous,playing:false}));
                 setCameraCommand(previous=>({preset:'isometric',revision:previous.revision+1}));
                 setGuideStage('access');
-              }}>Open Sanity Check</button>
+              }}>Open Sanity Check</button>}
               <button className="primary-action" type="button" onClick={()=>setGuideOrientationSeen(true)}>
                 {guideReviewOpen ? 'Show findings' : 'Continue building'}
               </button>
