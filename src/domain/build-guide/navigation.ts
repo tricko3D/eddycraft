@@ -5,9 +5,9 @@ export type BuildGuideStage = 'terms' | 'reference' | 'access' | 'assembly';
 
 export function nextBuildGuideStage(stage: BuildGuideStage, termsAccepted: boolean): BuildGuideStage {
   switch (stage) {
-    case 'terms': return termsAccepted ? 'reference' : stage;
-    case 'reference': return 'access';
-    case 'access': return 'assembly';
+    case 'terms': return termsAccepted ? 'access' : stage;
+    case 'reference': return 'assembly';
+    case 'access': return 'reference';
     case 'assembly': return stage;
   }
 }

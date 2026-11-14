@@ -1393,6 +1393,8 @@ function BuildGuideCheckbox({checked, onChange, 'aria-label': ariaLabel}: {
   </span>;
 }
 
+const BUILD_GUIDE_TOUR_SEEN_KEY = 'protobo.build-guide.tour-seen';
+
 const buildGuideTour = [
   {anchor: '.build-guide-task-list', side: 'right', title: 'Choose a task on the left',
     detail: 'The left panel lists components to place and connections to build. Select a task to see its instructions.'},
@@ -1974,7 +1976,11 @@ export function App() {
     if (skip) setFinishedWireOpen(true);
   };
   const [guideStage, setGuideStage] = useState<BuildGuideStage>('terms');
-  const [guideOrientationSeen, setGuideOrientationSeen] = useState(false);
+  const [guideOrientationSeen, setGuideOrientationSeen] = useState(() => {
+    try { return window.localStorage.getItem(BUILD_GUIDE_TOUR_SEEN_KEY)==='true'; }
+    catch { return false; }
+  });
+  const [guideReferenceMarked, setGuideReferenceMarked] = useState(false);
   const [guideTourStep, setGuideTourStep] = useState(0);
   const [guideTermsAccepted, setGuideTermsAccepted] = useState(false);
   useEffect(()=>{
@@ -2082,13 +2088,17 @@ export function App() {
   },[guideFocusRequest,guideOpen,guideStage,guidePlan,guideOperation,guideSelection,bridgeBoard,bridgeStartHole,bridgeEndHole,
     componentPart,demoReady,preparationPart,preparationKind,stripIndex,insertionIds,guideJoint,guideJointBoard,twistReady,componentTask,activeTask]);
   const guideReviewOpen = guideStage === 'access';
-  const advanceGuide = () => setGuideStage(stage => nextBuildGuideStage(stage, guideTermsAccepted));
+  const advanceGuide = () => {
+    if (guideStage==='reference') setGuideReferenceMarked(true);
+    setGuideStage(stage => stage==='access' && guideReferenceMarked
+      ? 'assembly' : nextBuildGuideStage(stage, guideTermsAccepted));
+  };
   const [findingId, setFindingId] = useState<string | null>(null);
   const buildPreview = useMemo(() => guidePlan
     ? guideReviewOpen ? buildGuideReview(guidePlan.source)
       : projectBuild(guidePlan, guideSession, guideOperation?.id, true)
     : undefined, [guidePlan, guideOperation, guideReviewOpen, guideSession]);
-  useEffect(() => {setGuideStep(0); setFinishedWireOpen(false); setSkipWireDemos(false); setAutoPlayStep(null); setFindingId(null); setGuideOrientationSeen(false); setGuideTourStep(0); setGuideStage('terms'); setGuideTermsAccepted(false); setEarlyWires([]); setGuideSession({completedOperationIds:[]}); setPlayback({operationId:'',time:0,playing:false});}, [project]);
+  useEffect(() => {setGuideStep(0); setFinishedWireOpen(false); setSkipWireDemos(false); setAutoPlayStep(null); setFindingId(null); setGuideReferenceMarked(false); setGuideTourStep(0); setGuideStage('terms'); setGuideTermsAccepted(false); setEarlyWires([]); setGuideSession({completedOperationIds:[]}); setPlayback({operationId:'',time:0,playing:false});}, [project]);
   const kicad = project.kicad;
   const modelRecords=useModelAssets(state=>state.records);
   const guideFindings = useMemo(() => {
@@ -3258,7 +3268,7 @@ export function App() {
                       wire?.netId && endpoint.pins.length === 0 &&
                         guideSidebar.bridgePads.get(wire.netId)?.has(endpoint.faceKey)
                         ? `${wire.netName} Bridge` : endpoint.displayLabel;
-                    return <button key={task.id} type="button" disabled={index<0}
+                    return <button key={task.id} type="button" disabled={index<0 || !guideReferenceMarked}
                       aria-current={!guideReviewOpen && guideOperation?.taskId===task.id?'step':undefined}
                       onClick={()=>{
                         setFindingId(null);
@@ -3433,8 +3443,9 @@ export function App() {
                 twistPreview={guideStage==='assembly' && twistReady && twistWires && activeJointKey
                   ? {wires:twistWires,jointKey:activeJointKey,time:demoTime} : undefined}
                 assemblyDemoTime={guideStage==='assembly' && (demoReady || wireSolderDemo) ? demoTime : undefined}
-                referenceReplay={referenceReplay} referenceMark={guideOpen && guideStage!=='terms'
-                  ? guideStage==='reference'?'animate':'fixed' : undefined} darkMode={isDarkTheme} visibility={assemblyView.visibility}
+                referenceReplay={referenceReplay} referenceMark={guideOpen
+                  ? guideStage==='reference' ? 'animate' : guideReferenceMarked ? 'fixed' : undefined
+                  : undefined} darkMode={isDarkTheme} visibility={assemblyView.visibility}
                 displayStyle={assemblyView.style} projection={assemblyView.projection}
                 viewSide={cameraViewSide} onFacingSideChange={setCameraFacingSide}
                 cameraCommand={cameraCommand}
@@ -3612,8 +3623,8 @@ export function App() {
               </div>
               <div className="build-guide-transport-side">
 
-                <button className="document-camera-button" type="button" title={guideReviewOpen ? "Start assembly" : "Next step"}
-                  aria-label={guideReviewOpen ? "Start assembly" : "Next step"}
+                <button className="document-camera-button" type="button" title={guideReviewOpen ? (guideReferenceMarked ? "Start assembly" : "Mark the board") : "Next step"}
+                  aria-label={guideReviewOpen ? (guideReferenceMarked ? "Start assembly" : "Mark the board") : "Next step"}
                   disabled={guideReviewOpen ? guidePlan.tasks.length === 0 : guideTaskIndex < 0 || guideTaskIndex+1>=guidePlan.tasks.length}
                   onClick={()=>{
                     if (guideReviewOpen) {
@@ -3778,6 +3789,8 @@ export function App() {
             setGuideStage(step<2 || !guideOperation ? 'access' : 'assembly');
           }} onFinish={()=>{
             setGuideOrientationSeen(true);
+            try { window.localStorage.setItem(BUILD_GUIDE_TOUR_SEEN_KEY,'true'); }
+            catch { /* Keep the tour dismissed for this session if storage is unavailable. */ }
             setAutoPlayStep(null);
             setPlayback(previous=>({...previous,playing:false}));
             setCameraViewSide('component');

@@ -4,9 +4,9 @@ import {lastWirePreparationStep, moveBuildGuideSubstep, nextBuildGuideStage} fro
 describe('Build Guide navigation', () => {
   it('keeps terms locked until accepted and visits review before assembly', () => {
     expect(nextBuildGuideStage('terms', false)).toBe('terms');
-    expect(nextBuildGuideStage('terms', true)).toBe('reference');
-    expect(nextBuildGuideStage('reference', true)).toBe('access');
-    expect(nextBuildGuideStage('access', true)).toBe('assembly');
+    expect(nextBuildGuideStage('terms', true)).toBe('access');
+    expect(nextBuildGuideStage('reference', true)).toBe('assembly');
+    expect(nextBuildGuideStage('access', true)).toBe('reference');
     expect(nextBuildGuideStage('assembly', true)).toBe('assembly');
   });
 
