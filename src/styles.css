@@ -2707,3 +2707,36 @@ button.component-lock-icon:focus-visible {outline:2px solid light-dark(#2fc37b,#
 }
 .build-guide-detail-slot .secondary-action { flex-shrink: 0; white-space: nowrap; }
 .build-guide-inspector-actions { min-height: 48px; box-sizing: border-box; }
+
+.build-guide-orientation {
+  box-sizing: border-box;
+  width: min(560px, calc(100% - 32px));
+  padding: 20px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 10px 28px #0003;
+}
+.build-guide-orientation::backdrop { background: #0006; }
+.build-guide-orientation-panels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 8px;
+  margin-block: 12px;
+}
+.build-guide-orientation-panels > div {
+  padding: 10px;
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+  background: var(--surface-alt);
+}
+.build-guide-orientation-panels h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--accent-ink);
+  font-size: inherit;
+}
+.build-guide-orientation p { line-height: 1.45; }

@@ -1904,6 +1904,10 @@ export function App() {
     if (skip) setFinishedWireOpen(true);
   };
   const [guideStage, setGuideStage] = useState<BuildGuideStage>('terms');
+  const [guideOrientationSeen, setGuideOrientationSeen] = useState(false);
+  const openGuideOrientation = useCallback((dialog: HTMLDialogElement | null) => {
+    if (dialog && !dialog.open) dialog.showModal();
+  }, []);
   const [guideTermsAccepted, setGuideTermsAccepted] = useState(false);
   useEffect(()=>{
     if (!guideOpen || guideStage!=='assembly' || autoPlayStep!==guideStep ||
@@ -2016,7 +2020,7 @@ export function App() {
     ? guideReviewOpen ? buildGuideReview(guidePlan.source)
       : projectBuild(guidePlan, guideSession, guideOperation?.id, true)
     : undefined, [guidePlan, guideOperation, guideReviewOpen, guideSession]);
-  useEffect(() => {setGuideStep(0); setFinishedWireOpen(false); setSkipWireDemos(false); setAutoPlayStep(null); setFindingId(null); setGuideStage('terms'); setGuideTermsAccepted(false); setEarlyWires([]); setGuideSession({completedOperationIds:[]}); setPlayback({operationId:'',time:0,playing:false});}, [project]);
+  useEffect(() => {setGuideStep(0); setFinishedWireOpen(false); setSkipWireDemos(false); setAutoPlayStep(null); setFindingId(null); setGuideOrientationSeen(false); setGuideStage('terms'); setGuideTermsAccepted(false); setEarlyWires([]); setGuideSession({completedOperationIds:[]}); setPlayback({operationId:'',time:0,playing:false});}, [project]);
   const kicad = project.kicad;
   const modelRecords=useModelAssets(state=>state.records);
   const guideFindings = useMemo(() => {
@@ -3166,7 +3170,7 @@ export function App() {
                       if (!guideReviewOpen) setCameraCommand(previous => ({preset:'isometric', revision:previous.revision+1}));
                       setGuideStage('access');
                     }}>
-                    <Scan size={14} aria-hidden="true" /> Access Review
+                    <Scan size={14} aria-hidden="true" /> Assembly Review
                   </button></div>}
                 <div className="browser-scroll build-guide-task-list">
                   {(guideStage==='assembly' || guideReviewOpen) && guidePlan && guideSidebar.groups.map(({run, number, occurrence, total})=>{
@@ -3540,7 +3544,8 @@ export function App() {
               </div>
               <div className="build-guide-transport-side">
 
-                <button className="document-camera-button" type="button" title="Next step" aria-label="Next step"
+                <button className="document-camera-button" type="button" title={guideReviewOpen ? "Start assembly" : "Next step"}
+                  aria-label={guideReviewOpen ? "Start assembly" : "Next step"}
                   disabled={guideReviewOpen ? guidePlan.tasks.length === 0 : guideTaskIndex < 0 || guideTaskIndex+1>=guidePlan.tasks.length}
                   onClick={()=>{
                     if (guideReviewOpen) {
@@ -3655,8 +3660,8 @@ export function App() {
                     </table>}
                   </div>}
                 </>}
-                {guideStage==='access' && <><h2>Assembly access</h2>
-                  <ol className="build-guide-findings" aria-label="Access findings">
+                {guideStage==='access' && <><h2>Assembly Review</h2>
+                  <ol className="build-guide-findings" aria-label="Assembly Review findings">
                     {guideFindings.map((finding, index) => <li key={finding.id}>
                       <button type="button" ref={findingIndex === index ? selectedFindingRow : undefined}
                         aria-current={findingIndex === index ? 'step' : undefined}
@@ -3697,6 +3702,36 @@ export function App() {
         {!guideOpen && !inspectorOpen && <button className="panel-edge-tab panel-edge-right"
           title="Expand properties inspector" aria-label="Expand properties inspector"
           onClick={() => setInspectorOpen(true)}><PanelRightOpen size={18} /></button>}
+        {guideOpen && guideStage==='assembly' && !guideOrientationSeen &&
+          <dialog ref={openGuideOrientation} className="build-guide-intro build-guide-orientation"
+            aria-labelledby="build-guide-orientation-title" onCancel={()=>setGuideOrientationSeen(true)}>
+            <h2 id="build-guide-orientation-title">Using the Build Guide</h2>
+            <div className="build-guide-orientation-panels">
+              <div>
+                <h3><PanelLeftOpen size={16} aria-hidden="true"/> Left panel</h3>
+                <p>Choose an assembly task, such as placing a component or installing a wire.</p>
+              </div>
+              <div>
+                <h3><PanelRightOpen size={16} aria-hidden="true"/> Right panel</h3>
+                <p>See the selected task’s substeps and details. Check off each substep as you finish it.</p>
+              </div>
+            </div>
+            <p><strong>Check Assembly Review before building.</strong> Go through each finding. If you used
+              only autorouting, the review can help you spot awkward connections or routing that could be
+              simpler to assemble by hand.</p>
+            <div className="build-guide-intro-actions">
+              <button className="secondary-action" type="button" onClick={()=>{
+                setGuideOrientationSeen(true);
+                setAutoPlayStep(null);
+                setPlayback(previous=>({...previous,playing:false}));
+                setCameraCommand(previous=>({preset:'isometric',revision:previous.revision+1}));
+                setGuideStage('access');
+              }}>Open Assembly Review</button>
+              <button className="primary-action" type="button" onClick={()=>setGuideOrientationSeen(true)}>
+                Continue building
+              </button>
+            </div>
+          </dialog>}
         {guideOpen && guideStage==='terms' && <div className="build-guide-ack-overlay">
             <section className="build-guide-intro build-guide-ack-card" role="dialog" aria-labelledby="build-guide-ack-title">
             <h2 id="build-guide-ack-title">Before you build</h2>
