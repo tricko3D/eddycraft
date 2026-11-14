@@ -3705,22 +3705,17 @@ export function App() {
                   </button>}
               </div>
             </div>}
-            {!guideReviewOpen && prerequisiteOpen && <div className="build-guide-transport-details build-guide-prerequisite-details">
-                {pendingPrerequisite && prerequisiteTask &&
-              <button className="secondary-action build-guide-prerequisite" type="button"
-                onClick={()=>showGuideOperation(pendingPrerequisiteIndex,true)}>
-                Prerequisite: {prerequisiteTask.label}, {operationLabel(pendingPrerequisite)}
-              </button>}
-            </div>}
-            {!guideReviewOpen && !prerequisiteOpen && <div className="build-guide-transport-details">
-            {guideOperation?.kind==='install-wires' &&
+            {!guideReviewOpen && <div className="build-guide-transport-details">
+            {(prerequisiteOpen || guideOperation?.kind==='install-wires' ||
+              (prerequisiteKey && (guideOperation?.kind==='solder' || guideOperation?.kind==='make-bridge'))) &&
               <p className="build-guide-solder-cue build-guide-solder-cue-wait">
                 <img src="/solder-not-yet.svg" alt="" width={54} height={54}/> Do not solder yet
               </p>}
-            {(guideOperation?.kind==='solder' || guideOperation?.kind==='make-bridge') &&
+            {!prerequisiteKey && (guideOperation?.kind==='solder' || guideOperation?.kind==='make-bridge') &&
               <p className="build-guide-solder-cue build-guide-solder-cue-ready">
                 <img src="/solder-allowed.svg" alt="" width={54} height={54}/> Solder now
               </p>}
+            {!prerequisiteOpen && <>
             {preparedWireInstall>=0 && <button className="secondary-action" type="button"
               onClick={()=>showGuideOperation(preparedWireInstall,true)}>Place wire</button>}
             {nextSolder>=0 && nextSolder!==guideStep && <button className="secondary-action" type="button" onClick={()=>showGuideOperation(nextSolder,true)}>Go to ready solder step</button>}
@@ -3739,6 +3734,7 @@ export function App() {
                     setGuideStep(guidePlan.operations.findIndex(step=>step.taskId===activeTask?.id));
                   }}>Show preparation steps</button>}
                 </div>}
+            </>}
             </div>}
             </div>
           </div>}
@@ -3771,11 +3767,13 @@ export function App() {
                     Object.values(buildPreview.unconfirmed).some(ids=>ids.size>0) &&
                     <p className="build-guide-warning">Yellow: unconfirmed work</p>}
                   <ol className="build-guide-step-list" aria-label="Task substeps">
-                    {prerequisiteKey && <li className={prerequisiteOpen?'active':undefined}>
+                    {prerequisiteKey && prerequisiteTask && pendingPrerequisite && <li className={prerequisiteOpen?'active':undefined}>
                       <span aria-hidden="true" className="guide-step-number">0.</span>
                       <span aria-hidden="true" />
-                      <button type="button" aria-current={prerequisiteOpen?'step':undefined} onClick={openPrerequisite}>
-                        Review prerequisite
+                      <button type="button" aria-current={prerequisiteOpen?'step':undefined}
+                        onClick={()=>showGuideOperation(pendingPrerequisiteIndex,true)}>
+                        <span>Go to prerequisite</span>
+                        <span className="build-guide-step-detail">{prerequisiteTask.label}, {operationLabel(pendingPrerequisite)}</span>
                       </button>
                     </li>}
                     {checklistRows.map((row,position)=>{
