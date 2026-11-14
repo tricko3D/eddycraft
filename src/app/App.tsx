@@ -3419,10 +3419,11 @@ export function App() {
             <span className="document-tab-fill" />
             {show3D && <>
               <AssemblyViewControls settings={assemblyView} onToggleLayer={toggleLayer}
-                onSetStyle={setDisplayStyle}/>
+                onSetStyle={setDisplayStyle} disabled={placementPreviewOpen}/>
               <div className="document-camera-controls" role="group"
                 aria-label="3D camera controls">
                 <button type="button" className="document-camera-button"
+                  disabled={placementPreviewOpen}
                   aria-label="Toggle perspective and orthographic projection"
                   aria-pressed={assemblyView.projection==='orthographic'}
                   title={assemblyView.projection==='perspective'
@@ -3433,6 +3434,7 @@ export function App() {
                   {assemblyView.projection==='perspective'?<Box size={17}/>:<Scan size={17}/>}
                 </button>
                 <button type="button" className="document-camera-button"
+                  disabled={placementPreviewOpen}
                   aria-label={cameraViewSide==='component'?'View solder side':'View component side'}
                   aria-pressed={cameraViewSide==='solder'}
                   title={cameraViewSide==='component'?'Flip to solder side':'Flip to component side'}
