@@ -3410,26 +3410,14 @@ export function App() {
               <button title="Dismiss message" onClick={() => setNotice(null)}><X size={14} /></button>
             </div>}
           </div>
-          {guideOpen && guideStage==='terms' && <section className="build-guide-intro" aria-label="Build Guide acknowledgement">
-            <h2>Before you build</h2>
-            <p>Protobo shows the intended assembly and flags potential clearance issues. Check that your
-              actual parts fit, that you can reach the solder joints, and that the finished circuit is wired
-              correctly before applying power.</p>
-            <p>This acknowledgement does not affect your statutory rights.</p>
-            <label><input type="checkbox" checked={guideTermsAccepted}
-              onChange={event=>setGuideTermsAccepted(event.target.checked)}/> I understand</label>
-            <button className="primary-action" type="button" disabled={!guideTermsAccepted} onClick={()=>{
-              setCameraViewSide('component');
-              setCameraCommand(previous=>({preset:'isometric', revision:previous.revision+1}));
-              advanceGuide();
-            }}>Continue</button>
-          </section>}
-          {guideOpen && guideStage==='reference' && <section className="build-guide-intro" aria-label="Mark the component side">
+          {guideOpen && guideStage==='reference' && <section className="build-guide-intro build-guide-reference" aria-label="Mark the component side">
             <h2>Mark the component side</h2>
             <p>Use a permanent marker to copy the dot shown on each board. Start with the dotted face up
               and the dot at the far corner to match the guide’s orientation.</p>
+            <div className="build-guide-intro-actions">
             <button className="secondary-action" type="button" onClick={()=>setReferenceReplay(value=>value+1)}>Replay</button>
             <button className="primary-action" type="button" onClick={advanceGuide}>Continue</button>
+            </div>
           </section>}
           {guideOpen && (guideReviewOpen || guideStage==='assembly') && guidePlan &&
             <div role="group" aria-label="Build Guide navigation" className="document-camera-controls build-guide-substep-controls">
@@ -3502,6 +3490,15 @@ export function App() {
                   }}><ChevronsRight size={16} aria-hidden="true" /></button>
               </div>
             </div>
+            {guideReviewOpen && guideFinding && <div className="build-guide-finding-details" aria-live="polite">
+              <p>{guideFinding.message}</p>
+              <div className="build-guide-transport-details">
+                  <button className="secondary-action" type="button" onClick={()=>inspectFinding(guideFinding)}>Focus finding</button>
+                  {earlyWireChoice && <button className="secondary-action" type="button" disabled={guideSession.completedOperationIds.length>0} onClick={toggleEarlyWire}>
+                    {earlyWireConfirmed?'Restore normal build order':'Install this wire before the component'}
+                  </button>}
+              </div>
+            </div>}
             {!guideReviewOpen && (preparedWireInstall>=0 || (nextSolder>=0 && nextSolder!==guideStep)
               || guideOperation?.kind==='twist' || (pendingPrerequisite && !finishedWireOpen) || preparationPart) && <div className="build-guide-transport-details">
             {preparedWireInstall>=0 && <button className="secondary-action" type="button"
@@ -3518,7 +3515,7 @@ export function App() {
               }}>View recommended step</button>}
             {preparationPart && <div className="build-guide-wire-actions">
                   {!finishedWireOpen && <button className="secondary-action" type="button" onClick={openFinishedWire}>Show finished wire</button>}
-                  <label><input type="checkbox" checked={skipWireDemos}
+                  <label><input className="build-guide-checkbox" type="checkbox" checked={skipWireDemos}
                     onChange={event=>{const skip=event.target.checked;setSkipWireDemos(skip);if(skip)openFinishedWire();}}/>
                     Skip preparation animations
                   </label>
@@ -3539,8 +3536,6 @@ export function App() {
               {guideOpen ? <section className="inspector-panel" aria-label="Build Guide details">
                 <div className="panel-heading">Build Guide details</div>
                 <div className="inspector-scroll build-guide-details">
-                {guideStage==='terms' && <p>Accept the guide terms to begin.</p>}
-                {guideStage==='reference' && <p>The reference mark identifies the component side and board orientation.</p>}
                 {guideStage==='assembly' && Boolean(guidePlan?.blocked.length) && <div role="status" className="build-guide-warning">
                   <p>Some assembly operations need review:</p>
                   <ul>{guidePlan?.blocked.map((finding,index)=><li key={index}>{finding.reason}</li>)}</ul>
@@ -3564,7 +3559,7 @@ export function App() {
                       const checked=row.ids.every(id=>completedGuideSteps.has(id));
                       return <li key={row.key} className={active?'active':undefined}>
                         <span aria-hidden="true" className="guide-step-number">{position+1}.</span>
-                        <input type="checkbox" aria-label={`Mark substep ${position+1}, ${row.label}, complete`}
+                        <input className="build-guide-checkbox" type="checkbox" aria-label={`Mark substep ${position+1}, ${row.label}, complete`}
                           checked={checked} onChange={event=>{
                             const checked=event.target.checked;
                             setGuideSession(previous=>setBuildOperationsChecked(previous,row.ids,checked));
@@ -3600,17 +3595,13 @@ export function App() {
                     {guideFindings.map((finding, index) => <li key={finding.id}>
                       <button type="button" ref={findingIndex === index ? selectedFindingRow : undefined}
                         aria-current={findingIndex === index ? 'step' : undefined}
-                        onClick={() => inspectFinding(finding)} title={finding.message}>
+                        onClick={() => inspectFinding(finding)}>
                         <span className="build-guide-finding-number">{index + 1}.</span>
-                        <span>{finding.message}</span>
+                        <span>{finding.title}</span>
                       </button>
                     </li>)}
                     {guideFindings.length === 0 && <li>No assembly concerns found</li>}
                   </ol>
-                  {guideFinding && <button className="secondary-action" type="button" onClick={()=>inspectFinding(guideFinding)}>Focus finding</button>}
-                  {earlyWireChoice && <button className="secondary-action" type="button" disabled={guideSession.completedOperationIds.length>0} onClick={toggleEarlyWire}>
-                    {earlyWireConfirmed?'Restore normal build order':'Install this wire before the component'}
-                  </button>}
                 </>}
                 </div>
                 {guideStage==='assembly' && activeTask && <div className="build-guide-inspector-actions">
@@ -3641,6 +3632,24 @@ export function App() {
         {!guideOpen && !inspectorOpen && <button className="panel-edge-tab panel-edge-right"
           title="Expand properties inspector" aria-label="Expand properties inspector"
           onClick={() => setInspectorOpen(true)}><PanelRightOpen size={18} /></button>}
+        {guideOpen && guideStage==='terms' && <div className="build-guide-ack-overlay">
+            <section className="build-guide-intro build-guide-ack-card" role="dialog" aria-labelledby="build-guide-ack-title">
+            <h2 id="build-guide-ack-title">Before you build</h2>
+            <p>Protobo shows the intended assembly and flags potential clearance issues. Check that your
+              actual parts fit, that you can reach the solder joints, and that the finished circuit is wired
+              correctly before applying power.</p>
+            <p>This acknowledgement does not affect your statutory rights.</p>
+            <div className="build-guide-intro-actions">
+            <label><input className="build-guide-checkbox" type="checkbox" checked={guideTermsAccepted}
+              onChange={event=>setGuideTermsAccepted(event.target.checked)}/> I understand</label>
+            <button className="primary-action" type="button" disabled={!guideTermsAccepted} onClick={()=>{
+              setCameraViewSide('component');
+              setCameraCommand(previous=>({preset:'isometric', revision:previous.revision+1}));
+              advanceGuide();
+            }}>Continue</button>
+            </div>
+            </section>
+          </div>}
       </div>
       {reroutePrompt&&<div className="route-confirm-backdrop" role="presentation"
         onPointerDown={event=>event.stopPropagation()}>

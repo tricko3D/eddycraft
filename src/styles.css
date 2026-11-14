@@ -2520,9 +2520,6 @@ button.component-lock-icon:focus-visible {outline:2px solid light-dark(#2fc37b,#
 .build-guide-details .secondary-action { margin-block: 6px; height: auto; min-height: 30px; padding-block: 5px; }
 .build-guide-step-list li:hover { background: var(--surface-hover); }
 .build-guide-step-list li.active { background: var(--accent-soft); color: var(--accent-ink); }
-.build-guide-step-list input, .build-guide-wire-actions input, .build-guide-intro input {
-  accent-color: var(--accent);
-}
 .build-guide-intro, .build-guide-substep-controls {
   background: var(--surface);
   border-top: 1px solid var(--edge);
@@ -2586,13 +2583,6 @@ button.component-lock-icon:focus-visible {outline:2px solid light-dark(#2fc37b,#
 }
 .build-guide-findings li > button:hover { background: var(--surface-hover); }
 .build-guide-finding-number { flex: 0 0 2ch; color: var(--muted); font-variant-numeric: tabular-nums; }
-.build-guide-findings li > button > span:last-child {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
 .build-guide-substep-controls:has(.build-guide-position-badge) { padding-top: 12px; }
 .build-guide-position-badge {
   position: absolute;
@@ -2618,4 +2608,55 @@ button.component-lock-icon:focus-visible {outline:2px solid light-dark(#2fc37b,#
 }
 .build-guide-pinned > button { width: 100%; }
 .build-guide-findings { display: grid; gap: 3px; }
-.build-guide-findings li > button[aria-current="step"] > span:last-child { display: block; overflow: visible; }
+
+.build-guide-ack-overlay {
+  position: absolute;
+  inset: 37px 0 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  padding: 16px;
+  background: color-mix(in srgb, var(--surface-alt) 83%, transparent);
+}
+.build-guide-ack-overlay .build-guide-ack-card {
+  box-sizing: border-box;
+  width: min(100%, 460px);
+  padding: 18px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  box-shadow: 0 10px 28px #0003;
+}
+.build-guide-reference {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+}
+.build-guide-intro .build-guide-intro-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.build-guide-intro-actions label, .build-guide-intro-actions button { margin: 0; }
+.build-guide-reference .build-guide-intro-actions { justify-content: center; }
+.build-guide-checkbox {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.build-guide-step-list input.build-guide-checkbox { accent-color: var(--accent); }
+.build-guide-wire-actions label { display: inline-flex; align-items: center; gap: 5px; }
+.build-guide-findings li > button > span:last-child { overflow-wrap: anywhere; }
+.build-guide-finding-details {
+  width: 100%;
+  padding: 4px 0;
+  border-top: 1px solid var(--edge-soft);
+  color: var(--text);
+}
+.build-guide-finding-details p { margin: 3px 0 7px; }

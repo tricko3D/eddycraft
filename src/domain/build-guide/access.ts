@@ -10,6 +10,7 @@ export interface BuildAccessFinding {
   componentBounds?: readonly ComponentObstacle[];
   side?: 'component' | 'solder';
   focus: Vec3;
+  title: string;
   message: string;
   earlyWire?: {wireId: string; componentId: string};
 }
@@ -60,6 +61,7 @@ export function findBuildAccess(source: ReturnType<typeof deriveBuildSource>,
       wireIds: [route.wire.id, ...bridges.map(bridge => bridge.wire.id)],
       focus: focusBridge ? scaled(add(focusBridge.first.pointMm!, focusBridge.second.pointMm!), 0.5)
         : route.start.pointMm!,
+      title: `${route.netName ?? "Wire"}: Bridges at both ends`,
       message: [
         `${route.label} uses solder bridges at both ends.`,
         ...pinBridges.map(bridge => bridge.message),
@@ -80,6 +82,7 @@ export function findBuildAccess(source: ReturnType<typeof deriveBuildSource>,
     findings.push({id: JSON.stringify(['bent-pins', id]), wireIds: [], componentBounds: bodyById.has(id) ? [bodyById.get(id)!] : [],
       side: placement.side === 'top' ? 'component' : 'solder',
       focus: boardHoleWorld(board, bent[0].attachment.hole),
+      title: `${name(id)}: Bent pins`,
       message: `${name(id)} needs bent pins at ${bent.map(lead => lead.padNumber).join(', ')}. Check that the real leads can bend enough to seat the part.`});
   }
 
@@ -91,10 +94,11 @@ export function findBuildAccess(source: ReturnType<typeof deriveBuildSource>,
     findings.push({id: JSON.stringify(['body-intersection', a, b]), wireIds: [], componentBounds: [bodyA,bodyB],
       side: components.get(a)?.placement.side === 'bottom' ? 'solder' : 'component',
       focus: scaled(add(low, high), 0.5),
+      title: `${name(a)} and ${name(b)}: Parts overlap`,
       message: `The 3D bodies of ${name(a)} and ${name(b)} intersect. Check the physical parts or change their placement before assembly.`});
   }
 
-  for (const {wire, label, supportsBottomWiring} of source.wires) {
+  for (const {wire, label, netName, supportsBottomWiring} of source.wires) {
     const side = wire.start.face;
     const overhead = (geometry.bodies ?? []).filter(body =>
       components.get(body.componentId)?.placement.side === side);
@@ -120,6 +124,7 @@ export function findBuildAccess(source: ReturnType<typeof deriveBuildSource>,
           earlyWire: supportsBottomWiring && !wire.solderBridgeStart && wire.end.kind==='connected'
             ? {wireId:wire.id, componentId} : undefined,
           wireIds: [wire.id], componentBounds: [body], side: side === 'top' ? 'component' : 'solder', focus,
+          title: `${netName ?? 'Wire'} under ${name(componentId)}`,
           message: `${label} runs beneath ${name(componentId)} on the same board face. Check whether the wire must go in before the component.`});
         break;
       }
