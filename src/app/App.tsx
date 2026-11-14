@@ -2000,6 +2000,10 @@ export function App() {
   }, [guideOpen, guideStage, project, modelRecords]);
   const findingIndex = guideFindings.findIndex(finding => finding.id === findingId);
   const guideFinding = guideFindings[findingIndex];
+  const selectedFindingRow = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (guideReviewOpen && guideFinding) selectedFindingRow.current?.scrollIntoView({block:'nearest'});
+  }, [guideReviewOpen, guideFinding?.id]);
   const earlyWireChoice = guideFinding?.earlyWire;
   const earlyWireConfirmed = Boolean(earlyWireChoice && earlyWires.some(choice =>
     choice.wireId===earlyWireChoice.wireId && choice.componentId===earlyWireChoice.componentId));
@@ -3103,8 +3107,7 @@ export function App() {
             <div className="browser-column" style={browserStyle}>
               {guideOpen ? <section className="browser-panel" aria-label="Build Guide tasks">
                 <h2 className="panel-heading">Build Guide</h2>
-                <div className="browser-scroll build-guide-task-list">
-                  {(guideStage === 'access' || guideStage === 'assembly') && <button type="button"
+                  {(guideStage === 'access' || guideStage === 'assembly') && <div className="build-guide-pinned"><button type="button"
                     className="build-guide-access-entry" aria-current={guideStage === 'access' ? 'step' : undefined}
                     onClick={() => {
                       setPlayback({operationId:'',time:0,playing:false});
@@ -3112,17 +3115,8 @@ export function App() {
                       setGuideStage('access');
                     }}>
                     <Scan size={14} aria-hidden="true" /> Access Review
-                  </button>}
-                  {guideReviewOpen && <ol className="build-guide-findings" aria-label="Access findings">
-                    {guideFindings.map((finding, index) => <li key={finding.id}>
-                      <button type="button" aria-current={findingIndex === index ? 'step' : undefined}
-                        onClick={() => inspectFinding(finding)} title={finding.message}>
-                        <span className="build-guide-finding-number">{index + 1}.</span>
-                        <span>{finding.message}</span>
-                      </button>
-                    </li>)}
-                    {guideFindings.length === 0 && <li>No assembly concerns found</li>}
-                  </ol>}
+                  </button></div>}
+                <div className="browser-scroll build-guide-task-list">
                   {(guideStage==='assembly' || guideReviewOpen) && guidePlan && guideSidebar.groups.map(({run, number, occurrence, total})=>{
                     const net = run[0].wire;
                     const ids = net?.netId ? guideSidebar.progress.get(net.netId) : undefined;
@@ -3446,8 +3440,8 @@ export function App() {
               </span>}
             <div className="build-guide-transport">
               <div className="build-guide-transport-side">
-                <button className="secondary-action" type="button" disabled={guideReviewOpen || guideTaskIndex < 0} onClick={()=>moveGuideTask(-1)}>
-                  <ChevronsLeft size={15} aria-hidden="true" /> Previous Step
+                <button className="document-camera-button" type="button" title="Previous step" aria-label="Previous step" disabled={guideReviewOpen || guideTaskIndex < 0} onClick={()=>moveGuideTask(-1)}>
+                  <ChevronsLeft size={16} aria-hidden="true" />
                 </button>
 
               </div>
@@ -3496,7 +3490,7 @@ export function App() {
               </div>
               <div className="build-guide-transport-side">
 
-                <button className="secondary-action" type="button"
+                <button className="document-camera-button" type="button" title="Next step" aria-label="Next step"
                   disabled={guideReviewOpen ? guidePlan.tasks.length === 0 : guideTaskIndex < 0 || guideTaskIndex+1>=guidePlan.tasks.length}
                   onClick={()=>{
                     if (guideReviewOpen) {
@@ -3505,7 +3499,7 @@ export function App() {
                       setCameraCommand(previous=>({preset:'isometric',revision:previous.revision+1}));
                       advanceGuide();
                     } else moveGuideTask(1);
-                  }}>Next Step <ChevronsRight size={15} aria-hidden="true" /></button>
+                  }}><ChevronsRight size={16} aria-hidden="true" /></button>
               </div>
             </div>
             {!guideReviewOpen && (preparedWireInstall>=0 || (nextSolder>=0 && nextSolder!==guideStep)
@@ -3602,7 +3596,17 @@ export function App() {
                   </div>}
                 </>}
                 {guideStage==='access' && <><h2>Assembly access</h2>
-                  <p>{guideFinding?.message ?? (guideFindings.length ? 'Use the arrows under the viewport to inspect assembly concerns.' : 'No assembly concerns were found in the available design geometry.')}</p>
+                  <ol className="build-guide-findings" aria-label="Access findings">
+                    {guideFindings.map((finding, index) => <li key={finding.id}>
+                      <button type="button" ref={findingIndex === index ? selectedFindingRow : undefined}
+                        aria-current={findingIndex === index ? 'step' : undefined}
+                        onClick={() => inspectFinding(finding)} title={finding.message}>
+                        <span className="build-guide-finding-number">{index + 1}.</span>
+                        <span>{finding.message}</span>
+                      </button>
+                    </li>)}
+                    {guideFindings.length === 0 && <li>No assembly concerns found</li>}
+                  </ol>
                   {guideFinding && <button className="secondary-action" type="button" onClick={()=>inspectFinding(guideFinding)}>Focus finding</button>}
                   {earlyWireChoice && <button className="secondary-action" type="button" disabled={guideSession.completedOperationIds.length>0} onClick={toggleEarlyWire}>
                     {earlyWireConfirmed?'Restore normal build order':'Install this wire before the component'}
