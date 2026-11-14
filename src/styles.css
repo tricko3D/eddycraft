@@ -2418,7 +2418,6 @@ button.component-lock-icon:focus-visible {outline:2px solid light-dark(#2fc37b,#
 
 .guide-check { display: inline-block; width: 1.4em; font-weight: 700; color: light-dark(#8a5100,#ffc873); }
 .guide-check.done { color: light-dark(#216943,#9bdfaf); }
-.build-guide-task-list button[aria-current="step"] { outline: 2px solid light-dark(#216943,#9bdfaf); outline-offset: -2px; }
 
 .build-guide-substep-controls {
   flex: 0 0 auto;
@@ -2447,8 +2446,8 @@ button.component-lock-icon:focus-visible {outline:2px solid light-dark(#2fc37b,#
   border: 1px solid;
   border-radius: 4px;
   padding: 0 5px;
-  background: Canvas;
-  color: CanvasText;
+  background: var(--surface);
+  color: var(--muted);
   font-size: 10px;
   font-variant-numeric: tabular-nums;
   line-height: 1.3;
@@ -2487,3 +2486,81 @@ button.component-lock-icon:focus-visible {outline:2px solid light-dark(#2fc37b,#
 }
 .build-guide-scrubber:disabled { cursor: default; }
 .build-guide-substep-label { font-variant-numeric: tabular-nums; }
+
+/* Build Guide uses the browser, inspector, and camera-control theme. */
+.build-guide-task-list { padding: 6px; gap: 5px; }
+:is(.build-guide-task-list, .build-guide-net-run) > button {
+  min-height: 26px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  padding: 4px 6px;
+  font-size: 11px;
+  line-height: 1.35;
+  cursor: pointer;
+}
+:is(.build-guide-task-list, .build-guide-net-run) > button:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+.build-guide-task-list button[aria-current="step"] {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
+}
+.build-guide-wire-task > span:last-child { color: var(--muted); }
+.guide-check { flex: 0 0 1.4em; }
+.guide-check.done { color: var(--accent-ink); }
+.build-guide-net-run { border-color: var(--edge); background: var(--surface-alt); }
+.build-guide-net-progress, .guide-step-number { color: var(--muted); }
+.build-guide-details { padding: 4px 10px 12px; }
+.build-guide-details h2 { font-size: 14px; margin-block: 10px 6px; }
+.build-guide-details p { margin-block: 6px; }
+.build-guide-details details { margin-block: 8px; }
+.build-guide-details summary { color: var(--muted); cursor: pointer; }
+.build-guide-details .secondary-action { margin-block: 6px; height: auto; min-height: 30px; padding-block: 5px; }
+.build-guide-step-list li:hover { background: var(--surface-hover); }
+.build-guide-step-list li.active { background: var(--accent-soft); color: var(--accent-ink); }
+.build-guide-step-list input, .build-guide-wire-actions input, .build-guide-intro input {
+  accent-color: var(--accent);
+}
+.build-guide-intro, .build-guide-review-controls, .build-guide-substep-controls {
+  background: var(--surface);
+  border-top: 1px solid var(--edge);
+  padding: 6px 10px;
+}
+.build-guide-intro h2 { font-size: 14px; margin: 4px 0; }
+.build-guide-intro p { margin: 5px 0; }
+.build-guide-intro label { display: inline-flex; align-items: center; gap: 5px; margin-inline-end: 8px; }
+.build-guide-intro button { display: inline-flex; margin-inline-end: 5px; }
+.build-guide-review-controls { gap: 7px; flex-wrap: wrap; }
+.build-guide-review-controls .primary-action { margin-inline-start: auto; }
+.build-guide-playback {
+  padding: 0 7px;
+  border: 1px solid var(--edge-soft);
+  border-radius: 5px;
+  background: var(--surface-alt);
+}
+.build-guide-transport .document-camera-button { padding: 0; flex: 0 0 29px; }
+.build-guide-transport-details { gap: 7px; color: var(--muted); }
+.build-guide-transport-details .secondary-action { height: 25px; padding-inline: 7px; }
+.build-guide-substep-label { color: var(--text); font-weight: 600; }
+.build-guide-scrubber {
+  appearance: none;
+  height: 4px;
+  border: 0;
+  border-radius: 4px;
+  margin: 0 4px;
+  background: linear-gradient(var(--accent), var(--accent)) no-repeat, var(--surface-strong);
+}
+.build-guide-scrubber::-webkit-slider-thumb {
+  appearance: none;
+  width: 11px;
+  height: 11px;
+  border: 1px solid var(--surface);
+  border-radius: 50%;
+  background: var(--accent);
+}
+.build-guide-scrubber:disabled { opacity: .45; }
+:is(.build-guide-task-list, .build-guide-details, .build-guide-intro, .build-guide-review-controls, .build-guide-substep-controls)
+  :is(button, input, summary):focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
