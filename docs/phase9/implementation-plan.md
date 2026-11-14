@@ -439,7 +439,7 @@ A milestone should have focused commits containing its source changes and tests.
 
 ## 16. Current checkpoint
 
-M8 shared-joint guidance: the assembly inspector lists the exact hole, unconfirmed leads or wires, any required twist, and a shortcut to the scheduled solder or bridge step. It reads from the current plan and checklist without changing sequencing or render state. A fixture checks the shared bundle and finishing step mapping. Native verification is pending.
+M8 shared-joint guidance: Place wire explicitly leaves the ends unsoldered. The scheduled solder or bridge row explains when to solder, with exact board and hole coordinates for solder steps. The guide still uses the existing dependency sequence.
 
 M9 placement print increment: the sticky Placement PDF row opens a vector sheet preview in the viewport. Export includes all board sheets, and Print opens the macOS or Windows system dialog for the selected sheet. The PDF uses 72 points per inch, preserves board geometry, and includes a 50 mm ruler. Preview, page export and native print input share millimetre geometry. PDF sample rendering checked with Poppler. Native dialog and physical printer measurement remain unverified.
 

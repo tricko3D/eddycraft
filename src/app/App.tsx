@@ -1,4 +1,3 @@
-import {sharedBuildJoints} from '../domain/build-guide/shared-joints';
 import {PlacementPdf} from './PlacementPdf';
 import {placementSheets} from '../domain/build-guide/placement-sheet';
 import {placementDimensions} from '../domain/build-guide/placement-dimensions';
@@ -1828,14 +1827,6 @@ export function App() {
   }, [activeTask?.id, selectedGuideRun]);
   const taskSteps = useMemo(()=>guidePlan?.operations.flatMap((step,index)=>
     activeTask && step.taskId===activeTask.id ? [{step,index}] : []) ?? [],[guidePlan,activeTask]);
-  const sharedJoints = useMemo(()=>guidePlan ? sharedBuildJoints(guidePlan) : [],[guidePlan]);
-  const taskSharedJoints = useMemo(()=>{
-    if (!activeTask) return [];
-    const ids=new Set(activeTask.operationIds);
-    const sourceKey=activeTask.sourceTaskId ?? activeTask.id;
-    return sharedJoints.filter(joint=>joint.sourceKeys.has(sourceKey) || joint.finish?.taskId===activeTask.id ||
-      joint.requirements.some(item=>item.operationId && ids.has(item.operationId)));
-  },[sharedJoints,activeTask]);
   const taskComplete = Boolean(activeTask?.operationIds.length &&
     activeTask.operationIds.every(id=>completedGuideSteps.has(id)));
   const finalPreparationStep = taskSteps.filter(({step})=>isWirePreparationKind(step.kind)).at(-1);
@@ -1846,18 +1837,32 @@ export function App() {
     align: 'Match the highlighted pin to the board holes using the edge dimensions.',
     'install-component': 'Insert the leads through the aligned holes and seat the part.',
     'flip-to-solder': 'Turn the board over to reach the solder pads.',
-    solder: 'Solder the indicated pad and its lead or wire.',
+    solder: 'Solder the highlighted joint now. Check that all leads and wire ends for that joint are seated first.',
     cut: 'Cut the wire to the length shown in the preview.',
     strip: 'Remove insulation from the indicated sections.',
     mark: 'Mark the insulation at the indicated distance from the wire tip.',
     bend: 'Make the bend at the indicated distance and angle.',
     twist: 'Twist the exposed wire ends together for the shared hole.',
-    'install-wires': 'Seat the wire ends in the indicated holes and follow the shown route.',
-    'make-bridge': 'Join the two highlighted pads to make one connection.',
+    'install-wires': 'Seat the wire ends in the marked holes. Do not solder yet. Follow the later solder or bridge steps.',
+    'make-bridge': 'Solder across the two highlighted pads once their leads and wire ends are in place.',
   };
   const preparationIds = taskSteps.filter(({step})=>isWirePreparationKind(step.kind)).map(({step})=>step.id);
+  const solderLocations = useMemo(()=>{
+    const locations=new Map<string,string>();
+    if (!guidePlan) return locations;
+    const boards=new Map(guidePlan.source.boards.map(board=>[board.id,board.name]));
+    for (const [{boardId,hole}] of guidePlan.source.contactsByHole.values()) {
+      locations.set(buildJointKey(boardId,hole,'bottom'),
+        `${boards.get(boardId) ?? boardId}, hole ${hole.column+1}, ${hole.row+1}`);
+    }
+    return locations;
+  },[guidePlan]);
   const checklistRows = taskSteps.flatMap(({step,index})=>{
-    const row={key:step.id,label:operationLabel(step),detail:operationDetails[step.kind],index,finished:false,ids:[step.id]};
+    const location=step.kind==='solder' && step.jointKey ? solderLocations.get(step.jointKey) : undefined;
+    const detail=location
+      ? `Solder ${location} once all its leads and wire ends are seated.`
+      : operationDetails[step.kind];
+    const row={key:step.id,label:operationLabel(step),detail,index,finished:false,ids:[step.id]};
     return index===finalPreparationStep?.index ? [row,{
       key:'finished-wire',label:wirePreparationLabels.finished,
       detail:'Compare the prepared wire against the finished shape and dimensions.',index,finished:true,ids:preparationIds,
@@ -1907,10 +1912,6 @@ export function App() {
     ? [...guidePlan.source.contactsByHole.values()].map(contacts=>contacts[0]).find(contact=>
       buildJointKey(contact.boardId,contact.hole,'bottom')===activeJointKey)
     : undefined,[guidePlan,activeJointKey]);
-  const guideJointContacts = useMemo(()=>activeJointKey && guidePlan
-    ? guidePlan.source.wires.flatMap(part=>[part.start,part.end,part.bridgeStart]
-      .filter(site=>site?.faceKey===activeJointKey).map(()=>part.label))
-    : [],[activeJointKey,guidePlan]);
   const guideJointBoard = guideJoint && guidePlan?.source.boards.find(board=>board.id===guideJoint.boardId);
   const twistIds=guideOperation?.kind==='twist' ? guideOperation.wireIds : undefined;
   const twistWires=useMemo(()=>twistIds && guidePlan
@@ -3735,32 +3736,6 @@ export function App() {
                   {!preparationKind && buildPreview &&
                     Object.values(buildPreview.unconfirmed).some(ids=>ids.size>0) &&
                     <p className="build-guide-warning">Yellow: unconfirmed work</p>}
-                  {guideOperation?.kind==='solder' && guideJointBoard && guideJoint && <p>
-                    {guideJointBoard.name}, hole {guideJoint.hole.column+1}, {guideJoint.hole.row+1}
-                    {guideJointContacts.length>0 && ` · ${[...new Set(guideJointContacts)].join(' / ')}`}
-                  </p>}
-                  {taskSharedJoints.length>0 && <details className="build-guide-current-details">
-                    <summary>Shared joints ({taskSharedJoints.length})</summary>
-                    <p>Leave a shared hole unsoldered until all its leads and wire ends are in place.</p>
-                    <ul>{taskSharedJoints.map(joint=>{
-                      const finish=joint.finish;
-                      const complete=finish && completedGuideSteps.has(finish.id);
-                      const remaining=joint.requirements.filter(item=>!item.operationId || !completedGuideSteps.has(item.operationId));
-                      return <li key={joint.key}>
-                        <strong>{joint.location}</strong>
-                        {complete ? <p>Finishing step checked.</p> : remaining.length>0 ?
-                          <><p>Still to confirm</p><ul>{remaining.map((item,index)=>
-                            <li key={index}>{item.label}{!item.operationId && ' (needs review)'}</li>)}</ul></> :
-                          <p>All required contacts are checked.</p>}
-                        {finish ? <p>
-                          {finish.label} in <button className="secondary-action" type="button" onClick={()=>{
-                            setFinishedWireOpen(false);
-                            showGuideOperation(finish.index,false);
-                          }}>{finish.taskLabel}</button>
-                        </p> : <p>Review this joint before soldering. The guide has no finishing step for it.</p>}
-                      </li>;
-                    })}</ul>
-                  </details>}
                   <ol className="build-guide-step-list" aria-label="Task substeps">
                     {checklistRows.map((row,position)=>{
                       const active=position===currentChecklistIndex;

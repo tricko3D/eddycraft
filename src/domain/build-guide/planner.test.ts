@@ -4,7 +4,6 @@ import type {PhysicalWire} from '../../wiring/model/wire';
 import target from './fixtures/target-wire-excerpt.json';
 import fullTarget from './fixtures/target-assembly.json';
 import {planBuild} from './planner';
-import {sharedBuildJoints} from './shared-joints';
 import {projectBuild} from './projection';
 import {completeBuildOperation, type BuildSession, nextReadyTaskSolder} from './session';
 import {buildJointKey} from './source';
@@ -33,10 +32,6 @@ describe('build plan and physical completion', () => {
     const twist = plan.operations.find(step => step.kind === 'twist')!;
     const install = plan.operations.find(step => step.kind === 'install-wires' && step.wireIds?.includes(first.id))!;
     const solder = plan.operations.find(step => step.kind === 'solder' && step.jointKey === jointKey)!;
-    const guideJoint=sharedBuildJoints(plan).find(joint=>joint.key===jointKey);
-    expect(guideJoint?.requirements.map(item=>item.operationId)).toEqual([install.id,install.id,twist.id]);
-    expect(guideJoint?.finish).toMatchObject({id:solder.id,taskId:solder.taskId,index:plan.operations.indexOf(solder)});
-    expect(guideJoint?.sourceKeys).toEqual(new Set([JSON.stringify(['wire',first.id]),JSON.stringify(['wire',second.id])]));
     expect(twist.wireIds).toEqual([first.id, second.id]);
     expect(twist.prerequisites).toHaveLength(2);
     expect(install.prerequisites).toContain(twist.id);
