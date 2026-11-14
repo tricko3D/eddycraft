@@ -704,3 +704,7 @@ Docker run 43536070768 on 7ba0550 found a narrowed-away bridge fallback, an over
 
 
 Final verification for this correction: full `npm run verify:local` PASS on `d0f8b59831e0498425431b5cff82a31d9b6e3d1d`, [Docker run 43536587194](https://github.com/tricko3D/protocad/actions/runs/43536587194). The job log reports 110 Vitest files / 571 tests passed, plus tooling self-tests, TypeScript, frontend production bundle, Tauri icon generation, routing-core tests and Rust unit tests. The code is on p9 only. The final checkpoint commit changes documentation only. Native t=0/intermediate/t=1, Replay, backward historical projection and task navigation remain unverified until the owner runs the gate above. M9 persistence/PDF and remaining M8 native animation fidelity are unchanged.
+
+### 14 November: solder cue artwork
+
+The Phase 9 Build Guide cues show “Do not solder yet” on wire seating and “Solder now” on soldering and bridge steps. Recolored the approval ring in `public/solder-allowed.svg` to match its checkmark. Before/after renders at 54 px and full SVG size confirmed that the artwork outside the ring is pixel-identical. Docker verification and native Build Guide visual acceptance are pending for this change.
