@@ -439,6 +439,8 @@ A milestone should have focused commits containing its source changes and tests.
 
 ## 16. Current checkpoint
 
+**14 November, M4 review/UI correction in progress:** Fix the reserved footer details row so it spans the viewport at a constant height, cap placement/pin annotations at 12px type with screen-space collision avoidance, and separate camera lens clearance from sightline occlusion. Pad contact must not reject focus; enclosed findings get an exterior view instead of a failed navigation. Scope is requirements 6, 15 and 16, reusing the existing footer, PlacementDimensions and access-focus helper. The component framing, physical geometry and dimension values are unchanged. Regression tests cover near-pin clearance, endpoint contact, enclosed findings and colliding label projections. Full Docker verification and native visual acceptance are pending.
+
 **14 November correction verified in Docker:** M2 ordering/projection was reopened following native evidence of future wires appearing at the first bridge. The owner approved a stable Kahn schedule, task rows derived from that same timeline, historical prefix rendering independent of confirmation, and bridge-owned pad tinning. Requirements 4-5, 12-14, 16 and 19 are the current increment. Existing source adapters, physical renderers and animation geometry are reused. Full Docker verification passed on d0f8b59831e0498425431b5cff82a31d9b6e3d1d, run 43536587194. Native acceptance of the corrected sequence remains pending.
 
 

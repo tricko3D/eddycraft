@@ -2040,10 +2040,6 @@ export function App() {
     const bodies = componentObstacles(project, modelRecords);
     const targetBodies = new Set(finding.componentBounds?.map(body => body.componentId));
     const cameraPosition = findAccessCameraPosition(target, side, [...bodies, ...boards], targetBodies);
-    if (!cameraPosition) {
-      setNotice('No clear camera angle found for this finding.');
-      return;
-    }
     setCameraViewSide(side);
     setCameraCommand(previous => ({preset:'isometric', focus:target, accessCamera:cameraPosition,
       revision:previous.revision+1}));

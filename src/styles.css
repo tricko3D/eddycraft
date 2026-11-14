@@ -2420,6 +2420,9 @@ button.component-lock-icon:focus-visible {outline:2px solid light-dark(#2fc37b,#
 .guide-check.done { color: light-dark(#216943,#9bdfaf); }
 
 .build-guide-substep-controls {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
   flex: 0 0 auto;
   min-height: 32px;
   border-top: 1px solid var(--edge);
@@ -2663,9 +2666,12 @@ button.component-lock-icon:focus-visible {outline:2px solid light-dark(#2fc37b,#
 
 .build-guide-detail-slot {
   flex: 0 0 76px;
+  height: 76px;
+  max-height: 76px;
   min-width: 0;
   width: 100%;
   overflow: auto;
   scrollbar-width: thin;
 }
+.build-guide-detail-slot .secondary-action { flex-shrink: 0; white-space: nowrap; }
 .build-guide-inspector-actions { min-height: 48px; box-sizing: border-box; }

@@ -18,10 +18,27 @@ describe('Access Review camera', () => {
     expect(segmentEnvelopeRange(camera,[0,0,0],blocker,0.75)).toBeNull();
   });
 
-  it('does not place the camera through an unrelated body enclosing the focus', () => {
-    expect(findAccessCameraPosition([0,0,0], 'component', [
-      {componentId:'U1', min:[-2,-2,-2], max:[2,2,2]},
-    ])).toBeUndefined();
+  it('focuses the exterior instead of refusing a finding enclosed by a body', () => {
+    const camera = findAccessCameraPosition([0,0,0], 'component', [
+      {componentId:'U1', min:[-2,-2,-2], max:[2,400,2]},
+    ]);
+    expect(camera).toEqual([0,436,0]);
+  });
+
+  it('does not mistake clearance beside a pin for an occluding surface', () => {
+    const camera = findAccessCameraPosition([0,0.8,0], 'component', [
+      {componentId:'pin', min:[0.3,0,-0.3], max:[0.9,6,0.3]},
+      {componentId:'board', min:[-40,-1.6,-40], max:[40,0,40]},
+    ]);
+    expect(camera[0]).toBeCloseTo(0);
+    expect(camera[1]).toBeCloseTo(36.8);
+  });
+
+  it('allows a sightline to end on the pin being inspected', () => {
+    const camera = findAccessCameraPosition([0,-2,0], 'solder', [
+      {componentId:'pin', min:[-0.3,-2.3,-0.3], max:[0.3,3,0.3]},
+    ]);
+    expect(camera[1]).toBeCloseTo(-38);
   });
 
   it('keeps the lens outside the component when the finding points inside it', () => {
@@ -32,3 +49,4 @@ describe('Access Review camera', () => {
     expect(segmentEnvelopeRange(camera,[0,0,0],body,0.75)?.[0]).toBeGreaterThan(0);
   });
 });
+
