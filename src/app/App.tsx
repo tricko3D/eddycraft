@@ -1757,11 +1757,25 @@ export function App() {
   const operationLabel = (step:BuildOperation) => isWirePreparationKind(step.kind)
     ? wirePreparationLabels[step.kind] : step.kind==='install-wires'
       ? (step.wireIds?.length===1?'Place wire':'Place wire bundle') : step.kind[0].toUpperCase()+step.kind.slice(1).replaceAll('-', ' ');
+  const operationDetails: Record<BuildOperation['kind'], string> = {
+    align: 'Match the highlighted pin to the board holes using the edge dimensions.',
+    'install-component': 'Insert the leads through the aligned holes and seat the part.',
+    'flip-to-solder': 'Turn the board over to reach the solder pads.',
+    solder: 'Solder the indicated pad and its lead or wire.',
+    cut: 'Cut the wire to the length shown in the preview.',
+    strip: 'Remove insulation from the indicated sections.',
+    mark: 'Mark the insulation at the indicated distance from the wire tip.',
+    bend: 'Make the bend at the indicated distance and angle.',
+    twist: 'Twist the exposed wire ends together for the shared hole.',
+    'install-wires': 'Seat the wire ends in the indicated holes and follow the shown route.',
+    'make-bridge': 'Join the two highlighted pads to make one connection.',
+  };
   const preparationIds = taskSteps.filter(({step})=>isWirePreparationKind(step.kind)).map(({step})=>step.id);
   const checklistRows = taskSteps.flatMap(({step,index})=>{
-    const row={key:step.id,label:operationLabel(step),index,finished:false,ids:[step.id]};
+    const row={key:step.id,label:operationLabel(step),detail:operationDetails[step.kind],index,finished:false,ids:[step.id]};
     return index===finalPreparationStep?.index ? [row,{
-      key:'finished-wire',label:wirePreparationLabels.finished,index,finished:true,ids:preparationIds,
+      key:'finished-wire',label:wirePreparationLabels.finished,
+      detail:'Compare the prepared wire against the finished shape and dimensions.',index,finished:true,ids:preparationIds,
     }] : [row];
   });
   const currentChecklistIndex = checklistRows.findIndex(row=>row.index===guideStep && row.finished===finishedWireOpen);
@@ -3591,7 +3605,10 @@ export function App() {
                         <button type="button" aria-current={active?'step':undefined} onClick={()=>{
                           showGuideOperation(row.index,!row.finished);
                           if (row.finished) setFinishedWireOpen(true);
-                        }}>{row.label}</button>
+                        }}>
+                          <span>{row.label}</span>
+                          <span className="build-guide-step-detail">{row.detail}</span>
+                        </button>
                       </li>;
                     })}
                   </ol>

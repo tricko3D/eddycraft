@@ -2393,7 +2393,7 @@ button.component-lock-icon:focus-visible {outline:2px solid light-dark(#2fc37b,#
 .build-guide-warning { font-size: 11px; color: light-dark(#785000,#f2ca70); }
 .build-guide-step-list { list-style: none; margin: 0; padding: 0; }
 .build-guide-step-list li {
-  display: grid; grid-template-columns: 3ch auto minmax(0,1fr); align-items: center;
+  display: grid; grid-template-columns: 3ch auto minmax(0,1fr); align-items: start;
   gap: 6px; min-height: 29px; padding-inline: 4px; border-radius: 3px;
 }
 .build-guide-step-list li.active { background: light-dark(#e5f2e9,#4b5549); }
@@ -2401,7 +2401,8 @@ button.component-lock-icon:focus-visible {outline:2px solid light-dark(#2fc37b,#
   border: 0; background: transparent; color: inherit; font: inherit; text-align: left;
   padding: 4px 0; cursor: pointer; overflow-wrap: anywhere;
 }
-.build-guide-step-list input { margin: 0; accent-color: light-dark(#216943,#9bdfaf); }
+.build-guide-step-list .build-guide-checkbox, .build-guide-step-list .guide-step-number { margin-top: 5px; }
+.build-guide-step-detail { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; line-height: 1.35; }
 .guide-step-number { text-align: right; font-variant-numeric: tabular-nums; }
 .build-guide-current-details { margin-block-start: 10px; font-size: 12px; }
 .finished-wire-sketch {
@@ -2650,10 +2651,18 @@ button.component-lock-icon:focus-visible {outline:2px solid light-dark(#2fc37b,#
   width: 13px;
   height: 13px;
   margin: 0;
-  accent-color: var(--accent);
+  appearance: none;
+  -webkit-appearance: none;
+  border: 1px solid var(--muted);
+  border-radius: 3px;
+  background: var(--surface);
   cursor: pointer;
 }
-.build-guide-step-list input.build-guide-checkbox { accent-color: var(--accent); }
+.build-guide-checkbox:checked {
+  border-color: #216943;
+  background: #216943 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='m2.5 6 2 2 5-5' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 11px 11px no-repeat;
+}
+.build-guide-checkbox:hover { border-color: var(--accent-ink); }
 .build-guide-wire-actions label { display: inline-flex; align-items: center; gap: 5px; }
 .build-guide-findings li > button > span:last-child { overflow-wrap: anywhere; }
 .build-guide-finding-details {
