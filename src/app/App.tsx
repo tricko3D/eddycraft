@@ -2030,7 +2030,7 @@ export function App() {
     });
     // Pad locations can be on the board's center plane. Aim just outside
     // the inspected face so its own board doesn't hide the pad.
-    const target: Vec3 = [...finding.focus];
+    const target: [number, number, number] = [...finding.focus];
     const boardAtTarget = boards.find(({min,max}) =>
       target[0]>=min[0] && target[0]<=max[0] && target[2]>=min[2] && target[2]<=max[2] &&
       target[1]>=min[1]-0.75 && target[1]<=max[1]+0.75);
