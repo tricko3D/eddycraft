@@ -10,7 +10,7 @@ import {componentWorldMeshes, modelCollisionPairs} from '../domain/mesh-collisio
 import {nextBuildGuideStage, type BuildGuideStage} from '../domain/build-guide/navigation';
 import {findBuildAccess, type BuildAccessFinding} from '../domain/build-guide/access';
 import {buildGuideReview} from '../viewport/build-guide-scene';
-import {lastWirePreparationStep, moveBuildGuideSubstep} from '../domain/build-guide/navigation';
+import {lastWirePreparationStep} from '../domain/build-guide/navigation';
 import type {Vec3} from '../domain/geometry';
 import {buildJointKey} from '../domain/build-guide/source';
 import {planBuild, type BuildOperation} from '../domain/build-guide/planner';
@@ -24,7 +24,7 @@ import { message, open, save } from '@tauri-apps/plugin-dialog';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import {listen} from '@tauri-apps/api/event';
 import {
-  Box, Cable, Check, ChevronDown, ChevronRight, CircleCheck, CircleDashed, CircleDot, CircleHelp, CircuitBoard,
+  Box, Cable, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Play, Pause, CircleCheck, CircleDashed, CircleDot, CircleHelp, CircuitBoard,
   Command, Eye, EyeOff, FilePlus2, FolderOpen, GitBranch, GitMerge, Grid2X2,
   GripVertical, Layers3, Lock, Maximize, Plus,
   MousePointer2, Move3D, PanelLeftClose, PanelLeftOpen,
@@ -1703,7 +1703,9 @@ export function App() {
     for (const row of tasks) {
       const netId = row.wire?.netId;
       const last = runs.at(-1);
-      if (netId && last?.[0].wire?.netId === netId) last.push(row);
+      const previous = last?.[0];
+      if (last && (netId ? previous?.wire?.netId === netId
+        : row.task.kind === 'component' && previous?.task.kind === 'component')) last.push(row);
       else runs.push([row]);
       if (netId) {
         const ids = progress.get(netId) ?? new Set<string>();
@@ -1748,12 +1750,8 @@ export function App() {
       step.prerequisites.some(id=>placements.has(id))).map(step=>step.taskId));
     return guidePlan.tasks.filter(task=>owners.has(task.id));
   },[guidePlan,activeTask,taskSteps]);
-  const finalTaskStep = taskSteps.at(-1);
-  const hasOtherUnfinishedTask = guidePlan?.tasks.some(task=>task.id!==activeTask?.id &&
-    task.operationIds.some(id=>!completedGuideSteps.has(id)));
   const taskComplete = Boolean(activeTask?.operationIds.length &&
     activeTask.operationIds.every(id=>completedGuideSteps.has(id)));
-  const taskEndsWithPreparation = isWirePreparationKind(finalTaskStep?.step.kind);
   const finalPreparationStep = taskSteps.filter(({step})=>isWirePreparationKind(step.kind)).at(-1);
   const operationLabel = (step:BuildOperation) => isWirePreparationKind(step.kind)
     ? wirePreparationLabels[step.kind] : step.kind==='install-wires'
@@ -1766,7 +1764,9 @@ export function App() {
     }] : [row];
   });
   const currentChecklistIndex = checklistRows.findIndex(row=>row.index===guideStep && row.finished===finishedWireOpen);
-  const atTaskEnd = finalTaskStep?.index===guideStep && (!taskEndsWithPreparation || finishedWireOpen);
+  const guideTaskIndex = guidePlan?.tasks.findIndex(task => task.id === activeTask?.id) ?? -1;
+  const canMoveGuideSubstep = currentChecklistIndex >= 0;
+
   const demoOperation = isComponentDemo(guideOperation, Boolean(componentTask));
   const demoReady = demoOperation;
   const insertionOperation = guideOperation?.kind==='install-wires' ? guideOperation : undefined;
@@ -1821,6 +1821,8 @@ export function App() {
     guideOperation.kind==='solder' && guideJointBoard);
   const operationId = twistReady || wireSolderDemo || demoReady || bridgeReady || preparationReady || insertionReady ? guideOperation!.id : '';
   const demoTime = playback.operationId===operationId ? playback.time : 0;
+  const guidePlaying = Boolean(operationId && playback.operationId === operationId && playback.playing);
+  const guideCanPlay = Boolean(operationId && !finishedWireOpen);
   const insertionClock = useRef(0);
   const prepDetails = useMemo(()=>preparationKind && preparationPart
     ? wirePreparationFrame(preparationPart.preparation,preparationKind,0,guideOperation?.bendVertex)
@@ -1835,27 +1837,28 @@ export function App() {
     setGuideStep(index);
     setGuideSelection(value=>value+1);
   },[]);
-  const moveGuideStep=useCallback((direction:-1|1)=>{
-    if (!guidePlan) return;
-    const {operations}=guidePlan;
-    if (finishedWireOpen && direction===-1) {
-      showGuideOperation(guideStep,false);
+  const moveGuideStep = useCallback((direction: -1 | 1) => {
+    const row = checklistRows[currentChecklistIndex + direction];
+    if (currentChecklistIndex < 0 || !row) return;
+    showGuideOperation(row.index, direction === 1 && !row.finished);
+    setFinishedWireOpen(row.finished);
+  }, [checklistRows, currentChecklistIndex, showGuideOperation]);
+  const moveGuideTask = (direction: -1 | 1) => {
+    if (!guidePlan || guideTaskIndex < 0) return;
+    if (direction === -1 && guideTaskIndex === 0) {
+      setPlayback({operationId:'',time:0,playing:false});
+      setAutoPlayStep(null);
+      setGuideStage('access');
       return;
     }
-    if (!finishedWireOpen && direction===1 && preparationPart &&
-      lastWirePreparationStep(operations,activeTask!.id)===guideStep) {
-      openFinishedWire();
-      return;
-    }
-    const next=moveBuildGuideSubstep(guideStep,direction,operations.length);
-    if (next===guideStep) return;
-    const nextOperation=operations[next];
-    const skip=direction===1 && skipWireDemos && isWirePreparationKind(nextOperation.kind) &&
-      nextOperation.taskId!==activeTask?.id;
-    showGuideOperation(skip ? lastWirePreparationStep(operations,nextOperation.taskId) : next,
-      direction===1 && !skip);
+    const task = guidePlan.tasks[guideTaskIndex + direction];
+    if (!task) return;
+    const index = guidePlan.operations.findIndex(operation => operation.taskId === task.id);
+    if (index < 0) return;
+    const skip = skipWireDemos && isWirePreparationKind(guidePlan.operations[index].kind);
+    showGuideOperation(skip ? lastWirePreparationStep(guidePlan.operations,task.id) : index, direction === 1 && !skip);
     if (skip) setFinishedWireOpen(true);
-  },[guidePlan,guideStep,finishedWireOpen,preparationPart,skipWireDemos,openFinishedWire,taskSteps,activeTask,showGuideOperation]);
+  };
   const completeActiveTask=()=>{
     if (!guidePlan || !activeTask) return;
     setGuideSession(previous=>completeBuildTask(guidePlan,previous,activeTask.id));
@@ -2911,7 +2914,6 @@ export function App() {
               event.target.closest('input,select,textarea,[contenteditable],button,[role="combobox"],[role="listbox"]'))) {
           event.preventDefault();
           const direction = event.key==='ArrowLeft' ? -1 : 1;
-          if (direction===1 && atTaskEnd) return;
           moveGuideStep(direction);
         }
         return;
@@ -3068,7 +3070,7 @@ export function App() {
     repairDialogOpen, appLogOpen, boardLibraryOpen, placeAllOpen, componentMenu, contextMenu,
     pendingUnplaceId,pendingBulkUnplaceIds,requestUnplace,requestBulkUnplace,
     startupOpen,saveMergeReview,sourceReview,discardDialogOpen,requestDiscardEditSession,
-    performContextualW,guidePlan,guideStage,moveGuideStep,atTaskEnd]);
+    performContextualW,guidePlan,guideStage,moveGuideStep]);
 
   const browserStyle = useMemo(() => ({ width: browserWidth }), [browserWidth]);
   const inspectorStyle = useMemo(() => ({ width: inspectorWidth }), [inspectorWidth]);
@@ -3102,6 +3104,15 @@ export function App() {
               {guideOpen ? <section className="browser-panel" aria-label="Build Guide tasks">
                 <h2 className="panel-heading">Build Guide</h2>
                 <div className="browser-scroll build-guide-task-list">
+                  {(guideStage === 'access' || guideStage === 'assembly') && <button type="button"
+                    className="build-guide-access-entry" aria-current={guideStage === 'access' ? 'step' : undefined}
+                    onClick={() => {
+                      setPlayback({operationId:'',time:0,playing:false});
+                      setAutoPlayStep(null);
+                      setGuideStage('access');
+                    }}>
+                    <Scan size={14} aria-hidden="true" /> Access Review
+                  </button>}
                   {guideStage==='assembly' && guidePlan && guideSidebar.groups.map(({run, number, occurrence, total})=>{
                     const net = run[0].wire;
                     const ids = net?.netId ? guideSidebar.progress.get(net.netId) : undefined;
@@ -3135,12 +3146,13 @@ export function App() {
                           <span>{endpointLabel(wire.bridgeStart ?? wire.start)} → {wire.end ? endpointLabel(wire.end) : 'Open end'}</span>
                         </span> : task.label}</button>;
                     });
-                    if (!net?.netId) return rows;
+                    const isComponentRun = run[0].task.kind === 'component';
+                    if (!net?.netId && !isComponentRun) return rows;
                     const runId = run[0].task.id;
                     const collapsed = collapsedGuideRuns.has(runId);
                     const Chevron = collapsed ? ChevronRight : ChevronDown;
-                    return <div key={runId} role="group" aria-label={`${net.netName}, group ${number}`}
-                      className="build-guide-net-run" style={{borderColor: net.color}}>
+                    return <div key={runId} role="group" aria-label={isComponentRun ? "Place components" : `${net?.netName}, group ${number}`}
+                      className="build-guide-net-run" style={{borderColor: net?.color}}>
                       <button type="button" className="build-guide-net-heading" aria-expanded={!collapsed}
                         onClick={() => setCollapsedGuideRuns(previous => {
                           const next = new Set(previous);
@@ -3149,16 +3161,18 @@ export function App() {
                           return next;
                         })}>
                         <Chevron size={12} aria-hidden="true" />
-                        <span>{number}.</span>
-                        <span className="build-guide-net-swatch" style={{backgroundColor: net.color}} aria-hidden="true" />
-                        <span>{net.netName}</span>
-                        <span className="build-guide-net-progress" title="Progress across all steps on this net">{percent}%</span>
+                        {isComponentRun ? <><CircuitBoard size={14} aria-hidden="true" /><span>Place components</span></> : <>
+                          <span>{number}.</span>
+                          <span className="build-guide-net-swatch" style={{backgroundColor: net?.color}} aria-hidden="true" />
+                          <span>{net?.netName}</span>
+                          <span className="build-guide-net-progress" title="Progress across all steps on this net">{percent}%</span>
+                        </>}
                       </button>
                       {!collapsed && rows}
-                      {occurrence === total && percent === 100
-                        ? <span className="build-guide-net-occurrence" style={{borderColor: net.color}}>Completed</span>
-                        : <span className="build-guide-net-occurrence" style={{borderColor: net.color}}
-                          aria-label={`Section ${occurrence} of ${total} for ${net.netName}`}>{occurrence}/{total}</span>}
+                      {!isComponentRun && <span className="build-guide-net-occurrence" style={{borderColor: net?.color}}
+                        aria-label={occurrence === total && percent === 100 ? undefined : `Section ${occurrence} of ${total} for ${net?.netName}`}>
+                        {occurrence === total && percent === 100 ? 'Completed' : `${occurrence}/${total}`}
+                      </span>}
                     </div>;
                   })}
                 </div>
@@ -3424,31 +3438,58 @@ export function App() {
               setCameraViewSide('component');
               setCameraCommand(previous=>({preset:'isometric',revision:previous.revision+1}));
               advanceGuide();
-            }}>Preview assembly steps</button>
+            }}>Next Step <ChevronsRight size={15} aria-hidden="true" /></button>
           </div>}
           {guideOpen && guideStage==='assembly' && guidePlan && <div role="group" aria-label="Build Guide substeps"
             className="document-camera-controls build-guide-substep-controls">
-            <button type="button" disabled={guideStep===0 && !finishedWireOpen} aria-label="Previous substep"
-              onClick={()=>moveGuideStep(-1)}>←</button>
-            <button type="button" onClick={()=>{setFinishedWireOpen(false);setGuideStage('access');}}>Back to access review</button>
-            {guideOperation?.kind==='make-bridge' && <span>Bridge preview</span>}
-            <span>{guideOperation ? `${currentChecklistIndex+1} / ${checklistRows.length} · ${checklistRows[currentChecklistIndex]?.label ?? operationLabel(guideOperation)}`
+            <div className="build-guide-transport">
+              <div className="build-guide-transport-side">
+                <button type="button" disabled={guideTaskIndex < 0} onClick={()=>moveGuideTask(-1)}>
+                  <ChevronsLeft size={15} aria-hidden="true" /> Previous Step
+                </button>
+                <button type="button" title="Previous substep" aria-label="Previous substep"
+                  disabled={currentChecklistIndex <= 0} onClick={()=>moveGuideStep(-1)}>
+                  <ChevronLeft size={16} aria-hidden="true" />
+                </button>
+              </div>
+              <div className="build-guide-playback" role="group" aria-label="Animation playback">
+                <button type="button" disabled={!guideCanPlay} title={guidePlaying ? 'Pause' : 'Play'}
+                  aria-label={guidePlaying ? 'Pause' : 'Play'} onClick={()=>{
+                    setAutoPlayStep(null);
+                    setPlayback({operationId,
+                      time: insertionReady && guidePlaying ? insertionClock.current : demoTime >= 1 ? 0 : demoTime,
+                      playing: !guidePlaying});
+                  }}>
+                  {guidePlaying ? <Pause size={15} aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}
+                </button>
+                <button type="button" disabled={!guideCanPlay} title="Replay" aria-label="Replay" onClick={()=>{
+                  setAutoPlayStep(null);
+                  insertionClock.current=0;
+                  setPlayback({operationId,time:0,playing:true});
+                }}><RotateCcw size={15} aria-hidden="true" /></button>
+                <input className="build-guide-scrubber" type="range" aria-label="Animation position"
+                  disabled={!guideCanPlay} min={0} max={1} step={0.01} value={guideCanPlay ? demoTime : 0}
+                  onChange={event=>{
+                    setAutoPlayStep(null);
+                    setPlayback({operationId,time:Number(event.target.value),playing:false});
+                  }}/>
+              </div>
+              <div className="build-guide-transport-side">
+                <button type="button" title="Next substep" aria-label="Next substep"
+                  disabled={!canMoveGuideSubstep || currentChecklistIndex+1>=checklistRows.length} onClick={()=>moveGuideStep(1)}>
+                  <ChevronRight size={16} aria-hidden="true" />
+                </button>
+                <button type="button" disabled={guideTaskIndex < 0 || guideTaskIndex+1>=guidePlan.tasks.length}
+                  onClick={()=>moveGuideTask(1)}>Next Step <ChevronsRight size={15} aria-hidden="true" /></button>
+              </div>
+            </div>
+            <div className="build-guide-transport-details">
+            <span className="build-guide-substep-label">{guideOperation ? `${currentChecklistIndex+1} / ${checklistRows.length} · ${checklistRows[currentChecklistIndex]?.label ?? operationLabel(guideOperation)}`
               : 'No available assembly substeps'}</span>
             {preparedWireInstall>=0 && <button type="button"
               onClick={()=>showGuideOperation(preparedWireInstall,true)}>Place wire</button>}
             {nextSolder>=0 && nextSolder!==guideStep && <button type="button" onClick={()=>showGuideOperation(nextSolder,true)}>Go to ready solder step</button>}
             {guideOperation?.kind==='twist' && <span>Twist the exposed ends before placing the bundle.</span>}
-            {(demoReady || bridgeReady || preparationReady || insertionReady || twistReady || wireSolderDemo) && guideOperation && <div role="group" aria-label={twistReady?'Twist demonstration':wireSolderDemo?'Wire solder demonstration':insertionReady?'Wire insertion demonstration':bridgeReady?'Bridge demonstration':preparationReady?'Wire preparation demonstration':'Component demonstration'}>
-              <button type="button" onClick={()=>{setAutoPlayStep(null);setPlayback({
-                operationId, time:insertionReady && playback.operationId===operationId && playback.playing
-                  ? insertionClock.current : demoTime>=1?0:demoTime,
-                playing:!(playback.operationId===operationId && playback.playing),
-              });}}>{playback.operationId===operationId && playback.playing?'Pause':'Play'}</button>
-              <input type="range" aria-label="Animation position" min={0} max={1} step={0.01} value={demoTime}
-                onChange={event=>{setAutoPlayStep(null);setPlayback({operationId,time:Number(event.target.value),playing:false});}}/>
-              <button type="button" onClick={()=>{setAutoPlayStep(null);insertionClock.current=0;setPlayback({operationId,time:0,playing:true});}}>Replay</button>
-
-            </div>}
             {pendingPrerequisite && !finishedWireOpen && <button type="button"
               title={prerequisiteTask?.label}
               onClick={()=>{
@@ -3470,13 +3511,6 @@ export function App() {
                     setGuideStep(guidePlan.operations.findIndex(step=>step.taskId===activeTask?.id));
                   }}>Show preparation steps</button>}
                 </div>}
-            <div className="build-guide-footer-actions">
-              {activeTask && (!taskComplete || atTaskEnd) && <button type="button" onClick={completeActiveTask}
-                disabled={taskComplete && !hasOtherUnfinishedTask}>
-                {taskComplete ? (hasOtherUnfinishedTask?'Continue':'Completed') : 'Mark all as complete'}
-              </button>}
-              {!atTaskEnd && <button type="button" disabled={guideStep+1>=guidePlan.operations.length && !preparationKind}
-                aria-label="Next substep" onClick={()=>moveGuideStep(1)}>→</button>}
             </div>
           </div>}
         </section>
