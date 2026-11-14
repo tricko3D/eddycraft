@@ -2583,7 +2583,7 @@ button.component-lock-icon:focus-visible {outline:2px solid light-dark(#2fc37b,#
 }
 .build-guide-findings li > button:hover { background: var(--surface-hover); }
 .build-guide-finding-number { flex: 0 0 2ch; color: var(--muted); font-variant-numeric: tabular-nums; }
-.build-guide-substep-controls:has(.build-guide-position-badge) { padding-top: 12px; }
+.build-guide-substep-controls { padding-top: 12px; }
 .build-guide-position-badge {
   position: absolute;
   left: 50%;
@@ -2660,3 +2660,12 @@ button.component-lock-icon:focus-visible {outline:2px solid light-dark(#2fc37b,#
   color: var(--text);
 }
 .build-guide-finding-details p { margin: 3px 0 7px; }
+
+.build-guide-detail-slot {
+  flex: 0 0 76px;
+  min-width: 0;
+  width: 100%;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.build-guide-inspector-actions { min-height: 48px; box-sizing: border-box; }

@@ -8,6 +8,7 @@ import {completeBuildTask, setBuildOperationsChecked, nextIncompletePrerequisite
 import {deriveBuildSource} from '../domain/build-guide/source';
 import {componentWorldMeshes, modelCollisionPairs} from '../domain/mesh-collisions';
 import {nextBuildGuideStage, type BuildGuideStage} from '../domain/build-guide/navigation';
+import {findAccessCameraPosition} from '../domain/build-guide/access-focus';
 import {findBuildAccess, type BuildAccessFinding} from '../domain/build-guide/access';
 import {buildGuideReview} from '../viewport/build-guide-scene';
 import {lastWirePreparationStep} from '../domain/build-guide/navigation';
@@ -95,7 +96,7 @@ import {canMoveSelection} from '../editor/selection-policy';
 import {selectionTarget} from '../editor/selection';
 import {contextualWCommand} from './contextual-w';
 import {startPointerDrag,type PointerDragSession} from '../input/pointer-controller';
-import {boardPhysicalSize, rotateBoardVector} from '../domain/board-assembly';
+import {boardPhysicalSize, boardWorldSize, rotateBoardVector} from '../domain/board-assembly';
 import {boardHoleWorld, boardToWorldXZ} from '../domain/geometry/board-frames';
 import {
   loadNavigationPreference, resolveNavigationInput, storeNavigationPreference,
@@ -1848,6 +1849,7 @@ export function App() {
     if (direction === -1 && guideTaskIndex === 0) {
       setPlayback({operationId:'',time:0,playing:false});
       setAutoPlayStep(null);
+      setCameraCommand(previous => ({preset:'isometric', revision:previous.revision+1}));
       setGuideStage('access');
       return;
     }
@@ -2018,9 +2020,33 @@ export function App() {
   };
   const inspectFinding = (finding: BuildAccessFinding) => {
     setFindingId(finding.id);
-    setCameraViewSide(finding.side ?? 'solder');
-    const [x, y, z] = finding.focus;
-    setCameraCommand(previous => ({...previous, focus: [x, y, z], revision: previous.revision + 1}));
+    const side = finding.side ?? 'solder';
+    const boards = assemblyBoards(project).map(board => {
+      const [width, depth] = boardWorldSize(board);
+      const [x, z] = board.positionMm;
+      return {componentId: board.id,
+        min: [x-width/2, -board.definition.thicknessMm, z-depth/2] as Vec3,
+        max: [x+width/2, 0, z+depth/2] as Vec3};
+    });
+    // Pad locations can be on the board's center plane. Aim just outside
+    // the inspected face so its own board doesn't hide the pad.
+    const target: Vec3 = [...finding.focus];
+    const boardAtTarget = boards.find(({min,max}) =>
+      target[0]>=min[0] && target[0]<=max[0] && target[2]>=min[2] && target[2]<=max[2] &&
+      target[1]>=min[1]-0.75 && target[1]<=max[1]+0.75);
+    if (boardAtTarget) {
+      target[1] = side === 'solder' ? boardAtTarget.min[1]-0.8 : boardAtTarget.max[1]+0.8;
+    }
+    const bodies = componentObstacles(project, modelRecords);
+    const targetBodies = new Set(finding.componentBounds?.map(body => body.componentId));
+    const cameraPosition = findAccessCameraPosition(target, side, [...bodies, ...boards], targetBodies);
+    if (!cameraPosition) {
+      setNotice('No clear camera angle found for this finding.');
+      return;
+    }
+    setCameraViewSide(side);
+    setCameraCommand(previous => ({preset:'isometric', focus:target, accessCamera:cameraPosition,
+      revision:previous.revision+1}));
   };
   const missingRouteModels=(project.placements??[]).filter(placement=>{
     const part=kicad?.components.find(component=>component.id===placement.componentId);
@@ -3112,6 +3138,7 @@ export function App() {
                     onClick={() => {
                       setPlayback({operationId:'',time:0,playing:false});
                       setAutoPlayStep(null);
+                      if (!guideReviewOpen) setCameraCommand(previous => ({preset:'isometric', revision:previous.revision+1}));
                       setGuideStage('access');
                     }}>
                     <Scan size={14} aria-hidden="true" /> Access Review
@@ -3490,6 +3517,7 @@ export function App() {
                   }}><ChevronsRight size={16} aria-hidden="true" /></button>
               </div>
             </div>
+            <div className="build-guide-detail-slot">
             {guideReviewOpen && guideFinding && <div className="build-guide-finding-details" aria-live="polite">
               <p>{guideFinding.message}</p>
               <div className="build-guide-transport-details">
@@ -3499,8 +3527,7 @@ export function App() {
                   </button>}
               </div>
             </div>}
-            {!guideReviewOpen && (preparedWireInstall>=0 || (nextSolder>=0 && nextSolder!==guideStep)
-              || guideOperation?.kind==='twist' || (pendingPrerequisite && !finishedWireOpen) || preparationPart) && <div className="build-guide-transport-details">
+            {!guideReviewOpen && <div className="build-guide-transport-details">
             {preparedWireInstall>=0 && <button className="secondary-action" type="button"
               onClick={()=>showGuideOperation(preparedWireInstall,true)}>Place wire</button>}
             {nextSolder>=0 && nextSolder!==guideStep && <button className="secondary-action" type="button" onClick={()=>showGuideOperation(nextSolder,true)}>Go to ready solder step</button>}
@@ -3527,6 +3554,7 @@ export function App() {
                   }}>Show preparation steps</button>}
                 </div>}
             </div>}
+            </div>
           </div>}
         </section>
         {(guideOpen || inspectorOpen) && (
@@ -3604,10 +3632,10 @@ export function App() {
                   </ol>
                 </>}
                 </div>
-                {guideStage==='assembly' && activeTask && <div className="build-guide-inspector-actions">
-                  <button className="primary-action" type="button" onClick={completeActiveTask} disabled={taskComplete}>
+                {(guideStage==='assembly' || guideReviewOpen) && <div className="build-guide-inspector-actions">
+                  {guideStage==='assembly' && activeTask && <button className="primary-action" type="button" onClick={completeActiveTask} disabled={taskComplete}>
                     {taskComplete ? 'Completed' : 'Mark all as complete'}
-                  </button>
+                  </button>}
                 </div>}
               </section> : managerTab==='circuit'?<Inspector
                 onCollapse={()=>setInspectorOpen(false)}

@@ -56,6 +56,7 @@ export interface CameraCommand {
   revision: number;
   /** When provided, focus this world-space point without changing orbit orientation. */
   focus?: [number, number, number];
+  accessCamera?: readonly [number, number, number];
   guideFrame?: {overview: readonly (readonly [number,number,number])[]; detail: readonly (readonly [number,number,number])[]; closeUp?: boolean; direction?: readonly [number,number,number]; quick?: boolean};
   onSettled?: () => void;
 }
@@ -198,11 +199,13 @@ function CameraController({ command }: { command: CameraCommand }) {
     // back to the last preset, otherwise the face toggle cannot preserve view.
     const framingGuide=Boolean(command.guideFrame && !command.focus);
     if (!framingGuide) animate.current=null;
-    if (framingGuide && !controls) return;
+    const positionedFocus=Boolean(command.focus && command.accessCamera);
+    const needsControls=framingGuide || positionedFocus;
+    if (needsControls && !controls) return;
     if (handledRevision.current===command.revision &&
-      (!framingGuide || guideController.current===controls)) return;
+      (!needsControls || guideController.current===controls)) return;
     handledRevision.current=command.revision;
-    guideController.current=framingGuide ? controls : null;
+    guideController.current=needsControls ? controls : null;
     const orbit = controls as unknown as { target: THREE.Vector3; update: () => void } | null;
     const target = command.focus ? new THREE.Vector3(...command.focus) : new THREE.Vector3();
     if (command.guideFrame && !command.focus && orbit) {
@@ -258,6 +261,8 @@ function CameraController({ command }: { command: CameraCommand }) {
       };
       invalidate();
       return;
+    } else if (command.focus && command.accessCamera) {
+      camera.position.set(...command.accessCamera);
     } else if (command.focus) {
       const offset = camera.position.clone()
         .sub(orbit?.target ?? new THREE.Vector3());
@@ -551,7 +556,7 @@ function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, 
       {build && buildFinding && <BuildAccessOverlay project={routingDocument}
         finding={buildFinding} visibility={visibility}/>}
       <ProjectionController projection={projection}/>
-      <SideAwareOrbitControls guided={Boolean(cameraCommand.guideFrame && !cameraCommand.focus)} side={viewSide} topDown={cameraCommand.preset==='top'}
+      <SideAwareOrbitControls guided={Boolean(cameraCommand.accessCamera || (cameraCommand.guideFrame && !cameraCommand.focus))} side={viewSide} topDown={cameraCommand.preset==='top'}
         projection={projection} navigationInput={navigationInput}
         enabled={Boolean(build)||(!manipulating && !wireHandleDragging)} zoomEnabled={!zoomLocked}/>
       <CameraController command={cameraCommand} />
