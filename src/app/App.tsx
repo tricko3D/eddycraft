@@ -2115,7 +2115,7 @@ export function App() {
   }, [guideStarted, project, modelRecords]);
   const sanityChecked = guideFindings.every(finding => checkedFindings.has(finding.id));
   const findingIndex = guideFindings.findIndex(finding => finding.id === findingId);
-  const guideFinding = guideFindings[findingIndex];
+  const guideFinding = guideReviewOpen ? guideFindings[findingIndex] : undefined;
   const selectedFindingRow = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (guideReviewOpen && guideFinding) selectedFindingRow.current?.scrollIntoView({block:'nearest'});
