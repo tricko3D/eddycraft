@@ -3679,6 +3679,10 @@ export function App() {
                   </button>}
               </div>
             </div>}
+            {!guideReviewOpen && guideOperation?.kind==='install-wires' &&
+              <p className="build-guide-solder-cue build-guide-solder-cue-wait">Do not solder yet</p>}
+            {!guideReviewOpen && (guideOperation?.kind==='solder' || guideOperation?.kind==='make-bridge') &&
+              <p className="build-guide-solder-cue build-guide-solder-cue-ready">Solder now</p>}
             {!guideReviewOpen && <div className="build-guide-transport-details">
             {preparedWireInstall>=0 && <button className="secondary-action" type="button"
               onClick={()=>showGuideOperation(preparedWireInstall,true)}>Place wire</button>}

@@ -2792,3 +2792,7 @@ button.component-lock-icon:focus-visible {outline:2px solid light-dark(#2fc37b,#
 .placement-pdf-error { padding: 0 12px; }
 
 .assembly-view-trigger:disabled { opacity: .45; cursor: default; pointer-events: none; }
+
+.build-guide-solder-cue { margin: 2px 0 5px; font-weight: 650; }
+.build-guide-solder-cue-wait { color: light-dark(#a32626, #ff9b9b); }
+.build-guide-solder-cue-ready { color: var(--accent-ink); }
