@@ -3679,11 +3679,15 @@ export function App() {
                   </button>}
               </div>
             </div>}
-            {!guideReviewOpen && guideOperation?.kind==='install-wires' &&
-              <p className="build-guide-solder-cue build-guide-solder-cue-wait">Do not solder yet</p>}
-            {!guideReviewOpen && (guideOperation?.kind==='solder' || guideOperation?.kind==='make-bridge') &&
-              <p className="build-guide-solder-cue build-guide-solder-cue-ready">Solder now</p>}
             {!guideReviewOpen && <div className="build-guide-transport-details">
+            {guideOperation?.kind==='install-wires' &&
+              <p className="build-guide-solder-cue build-guide-solder-cue-wait">
+                <img src="/solder-not-yet.svg" alt="" width={54} height={54}/> Do not solder yet
+              </p>}
+            {(guideOperation?.kind==='solder' || guideOperation?.kind==='make-bridge') &&
+              <p className="build-guide-solder-cue build-guide-solder-cue-ready">
+                <img src="/solder-allowed.svg" alt="" width={54} height={54}/> Solder now
+              </p>}
             {preparedWireInstall>=0 && <button className="secondary-action" type="button"
               onClick={()=>showGuideOperation(preparedWireInstall,true)}>Place wire</button>}
             {nextSolder>=0 && nextSolder!==guideStep && <button className="secondary-action" type="button" onClick={()=>showGuideOperation(nextSolder,true)}>Go to ready solder step</button>}
