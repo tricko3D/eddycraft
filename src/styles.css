@@ -2457,7 +2457,7 @@ button.component-lock-icon:focus-visible {outline:2px solid light-dark(#2fc37b,#
 .build-guide-access-entry svg { flex: none; }
 .build-guide-transport {
   display: grid;
-  grid-template-columns: minmax(max-content, 1fr) minmax(0, 2fr) minmax(max-content, 1fr);
+  grid-template-columns: minmax(108px, 1fr) minmax(125px, 2fr) minmax(108px, 1fr);
   align-items: center;
   width: 100%;
   gap: 8px;
@@ -2485,7 +2485,6 @@ button.component-lock-icon:focus-visible {outline:2px solid light-dark(#2fc37b,#
   accent-color: var(--accent-ink);
 }
 .build-guide-scrubber:disabled { cursor: default; }
-.build-guide-substep-label { font-variant-numeric: tabular-nums; }
 
 /* Build Guide uses the browser, inspector, and camera-control theme. */
 .build-guide-task-list { padding: 6px; gap: 5px; }
@@ -2524,7 +2523,7 @@ button.component-lock-icon:focus-visible {outline:2px solid light-dark(#2fc37b,#
 .build-guide-step-list input, .build-guide-wire-actions input, .build-guide-intro input {
   accent-color: var(--accent);
 }
-.build-guide-intro, .build-guide-review-controls, .build-guide-substep-controls {
+.build-guide-intro, .build-guide-substep-controls {
   background: var(--surface);
   border-top: 1px solid var(--edge);
   padding: 6px 10px;
@@ -2533,8 +2532,6 @@ button.component-lock-icon:focus-visible {outline:2px solid light-dark(#2fc37b,#
 .build-guide-intro p { margin: 5px 0; }
 .build-guide-intro label { display: inline-flex; align-items: center; gap: 5px; margin-inline-end: 8px; }
 .build-guide-intro button { display: inline-flex; margin-inline-end: 5px; }
-.build-guide-review-controls { gap: 7px; flex-wrap: wrap; }
-.build-guide-review-controls .primary-action { margin-inline-start: auto; }
 .build-guide-playback {
   padding: 0 7px;
   border: 1px solid var(--edge-soft);
@@ -2544,7 +2541,6 @@ button.component-lock-icon:focus-visible {outline:2px solid light-dark(#2fc37b,#
 .build-guide-transport .document-camera-button { padding: 0; flex: 0 0 29px; }
 .build-guide-transport-details { gap: 7px; color: var(--muted); }
 .build-guide-transport-details .secondary-action { height: 25px; padding-inline: 7px; }
-.build-guide-substep-label { color: var(--text); font-weight: 600; }
 .build-guide-scrubber {
   appearance: none;
   height: 4px;
@@ -2564,3 +2560,45 @@ button.component-lock-icon:focus-visible {outline:2px solid light-dark(#2fc37b,#
 .build-guide-scrubber:disabled { opacity: .45; }
 :is(.build-guide-task-list, .build-guide-details, .build-guide-intro, .build-guide-review-controls, .build-guide-substep-controls)
   :is(button, input, summary):focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
+
+.build-guide-findings { list-style: none; padding: 0; margin: 0 0 4px; color: var(--muted); }
+.build-guide-findings li > button {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  width: 100%;
+  padding: 5px 7px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.build-guide-findings li > button:hover { background: var(--surface-hover); }
+.build-guide-finding-number { flex: 0 0 2ch; color: var(--muted); font-variant-numeric: tabular-nums; }
+.build-guide-findings li > button > span:last-child {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.build-guide-substep-controls:has(.build-guide-position-badge) { padding-top: 12px; }
+.build-guide-position-badge {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  transform: translate(-50%, -50%);
+  padding: 1px 7px;
+  border: 1px solid var(--accent-border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--accent-ink);
+  font: 650 10px/1.35 var(--mono);
+  pointer-events: none;
+}
+.build-guide-playback { gap: 2px; padding-inline: 3px; }
+.build-guide-playback .document-camera-button { flex-basis: 25px; width: 25px; }
+.build-guide-findings li > button:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }

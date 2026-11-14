@@ -3113,7 +3113,17 @@ export function App() {
                     }}>
                     <Scan size={14} aria-hidden="true" /> Access Review
                   </button>}
-                  {guideStage==='assembly' && guidePlan && guideSidebar.groups.map(({run, number, occurrence, total})=>{
+                  {guideReviewOpen && <ol className="build-guide-findings" aria-label="Access findings">
+                    {guideFindings.map((finding, index) => <li key={finding.id}>
+                      <button type="button" aria-current={findingIndex === index ? 'step' : undefined}
+                        onClick={() => inspectFinding(finding)} title={finding.message}>
+                        <span className="build-guide-finding-number">{index + 1}.</span>
+                        <span>{finding.message}</span>
+                      </button>
+                    </li>)}
+                    {guideFindings.length === 0 && <li>No assembly concerns found</li>}
+                  </ol>}
+                  {(guideStage==='assembly' || guideReviewOpen) && guidePlan && guideSidebar.groups.map(({run, number, occurrence, total})=>{
                     const net = run[0].wire;
                     const ids = net?.netId ? guideSidebar.progress.get(net.netId) : undefined;
                     const percent = ids?.size
@@ -3131,8 +3141,10 @@ export function App() {
                         guideSidebar.bridgePads.get(wire.netId)?.has(endpoint.faceKey)
                         ? `${wire.netName} Bridge` : endpoint.displayLabel;
                     return <button key={task.id} type="button" disabled={index<0}
-                      aria-current={guideOperation?.taskId===task.id?'step':undefined}
+                      aria-current={!guideReviewOpen && guideOperation?.taskId===task.id?'step':undefined}
                       onClick={()=>{
+                        setFindingId(null);
+                        setGuideStage('assembly');
                         const skip=skipWireDemos && isWirePreparationKind(guidePlan.operations[index]?.kind);
                         setAutoPlayStep(null);
                         setPlayback({operationId:'',time:0,playing:false});
@@ -3425,35 +3437,32 @@ export function App() {
             <button className="secondary-action" type="button" onClick={()=>setReferenceReplay(value=>value+1)}>Replay</button>
             <button className="primary-action" type="button" onClick={advanceGuide}>Continue</button>
           </section>}
-          {guideOpen && guideStage==='access' && <div role="group" aria-label="Assembly access review"
-            className="document-camera-controls build-guide-review-controls">
-            <button className="document-camera-button" type="button" disabled={findingIndex<=0} aria-label="Previous finding"
-              onClick={()=>inspectFinding(guideFindings[findingIndex-1])}><ChevronLeft size={16} aria-hidden="true" /></button>
-            <span>{guideFinding ? `${findingIndex+1} / ${guideFindings.length}` :
-              guideFindings.length ? `${guideFindings.length} access findings` : 'No assembly concerns found'}</span>
-            <button className="document-camera-button" type="button" disabled={findingIndex+1>=guideFindings.length} aria-label="Next finding"
-              onClick={()=>inspectFinding(guideFindings[findingIndex+1])}><ChevronRight size={16} aria-hidden="true" /></button>
-            <button className="primary-action" type="button" onClick={()=>{
-              setFindingId(null);
-              setCameraViewSide('component');
-              setCameraCommand(previous=>({preset:'isometric',revision:previous.revision+1}));
-              advanceGuide();
-            }}>Next Step <ChevronsRight size={15} aria-hidden="true" /></button>
-          </div>}
-          {guideOpen && guideStage==='assembly' && guidePlan && <div role="group" aria-label="Build Guide substeps"
-            className="document-camera-controls build-guide-substep-controls">
+          {guideOpen && (guideReviewOpen || guideStage==='assembly') && guidePlan &&
+            <div role="group" aria-label="Build Guide navigation" className="document-camera-controls build-guide-substep-controls">
+            {(guideReviewOpen ? findingIndex >= 0 : currentChecklistIndex >= 0) &&
+              <span className="build-guide-position-badge"
+                aria-label={guideReviewOpen ? 'Access finding position' : 'Substep position'}>
+                {guideReviewOpen ? `${findingIndex+1}/${guideFindings.length}` : `${currentChecklistIndex+1}/${checklistRows.length}`}
+              </span>}
             <div className="build-guide-transport">
               <div className="build-guide-transport-side">
-                <button className="secondary-action" type="button" disabled={guideTaskIndex < 0} onClick={()=>moveGuideTask(-1)}>
+                <button className="secondary-action" type="button" disabled={guideReviewOpen || guideTaskIndex < 0} onClick={()=>moveGuideTask(-1)}>
                   <ChevronsLeft size={15} aria-hidden="true" /> Previous Step
                 </button>
-                <button className="document-camera-button" type="button" title="Previous substep" aria-label="Previous substep"
-                  disabled={currentChecklistIndex <= 0} onClick={()=>moveGuideStep(-1)}>
-                  <ChevronLeft size={16} aria-hidden="true" />
-                </button>
+
               </div>
-              <div className="build-guide-playback" role="group" aria-label="Animation playback">
-                <button className="document-camera-button" type="button" disabled={!guideCanPlay} title={guidePlaying ? 'Pause' : 'Play'}
+              <div className="build-guide-playback" role="group" aria-label={guideReviewOpen ? "Access findings navigation" : "Substeps and animation playback"}>
+                <button className="document-camera-button" type="button"
+                  title={guideReviewOpen ? 'Previous finding' : 'Previous substep'}
+                  aria-label={guideReviewOpen ? 'Previous finding' : 'Previous substep'}
+                  disabled={guideReviewOpen ? findingIndex <= 0 : currentChecklistIndex <= 0}
+                  onClick={()=>{
+                    if (guideReviewOpen) {
+                      const finding = guideFindings[findingIndex - 1];
+                      if (finding) inspectFinding(finding);
+                    } else moveGuideStep(-1);
+                  }}><ChevronLeft size={16} aria-hidden="true" /></button>
+                <button className="document-camera-button" type="button" disabled={guideReviewOpen || !guideCanPlay} title={guidePlaying ? 'Pause' : 'Play'}
                   aria-label={guidePlaying ? 'Pause' : 'Play'} onClick={()=>{
                     setAutoPlayStep(null);
                     setPlayback({operationId,
@@ -3462,31 +3471,45 @@ export function App() {
                   }}>
                   {guidePlaying ? <Pause size={15} aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}
                 </button>
-                <button className="document-camera-button" type="button" disabled={!guideCanPlay} title="Replay" aria-label="Replay" onClick={()=>{
+                <button className="document-camera-button" type="button" disabled={guideReviewOpen || !guideCanPlay} title="Replay" aria-label="Replay" onClick={()=>{
                   setAutoPlayStep(null);
                   insertionClock.current=0;
                   setPlayback({operationId,time:0,playing:true});
                 }}><RotateCcw size={15} aria-hidden="true" /></button>
                 <input className="build-guide-scrubber" type="range" aria-label="Animation position"
-                  disabled={!guideCanPlay} min={0} max={1} step={0.01} value={guideCanPlay ? demoTime : 0}
-                  style={{backgroundSize: `${guideCanPlay ? demoTime * 100 : 0}% 100%`}}
+                  disabled={guideReviewOpen || !guideCanPlay} min={0} max={1} step={0.01} value={!guideReviewOpen && guideCanPlay ? demoTime : 0}
+                  style={{backgroundSize: `${!guideReviewOpen && guideCanPlay ? demoTime * 100 : 0}% 100%`}}
                   onChange={event=>{
                     setAutoPlayStep(null);
                     setPlayback({operationId,time:Number(event.target.value),playing:false});
                   }}/>
+                <button className="document-camera-button" type="button"
+                  title={guideReviewOpen ? 'Next finding' : 'Next substep'}
+                  aria-label={guideReviewOpen ? 'Next finding' : 'Next substep'}
+                  disabled={guideReviewOpen ? findingIndex + 1 >= guideFindings.length : !canMoveGuideSubstep || currentChecklistIndex+1>=checklistRows.length}
+                  onClick={()=>{
+                    if (guideReviewOpen) {
+                      const finding = guideFindings[findingIndex + 1];
+                      if (finding) inspectFinding(finding);
+                    } else moveGuideStep(1);
+                  }}><ChevronRight size={16} aria-hidden="true" /></button>
               </div>
               <div className="build-guide-transport-side">
-                <button className="document-camera-button" type="button" title="Next substep" aria-label="Next substep"
-                  disabled={!canMoveGuideSubstep || currentChecklistIndex+1>=checklistRows.length} onClick={()=>moveGuideStep(1)}>
-                  <ChevronRight size={16} aria-hidden="true" />
-                </button>
-                <button type="button" disabled={guideTaskIndex < 0 || guideTaskIndex+1>=guidePlan.tasks.length}
-                  onClick={()=>moveGuideTask(1)}>Next Step <ChevronsRight size={15} aria-hidden="true" /></button>
+
+                <button className="secondary-action" type="button"
+                  disabled={guideReviewOpen ? guidePlan.tasks.length === 0 : guideTaskIndex < 0 || guideTaskIndex+1>=guidePlan.tasks.length}
+                  onClick={()=>{
+                    if (guideReviewOpen) {
+                      setFindingId(null);
+                      setCameraViewSide('component');
+                      setCameraCommand(previous=>({preset:'isometric',revision:previous.revision+1}));
+                      advanceGuide();
+                    } else moveGuideTask(1);
+                  }}>Next Step <ChevronsRight size={15} aria-hidden="true" /></button>
               </div>
             </div>
-            <div className="build-guide-transport-details">
-            <span className="build-guide-substep-label">{guideOperation ? `${currentChecklistIndex+1} / ${checklistRows.length} · ${checklistRows[currentChecklistIndex]?.label ?? operationLabel(guideOperation)}`
-              : 'No available assembly substeps'}</span>
+            {!guideReviewOpen && (preparedWireInstall>=0 || (nextSolder>=0 && nextSolder!==guideStep)
+              || guideOperation?.kind==='twist' || (pendingPrerequisite && !finishedWireOpen) || preparationPart) && <div className="build-guide-transport-details">
             {preparedWireInstall>=0 && <button className="secondary-action" type="button"
               onClick={()=>showGuideOperation(preparedWireInstall,true)}>Place wire</button>}
             {nextSolder>=0 && nextSolder!==guideStep && <button className="secondary-action" type="button" onClick={()=>showGuideOperation(nextSolder,true)}>Go to ready solder step</button>}
@@ -3512,7 +3535,7 @@ export function App() {
                     setGuideStep(guidePlan.operations.findIndex(step=>step.taskId===activeTask?.id));
                   }}>Show preparation steps</button>}
                 </div>}
-            </div>
+            </div>}
           </div>}
         </section>
         {(guideOpen || inspectorOpen) && (
