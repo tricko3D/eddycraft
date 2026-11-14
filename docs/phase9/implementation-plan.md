@@ -439,6 +439,8 @@ A milestone should have focused commits containing its source changes and tests.
 
 ## 16. Current checkpoint
 
+M8 shared-joint guidance: the assembly inspector lists the exact hole, unconfirmed leads or wires, any required twist, and a shortcut to the scheduled solder or bridge step. It reads from the current plan and checklist without changing sequencing or render state. A fixture checks the shared bundle and finishing step mapping. Native verification is pending.
+
 M9 placement print increment: the sticky Placement PDF row opens a vector sheet preview in the viewport. Export includes all board sheets, and Print opens the macOS or Windows system dialog for the selected sheet. The PDF uses 72 points per inch, preserves board geometry, and includes a 50 mm ruler. Preview, page export and native print input share millimetre geometry. PDF sample rendering checked with Poppler. Native dialog and physical printer measurement remain unverified.
 
 When the user first enters Sanity Check or assembly for the loaded project, the Build Guide now opens an orientation dialog explaining the task and substep panels. The dialog links to the renamed Sanity Check and calls out its value for checking autorouted boards. Native visual verification is pending.

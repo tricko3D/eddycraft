@@ -1,3 +1,4 @@
+import {sharedBuildJoints} from '../domain/build-guide/shared-joints';
 import {PlacementPdf} from './PlacementPdf';
 import {placementSheets} from '../domain/build-guide/placement-sheet';
 import {placementDimensions} from '../domain/build-guide/placement-dimensions';
@@ -1827,15 +1828,14 @@ export function App() {
   }, [activeTask?.id, selectedGuideRun]);
   const taskSteps = useMemo(()=>guidePlan?.operations.flatMap((step,index)=>
     activeTask && step.taskId===activeTask.id ? [{step,index}] : []) ?? [],[guidePlan,activeTask]);
-  const deferredTasks = useMemo(()=>{
-    if (!guidePlan || !activeTask) return [];
-    const placements=new Set(taskSteps.filter(({step})=>
-      step.kind==='install-component' || step.kind==='install-wires').map(({step})=>step.id));
-    const owners=new Set(guidePlan.operations.filter(step=>step.taskId!==activeTask.id &&
-      (step.kind==='solder' || step.kind==='make-bridge') &&
-      step.prerequisites.some(id=>placements.has(id))).map(step=>step.taskId));
-    return guidePlan.tasks.filter(task=>owners.has(task.id));
-  },[guidePlan,activeTask,taskSteps]);
+  const sharedJoints = useMemo(()=>guidePlan ? sharedBuildJoints(guidePlan) : [],[guidePlan]);
+  const taskSharedJoints = useMemo(()=>{
+    if (!activeTask) return [];
+    const ids=new Set(activeTask.operationIds);
+    const sourceKey=activeTask.sourceTaskId ?? activeTask.id;
+    return sharedJoints.filter(joint=>joint.sourceKeys.has(sourceKey) || joint.finish?.taskId===activeTask.id ||
+      joint.requirements.some(item=>item.operationId && ids.has(item.operationId)));
+  },[sharedJoints,activeTask]);
   const taskComplete = Boolean(activeTask?.operationIds.length &&
     activeTask.operationIds.every(id=>completedGuideSteps.has(id)));
   const finalPreparationStep = taskSteps.filter(({step})=>isWirePreparationKind(step.kind)).at(-1);
@@ -3739,9 +3739,27 @@ export function App() {
                     {guideJointBoard.name}, hole {guideJoint.hole.column+1}, {guideJoint.hole.row+1}
                     {guideJointContacts.length>0 && ` · ${[...new Set(guideJointContacts)].join(' / ')}`}
                   </p>}
-                  {deferredTasks.length>0 && !preparationKind && <details>
-                    <summary>Shared connections are finished in {deferredTasks.length} later {deferredTasks.length===1?'task':'tasks'}.</summary>
-                    <ul>{deferredTasks.map(task=><li key={task.id}>{task.label}</li>)}</ul>
+                  {taskSharedJoints.length>0 && <details className="build-guide-current-details">
+                    <summary>Shared joints ({taskSharedJoints.length})</summary>
+                    <p>Leave a shared hole unsoldered until all its leads and wire ends are in place.</p>
+                    <ul>{taskSharedJoints.map(joint=>{
+                      const finish=joint.finish;
+                      const complete=finish && completedGuideSteps.has(finish.id);
+                      const remaining=joint.requirements.filter(item=>!item.operationId || !completedGuideSteps.has(item.operationId));
+                      return <li key={joint.key}>
+                        <strong>{joint.location}</strong>
+                        {complete ? <p>Finishing step checked.</p> : remaining.length>0 ?
+                          <><p>Still to confirm</p><ul>{remaining.map((item,index)=>
+                            <li key={index}>{item.label}{!item.operationId && ' (needs review)'}</li>)}</ul></> :
+                          <p>All required contacts are checked.</p>}
+                        {finish ? <p>
+                          {finish.label} in <button className="secondary-action" type="button" onClick={()=>{
+                            setFinishedWireOpen(false);
+                            showGuideOperation(finish.index,false);
+                          }}>{finish.taskLabel}</button>
+                        </p> : <p>Review this joint before soldering. The guide has no finishing step for it.</p>}
+                      </li>;
+                    })}</ul>
                   </details>}
                   <ol className="build-guide-step-list" aria-label="Task substeps">
                     {checklistRows.map((row,position)=>{
