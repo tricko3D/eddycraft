@@ -141,8 +141,8 @@ button svg { flex: 0 0 auto; }
 .browser-filter button { display: grid; place-items: center; border: 0; background: transparent; padding: 0; color: var(--faint); }
 .browser-scroll { flex: 1; min-height: 0; padding: 5px 7px 12px; overflow-y: auto; scrollbar-width: thin; }
 .build-guide-task-list { display: flex; flex-direction: column; gap: 3px; }
-.build-guide-task-list > button { flex: 0 0 auto; text-align: left; }
-.build-guide-task-list > button:has(.build-guide-wire-task) { display: flex; align-items: flex-start; }
+:is(.build-guide-task-list, .build-guide-net-run) > button { flex: 0 0 auto; text-align: left; }
+:is(.build-guide-task-list, .build-guide-net-run) > button:has(.build-guide-wire-task) { display: flex; align-items: flex-start; }
 .build-guide-wire-task { display: grid; min-width: 0; gap: 2px; overflow-wrap: anywhere; }
 .build-guide-wire-action { display: flex; align-items: center; gap: 5px; font-weight: 600; }
 .build-guide-wire-action > svg { flex: none; }
@@ -2431,3 +2431,8 @@ button.component-lock-icon:focus-visible {outline:2px solid light-dark(#2fc37b,#
   flex: 0 0 auto; padding: 8px 12px; border-top: 1px solid var(--edge);
 }
 .build-guide-inspector-actions button { width: 100%; }
+
+.build-guide-net-run { display: flex; flex-direction: column; gap: 3px; padding: 4px; border: 1px solid; border-radius: 5px; }
+.build-guide-net-heading { display: flex; align-items: center; gap: 6px; padding: 2px 2px 4px; font-size: 11px; font-weight: 600; overflow-wrap: anywhere; }
+.build-guide-net-swatch { width: 9px; height: 9px; border-radius: 2px; flex: none; }
+.build-guide-net-progress { margin-inline-start: auto; font-variant-numeric: tabular-nums; }

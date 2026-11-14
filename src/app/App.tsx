@@ -1683,6 +1683,35 @@ export function App() {
   const componentPart = componentTask && guidePlan?.source.components.find(part=>part.key===(componentTask.sourceTaskId ?? componentTask.id));
   const activeTask = guidePlan?.tasks.find(task=>task.id===guideOperation?.taskId);
   const completedGuideSteps = useMemo(()=>new Set(guideSession.completedOperationIds),[guideSession]);
+  const guideSidebar = useMemo(() => {
+    const wires = new Map(guidePlan?.source.wires.map(part => [part.key, part]));
+    const bridgePads = new Map<string, Set<string>>();
+    for (const part of wires.values()) {
+      if (!part.netId || !part.bridgeStart || !part.end) continue;
+      const pads = bridgePads.get(part.netId) ?? new Set<string>();
+      pads.add(part.bridgeStart.faceKey);
+      pads.add(part.end.faceKey);
+      bridgePads.set(part.netId, pads);
+    }
+    const tasks = (guidePlan?.tasks ?? []).map(task => {
+      const wire = task.kind === 'wire' ? wires.get(task.sourceTaskId ?? task.id) : undefined;
+      return {task, wire};
+    });
+    const runs: Array<typeof tasks> = [];
+    const progress = new Map<string, Set<string>>();
+    for (const row of tasks) {
+      const netId = row.wire?.netId;
+      const last = runs.at(-1);
+      if (netId && last?.[0].wire?.netId === netId) last.push(row);
+      else runs.push([row]);
+      if (netId) {
+        const ids = progress.get(netId) ?? new Set<string>();
+        row.task.operationIds.forEach(id => ids.add(id));
+        progress.set(netId, ids);
+      }
+    }
+    return {runs, progress, bridgePads};
+  }, [guidePlan]);
   const taskSteps = useMemo(()=>guidePlan?.operations.flatMap((step,index)=>
     activeTask && step.taskId===activeTask.id ? [{step,index}] : []) ?? [],[guidePlan,activeTask]);
   const deferredTasks = useMemo(()=>{
@@ -3048,16 +3077,23 @@ export function App() {
               {guideOpen ? <section className="browser-panel" aria-label="Build Guide tasks">
                 <h2 className="panel-heading">Build Guide</h2>
                 <div className="browser-scroll build-guide-task-list">
-                  {guideStage==='assembly' && guidePlan?.tasks.map(task=>{
+                  {guideStage==='assembly' && guidePlan && guideSidebar.runs.map(run=>{
+                    const net = run[0].wire;
+                    const ids = net?.netId ? guideSidebar.progress.get(net.netId) : undefined;
+                    const percent = ids?.size
+                      ? Math.floor(100 * [...ids].filter(id => completedGuideSteps.has(id)).length / ids.size) : 0;
+                    const rows = run.map(({task, wire})=>{
                     const complete=task.operationIds.length>0 && task.operationIds.every(id=>completedGuideSteps.has(id));
-                    const sourceKey=task.sourceTaskId ?? task.id;
-                    const wire=task.kind==='wire' ? guidePlan.source.wires.find(part=>part.key===sourceKey) : undefined;
                     const isBridge=wire?.wire.solderBridgeStart != null;
                     const installs=guidePlan.operations.some(operation=>
                       operation.taskId===task.id && operation.kind==='install-wires');
                     const action=isBridge ? 'Solder Bridge' : installs ? 'Install Wire' : 'Prepare Wire';
                     const Icon=isBridge ? GitMerge : installs ? Cable : Scissors;
                     const index=guidePlan.operations.findIndex(operation=>operation.taskId===task.id);
+                    const endpointLabel = (endpoint: NonNullable<NonNullable<typeof wire>['end']>) =>
+                      wire?.netId && endpoint.pins.length === 0 &&
+                        guideSidebar.bridgePads.get(wire.netId)?.has(endpoint.faceKey)
+                        ? `${wire.netName} Bridge` : endpoint.displayLabel;
                     return <button key={task.id} type="button" disabled={index<0}
                       aria-current={guideOperation?.taskId===task.id?'step':undefined}
                       onClick={()=>{
@@ -3071,8 +3107,18 @@ export function App() {
                       }}><span className={complete?'guide-check done':'guide-check'} aria-label={complete?'Complete':'Needs attention'}>
                         {complete?'✓':'!'}</span>{wire ? <span className="build-guide-wire-task">
                           <span className="build-guide-wire-action"><Icon size={14} aria-hidden="true" />{action}</span>
-                          <span>{(wire.bridgeStart ?? wire.start).displayLabel} → {wire.end?.displayLabel ?? 'Open end'}</span>
+                          <span>{endpointLabel(wire.bridgeStart ?? wire.start)} → {wire.end ? endpointLabel(wire.end) : 'Open end'}</span>
                         </span> : task.label}</button>;
+                    });
+                    return net?.netId && run.length > 1 ? <div key={run[0].task.id}
+                      role="group" aria-label={`${net.netName}, ${percent}% of net steps complete`}
+                      className="build-guide-net-run" style={{borderColor: net.color}}>
+                      <div className="build-guide-net-heading">
+                        <span className="build-guide-net-swatch" style={{backgroundColor: net.color}} aria-hidden="true" />
+                        <span>{net.netName}</span><span className="build-guide-net-progress" title="Progress across all steps on this net">{percent}%</span>
+                      </div>
+                      {rows}
+                    </div> : rows;
                   })}
                 </div>
               </section> : <>
