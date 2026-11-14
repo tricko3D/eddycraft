@@ -1760,6 +1760,7 @@ export function App() {
   const [finishedWireOpen, setFinishedWireOpen] = useState(false);
   const [skipWireDemos, setSkipWireDemos] = useState(false);
   const [guideSelection, setGuideSelection] = useState(0);
+  const [previewPrerequisiteKey, setPreviewPrerequisiteKey] = useState<string|null>(null);
   const [autoPlayStep, setAutoPlayStep] = useState<number|null>(null);
   const [settledCamera, setSettledCamera] = useState<number|null>(null);
   const guideOperation = guidePlan?.operations[guideStep];
@@ -1912,6 +1913,14 @@ export function App() {
     : -1;
   const pendingPrerequisite = guidePlan?.operations[pendingPrerequisiteIndex];
   const prerequisiteTask = guidePlan?.tasks.find(task=>task.id===pendingPrerequisite?.taskId);
+  const prerequisiteKey = pendingPrerequisite && prerequisiteTask && !finishedWireOpen && currentChecklistIndex >= 0
+    ? [guideSelection, guideOperation?.id, pendingPrerequisite.id].join(':') : null;
+  const prerequisiteOpen = prerequisiteKey !== null && previewPrerequisiteKey !== prerequisiteKey;
+  const openPrerequisite = useCallback(()=>{
+    setPreviewPrerequisiteKey(null);
+    setAutoPlayStep(null);
+    setPlayback(previous=>({...previous,playing:false}));
+  },[]);
   const activeJointKey=guideOperation?.jointKey;
   const guideJoint = useMemo(()=>activeJointKey && guidePlan
     ? [...guidePlan.source.contactsByHole.values()].map(contacts=>contacts[0]).find(contact=>
@@ -1928,7 +1937,7 @@ export function App() {
   const operationId = twistReady || wireSolderDemo || demoReady || bridgeReady || preparationReady || insertionReady ? guideOperation!.id : '';
   const demoTime = playback.operationId===operationId ? playback.time : 0;
   const guidePlaying = Boolean(operationId && playback.operationId === operationId && playback.playing);
-  const guideCanPlay = Boolean(operationId && !finishedWireOpen);
+  const guideCanPlay = Boolean(operationId && !finishedWireOpen && !prerequisiteOpen);
   const insertionClock = useRef(0);
   const prepDetails = useMemo(()=>preparationKind && preparationPart
     ? wirePreparationFrame(preparationPart.preparation,preparationKind,0,guideOperation?.bendVertex)
@@ -1944,11 +1953,19 @@ export function App() {
     setGuideSelection(value=>value+1);
   },[]);
   const moveGuideStep = useCallback((direction: -1 | 1) => {
+    if (prerequisiteOpen && direction === 1) {
+      setPreviewPrerequisiteKey(prerequisiteKey);
+      return;
+    }
+    if (prerequisiteKey && !prerequisiteOpen && direction === -1) {
+      openPrerequisite();
+      return;
+    }
     const row = checklistRows[currentChecklistIndex + direction];
     if (currentChecklistIndex < 0 || !row) return;
     showGuideOperation(row.index, direction === 1 && !row.finished);
     setFinishedWireOpen(row.finished);
-  }, [checklistRows, currentChecklistIndex, showGuideOperation]);
+  }, [checklistRows, currentChecklistIndex, openPrerequisite, prerequisiteKey, prerequisiteOpen, showGuideOperation]);
   const moveGuideTask = (direction: -1 | 1) => {
     if (!guidePlan || guideTaskIndex < 0) return;
     if (direction === -1 && guideTaskIndex === 0) {
@@ -1992,14 +2009,14 @@ export function App() {
   const [guideTourStep, setGuideTourStep] = useState(0);
   const [guideTermsAccepted, setGuideTermsAccepted] = useState(false);
   useEffect(()=>{
-    if (!guideOpen || guideStage!=='assembly' || autoPlayStep!==guideStep ||
+    if (!guideOpen || guideStage!=='assembly' || autoPlayStep!==guideStep || prerequisiteOpen ||
       !operationId || settledCamera!==cameraCommand.revision || !cameraCommand.guideFrame) return;
     const timer=window.setTimeout(()=>{
       setAutoPlayStep(null);
       setPlayback({operationId,time:0,playing:true});
     },180);
     return ()=>window.clearTimeout(timer);
-  },[guideOpen,guideStage,autoPlayStep,guideStep,operationId,settledCamera,cameraCommand.revision,cameraCommand.guideFrame]);
+  },[guideOpen,guideStage,autoPlayStep,guideStep,prerequisiteOpen,operationId,settledCamera,cameraCommand.revision,cameraCommand.guideFrame]);
   useEffect(() => {
     if (!guideOpen || guideStage!=='assembly' || !operationId ||
       playback.operationId!==operationId || !playback.playing) return;
@@ -2111,7 +2128,7 @@ export function App() {
     ? guideReviewOpen ? buildGuideReview(guidePlan.source)
       : projectBuild(guidePlan, guideSession, guideOperation?.id, true)
     : undefined, [guidePlan, guideOperation, guideReviewOpen, guideSession]);
-  useEffect(() => {setGuideStep(0); setFinishedWireOpen(false); setSkipWireDemos(false); setAutoPlayStep(null); setFindingId(null); setCheckedFindings(new Set()); setGuideReferenceMarked(false); setGuideTourStep(0); setGuideStage('terms'); setGuideTermsAccepted(false); setEarlyWires([]); setGuideSession({completedOperationIds:[]}); setPlayback({operationId:'',time:0,playing:false});}, [project]);
+  useEffect(() => {setGuideStep(0); setPreviewPrerequisiteKey(null); setFinishedWireOpen(false); setSkipWireDemos(false); setAutoPlayStep(null); setFindingId(null); setCheckedFindings(new Set()); setGuideReferenceMarked(false); setGuideTourStep(0); setGuideStage('terms'); setGuideTermsAccepted(false); setEarlyWires([]); setGuideSession({completedOperationIds:[]}); setPlayback({operationId:'',time:0,playing:false});}, [project]);
   const kicad = project.kicad;
   const modelRecords=useModelAssets(state=>state.records);
   const guideFindings = useMemo(() => {
@@ -3323,6 +3340,9 @@ export function App() {
                         </span> : task.label}</button>;
                     });
                     const isComponentRun = run[0].task.kind === 'component';
+                    const componentPercent = isComponentRun ? Math.floor(100 * run.filter(({task})=>
+                      task.operationIds.length > 0 && task.operationIds.every(id=>completedGuideSteps.has(id))
+                    ).length / run.length) : 0;
                     if (!net?.netId && !isComponentRun) return rows;
                     const runId = run[0].task.id;
                     const collapsed = collapsedGuideRuns.has(runId);
@@ -3337,7 +3357,8 @@ export function App() {
                           return next;
                         })}>
                         <Chevron size={12} aria-hidden="true" />
-                        {isComponentRun ? <><CircuitBoard size={14} aria-hidden="true" /><span>Place components</span></> : <>
+                        {isComponentRun ? <><CircuitBoard size={14} aria-hidden="true" /><span>Place components</span>
+                          <span className="build-guide-net-progress" title="Component tasks marked complete">{componentPercent}%</span></> : <>
                           <span>{number}.</span>
                           <span className="build-guide-net-swatch" style={{backgroundColor: net?.color}} aria-hidden="true" />
                           <span>{net?.netName}</span>
@@ -3598,7 +3619,7 @@ export function App() {
             {(guideReviewOpen ? findingIndex >= 0 : currentChecklistIndex >= 0) &&
               <span className="build-guide-position-badge"
                 aria-label={guideReviewOpen ? 'Sanity Check finding position' : 'Substep position'}>
-                {guideReviewOpen ? `${findingIndex+1}/${guideFindings.length}` : `${currentChecklistIndex+1}/${checklistRows.length}`}
+                {guideReviewOpen ? `${findingIndex+1}/${guideFindings.length}` : `${prerequisiteOpen ? 0 : currentChecklistIndex+1}/${checklistRows.length}`}
               </span>}
             <div className="build-guide-transport">
               <div className="build-guide-transport-side">
@@ -3621,7 +3642,7 @@ export function App() {
                 <button className="document-camera-button" type="button"
                   title={guideReviewOpen ? 'Previous finding' : 'Previous substep'}
                   aria-label={guideReviewOpen ? 'Previous finding' : 'Previous substep'}
-                  disabled={guideReviewOpen ? findingIndex <= 0 : currentChecklistIndex <= 0}
+                  disabled={guideReviewOpen ? findingIndex <= 0 : currentChecklistIndex <= 0 && !(prerequisiteKey && !prerequisiteOpen)}
                   onClick={()=>{
                     if (guideReviewOpen) {
                       const finding = guideFindings[findingIndex - 1];
@@ -3652,7 +3673,7 @@ export function App() {
                 <button className="document-camera-button" type="button"
                   title={guideReviewOpen ? 'Next finding' : 'Next substep'}
                   aria-label={guideReviewOpen ? 'Next finding' : 'Next substep'}
-                  disabled={guideReviewOpen ? findingIndex + 1 >= guideFindings.length : !canMoveGuideSubstep || currentChecklistIndex+1>=checklistRows.length}
+                  disabled={guideReviewOpen ? findingIndex + 1 >= guideFindings.length : !prerequisiteOpen && (!canMoveGuideSubstep || currentChecklistIndex+1>=checklistRows.length)}
                   onClick={()=>{
                     if (guideReviewOpen) {
                       const finding = guideFindings[findingIndex + 1];
@@ -3684,7 +3705,14 @@ export function App() {
                   </button>}
               </div>
             </div>}
-            {!guideReviewOpen && <div className="build-guide-transport-details">
+            {!guideReviewOpen && prerequisiteOpen && <div className="build-guide-transport-details build-guide-prerequisite-details">
+                {pendingPrerequisite && prerequisiteTask &&
+              <button className="secondary-action build-guide-prerequisite" type="button"
+                onClick={()=>showGuideOperation(pendingPrerequisiteIndex,true)}>
+                Prerequisite: {prerequisiteTask.label}, {operationLabel(pendingPrerequisite)}
+              </button>}
+            </div>}
+            {!guideReviewOpen && !prerequisiteOpen && <div className="build-guide-transport-details">
             {guideOperation?.kind==='install-wires' &&
               <p className="build-guide-solder-cue build-guide-solder-cue-wait">
                 <img src="/solder-not-yet.svg" alt="" width={54} height={54}/> Do not solder yet
@@ -3697,11 +3725,7 @@ export function App() {
               onClick={()=>showGuideOperation(preparedWireInstall,true)}>Place wire</button>}
             {nextSolder>=0 && nextSolder!==guideStep && <button className="secondary-action" type="button" onClick={()=>showGuideOperation(nextSolder,true)}>Go to ready solder step</button>}
             {guideOperation?.kind==='twist' && <span>Twist the exposed ends before placing the bundle.</span>}
-            {pendingPrerequisite && prerequisiteTask && !finishedWireOpen &&
-              <button className="secondary-action build-guide-prerequisite" type="button"
-                onClick={()=>showGuideOperation(pendingPrerequisiteIndex,true)}>
-                Prerequisite: {prerequisiteTask.label}, {operationLabel(pendingPrerequisite)}
-              </button>}
+
             {preparationPart && <div className="build-guide-wire-actions">
                   {!finishedWireOpen && <button className="secondary-action" type="button" onClick={openFinishedWire}>Show finished wire</button>}
                   <label><BuildGuideCheckbox checked={skipWireDemos}
@@ -3747,8 +3771,15 @@ export function App() {
                     Object.values(buildPreview.unconfirmed).some(ids=>ids.size>0) &&
                     <p className="build-guide-warning">Yellow: unconfirmed work</p>}
                   <ol className="build-guide-step-list" aria-label="Task substeps">
+                    {prerequisiteKey && <li className={prerequisiteOpen?'active':undefined}>
+                      <span aria-hidden="true" className="guide-step-number">0.</span>
+                      <span aria-hidden="true" />
+                      <button type="button" aria-current={prerequisiteOpen?'step':undefined} onClick={openPrerequisite}>
+                        Review prerequisite
+                      </button>
+                    </li>}
                     {checklistRows.map((row,position)=>{
-                      const active=position===currentChecklistIndex;
+                      const active=!prerequisiteOpen && position===currentChecklistIndex;
                       const checked=row.ids.every(id=>completedGuideSteps.has(id));
                       return <li key={row.key} className={active?'active':undefined}>
                         <span aria-hidden="true" className="guide-step-number">{position+1}.</span>

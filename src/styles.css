@@ -2697,13 +2697,10 @@ button.component-lock-icon:focus-visible {outline:2px solid light-dark(#2fc37b,#
 .build-guide-finding-details p { margin: 3px 0 7px; }
 
 .build-guide-detail-slot {
-  flex: 0 0 76px;
-  height: 76px;
-  max-height: 76px;
+  flex: 0 0 auto;
+  min-height: 76px;
   min-width: 0;
   width: 100%;
-  overflow: auto;
-  scrollbar-width: thin;
 }
 .build-guide-detail-slot .secondary-action { flex-shrink: 0; white-space: nowrap; }
 .build-guide-inspector-actions { min-height: 48px; box-sizing: border-box; }
@@ -2792,6 +2789,8 @@ button.component-lock-icon:focus-visible {outline:2px solid light-dark(#2fc37b,#
 .placement-pdf-error { padding: 0 12px; }
 
 .assembly-view-trigger:disabled { opacity: .45; cursor: default; pointer-events: none; }
+
+.build-guide-prerequisite-details { justify-content: center; }
 
 .build-guide-detail-slot .build-guide-prerequisite {
   height: auto;
