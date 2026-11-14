@@ -10,15 +10,17 @@ function run({arch='aarch64',probe='0',action='start',input='',build='0',registr
   // The runner can mount /tmp with noexec. The mock must be executable.
   const dir=mkdtempSync(fileURLToPath(new URL('../.protobo runner ',import.meta.url)));
   const log=join(dir,'calls.jsonl');
-  writeFileSync(join(dir,'docker'),`#!/usr/bin/env node
-const fs=require('node:fs');
+  writeFileSync(join(dir,'docker'),`#!/bin/sh
+exec node "$(dirname "$0")/mock-docker.cjs" "$@"
+`,{mode:0o755});
+  writeFileSync(join(dir,'mock-docker.cjs'),`const fs=require('node:fs');
 const args=process.argv.slice(2);
 fs.appendFileSync(process.env.MOCK_LOG,JSON.stringify({args,platform:process.env.PROTOBO_RUNNER_PLATFORM,name:process.env.PROTOBO_RUNNER_NAME,token:process.env.RUNNER_TOKEN==='test-registration-token'})+'\\n');
 if(args[0]==='info') {console.log(process.env.MOCK_ARCH);process.exit(Number(process.env.MOCK_INFO));}
 if(args.includes('build')) process.exit(Number(process.env.MOCK_BUILD));
 if(args.includes('--entrypoint')) process.exit(Number(process.env.MOCK_PROBE));
 if(args.at(-1)==='register') process.exit(Number(process.env.MOCK_REGISTER));
-` ,{mode:0o755});
+`);
   try {
     const result=spawnSync('bash',[script,action],{encoding:'utf8',input,env:{...process.env,
       PATH:dir+':'+process.env.PATH,MOCK_LOG:log,MOCK_ARCH:arch,MOCK_PROBE:probe,
