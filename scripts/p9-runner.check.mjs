@@ -1,14 +1,14 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,writeFileSync,readFileSync,rmSync} from 'node:fs';
-import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
 
 const script=fileURLToPath(new URL('./p9-runner.sh',import.meta.url));
 function run({arch='aarch64',probe='0',action='start',input='',build='0',registration='0',info='0'}={}) {
-  const dir=mkdtempSync(join(tmpdir(),'protobo runner '));
+  // The runner can mount /tmp with noexec. The mock must be executable.
+  const dir=mkdtempSync(fileURLToPath(new URL('../.protobo runner ',import.meta.url)));
   const log=join(dir,'calls.jsonl');
   writeFileSync(join(dir,'docker'),`#!/usr/bin/env node
 const fs=require('node:fs');
