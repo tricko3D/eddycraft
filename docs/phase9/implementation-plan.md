@@ -439,7 +439,7 @@ A milestone should have focused commits containing its source changes and tests.
 
 ## 16. Current checkpoint
 
-**14 November correction in progress:** M2 ordering/projection is reopened following native evidence of future wires appearing at the first bridge. The owner approved a stable Kahn schedule, task rows derived from that same timeline, historical prefix rendering independent of confirmation, and bridge-owned pad tinning. Requirements 4-5, 12-14, 16 and 19 are the current increment. Existing source adapters, physical renderers and animation geometry are reused. Docker verification and native acceptance of this correction are pending.
+**14 November correction verified in Docker:** M2 ordering/projection was reopened following native evidence of future wires appearing at the first bridge. The owner approved a stable Kahn schedule, task rows derived from that same timeline, historical prefix rendering independent of confirmation, and bridge-owned pad tinning. Requirements 4-5, 12-14, 16 and 19 are the current increment. Existing source adapters, physical renderers and animation geometry are reused. Full Docker verification passed on d0f8b59831e0498425431b5cff82a31d9b6e3d1d, run 43536587194. Native acceptance of the corrected sequence remains pending.
 
 
 - [x] p9 created directly from the current dev baseline.
@@ -691,3 +691,6 @@ Native gate: open target.protobo on p9. The J3 pin 3 route must visibly precede 
 Verification follow-up: the local Node execution of the real planner/projection passed all 370 solder-only and 446 thin-wire operation boundaries with both empty and fully checked ledgers. The solder-only target resolves to 131 task rows, 44 installed insulated wires, 76 bridges and 11 components. The J3 routed wire precedes its bridge in those rows. Another local check passed 500 generated DAGs for dependency order, deterministic scheduling, unique continuation identities and exact task flattening.
 
 Docker run 43536070768 on 7ba0550 found a narrowed-away bridge fallback, an overly broad BuildPlan test cast, and one old viewport assertion expecting early pad tinning. All three are corrected in the follow-up. The other 570 Vitest tests, tooling and Rust checks passed; the new head still requires a full passing run. The inspector keeps deferred-joint detail collapsed, and completing the final remaining task opens the last operation at its final frame so the completed board is visible.
+
+
+Final verification for this correction: full `npm run verify:local` PASS on `d0f8b59831e0498425431b5cff82a31d9b6e3d1d`, [Docker run 43536587194](https://github.com/tricko3D/protocad/actions/runs/43536587194). The job log reports 110 Vitest files / 571 tests passed, plus tooling self-tests, TypeScript, frontend production bundle, Tauri icon generation, routing-core tests and Rust unit tests. The code is on p9 only. The final checkpoint commit changes documentation only. Native t=0/intermediate/t=1, Replay, backward historical projection and task navigation remain unverified until the owner runs the gate above. M9 persistence/PDF and remaining M8 native animation fidelity are unchanged.
