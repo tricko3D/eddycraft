@@ -1934,6 +1934,7 @@ export function App() {
     frame=requestAnimationFrame(tick);
     return ()=>cancelAnimationFrame(frame);
   }, [guideOpen, guideStage, operationId, playback.operationId, playback.playing,demoDuration,insertionReady]);
+  const [guideFocusRequest, setGuideFocusRequest] = useState(0);
   useEffect(() => {
     if (!guideOpen || guideStage!=='assembly' || !guidePlan || !guideOperation) return;
     if (preparationPart && preparationKind) {
@@ -1992,7 +1993,7 @@ export function App() {
       guideFrame:{overview,detail,closeUp:twistReady,
         direction:twistReady ? [0.7,-0.55,0.7] : insertionIds ? [0.24,-1,0.46] : undefined},
       onSettled:()=>setSettledCamera(previous.revision+1)}));
-  },[guideOpen,guideStage,guidePlan,guideOperation,guideSelection,bridgeBoard,bridgeStartHole,bridgeEndHole,
+  },[guideFocusRequest,guideOpen,guideStage,guidePlan,guideOperation,guideSelection,bridgeBoard,bridgeStartHole,bridgeEndHole,
     componentPart,demoReady,preparationPart,preparationKind,stripIndex,insertionIds,guideJoint,guideJointBoard,twistReady,componentTask,activeTask]);
   const guideReviewOpen = guideStage === 'access';
   const advanceGuide = () => setGuideStage(stage => nextBuildGuideStage(stage, guideTermsAccepted));
@@ -3452,6 +3453,10 @@ export function App() {
             <p>Use a permanent marker to copy the dot shown on each board. Start with the dotted face up
               and the dot at the far corner to match the guide’s orientation.</p>
             <div className="build-guide-intro-actions">
+            <button className="secondary-action" type="button" onClick={()=>{
+              setCameraViewSide('component');
+              setCameraCommand(previous=>({preset:'top',revision:previous.revision+1}));
+            }}>Focus</button>
             <button className="secondary-action" type="button" onClick={()=>setReferenceReplay(value=>value+1)}>Replay</button>
             <button className="primary-action" type="button" onClick={advanceGuide}>Continue</button>
             </div>
@@ -3471,6 +3476,16 @@ export function App() {
 
               </div>
               <div className="build-guide-playback" role="group" aria-label={guideReviewOpen ? "Access findings navigation" : "Substeps and animation playback"}>
+                <button className="document-camera-button" type="button"
+                  title={finishedWireOpen ? 'Finished wire is shown as a fitted sketch' : guideReviewOpen ? 'Focus finding' : 'Focus current step'}
+                  aria-label={guideReviewOpen ? 'Focus finding' : 'Focus current step'}
+                  disabled={guideReviewOpen ? guideFindings.length === 0 : !guideOperation || finishedWireOpen}
+                  onClick={()=>{
+                    if (guideReviewOpen) {
+                      const finding = guideFinding ?? guideFindings[0];
+                      if (finding) inspectFinding(finding);
+                    } else setGuideFocusRequest(value=>value+1);
+                  }}><Scan size={15} aria-hidden="true" /></button>
                 <button className="document-camera-button" type="button"
                   title={guideReviewOpen ? 'Previous finding' : 'Previous substep'}
                   aria-label={guideReviewOpen ? 'Previous finding' : 'Previous substep'}
@@ -3531,7 +3546,6 @@ export function App() {
             {guideReviewOpen && guideFinding && <div className="build-guide-finding-details" aria-live="polite">
               <p>{guideFinding.message}</p>
               <div className="build-guide-transport-details">
-                  <button className="secondary-action" type="button" onClick={()=>inspectFinding(guideFinding)}>Focus finding</button>
                   {earlyWireChoice && <button className="secondary-action" type="button" disabled={guideSession.completedOperationIds.length>0} onClick={toggleEarlyWire}>
                     {earlyWireConfirmed?'Restore normal build order':'Install this wire before the component'}
                   </button>}
