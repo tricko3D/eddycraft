@@ -2436,3 +2436,21 @@ button.component-lock-icon:focus-visible {outline:2px solid light-dark(#2fc37b,#
 .build-guide-net-heading { display: flex; align-items: center; gap: 6px; padding: 2px 2px 4px; font-size: 11px; font-weight: 600; overflow-wrap: anywhere; }
 .build-guide-net-swatch { width: 9px; height: 9px; border-radius: 2px; flex: none; }
 .build-guide-net-progress { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+
+.build-guide-net-run { position: relative; padding-bottom: 10px; margin-bottom: 7px; }
+.build-guide-net-run > .build-guide-net-heading { width: 100%; background: none; border: 0; box-shadow: none; cursor: pointer; }
+.build-guide-net-heading > svg { flex: none; }
+.build-guide-net-occurrence {
+  position: absolute;
+  inset-inline-start: 50%;
+  bottom: 0;
+  transform: translate(-50%, 50%);
+  border: 1px solid;
+  border-radius: 4px;
+  padding: 0 5px;
+  background: Canvas;
+  color: CanvasText;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+}

@@ -1683,6 +1683,7 @@ export function App() {
   const componentPart = componentTask && guidePlan?.source.components.find(part=>part.key===(componentTask.sourceTaskId ?? componentTask.id));
   const activeTask = guidePlan?.tasks.find(task=>task.id===guideOperation?.taskId);
   const completedGuideSteps = useMemo(()=>new Set(guideSession.completedOperationIds),[guideSession]);
+  const [collapsedGuideRuns, setCollapsedGuideRuns] = useState<ReadonlySet<string>>(() => new Set());
   const guideSidebar = useMemo(() => {
     const wires = new Map(guidePlan?.source.wires.map(part => [part.key, part]));
     const bridgePads = new Map<string, Set<string>>();
@@ -1710,8 +1711,32 @@ export function App() {
         progress.set(netId, ids);
       }
     }
-    return {runs, progress, bridgePads};
+    const totals = new Map<string, number>();
+    for (const run of runs) {
+      const id = run[0].wire?.netId;
+      if (id) totals.set(id, (totals.get(id) ?? 0) + 1);
+    }
+    const seen = new Map<string, number>();
+    let groupNumber = 0;
+    const groups = runs.map(run => {
+      const id = run[0].wire?.netId;
+      if (!id) return {run, number: 0, occurrence: 0, total: 0};
+      const occurrence = (seen.get(id) ?? 0) + 1;
+      seen.set(id, occurrence);
+      return {run, number: ++groupNumber, occurrence, total: totals.get(id)!};
+    });
+    return {groups, progress, bridgePads};
   }, [guidePlan]);
+  const selectedGuideRun = guideSidebar.groups.find(({run}) => run.some(({task}) => task.id === activeTask?.id))?.run[0].task.id;
+  useEffect(() => {
+    if (!selectedGuideRun) return;
+    setCollapsedGuideRuns(previous => {
+      if (!previous.has(selectedGuideRun)) return previous;
+      const next = new Set(previous);
+      next.delete(selectedGuideRun);
+      return next;
+    });
+  }, [activeTask?.id, selectedGuideRun]);
   const taskSteps = useMemo(()=>guidePlan?.operations.flatMap((step,index)=>
     activeTask && step.taskId===activeTask.id ? [{step,index}] : []) ?? [],[guidePlan,activeTask]);
   const deferredTasks = useMemo(()=>{
@@ -3077,7 +3102,7 @@ export function App() {
               {guideOpen ? <section className="browser-panel" aria-label="Build Guide tasks">
                 <h2 className="panel-heading">Build Guide</h2>
                 <div className="browser-scroll build-guide-task-list">
-                  {guideStage==='assembly' && guidePlan && guideSidebar.runs.map(run=>{
+                  {guideStage==='assembly' && guidePlan && guideSidebar.groups.map(({run, number, occurrence, total})=>{
                     const net = run[0].wire;
                     const ids = net?.netId ? guideSidebar.progress.get(net.netId) : undefined;
                     const percent = ids?.size
@@ -3110,15 +3135,29 @@ export function App() {
                           <span>{endpointLabel(wire.bridgeStart ?? wire.start)} → {wire.end ? endpointLabel(wire.end) : 'Open end'}</span>
                         </span> : task.label}</button>;
                     });
-                    return net?.netId && run.length > 1 ? <div key={run[0].task.id}
-                      role="group" aria-label={`${net.netName}, ${percent}% of net steps complete`}
+                    if (!net?.netId) return rows;
+                    const runId = run[0].task.id;
+                    const collapsed = collapsedGuideRuns.has(runId);
+                    const Chevron = collapsed ? ChevronRight : ChevronDown;
+                    return <div key={runId} role="group" aria-label={`${net.netName}, group ${number}`}
                       className="build-guide-net-run" style={{borderColor: net.color}}>
-                      <div className="build-guide-net-heading">
+                      <button type="button" className="build-guide-net-heading" aria-expanded={!collapsed}
+                        onClick={() => setCollapsedGuideRuns(previous => {
+                          const next = new Set(previous);
+                          if (next.has(runId)) next.delete(runId);
+                          else next.add(runId);
+                          return next;
+                        })}>
+                        <Chevron size={12} aria-hidden="true" />
+                        <span>{number}.</span>
                         <span className="build-guide-net-swatch" style={{backgroundColor: net.color}} aria-hidden="true" />
-                        <span>{net.netName}</span><span className="build-guide-net-progress" title="Progress across all steps on this net">{percent}%</span>
-                      </div>
-                      {rows}
-                    </div> : rows;
+                        <span>{net.netName}</span>
+                        <span className="build-guide-net-progress" title="Progress across all steps on this net">{percent}%</span>
+                      </button>
+                      {!collapsed && rows}
+                      <span className="build-guide-net-occurrence" style={{borderColor: net.color}}
+                        aria-label={`Section ${occurrence} of ${total} for ${net.netName}`}>{occurrence}/{total}</span>
+                    </div>;
                   })}
                 </div>
               </section> : <>
