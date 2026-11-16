@@ -1901,8 +1901,6 @@ export function App() {
     setInspectorOpen(true);
   },[guidePlan,preparationPart,activeTask]);
   const isSolderOperation = guideOperation?.kind==='solder' || guideOperation?.kind==='make-bridge';
-  const solderAwaitingPrerequisite = isSolderOperation &&
-    guideOperation.prerequisites.some(id=>!completedGuideSteps.has(id));
   const activeJointKey=guideOperation?.jointKey;
   const guideJoint = useMemo(()=>activeJointKey && guidePlan
     ? [...guidePlan.source.contactsByHole.values()].map(contacts=>contacts[0]).find(contact=>
@@ -3688,11 +3686,11 @@ export function App() {
               </div>
             </div>}
             {!guideReviewOpen && <div className="build-guide-transport-details">
-            {(guideOperation?.kind==='install-wires' || solderAwaitingPrerequisite) &&
+            {guideOperation?.kind==='install-wires' &&
               <p className="build-guide-solder-cue build-guide-solder-cue-wait">
                 <img src="/solder-not-yet.svg" alt="" width={54} height={54}/> Do not solder yet
               </p>}
-            {isSolderOperation && !solderAwaitingPrerequisite &&
+            {isSolderOperation &&
               <p className="build-guide-solder-cue build-guide-solder-cue-ready">
                 <img src="/solder-allowed.svg" alt="" width={54} height={54}/> Solder now
               </p>}
