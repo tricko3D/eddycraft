@@ -1980,9 +1980,9 @@ export const useEditor = create<EditorState>((set, get) => ({
         ?state.selectedWireSegmentIndex:null,
       selectedWholeWire:false,
       pendingWireVertex:null,
-      pendingDisconnectHole:state.editSession?.kind==='wire'&&
-        (vertexIndex===0 || (vertexIndex===wire.points.length-1&&
-          wire.end.kind==='connected'))
+      // Completed terminals also expose Disconnect in Select mode.
+      pendingDisconnectHole:wire.end.kind==='connected'&&
+        (vertexIndex===0 || vertexIndex===wire.points.length-1)
         ?(()=>{
           const anchor=vertexIndex===0?wire.start:
             wire.end.kind==='connected'?wire.end.anchor:null;

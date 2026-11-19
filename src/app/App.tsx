@@ -1698,8 +1698,10 @@ export function App() {
       anchor.boardId===(hole.boardId??'board-primary')&&
       anchor.face===(hole.side??'top')&&
       anchor.hole.column===hole.column&&anchor.hole.row===hole.row;
-    return state.document.wires.find(wire=>wire.end.kind==='connected'&&
-      (match(wire.start)||match(wire.end.anchor)))??null;
+    const candidates=state.document.wires.filter(wire=>wire.end.kind==='connected'&&
+      (match(wire.start)||match(wire.end.anchor)));
+    // Do not disconnect an arbitrary occupant of a shared solder hole.
+    return candidates.find(wire=>wire.id===state.selectedWireId)??candidates[0]??null;
   });
   const [discardDialogOpen,setDiscardDialogOpen]=useState(false);
   const saveMergeReview=useEditor(state=>state.saveMergeReview);
@@ -3527,14 +3529,33 @@ export function App() {
                 <button type="button" aria-label="Disconnect wire"
                   title="Disconnect this completed wire"
                   onPointerDown={event=>event.stopPropagation()}
-                  onClick={()=>useEditor.getState().disconnectWireAtHole(
-                    disconnectCandidate.id)}>
+                  onClick={()=>{
+                    const editor=useEditor.getState();
+                    if(editor.tool!=='wire'){
+                      editor.setTool('wire');
+                      const active=useEditor.getState();
+                      if(active.tool!=='wire')return;
+                      const wire=active.document.wires.find(w=>w.id===disconnectCandidate.id);
+                      if(!wire)return;
+                      const hole=pendingDisconnectHole;
+                      const atStart=wire.start.boardId===(hole.boardId??'board-primary')&&
+                        wire.start.face===(hole.side??'top')&&
+                        wire.start.hole.column===hole.column&&wire.start.hole.row===hole.row;
+                      active.selectWireVertex(wire.id,atStart?0:wire.points.length-1);
+                    }
+                    useEditor.getState().disconnectWireAtHole(disconnectCandidate.id);
+                  }}>
                   <Unplug size={16}/>
                   <span>Disconnect</span>
                 </button>
                 <button type="button" title="Add a wire using a free cardinal approach, up to four per face"
                   onPointerDown={event=>event.stopPropagation()}
-                  onClick={()=>useEditor.getState().startWire(pendingDisconnectHole,true)}>
+                  onClick={()=>{
+                    const editor=useEditor.getState();
+                    if(editor.tool!=='wire')editor.setTool('wire');
+                    if(useEditor.getState().tool==='wire')
+                      useEditor.getState().startWire(pendingDisconnectHole,true);
+                  }}>
                   <Cable size={16}/><span>Add wire</span>
                 </button>
               </div>}

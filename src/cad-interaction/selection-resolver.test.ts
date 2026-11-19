@@ -1,4 +1,5 @@
 import {describe,expect,it} from 'vitest';
+import {wireEndpointAtHit} from './wire-endpoint-hit';
 import {cadCandidates,sortCadIntersections,selectionForIntersection,
   type CadObject,type CadIntersection} from './selection-resolver';
 function node(cadPick?:unknown,parent?:CadObject):CadObject {
@@ -7,6 +8,20 @@ function node(cadPick?:unknown,parent?:CadObject):CadObject {
 function hit(distance:number,object:CadObject,instanceId?:number):CadIntersection {
   return {distance,object,...(instanceId===undefined?{}:{instanceId})};
 }
+describe('wire endpoint surface selection',()=>{
+  const points:[number,number,number][]=[
+    [0,-1.66,0],[0,-3.66,0],[2.54,-3.66,0],[2.54,-1.66,0],
+  ];
+  it('chooses the start and end under their visible terminal leads',()=>{
+    expect(wireEndpointAtHit(points,[.2,-1.9,0])).toBe(0);
+    expect(wireEndpointAtHit(points,[2.4,-1.8,0])).toBe(3);
+  });
+  it('preserves segment selection away from terminal leads',()=>{
+    expect(wireEndpointAtHit(points,[1.27,-3.66,0])).toBeNull();
+    expect(wireEndpointAtHit(points,[5,-1.66,0])).toBeNull();
+  });
+});
+
 describe('Phase 5.33 semantic viewport picking',()=>{
   it('returns the visually foremost component instead of hidden pads',()=>{
     const component=node({kind:'component',id:'U1'});

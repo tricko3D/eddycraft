@@ -614,6 +614,17 @@ export function Workspace3D({ darkMode, visibility, displayStyle, projection,vie
       return;
     }
     const current=lastCandidates.current;
+    // A segment can receive R3F's click although the same wire's terminal
+    // is also in the frontmost candidate set. Select the terminal directly.
+    if(useEditor.getState().tool==='select'&&target.kind==='wire'){
+      const endpoint=current.find(candidate=>candidate.kind==='wire'&&
+        candidate.id===target.id&&candidate.vertexIndex!==undefined);
+      if(endpoint){
+        dismissOverlap();
+        applySemanticSelection(endpoint,true);
+        return;
+      }
+    }
     const matches=current.some(item=>selectionKey(item)===selectionKey(target));
     // In Wire mode, a single physical wire wins over an overlapping pad
     // or component immediately. Keep the picker only for two or more wires.

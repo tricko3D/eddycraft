@@ -21,6 +21,7 @@ import {AxisHandleVisual} from './gizmos/AxisHandleVisual';
 import {GIZMO_PIXELS} from './gizmos/gizmo-theme';
 import {gizmoScreenScale} from './gizmos/screen-size';
 import {useCadPick} from '../cad-interaction/pick-context';
+import {wireEndpointAtHit} from '../cad-interaction/wire-endpoint-hit';
 import type {CadPickTag} from '../cad-interaction/selection-resolver';
 import {WireSegmentGizmo} from './WireSegmentGizmo';
 import {remapMovedVertices} from '../wiring/engine/segment-selection';
@@ -625,6 +626,7 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
   mismatch:boolean;
 }) {
   const selectWire = useEditor((s) => s.selectWire);
+  const selectWireVertex = useEditor((s) => s.selectWireVertex);
   const pick=useCadPick();
   const selectedSegment=useEditor(s=>s.selectedWireSegmentIndex);
   const selectedSegments=useEditor(s=>s.selectedWireSegmentIndices);
@@ -746,6 +748,17 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
               [event.point.x,event.point.y,event.point.z]);
           }:event=>{setShiftHover(event.nativeEvent.shiftKey);}}
           onClick={event=>{
+            // The visible span can intercept a click before its terminal
+            // hit cube. Treat hits on the terminal lead as endpoint picks.
+            if(tool==='select'&&!event.nativeEvent.shiftKey&&
+              !event.nativeEvent.ctrlKey&&!event.nativeEvent.metaKey){
+              const endpoint=wireEndpointAtHit(wire.points,
+                [event.point.x,event.point.y,event.point.z]);
+              if(endpoint!==null){
+                selectWireVertex(wire.id,endpoint);
+                return;
+              }
+            }
             if(deleteMode){useEditor.getState().deleteWire(wire.id);return;}
             if(stripMode){
               stripWireAt(wire.id,index,

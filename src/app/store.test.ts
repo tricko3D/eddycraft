@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { isDocumentDirty, useEditor } from './store';
 import { createDocument, isProjectDocument, type KiCadImport } from '../domain/document';
 import { snapYawQuarterTurn } from '../domain/gizmo-movement';
+import {anchorPoint} from '../wiring/engine/connections';
 
 describe('editor document commands', () => {
   beforeEach(() => {
@@ -31,6 +32,32 @@ describe('editor document commands', () => {
     expect(useEditor.getState().selectedHole).toBeNull();
     useEditor.getState().clearSelection();
     expect(useEditor.getState().assemblySelected).toBe(false);
+  });
+
+  it('selects a completed wire endpoint and disconnects it through the normal Wire session',()=>{
+    const doc=createDocument();
+    const a={boardId:'board-primary',face:'bottom' as const,hole:{column:2,row:3}};
+    const b={boardId:'board-primary',face:'bottom' as const,hole:{column:5,row:3}};
+    const start=anchorPoint(doc,a)!,end=anchorPoint(doc,b)!;
+    doc.wires=[{id:'finished',diameterMm:.54,start:a,end:{kind:'connected',anchor:b},
+      points:[start,[start[0],start[1]-2,start[2]],
+        [end[0],end[1]-2,end[2]],end]}];
+    useEditor.getState().setDocument(doc);
+    useEditor.getState().selectWireVertex('finished',0);
+    let state=useEditor.getState();
+    expect(state.tool).toBe('select');
+    expect(state.selectedWireVertexIndex).toBe(0);
+    expect(state.selectedWireSegmentIndex).toBeNull();
+    expect(state.pendingDisconnectHole).toEqual({...a.hole,boardId:a.boardId,side:a.face});
+    state.setTool('wire');
+    useEditor.getState().selectWireVertex('finished',0);
+    expect(useEditor.getState().disconnectWireAtHole('finished')).toBe(true);
+    state=useEditor.getState();
+    expect(state.document.wires[0].end.kind).toBe('open');
+    expect(state.editSession?.kind).toBe('wire');
+    expect(state.selectedWireVertexIndex).toBe(state.document.wires[0].points.length-1);
+    state.discardEditSession();
+    expect(useEditor.getState().document.wires[0].end.kind).toBe('connected');
   });
 
   it('selects a board hole without drawing in select mode', () => {
