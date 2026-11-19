@@ -1,5 +1,4 @@
 use serde::Serialize;
-use std::process::Command;
 
 /// Connected pointing-device inventory, not per-event attribution. On
 /// Windows, precision trackpad "mousing" is often emitted as a synthesized
@@ -61,7 +60,7 @@ fn inventory_from_lines(lines: &str, available: bool) -> PointingDevices {
 fn detect_native() -> PointingDevices {
     // Apple's hidutil uses the native HID service, including built-in
     // trackpads that a WebView cannot distinguish from generic mouse input.
-    match Command::new("/usr/bin/hidutil").arg("list").output() {
+    match crate::child_process::command("/usr/bin/hidutil").arg("list").output() {
         Ok(result) if result.status.success() => {
             inventory_from_lines(&String::from_utf8_lossy(&result.stdout), true)
         }
@@ -74,7 +73,7 @@ fn detect_native() -> PointingDevices {
     // Query Windows' native Plug-and-Play inventory, not navigator.platform.
     // PnP friendly names are not uniformly populated by all OEM drivers.
     const QUERY: &str = "Get-PnpDevice -PresentOnly | Where-Object { $_.Class -in @('Mouse','HIDClass') -and $_.FriendlyName } | ForEach-Object { $_.FriendlyName }";
-    match Command::new("powershell.exe")
+    match crate::child_process::command("powershell.exe")
         .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", QUERY])
         .output()
     {

@@ -5,7 +5,7 @@
 use std::{
     fs,
     path::Path,
-    process::{Command, Stdio},
+    process::Stdio,
     sync::atomic::{AtomicBool, Ordering},
     thread,
     time::Duration,
@@ -122,7 +122,7 @@ pub(super) fn convert_model_cancellable(
             let output_file = fs::File::create(&output_path)
                 .map_err(|e| format!("Cannot create converter diagnostics: {e}"))?;
             let stderr_file = output_file.try_clone().map_err(|e| e.to_string())?;
-            let mut child = Command::new(cli)
+            let mut child = crate::child_process::command(cli)
                 .args(["pcb", "export", "glb", "--no-board-body", "--force"])
                 .arg("-o").arg(&temporary)
                 .arg(&board)

@@ -4,6 +4,7 @@ mod assets;
 mod recovery;
 mod logging;
 mod input_devices;
+mod child_process;
 pub mod routing;
 
 use std::fs;

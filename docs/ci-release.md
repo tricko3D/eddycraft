@@ -26,3 +26,30 @@ If a requested macOS build fails, publication fails rather than silently omittin
 The private app repository must have the secret `EDDYCRAFT_RELEASE_TOKEN` with Contents write access scoped solely to `tricko3D/eddy-craft-docs`. Unsigned installers may trigger operating-system security warnings.
 
 From the private repository Actions tab, manually run **Release desktop binaries** on `main`. A native runner labeled `eddycraft-windows` is required; `include_macos` optionally requires `eddycraft-macos`. The existing Linux Docker runner `protobo-p9-docker` handles verification and publishing.
+
+## Repeated builds on self-hosted machines
+
+Self-hosted runners retain build directories across jobs. The native packaging jobs clear
+only the installer output directory (not the Rust build cache) before compiling.
+The validator selects exactly one version-matched `EddyCraft_<version>_*.exe` or
+`EddyCraft_<version>_*.dmg`, ignores unrelated sidecar files, and rejects
+ambiguous files for that version. It copies the validated installer into a fresh
+`release-assets/windows` or `release-assets/macos` staging directory.
+Only these clean staging directories are uploaded to the private workflow and later
+published as direct binary assets, never source archives or stale installers.
+
+## Windows launch without command windows
+
+EddyCraft has a GUI-subsystem Windows entry point. Runtime KiCad CLI lookups,
+schematic exports, model conversion and Windows pointing-device PowerShell
+inventory all use a single native child-process wrapper. On Windows it applies
+`CREATE_NO_WINDOW` so the background CLI processes cannot flash console
+windows over the CAD interface. Stdout, stderr, exit codes, and existing model
+conversion logs remain available for troubleshooting. The intentional Windows
+print-dialog process already uses `CREATE_NO_WINDOW`.
+
+The wrapper is a normal `std::process::Command` on macOS and Linux. A static
+regression check in `npm run test:doctor` prevents accidentally adding direct
+runtime CLI processes that bypass the wrapper. This is a source-level fix
+requiring native Windows install/smoke acceptance, not evidence of a tested
+release.

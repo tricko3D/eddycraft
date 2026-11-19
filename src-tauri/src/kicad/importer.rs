@@ -10,7 +10,6 @@ use std::{
     collections::BTreeMap,
     env, fs,
     path::{Path, PathBuf},
-    process::Command,
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -107,7 +106,7 @@ pub(crate) fn kicad_cli() -> Result<(PathBuf, String), String> {
         }
     }
     for candidate in candidates {
-        if let Ok(output) = Command::new(&candidate).arg("version").output() {
+        if let Ok(output) = crate::child_process::command(&candidate).arg("version").output() {
             if output.status.success() {
                 let version = String::from_utf8_lossy(&output.stdout).trim().to_owned();
                 return Ok((candidate, version));
@@ -118,7 +117,7 @@ pub(crate) fn kicad_cli() -> Result<(PathBuf, String), String> {
 }
 
 fn cli_export(cli: &Path, arguments: &[&str], output: &Path, input: &Path) -> Result<(), String> {
-    let result = Command::new(cli)
+    let result = crate::child_process::command(cli)
         .args(["sch", "export"])
         .args(arguments)
         .arg("-o")

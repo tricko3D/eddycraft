@@ -8,6 +8,7 @@ src-tauri/gen/
 !.env.example
 *.log
 .verification/
+release-assets/
 .vscode/
 .idea/
 .DS_Store

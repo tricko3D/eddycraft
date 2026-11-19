@@ -4,7 +4,6 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     env, fs,
     path::{Path, PathBuf},
-    process::Command,
     time::UNIX_EPOCH,
 };
 use sha2::{Digest, Sha256};
@@ -63,7 +62,7 @@ fn env_path(version: &str, name: &str) -> Option<PathBuf> {
 pub fn detect_installation(override_cli: Option<&str>) -> Result<LibraryInstallation, String> {
     let (cli, version) = if let Some(path) = override_cli {
         let cli = PathBuf::from(path);
-        let output = Command::new(&cli).arg("version").output()
+        let output = crate::child_process::command(&cli).arg("version").output()
             .map_err(|error| format!("Cannot open KiCad CLI: {error}"))?;
         if !output.status.success() {
             return Err(format!("The selected executable is not a working KiCad CLI: {}", cli.display()));
@@ -72,7 +71,7 @@ pub fn detect_installation(override_cli: Option<&str>) -> Result<LibraryInstalla
     } else {
         crate::kicad::importer::kicad_cli()?
     };
-    let supports_glb = Command::new(&cli).args(["pcb", "export", "glb", "--help"])
+    let supports_glb = crate::child_process::command(&cli).args(["pcb", "export", "glb", "--help"])
         .output().is_ok_and(|status| status.status.success());
     if !supports_glb {
         return Err(format!("KiCad {} does not offer the native PCB GLB export needed for STEP conversion. KiCad 9 or later with 3D export support is required.", version));

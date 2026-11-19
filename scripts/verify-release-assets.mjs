@@ -4,9 +4,9 @@
  * Actions workflow artifacts use ZIP internally; public assets are direct binaries.
  */
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, readdirSync, readFileSync, openSync, readSync, closeSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync, openSync, readSync, closeSync, writeFileSync, mkdirSync, rmSync, copyFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const platform = process.argv[2];
@@ -55,14 +55,31 @@ function verifyFile(file, ext) {
   const hash = createHash('sha256').update(readFileSync(file)).digest('hex');
   return { name:basename(file), bytes:st.size, sha256:hash };
 }
-function exactlyOneInstaller(folder, ext) {
+/** Select only the versioned Tauri installer. Sidecar files and stale outputs
+ * are never selected, and two installers for the same version are ambiguous.
+ * Only the selected file is copied into a dedicated publication directory. */
+export function selectInstaller(folder, ext, version, product = 'EddyCraft') {
   if (!existsSync(folder)) fail('Installer folder missing: ' + folder);
   const entries = readdirSync(folder, {withFileTypes:true});
-  if (entries.length !== 1 || !entries[0].isFile() || !entries[0].name.toLowerCase().endsWith(ext)) {
-    fail('Expected exactly one ' + ext + ' installer and no other files in ' + folder);
+  const prefix = product + '_' + version + '_';
+  const matching = entries.filter(entry =>
+    entry.name.startsWith(prefix) && entry.name.toLowerCase().endsWith(ext));
+  if (matching.length !== 1 || !matching[0].isFile()) {
+    fail('Expected exactly one ' + prefix + '*' + ext +
+      ' installer in ' + folder + '; found ' + matching.length +
+      '. Entries: ' + (entries.map(e=>e.name).join(', ') || '(empty)'));
   }
-  const file = join(folder, entries[0].name);
-  return verifyFile(file, ext);
+  return join(folder, matching[0].name);
+}
+function exactlyOneInstaller(folder, ext, version) {
+  return verifyFile(selectInstaller(folder,ext,version), ext);
+}
+function stageInstaller(platform, from, name) {
+  const stage = join(root,'release-assets',platform);
+  rmSync(stage,{recursive:true,force:true});
+  mkdirSync(stage,{recursive:true});
+  copyFileSync(from,join(stage,name));
+  return stage;
 }
 function assertVersion() {
   const pkg = JSON.parse(readFileSync(join(root,'package.json'),'utf8'));
@@ -81,14 +98,14 @@ function publish() {
     fail('Missing immutable source commit GITHUB_SHA');
   }
   const distribution = join(root,'distribution');
-  const windows = exactlyOneInstaller(join(distribution,'windows'),'.exe');
+  const windows = exactlyOneInstaller(join(distribution,'windows'),'.exe',version);
   const assets = [{...windows,path:'windows/'+windows.name}];
   const includeMac = process.env.INCLUDE_MACOS === 'true';
   if (process.env.INCLUDE_MACOS !== 'true' && process.env.INCLUDE_MACOS !== 'false') {
     fail('INCLUDE_MACOS must be explicitly true or false');
   }
   if (includeMac) {
-    const macos = exactlyOneInstaller(join(distribution,'macos'),'.dmg');
+    const macos = exactlyOneInstaller(join(distribution,'macos'),'.dmg',version);
     assets.push({...macos,path:'macos/'+macos.name});
   } else if (existsSync(join(distribution,'macos'))) {
     fail('Unexpected macOS artifact when macOS was not requested');
@@ -99,13 +116,17 @@ function publish() {
     assets.map(a=>a.sha256+'  '+a.name).join('\n')+'\n');
   console.log('Verified public release assets:',assets.map(a=>a.name).join(', '));
 }
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
 try {
   if (platform === 'windows' || platform === 'macos') {
     checkFrontend();
-    assertVersion();
+    const version = assertVersion();
     const {folder,ext} = limits[platform];
-    const file = exactlyOneInstaller(join(root,folder),ext);
-    console.log('Verified native binary installer:',file.name,file.bytes,'bytes');
+    const sourceDir = join(root,folder);
+    const selected = selectInstaller(sourceDir,ext,version);
+    const file = verifyFile(selected,ext);
+    const stage = stageInstaller(platform,selected,file.name);
+    console.log('Verified and staged native binary installer:',file.name,file.bytes,'bytes ->',stage);
   } else if (platform === 'publish') {
     publish();
   } else {
@@ -114,4 +135,5 @@ try {
 } catch(error) {
   console.error('RELEASE BLOCKED:',error.message);
   process.exitCode = 1;
+}
 }
