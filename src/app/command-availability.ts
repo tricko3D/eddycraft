@@ -50,6 +50,20 @@ export function commandContextFromState(state:CommandStateSnapshot):CommandConte
     dragging:Boolean(state.placementGesture||state.wireHandleDragging),
   };
 }
+/** Read-only Build Guide leaves application navigation and inspection usable,
+ * but never dispatches circuit edits or history operations to the editor. */
+const BUILD_GUIDE_COMMANDS = new Set([
+  'new','open','save','save-as','settings','manage-models','application-log',
+  'view-3d-model',
+  'view-isometric','view-top','view-bottom','view-front','view-left','view-right',
+  'toggle-grid','toggle-browser','toggle-inspector',
+  'navigation-auto','navigation-mouse','navigation-trackpad',
+  'help','about',
+]);
+export function commandAllowedInBuildGuide(id:string|undefined,guideOpen:boolean):boolean {
+  return !guideOpen || (id!==undefined && BUILD_GUIDE_COMMANDS.has(id));
+}
+
 export function commandAvailable(id:string|undefined,c:CommandContext):boolean {
   if (!id) return true;
   const migrated:Partial<Record<string,EditorCommand>>={

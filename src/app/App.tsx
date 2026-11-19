@@ -52,7 +52,7 @@ import { ModelPreviewModal } from './ModelPreviewModal';
 import { ApplicationLogDialog } from './ApplicationLogDialog';
 import { ComponentContextMenu, MultiComponentContextMenu, type ComponentMenuAction, type ComponentMenuTarget } from './ComponentActions';
 import { ConfirmUnplaceDialog } from './ConfirmUnplaceDialog';
-import { commandAvailable } from './command-availability';
+import { commandAvailable,commandAllowedInBuildGuide } from './command-availability';
 import {useCommandContext} from './use-command-context';
 import { reportAppEvent } from './app-logging';
 import {beginLoading} from './loading-tasks';
@@ -430,14 +430,14 @@ function withoutEmptySeparators(items:MenuItem[]):MenuItem[] {
 }
 
 function Header({ onCommand, showGrid, browserOpen, inspectorOpen, navigationPreference, navigationInput, startup,
-  recents,onOpenRecent,onSeeMore }: {
+  recents,onOpenRecent,onSeeMore,guideReadOnly }: {
   onCommand: (id: CommandId) => void;
   showGrid: boolean;
   browserOpen: boolean;
   inspectorOpen: boolean;
   navigationPreference: NavigationPreference;
   navigationInput: NavigationInput;
-  startup:boolean;recents:readonly RecentProject[];
+  startup:boolean;recents:readonly RecentProject[];guideReadOnly:boolean;
   onOpenRecent:(path:string)=>void;onSeeMore:()=>void;
 }) {
   const name = useEditor(state => state.document.name);
@@ -498,7 +498,7 @@ function Header({ onCommand, showGrid, browserOpen, inspectorOpen, navigationPre
                 <div className="cad-menu-separator" key={'separator-' + index} role="separator" />
               ) : (
                 <button className="cad-menu-item" role="menuitem" key={item.id + '-' + index}
-                  disabled={item.disabled}
+                  disabled={item.disabled || !commandAllowedInBuildGuide(item.id,guideReadOnly)}
                   onClick={() => {
                     if (item.id) onCommand(item.id);
                     setOpened(null);
@@ -519,7 +519,7 @@ function Header({ onCommand, showGrid, browserOpen, inspectorOpen, navigationPre
     </header>
   );
 }
-function CommandStrip({ onCommand }: { onCommand: (id: CommandId) => void }) {
+function CommandStrip({ onCommand, guideReadOnly }: { onCommand: (id: CommandId) => void; guideReadOnly:boolean }) {
   const tool = useEditor(state => state.tool);
   const pendingMoveTarget=useEditor(state=>state.pendingMoveTarget);
   const wireCutMode=useEditor(state=>state.wireCutMode);
@@ -530,7 +530,12 @@ function CommandStrip({ onCommand }: { onCommand: (id: CommandId) => void }) {
   const inWiringMode=useEditor(state=>state.editSession?.kind==='wire');
   const availability=useCommandContext();
   const multipleWiresSelected=(availability.selectedWireIds?.length??0)>1;
-  const visibleGroups=toolsGroups.map(group=>({
+  // In the read-only guide, offer genuinely usable view commands in the
+  // ribbon while rendering editor tools visibly disabled.
+  const guideViewGroups:typeof toolsGroups = guideReadOnly ? [{title:'View',actions:allActions.filter(action=>
+    ['view-isometric','view-top','view-bottom','toggle-grid','toggle-browser',
+      'toggle-inspector'].includes(action.id))}] : [];
+  const visibleGroups=[...toolsGroups,...guideViewGroups].map(group=>({
     ...group,actions:group.actions.filter(action=>
       !action.disabled &&
       (!['cut-wire','pencil-wire','strip-wire','bridge-wire','delete-wire-tool'].includes(action.id)||inWiringMode) &&
@@ -554,7 +559,7 @@ function CommandStrip({ onCommand }: { onCommand: (id: CommandId) => void }) {
           return <button key={id} className={active ? 'command-tool active' : 'command-tool'}
             aria-pressed={active}
             title={id==='delete-wire'&&multipleWiresSelected?'Delete selected wires':help||label}
-            disabled={unavailable}
+            disabled={unavailable || !commandAllowedInBuildGuide(id,guideReadOnly)}
             onClick={() => onCommand(id)}><Icon size={16}
               strokeWidth={id==='strip-wire'?1.65:1.75} />
             <span>{id==='delete-wire'&&multipleWiresSelected?'Delete Wires':label}</span></button>;
@@ -2833,6 +2838,8 @@ export function App() {
   },[sourceReview,setNotice]);
 
   const runCommand = useCallback((command: CommandId) => {
+    // macOS native menus and indirect dispatch obey the same rule as the UI.
+    if (!commandAllowedInBuildGuide(command,guideOpen)) return;
     const state = useEditor.getState();
     const editingCommand=['wire','cut-wire','pencil-wire','strip-wire','bridge-wire','delete-wire-tool',
       'move-component',
@@ -2944,7 +2951,7 @@ export function App() {
     }
     state.setShortcutOpen(false);
   }, [runNative, requestDocumentAction, toggleLayer,requestUnplace,requestBulkUnplace,
-    openPlaceAll,refreshKiCad,routePreview,routeApplied]);
+    openPlaceAll,refreshKiCad,routePreview,routeApplied,guideOpen]);
 
   // macOS global application menu forwards commands to the same editor actions
   // used by the Windows in-window menus.
@@ -3249,14 +3256,12 @@ export function App() {
       {recentProjectsOpen&&<RecentProjectsDialog projects={recentProjects}
         onClose={()=>setRecentProjectsOpen(false)}
         onOpen={path=>{void openRecentProject(path);}}/>}
-      <div inert={Boolean(buildPreview)} style={{display:'contents'}}>
       <Header onCommand={runCommand} showGrid={showGrid} browserOpen={browserOpen}
         inspectorOpen={inspectorOpen} navigationPreference={navigationPreference}
         navigationInput={navigationInput} startup={startupOpen}
         recents={recentProjects} onOpenRecent={path=>{void openRecentProject(path);}}
-        onSeeMore={()=>setRecentProjectsOpen(true)}/>
-      <CommandStrip onCommand={runCommand} />
-      </div>
+        onSeeMore={()=>setRecentProjectsOpen(true)} guideReadOnly={guideOpen}/>
+      <CommandStrip onCommand={runCommand} guideReadOnly={guideOpen} />
       <div className="work-area">
         {browserOpen && (
           <>
@@ -3749,7 +3754,7 @@ export function App() {
             </div>
           </div>}
         </section>
-        {(guideOpen || inspectorOpen) && (
+        {inspectorOpen && (
           <>
             <ResizeGrip direction="right" onResize={setInspectorWidth} />
             <div className="inspector-column" style={inspectorStyle}>
@@ -3869,7 +3874,7 @@ export function App() {
             </div>
           </>
         )}
-        {!guideOpen && !inspectorOpen && <button className="panel-edge-tab panel-edge-right"
+        {!inspectorOpen && <button className="panel-edge-tab panel-edge-right"
           title="Expand properties inspector" aria-label="Expand properties inspector"
           onClick={() => setInspectorOpen(true)}><PanelRightOpen size={18} /></button>}
         {guideOpen && (guideReviewOpen || guideStage==='assembly') && !guideOrientationSeen &&

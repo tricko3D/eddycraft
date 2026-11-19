@@ -1,11 +1,32 @@
 import {describe,expect,it} from 'vitest';
-import {commandAvailable,commandContextFromState,type CommandContext} from './command-availability';
+import {commandAvailable,commandContextFromState,commandAllowedInBuildGuide,type CommandContext} from './command-availability';
 import {createDocument} from '../domain/document';
 
 const base:CommandContext={
   history:0,future:0,selectedWireId:null,activeWireId:null,
   selectedComponentId:null,placedComponent:false,hasMissingFootprints:false,
 };
+describe('Build Guide menu and ribbon commands',()=>{
+  it('preserves every normal command in the CAD editor',()=>{
+    for(const id of ['wire','move-component','select','undo','delete-wire',
+      'view-isometric','toggle-grid','save','open','help'])
+      expect(commandAllowedInBuildGuide(id,false),id).toBe(true);
+  });
+  it('allows document access, help, navigation and view settings in Build Guide',()=>{
+    for(const id of ['new','open','save','save-as','settings','help','about',
+      'view-isometric','view-top','view-bottom','view-front','view-left','view-right',
+      'toggle-grid','toggle-browser','toggle-inspector'])
+      expect(commandAllowedInBuildGuide(id,true),id).toBe(true);
+  });
+  it('makes edit commands unavailable while Build Guide owns the viewport',()=>{
+    for(const id of ['select','wire','move-component','cut-wire','delete-wire',
+      'bridge-wire','select-all-wires','undo','redo','refresh-kicad',
+      'unplace-component','place-all','resolve-footprints','finish-wire'])
+      expect(commandAllowedInBuildGuide(id,true),id).toBe(false);
+    expect(commandAllowedInBuildGuide(undefined,true)).toBe(false);
+  });
+});
+
 describe('contextual CAD commands',()=>{
   it('makes Move atomic across mixed locked and unplaced selections',()=>{
     const doc=createDocument();
