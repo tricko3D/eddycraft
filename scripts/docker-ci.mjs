@@ -53,7 +53,7 @@ function requestDevRun(){
 export function main(action=process.argv[2]??'run'){
   const plan=runnerCommand(process.platform,action);
   if(action==='run')requestDevRun();
-  console.log('Protobo Docker runner: '+plan.command+' '+plan.args.at(-1));
+  console.log('EddyCraft Docker runner: '+plan.command+' '+plan.args.at(-1));
   console.log('Actions: https://github.com/tricko3D/protocad/actions');
   const child=spawn(plan.command,plan.args,{cwd:root,stdio:'inherit',windowsHide:true});
   child.on('error',error=>{

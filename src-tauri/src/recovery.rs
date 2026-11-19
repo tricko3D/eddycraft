@@ -1,5 +1,5 @@
 //! Private, versioned recovery snapshots. Never writes to manually saved files.
-//! An assembly's Protobo ID is independent of KiCad source identity.
+//! An assembly's EddyCraft ID is independent of KiCad source identity.
 use std::{fs, path::{Path, PathBuf}, time::{Duration, SystemTime, UNIX_EPOCH}};
 use tauri::Manager;
 

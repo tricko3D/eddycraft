@@ -7,7 +7,7 @@ $dialog = New-Object System.Windows.Forms.PrintDialog
 $owner = New-Object System.Windows.Forms.Form
 try {
     # The native print dialog belongs to a hidden-console subprocess. Give
-    # it a real, foreground owner so it cannot disappear behind Protobo.
+    # it a real, foreground owner so it cannot disappear behind EddyCraft.
     $owner.ShowInTaskbar = $false
     $owner.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::FixedToolWindow
     $owner.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterScreen

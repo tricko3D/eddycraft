@@ -55,7 +55,7 @@ jobs:
           fi
         timeout-minutes: 20
 
-      - name: Full Protobo verification
+      - name: Full EddyCraft verification
         run: npm run verify:local
         timeout-minutes: 90
 

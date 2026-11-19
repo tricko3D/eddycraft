@@ -262,7 +262,7 @@ fn import_kicad_project_blocking(path: String, app: Option<&AppHandle>) -> Resul
     imported.schematic_path = schematic.to_string_lossy().to_string();
     // Import schematic even when a custom footprint library is unavailable.
     // Resolve complete alias registry from KiCad's global/project fp-lib-table
-    // and any saved Protobo repairs, with full diagnostics.
+    // and any saved EddyCraft repairs, with full diagnostics.
     if let Some(app) = app {
         let ids: Vec<_> = imported.components.iter()
             .map(|c| (c.footprint.clone(), vec![c.reference.clone()])).collect();
@@ -280,7 +280,7 @@ fn import_kicad_project_blocking(path: String, app: Option<&AppHandle>) -> Resul
     let svg_folder = folder.join("sheets");
     fs::create_dir_all(&svg_folder).map_err(|error| error.to_string())?;
     // Keep KiCad's sheet frame/title block visible as vector artwork, but
-    // omit the opaque SVG page fill so Protobo's canvas remains continuous.
+    // omit the opaque SVG page fill so EddyCraft's canvas remains continuous.
     cli_export(&cli, &["svg", "--no-background-color"], &svg_folder, &schematic)?;
     let mut sheets = Vec::new();
     let source_files = mapping::source_files(&schematic);

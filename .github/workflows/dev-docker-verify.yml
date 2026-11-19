@@ -1,4 +1,4 @@
-name: Protobo dev Docker verification
+name: EddyCraft dev Docker verification
 
 # Only trusted pushes to dev; no arbitrary fork PR code.
 on:

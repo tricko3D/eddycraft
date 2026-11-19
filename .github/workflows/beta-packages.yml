@@ -1,4 +1,4 @@
-name: Protobo 0.3 beta packages
+name: EddyCraft 0.3 beta packages
 
 # Artifacts are unsigned preview candidates, never auto-published releases.
 on:
@@ -38,7 +38,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: protobo-0.3-beta-windows-verification
+          name: eddycraft-0.3-beta-windows-verification
           path: |
             .verification/report.md
             .verification/last-run.log
@@ -48,7 +48,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: protobo-0.3-beta-windows-nsis
+          name: eddycraft-0.3-beta-windows-nsis
           path: src-tauri/target/release/bundle/nsis/*
           if-no-files-found: error
           retention-days: 14
@@ -76,7 +76,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: protobo-0.3-beta-macos-verification
+          name: eddycraft-0.3-beta-macos-verification
           path: |
             .verification/report.md
             .verification/last-run.log
@@ -86,7 +86,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: protobo-0.3-beta-macos-dmg
+          name: eddycraft-0.3-beta-macos-dmg
           path: src-tauri/target/release/bundle/dmg/*.dmg
           if-no-files-found: error
           retention-days: 14
