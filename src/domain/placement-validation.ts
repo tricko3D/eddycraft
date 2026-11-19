@@ -1,8 +1,9 @@
 import {
-  type BoardDefinition, type BoardHole, type ComponentPlacement,
-  type PhysicalFootprint, type ProjectDocument,
+  assemblyBoards, holePosition, type BoardDefinition, type BoardHole, type BoardInstance,
+  type ComponentPlacement, type PhysicalFootprint, type ProjectDocument, type WirePath,
 } from './document';
 import { componentFrame, padWorldPositionForPad } from './physical-placement';
+import {worldToBoardXZ} from './geometry/board-frames';
 import { hasDrilledPadOnBoard } from './geometry/pad-contacts';
 import { componentLeadAttachments, MAX_LEAD_BEND_MM,
   STRAIGHT_LEAD_TOLERANCE_MM } from './component-leads';
@@ -91,11 +92,6 @@ export function placementFootprint(
   return c ? project.kicad?.footprints?.[c.footprint] : undefined;
 }
 
-function pointInBoard(board: BoardDefinition, x: number, z: number, margin = 0): boolean {
-  return Math.abs(x) <= (board.columns + 1) * board.pitchMm / 2 - margin
-      && Math.abs(z) <= (board.rows + 1) * board.pitchMm / 2 - margin;
-}
-
 export interface Extent {
   left: number; top: number; right: number; bottom: number;
 }
@@ -130,6 +126,42 @@ function overlap(a: Extent, b: Extent, clearance = 0): boolean {
 }
 function key(hole: BoardHole): string { return `${hole.column},${hole.row}`; }
 
+/** Pad-plane solder bridges and deliberately shared drilled contacts do not
+ * intersect the component body. Only conductor geometry extending away from
+ * the substrate on the component's own face can plausibly collide. */
+function wireMayIntersectBody(
+  wire:WirePath,owner:BoardInstance,placement:ComponentPlacement,
+  bounds:Extent,padHoles:ReadonlySet<string>,
+):boolean {
+  if(wire.solderBridgeStart)return false;
+  const board=owner.definition,surface=placement.side==='top'?0:-board.thicknessMm;
+  const threshold=wire.diameterMm/2+0.12;
+  const onBodySide=(y:number)=>placement.side==='top'
+    ?y>surface+threshold:y<surface-threshold;
+  const intentionalContacts=[wire.start,
+    ...(wire.end.kind==='connected'?[wire.end.anchor]:[])].filter(anchor=>
+      anchor.boardId===owner.id&&padHoles.has(key(anchor.hole)));
+  for(let i=1;i<wire.points.length;i++){
+    const from=wire.points[i-1],to=wire.points[i];
+    if(!onBodySide(from[1])&&!onBodySide(to[1]))continue;
+    const [ax,az]=worldToBoardXZ(owner,from[0],from[2]);
+    const [bx,bz]=worldToBoardXZ(owner,to[0],to[2]);
+    // Explicit vertical pin-hole entries are designed contacts; do not
+    // exempt horizontal conductors routed through the body envelope.
+    if(Math.hypot(ax-bx,az-bz)<0.1&&intentionalContacts.some(anchor=>{
+      const [hx,,hz]=holePosition(board,anchor.hole);
+      return Math.hypot(ax-hx,az-hz)<0.12;
+    }))continue;
+    const radius=wire.diameterMm/2;
+    if(Math.max(ax,bx)+radius<bounds.left||
+      Math.min(ax,bx)-radius>bounds.right||
+      Math.max(az,bz)+radius<bounds.top||
+      Math.min(az,bz)-radius>bounds.bottom)continue;
+    return true;
+  }
+  return false;
+}
+
 /** Component leads can be bent slightly toward a nearby hole; the same
  * assignment drives both the rendered solder and physical collision warnings.
  * Non-plated mounting holes and staged off-board parts are excluded. */
@@ -144,7 +176,9 @@ export function drilledHoles(
 export function validatePlacement(
   project: ProjectDocument, candidate: ComponentPlacement,
 ): PlacementValidation {
-  const { board } = project;
+  const boards=assemblyBoards(project);
+  const owner=boards.find(item=>item.id===(candidate.boardId??boards[0]?.id));
+  const board=owner?.definition??project.board;
   const errors: string[] = [], warnings: string[] = [];
   const component = project.kicad?.components.find(c => c.id === candidate.componentId);
   if (!component) {
@@ -211,7 +245,8 @@ export function validatePlacement(
 
     const candidateHoles = new Set(drilledHoles(board,candidate,footprint).map(key));
     for (const other of project.placements??[]) {
-      if (other.componentId===candidate.componentId) continue;
+      if (other.componentId===candidate.componentId||
+        (other.boardId??boards[0]?.id)!==(candidate.boardId??boards[0]?.id))continue;
       const otherFootprint = placementFootprint(project,other.componentId);
       const otherBounds = placementExtent(board,other,otherFootprint);
       const otherRef = project.kicad?.components.find(c=>c.id===other.componentId)?.reference ?? 'component';
@@ -225,17 +260,11 @@ export function validatePlacement(
       } else if (other.side!==candidate.side && overlap(bounds,otherBounds))
         warnings.push(`Cannot verify underside clearance against ${otherRef}`);
     }
-    const footprintWires = project.wires.some(wire => {
-      if (candidateHoles.has(key(wire.start.hole))) return true;
-      if ([wire.start,...(wire.end.kind==='connected'?[wire.end.anchor]:[])].some(j=>candidateHoles.has(key(j.hole)))) return true;
-      return wire.points.some(p =>
-        Math.abs(p[1]-(candidate.side==='top'?0:-board.thicknessMm)) < 2
-        && pointInBoard(board,p[0],p[2])
-        && p[0]>=bounds.left && p[0]<=bounds.right
-        && p[2]>=bounds.top && p[2]<=bounds.bottom);
-    });
-    if (footprintWires)
-      warnings.push('Existing wire or solder joint may intersect the component');
+    // Compare actual elevated segments in board-local coordinates, not
+    // shared pad identities or flat solder-bridge geometry.
+    if(owner&&project.wires.some(wire=>
+      wireMayIntersectBody(wire,owner,candidate,bounds,candidateHoles)))
+      warnings.push('Existing raised wire may intersect the component body');
   }
   return { errors:[...new Set(errors)], warnings:[...new Set(warnings)], canPlace:errors.length===0 };
 }

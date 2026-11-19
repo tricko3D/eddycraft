@@ -1,10 +1,11 @@
 import { componentFrame } from './physical-placement';
+import {boardToWorldXZ} from './geometry/board-frames';
 import { describe, expect, it } from 'vitest';
 import {
   boardFaceFromCameraY, nearestBoardHole, snapComponent, placementExtent, drilledHoles, validatePlacement,
 } from './placement-validation';
 import {
-  createDocument, holePosition, isProjectDocument, type ComponentPlacement,
+  assemblyBoards, createDocument, holePosition, isProjectDocument, type ComponentPlacement,
   type PhysicalFootprint, type ProjectDocument,
 } from './document';
 
@@ -161,16 +162,57 @@ describe('footprint-based placement and snapping',()=>{
     expect(holes[0]).not.toEqual(holes[1]);
     expect(validatePlacement(p,at()).warnings).toEqual([]);
   });
-  it('detects a wire occupying a candidate pad hole',()=>{
-    const p=setup();
-    const candidate=at();
-    p.wires.push({
-      id:'wire',diameterMm:.54,
-      points:[[0,1,0],[1,1,0]],
+  it('does not mistake an anchored drilled-pad contact for body interference',()=>{
+    const p=setup(),candidate=at();
+    p.wires.push({id:'wire',diameterMm:.54,points:[[0,1,0],[1,1,0]],
       start:{boardId:'board-primary',face:'top',hole:candidate.anchorHole},
-      end:{kind:'open'},
-    });
-    expect(validatePlacement(p,candidate).warnings.join(' ')).toMatch(/Existing wire/);
+      end:{kind:'open'}});
+    expect(validatePlacement(p,candidate).warnings.join(' ')).not.toMatch(/Existing.*wire/);
+  });
+  it('ignores flush solder bridges on component pins on either board face',()=>{
+    const p=setup(),candidate=at();
+    const [first,second]=drilledHoles(p.board,candidate,DIP);
+    const [ax,,az]=holePosition(p.board,first),[bx,,bz]=holePosition(p.board,second);
+    const y=-p.board.thicknessMm-.06;
+    const a={boardId:'board-primary',face:'bottom' as const,hole:first};
+    const b={boardId:'board-primary',face:'bottom' as const,hole:second};
+    p.wires=[{id:'bridge',diameterMm:.54,start:a,solderBridgeStart:a,
+      end:{kind:'connected',anchor:b},points:[[ax,y,az],[bx,y,bz]]}];
+    expect(validatePlacement(p,candidate).warnings.join(' ')).not.toMatch(/Existing.*wire|solder joint/);
+    expect(validatePlacement(p,{...candidate,side:'bottom'}).warnings.join(' '))
+      .not.toMatch(/Existing.*wire|solder joint/);
+  });
+  it('still catches elevated conductor crossings, but not opposite-face wires',()=>{
+    const p=setup(),candidate=at(),bounds=placementExtent(p.board,candidate,DIP);
+    const z=(bounds.top+bounds.bottom)/2;
+    p.wires=[{id:'raised',diameterMm:.54,
+      start:{boardId:'board-primary',face:'top',hole:{column:2,row:3}},
+      end:{kind:'open'},points:[[bounds.left-1,2,z],[bounds.right+1,2,z]]}];
+    expect(validatePlacement(p,candidate).warnings).toContain(
+      'Existing raised wire may intersect the component body');
+    p.wires[0].points=[[bounds.left-1,-p.board.thicknessMm-3,z],
+      [bounds.right+1,-p.board.thicknessMm-3,z]];
+    expect(validatePlacement(p,candidate).warnings.join(' ')).not.toMatch(/Existing.*wire/);
+    expect(validatePlacement(p,{...candidate,side:'bottom'}).warnings).toContain(
+      'Existing raised wire may intersect the component body');
+  });
+  it('checks rotated multi-board assemblies in local rather than global coordinates',()=>{
+    const p=setup(),first=assemblyBoards(p)[0];
+    const second={...first,id:'secondary',positionMm:[150,60] as [number,number],
+      rotationQuarterTurns:1 as const};
+    p.boardInstances=[first,second];
+    const candidate={...at(),boardId:'secondary'};
+    const bounds=placementExtent(second.definition,candidate,DIP);
+    const z=(bounds.top+bounds.bottom)/2;
+    const [ax,az]=boardToWorldXZ(second,bounds.left-1,z);
+    const [bx,bz]=boardToWorldXZ(second,bounds.right+1,z);
+    p.wires=[{id:'secondary-wire',diameterMm:.54,
+      start:{boardId:'secondary',face:'top',hole:{column:2,row:3}},
+      end:{kind:'open'},points:[[ax,2,az],[bx,2,bz]]}];
+    expect(validatePlacement(p,candidate).warnings).toContain(
+      'Existing raised wire may intersect the component body');
+    p.wires[0].points=[[ax-150,2,az-60],[bx-150,2,bz-60]];
+    expect(validatePlacement(p,candidate).warnings.join(' ')).not.toMatch(/Existing.*wire/);
   });
   it('blocks an out-of-board anchor but does not block questionable physical constraints',()=>{
     const p=setup();

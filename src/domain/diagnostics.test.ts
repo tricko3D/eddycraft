@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {createDocument} from './document';
+import {createDocument,holePosition} from './document';
 import {collectDiagnostics} from './diagnostics';
 
 describe('assembly diagnostics',()=>{
@@ -50,6 +50,31 @@ describe('assembly diagnostics',()=>{
     expect(collectDiagnostics({...doc,placements:[a]}).some(issue=>
       issue.source==='Component collision')).toBe(false);
   });
+  it('does not turn valid component-pin solder bridges into Problems errors',()=>{
+    const doc=createDocument();
+    const fp={id:'Test:Header2',anchorPad:'1',
+      boundsMm:[-.8,-.8,3.34,.8] as [number,number,number,number],
+      models:[],graphics:[],pads:[{number:'1',kind:'thru_hole',shape:'circle',
+        atMm:[0,0] as [number,number],rotationDeg:0,
+        sizeMm:[1.3,1.3] as [number,number],drillMm:[.8,.8] as [number,number],layers:['*.Cu']},
+        {number:'2',kind:'thru_hole',shape:'circle',
+        atMm:[2.54,0] as [number,number],rotationDeg:0,
+        sizeMm:[1.3,1.3] as [number,number],drillMm:[.8,.8] as [number,number],layers:['*.Cu']}]};
+    doc.kicad={sourcePath:'x',schematicPath:'x',cliVersion:'10',sheets:[],netCount:0,
+      footprints:{'Test:Header2':fp},
+      components:[{id:'U1',reference:'U1',value:'Header',footprint:fp.id,
+        libraryId:fp.id,sheetPath:'/',pins:{}}]};
+    const hole={column:6,row:6},next={column:7,row:6};
+    doc.placements=[{componentId:'U1',anchorHole:hole,side:'top',rotationQuarterTurns:0}];
+    const [x,,z]=holePosition(doc.board,hole),y=-doc.board.thicknessMm-.06;
+    const anchor={boardId:'board-primary',face:'bottom' as const,hole};
+    doc.wires=[{id:'bridge',diameterMm:.54,start:anchor,solderBridgeStart:anchor,
+      end:{kind:'connected',anchor:{...anchor,hole:next}},
+      points:[[x,y,z],[x+doc.board.pitchMm,y,z]]}];
+    expect(collectDiagnostics(doc).filter(issue=>
+      issue.source==='Component collision'&&issue.message.includes('wire'))).toEqual([]);
+  });
+
   it('does not retain stale overflow warnings after removing the staged placement',()=>{
     const doc=createDocument();
     doc.kicad={sourcePath:'a',schematicPath:'a',cliVersion:'10',sheets:[],netCount:0,
