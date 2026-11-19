@@ -143,9 +143,9 @@ function SideAwareOrbitControls({side,topDown,projection,navigationInput,enabled
     onChange={()=>{if(orbitRef.current)target.current.copy(orbitRef.current.target);}}
     mouseButtons={cameraMouseButtons(navigationInput)}
     zoomSpeed={-1}
-    minDistance={2.5}
+    minDistance={0.18}
     maxDistance={260}
-    maxZoom={80}
+    maxZoom={240}
     {...CAMERA_ORBIT}
   />;
 }
@@ -750,7 +750,7 @@ export function Workspace3D({ darkMode, visibility, displayStyle, projection,vie
             return visible;
           },
         })}
-        camera={{ position: [...INITIAL_CAD_CAMERA], fov: 45, near: 0.1, far: 1000 }}
+        camera={{ position: [...INITIAL_CAD_CAMERA], fov: 45, near: 0.01, far: 1000 }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
         dpr={[1, 2]}
         onPointerMissed={() => {dismissOverlap();if(!build)useEditor.getState().clearSelection();}}

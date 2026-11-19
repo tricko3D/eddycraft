@@ -34,6 +34,21 @@ fn run_dialog(mut command: Command, data: &[u8]) -> Result<(), String> {
         .spawn()
         .map_err(|error| error.to_string())?;
     let write = child.stdin.take().expect("piped stdin").write_all(data);
+    if let Err(error) = write {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(error.to_string());
+    }
+    // A detached OS dialog must not leave the Print button disabled forever.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(300);
+    while child.try_wait().map_err(|error| error.to_string())?.is_none() {
+        if std::time::Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err("The print dialog stopped responding. Try saving the PDF instead.".into());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
     let output = child.wait_with_output().map_err(|error| error.to_string())?;
     if !output.status.success() {
         let message = String::from_utf8_lossy(&output.stderr);
@@ -43,7 +58,7 @@ fn run_dialog(mut command: Command, data: &[u8]) -> Result<(), String> {
             message.trim().into()
         });
     }
-    write.map_err(|error| error.to_string())
+    Ok(())
 }
 
 #[cfg(target_os = "macos")]

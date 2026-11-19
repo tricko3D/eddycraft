@@ -152,8 +152,13 @@ export function WireSegment({
       onPointerOver={onHover?event=>{event.stopPropagation();onHover(true,event.nativeEvent.shiftKey,
         [event.point.x,event.point.y,event.point.z]);}:undefined}
       onPointerOut={onHover?event=>{event.stopPropagation();onHover(false,false);}:undefined}>
-      <mesh><boxGeometry args={[transform.length,.04,radius*2]}/>
-        <WireSurfaceMaterial displayStyle={displayStyle} color={color} metal={metal||solderBridge}/></mesh>
+      <mesh raycast={()=>null}><boxGeometry args={[transform.length,.04,radius*2]}/>
+        {construction&&!mismatch ? <shaderMaterial
+          vertexShader={HATCH_VERTEX} fragmentShader={HATCH_FRAGMENT}
+          uniforms={{uLengthMm:{value:transform.length}}} depthTest depthWrite
+          side={THREE.DoubleSide}/>
+          : <WireSurfaceMaterial displayStyle={displayStyle} color={color} metal={metal||solderBridge}/>}
+      </mesh>
       <mesh><boxGeometry args={[transform.length,hitRadius*2,hitRadius*2]}/>
         <meshBasicMaterial transparent opacity={0} depthWrite={false} colorWrite={false}/></mesh>
     </group>
@@ -262,8 +267,11 @@ function WireVertex({wire,index,selected,color}:{
   const editorSelectVertex=useEditor(state=>state.selectWireVertex);
   const activeWireId=useEditor(state=>state.activeWireId);
   const joinOpenWireEnds=useEditor(state=>state.joinOpenWireEnds);
+  const connectActiveWire=useEditor(state=>state.connectActiveWire);
   const openTip=index===wire.points.length-1&&wire.end.kind==='open';
-  const joinTarget=Boolean(openTip&&activeWireId&&activeWireId!==wire.id);
+  const connectedAnchor=index===0 ? wire.start :
+    index===wire.points.length-1&&wire.end.kind==='connected' ? wire.end.anchor : null;
+  const joinTarget=Boolean((openTip||connectedAnchor)&&activeWireId&&activeWireId!==wire.id);
   const radius=openTip?wire.diameterMm*.83:wire.diameterMm*.58;
   return <group position={position}
     userData={{cadPick:{kind:'wire',id:wire.id,vertexIndex:index}}}>
@@ -278,9 +286,13 @@ function WireVertex({wire,index,selected,color}:{
       onClick={event=>{
         event.stopPropagation();
         if(event.nativeEvent.shiftKey)editorSelect(wire.id,undefined,false,true);
-        else if(openTip&&activeWireId&&activeWireId!==wire.id&&
-          !event.nativeEvent.ctrlKey&&!event.nativeEvent.metaKey)
+        else if(activeWireId&&activeWireId!==wire.id&&
+          !event.nativeEvent.ctrlKey&&!event.nativeEvent.metaKey&&openTip)
           joinOpenWireEnds(activeWireId,wire.id);
+        else if(activeWireId&&activeWireId!==wire.id&&
+          !event.nativeEvent.ctrlKey&&!event.nativeEvent.metaKey&&connectedAnchor)
+          connectActiveWire({...connectedAnchor.hole,boardId:connectedAnchor.boardId,
+            side:connectedAnchor.face});
         else editorSelectVertex(wire.id,index,
           event.nativeEvent.ctrlKey||event.nativeEvent.metaKey);
       }}>
@@ -294,7 +306,7 @@ function WireVertex({wire,index,selected,color}:{
       style={{pointerEvents:'none'}}>
       <div style={{whiteSpace:'nowrap',padding:'3px 6px',
         borderRadius:4,background:'#152b3e',color:'#fff',
-        fontSize:11,fontWeight:600}}>Join wires</div>
+        fontSize:11,fontWeight:600}}>{openTip?'Join wires':'Connect at soldered hole'}</div>
     </Html>}
     {(hovered||selected)&&<mesh raycast={()=>null}>
       <boxGeometry args={[Math.max(1.1,radius*1.5),
@@ -534,13 +546,15 @@ export function BuildGuideBridge({preview,displayStyle,showSolder,showWires,
   </group>;
 }
 
-const StaticBuildGuideSolder = memo(function StaticBuildGuideSolder({sites,displayStyle,unconfirmedIds}:{
-  sites:ReturnType<typeof solderedBoardSites>; displayStyle:AssemblyDisplayStyle; unconfirmedIds?:ReadonlySet<string>;
+const StaticBuildGuideSolder = memo(function StaticBuildGuideSolder({sites,displayStyle,unconfirmedIds,bothFaces=false}:{
+  sites:ReturnType<typeof solderedBoardSites>; displayStyle:AssemblyDisplayStyle;
+  unconfirmedIds?:ReadonlySet<string>; bothFaces?:boolean;
 }) {
   const barrels=useRef<THREE.InstancedMesh>(null);
   const fillets=useRef<THREE.InstancedMesh>(null);
+  const topFillets=useRef<THREE.InstancedMesh>(null);
   useLayoutEffect(()=>{
-    if (!barrels.current || !fillets.current) return;
+    if (!barrels.current || !fillets.current || (bothFaces&&!topFillets.current)) return;
     const transform=new THREE.Matrix4();
     const barrelColor=new THREE.Color('#C9CDD4'), filletColor=new THREE.Color('#CBCFD6');
     const warning=new THREE.Color(GUIDE_WARNING_YELLOW);
@@ -558,13 +572,19 @@ const StaticBuildGuideSolder = memo(function StaticBuildGuideSolder({sites,displ
       transform.setPosition(x,-def.thicknessMm-0.09,z);
       fillets.current!.setMatrixAt(index,transform);
       fillets.current!.setColorAt(index,unconfirmed ? warning : filletColor);
+      if(topFillets.current){
+        transform.setPosition(x,0.09,z);
+        topFillets.current.setMatrixAt(index,transform);
+        topFillets.current.setColorAt(index,unconfirmed ? warning : filletColor);
+      }
     });
-    for (const mesh of [barrels.current,fillets.current]) {
+    for (const mesh of [barrels.current,fillets.current,topFillets.current]) {
+      if(!mesh)continue;
       mesh.instanceMatrix.needsUpdate=true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate=true;
       mesh.computeBoundingSphere();
     }
-  },[sites,unconfirmedIds]);
+  },[sites,unconfirmedIds,bothFaces]);
   return <>
     <instancedMesh ref={barrels} args={[undefined,undefined,sites.length]} raycast={()=>null}>
       <cylinderGeometry args={[1,1,1,24]}/>
@@ -574,6 +594,10 @@ const StaticBuildGuideSolder = memo(function StaticBuildGuideSolder({sites,displ
       <sphereGeometry args={[1,24,12]}/>
       <WireSurfaceMaterial displayStyle={displayStyle} color="#ffffff" metal/>
     </instancedMesh>
+    {bothFaces&&<instancedMesh ref={topFillets} args={[undefined,undefined,sites.length]} raycast={()=>null}>
+      <sphereGeometry args={[1,24,12]}/>
+      <WireSurfaceMaterial displayStyle={displayStyle} color="#ffffff" metal/>
+    </instancedMesh>}
   </>;
 });
 
@@ -587,7 +611,7 @@ export function BuildGuideSolder({sites,displayStyle,amount,unconfirmedIds}:{
   return <SolderedTerminations occupied={sites} displayStyle={displayStyle} amount={amount} unconfirmedIds={unconfirmedIds} bottomOnly/>;
 }
 
-function WireMesh({ wire, originalWire, selected, editing, project, displayStyle, netId, traced,showSolder,previewVertexIndices,mismatch }: {
+function WireMesh({ wire, originalWire, selected, editing, project, displayStyle, netId, traced,previewVertexIndices,mismatch }: {
   wire: WirePath;
   originalWire?: WirePath;
   previewVertexIndices?: readonly number[];
@@ -597,7 +621,6 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
   displayStyle:AssemblyDisplayStyle;
   netId:string|null;
   traced:boolean;
-  showSolder:boolean;
   mismatch:boolean;
 }) {
   const selectWire = useEditor((s) => s.selectWire);
@@ -652,6 +675,7 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
   },[cutMode,stripMode,shiftHover,hoveredCut,hoveredStripBoundary,
     hoveredSegment,wire.points,wire.solderBridgeStart]);
   const diameter = wire.diameterMm;
+  const spans=useMemo(()=>conductorSpans(wire),[wire]);
   const color = netId?projectNetColor(project,netId):'#FE7439';
   return (
     <group>
@@ -662,7 +686,7 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
         constructionPreview={tool==='wire'&&hoveredSegment!==null&&shiftHover&&
           !cutMode&&!pencilMode&&!stripMode&&!bridgeMode&&!deleteMode}
         displayStyle={displayStyle} traced={traced}/>}
-      {conductorSpans(wire).map(span=>({
+      {spans.map(span=>({
         ...span,from:span.start,to:span.end,
         construction:Boolean(originalWire&&JSON.stringify(originalWire.points)!==JSON.stringify(wire.points)),
       })).map(piece=>{const index=piece.segmentIndex;return (
@@ -757,8 +781,6 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
         <meshBasicMaterial color="#ed1b2f" transparent opacity={0.5}
           depthTest={false} depthWrite={false} side={THREE.DoubleSide}/>
       </mesh>}
-      {showSolder&&<SolderedTerminations occupied={solderedBoardSites(project,wire)}
-        displayStyle={displayStyle}/>}
       {tool!=='wire'&&!editing && (
         <mesh position={wire.points[wire.points.length - 1]}
           userData={{cadPick:{kind:'wire',id:wire.id}}}
@@ -1040,6 +1062,17 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
   const wires=project.wires;
   const saveMergeReview=useEditor(state=>state.saveMergeReview);
   const redundant=useMemo(()=>redundantWireVertices(project),[project]);
+  // All physical solder contacts are shared by one instanced renderer, and
+  // duplicated contacts at shared holes have only one visible solder site.
+  const solderSites=useMemo(()=>{
+    if(!showSolder)return [];
+    const unique=new Map<string,ReturnType<typeof solderedBoardSites>[number]>();
+    for(const wire of project.wires)for(const site of solderedBoardSites(project,wire)){
+      const key=`${site.board.id}:${site.hole.column}:${site.hole.row}`;
+      unique.set(key,site);
+    }
+    return [...unique.values()];
+  },[project,showSolder]);
   const activeId = useEditor((state) => state.activeWireId);
   const selectedId = useEditor((state) => state.selectedWireId);
   const groupSelectedIds=useEditor(state=>state.selectedWireIds);
@@ -1150,8 +1183,9 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
           netId={electrical.wireNets[wire.id]??null}
           mismatch={Boolean(project.sourceMismatchWireIds?.includes(wire.id))}
           traced={tracedGroups.has(electrical.groups['wire:'+wire.id])}
-          displayStyle={displayStyle} showSolder={showSolder}/>;
+          displayStyle={displayStyle}/>;
       })}
+      {showSolder&&<StaticBuildGuideSolder sites={solderSites} displayStyle={displayStyle} bothFaces/>}
       <SharedWireTwists wires={wires} displayStyle={displayStyle}/>
       {showSolder&&(project.junctions??[]).filter(j=>j.kind==='solderedTap').map(j=>
         <mesh key={j.id} position={j.kind==='solderedTap'?j.pointMm:[0,0,0]}

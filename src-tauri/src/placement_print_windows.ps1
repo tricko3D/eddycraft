@@ -4,11 +4,22 @@ Add-Type -AssemblyName System.Drawing
 $sheet = [Console]::In.ReadToEnd() | ConvertFrom-Json
 $document = New-Object System.Drawing.Printing.PrintDocument
 $dialog = New-Object System.Windows.Forms.PrintDialog
+$owner = New-Object System.Windows.Forms.Form
 try {
+    # The native print dialog belongs to a hidden-console subprocess. Give
+    # it a real, foreground owner so it cannot disappear behind Protobo.
+    $owner.ShowInTaskbar = $false
+    $owner.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::FixedToolWindow
+    $owner.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterScreen
+    $owner.Size = New-Object System.Drawing.Size(1, 1)
+    $owner.Opacity = 0
+    $owner.TopMost = $true
+    $owner.Show()
+    $owner.Activate()
     $document.DocumentName = $sheet.title
     $dialog.Document = $document
     $dialog.UseEXDialog = $true
-    if ($dialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) { return }
+    if ($dialog.ShowDialog($owner) -ne [System.Windows.Forms.DialogResult]::OK) { return }
 
     $page = $document.DefaultPageSettings
     $area = $page.PrintableArea
@@ -75,4 +86,5 @@ try {
 } finally {
     $dialog.Dispose()
     $document.Dispose()
+    $owner.Dispose()
 }

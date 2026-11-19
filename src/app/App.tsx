@@ -1371,14 +1371,17 @@ function ContextMenu({ menu, onClose, onCommand }: {
   onCommand: (command: CommandId) => void;
 }) {
   const select = useEditor((state) => state.selectWire);
+  const isBridge = useEditor(state=>Boolean(
+    state.document.wires.find(wire=>wire.id===menu.id)?.solderBridgeStart));
+  const noun = isBridge ? 'solder bridge' : 'wire';
   return (
     <div className="context-scrim" onClick={onClose} onContextMenu={(event) => { event.preventDefault(); onClose(); }}>
       <div className="context-menu" role="menu"
         style={{ left: Math.max(8, Math.min(menu.x, window.innerWidth - 200)), top: Math.max(8, Math.min(menu.y, window.innerHeight - 150)) }}
         onClick={(event) => event.stopPropagation()}>
-        <button onClick={() => { select(menu.id); onClose(); }}><MousePointer2 size={15} /> Select wire</button>
+        <button onClick={() => { select(menu.id); onClose(); }}><MousePointer2 size={15} /> Select {noun}</button>
         <div className="context-divider" />
-        <button className="danger" onClick={() => { select(menu.id); onCommand('delete-wire'); onClose(); }}><Trash2 size={15} /> Delete wire</button>
+        <button className="danger" onClick={() => { select(menu.id); onCommand('delete-wire'); onClose(); }}><Trash2 size={15} /> Delete {noun}</button>
       </div>
     </div>
   );
