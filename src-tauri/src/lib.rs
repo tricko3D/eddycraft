@@ -58,17 +58,6 @@ fn app_health() -> &'static str {
     "EddyCraft native backend ready"
 }
 
-#[tauri::command]
-fn open_proto_devtools(app: tauri::AppHandle) -> Result<(), String> {
-    use tauri::Manager;
-    let window = app.get_webview_window("main")
-        .ok_or_else(|| "Main window is unavailable".to_string())?;
-    // Enabled for local bundled test builds via tauri's devtools feature.
-    window.open_devtools();
-    Ok(())
-}
-
-
 /// Update the native macOS File > Open Recent submenu from the local project history.
 /// The actual file paths remain in the frontend; menu entries use only indices.
 #[tauri::command]
@@ -221,7 +210,6 @@ pub fn run() {
             routing::routing_cache_save,
             routing::routing_cache_load,
             routing::routing_cache_clear,
-            open_proto_devtools,
             input_devices::detect_pointing_devices,
             save_project,
             load_project,

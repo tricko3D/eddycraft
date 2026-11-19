@@ -19,3 +19,16 @@ test('the 3D Build Guide tab ships in the production renderer',()=>{
   assert.match(app,/aria-selected=\{guideOpen\}/);
   assert.doesNotMatch(app,/import\.meta\.env\.DEV\s*&&\s*<button[^>]*aria-selected=\{guideOpen\}/);
 });
+
+test('public desktop releases cannot expose the custom Tauri developer inspector',()=>{
+  const cargo=read('src-tauri/Cargo.toml');
+  const native=read('src-tauri/src/lib.rs');
+  const entry=read('src/main.tsx');
+  const vite=read('vite.config.ts');
+
+  // The production Rust dependency must not enable Tauri's devtools feature.
+  assert.doesNotMatch(cargo,/^\s*tauri\s*=\s*\{[^\n]*\bdevtools\b/m);
+  assert.doesNotMatch(native,/\bopen_devtools\s*\(|\bopen_proto_devtools\b/);
+  assert.doesNotMatch(entry,/devtools-shortcut|installDevtoolsShortcut|open_proto_devtools/);
+  assert.match(vite,/sourcemap:\s*false/);
+});
