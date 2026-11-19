@@ -1,4 +1,5 @@
 import {bridgeDemoFrame, bridgePadCenters, type BridgeMethod} from '../domain/build-guide/bridge-animation';
+import {TWIST_PREVIEW_OFFSET_Y_MM} from '../domain/build-guide/twist-animation';
 import type {BoardHole, BoardInstance} from '../domain/document';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
@@ -379,6 +380,7 @@ export function ContinuousWireBody({wire,primary,selected,selectedSegments,insul
 
 const GUIDE_WARNING_YELLOW='#f6cb46';
 const NO_SELECTED_SEGMENTS: readonly number[] = [];
+const NO_UNCONFIRMED_WIRES: ReadonlySet<string> = new Set();
 
 /** Static guide wires share two draw calls, one per surface finish. */
 function StaticBuildGuideWires({wires,colors,unconfirmedIds,displayStyle}:{
@@ -412,6 +414,27 @@ function StaticBuildGuideWires({wires,colors,unconfirmedIds,displayStyle}:{
       : <meshBasicMaterial vertexColors wireframe={displayStyle==='wireframe'} side={THREE.DoubleSide}/>}
   </mesh>)}</>;
 }
+
+/** The twist precedes installation. Preview the full prepared bundle at
+ * the same offset as the animated copper twist, without marking it installed. */
+export const BuildGuideTwistBundle = memo(function BuildGuideTwistBundle({project,wires,displayStyle}:{
+  project:ProjectDocument;wires:readonly WirePath[];displayStyle:AssemblyDisplayStyle;
+}){
+  const colors=useMemo(()=>{
+    const nets=electricalForProject(project).wireNets;
+    return new Map(wires.map(wire=>[wire.id,
+      nets[wire.id]?projectNetColor(project,nets[wire.id]):'#FE7439']));
+  },[project,wires]);
+  return <group position={[0,TWIST_PREVIEW_OFFSET_Y_MM,0]}>
+    {displayStyle==='transparent-edges' ? wires.map(wire=>
+      <ContinuousWireBody key={wire.id} wire={wire}
+        primary={colors.get(wire.id)??'#FE7439'} displayStyle={displayStyle}
+        selected={false} selectedSegments={NO_SELECTED_SEGMENTS}
+        selectedWhole={false} mismatch={false} traced={false} constructionPreview={false}/>
+    ) : <StaticBuildGuideWires wires={wires} colors={colors}
+      unconfirmedIds={NO_UNCONFIRMED_WIRES} displayStyle={displayStyle}/>}
+  </group>;
+});
 
 export const BuildGuideWires = memo(function BuildGuideWires({project, build, displayStyle, showWires, showSolder}:{
   project:ProjectDocument; build:BuildProjection; displayStyle:AssemblyDisplayStyle;

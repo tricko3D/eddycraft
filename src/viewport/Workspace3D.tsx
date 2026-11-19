@@ -3,6 +3,7 @@ import {placementExtent} from '../domain/placement-validation';
 import {PlacementDimensions} from './PlacementDimensions';
 import {SharedWireTwists} from './SharedWireTwists';
 import {buildJointKey, type deriveBuildSource} from '../domain/build-guide/source';
+import {TWIST_PREVIEW_OFFSET_Y_MM} from '../domain/build-guide/twist-animation';
 import {assemblyDemoBoardAngle, componentDemoFrame} from '../domain/build-guide/component-animation';
 import {INITIAL_CAD_CAMERA} from '../domain/build-guide/reference-mark';
 import type {BuildAccessFinding} from '../domain/build-guide/access';
@@ -17,7 +18,7 @@ import {convertCameraProjection,resizeOrthographicCamera,
 import { BoardsScene } from './BoardsScene';
 import {viewportPalette} from './viewport-theme';
 import {BuildGuideWirePreparation, type WirePreparationPreview} from './BuildGuideWirePreparation';
-import { BuildGuideBridge, BuildGuideWireInsertion, BuildGuideSolder, BuildGuideWires, Wires, type BridgePreview, type WireInsertionPreview } from './Wires';
+import { BuildGuideBridge, BuildGuideTwistBundle, BuildGuideWireInsertion, BuildGuideSolder, BuildGuideWires, Wires, type BridgePreview, type WireInsertionPreview } from './Wires';
 import {AutoRoutePreview} from './AutoRoutePreview';
 import type {PhysicalWire} from '../wiring/model/wire';
 import { ElectricalOverlay } from './ElectricalOverlay';
@@ -529,9 +530,14 @@ function Scene({ darkMode, visibility, displayStyle, projection, cameraCommand, 
           installedIds={build?.installedComponentIds} unconfirmedIds={build?.unconfirmed.componentIds}
           buildPart={demo?.componentId && frame && !build?.installedComponentIds.has(demo.componentId)
             ? {id:demo.componentId,offsetMm:frame.offsetMm} : undefined} onComponentMenu={onComponentMenu}/>}
-      {build && visibility.wires && twistPreview && <SharedWireTwists wires={twistPreview.wires}
-        displayStyle={displayStyle} time={twistPreview.time} offsetY={-4}
-        showSite={anchor=>buildJointKey(anchor.boardId,anchor.hole,anchor.face)===twistPreview.jointKey}/>}
+      {build && visibility.wires && twistPreview && <>
+        <BuildGuideTwistBundle project={routingDocument} wires={twistPreview.wires}
+          displayStyle={displayStyle}/>
+        <SharedWireTwists wires={twistPreview.wires}
+          displayStyle={displayStyle} time={twistPreview.time}
+          offsetY={TWIST_PREVIEW_OFFSET_Y_MM}
+          showSite={anchor=>buildJointKey(anchor.boardId,anchor.hole,anchor.face)===twistPreview.jointKey}/>
+      </>}
       {build && visibility.board && wireSolderTarget && <PlacementDimensions
         board={wireSolderTarget.board} target={wireSolderTarget.hole} bottom nearestEdges compactLabels/>}
       {build && wireInsertion && visibility.wires && <BuildGuideWireInsertion preview={wireInsertion}

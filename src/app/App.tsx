@@ -8,6 +8,7 @@ import {finishedWireDimensions, isWirePreparationKind, wirePreparationFocus, wir
 import {assemblyDemoBoardAngle, isComponentDemo} from '../domain/build-guide/component-animation';
 import {completeBuildTask, setBuildOperationsChecked, nextReadyTaskSolder, type BuildSession} from '../domain/build-guide/session';
 import {deriveBuildSource} from '../domain/build-guide/source';
+import {twistFocusPoints,TWIST_PREVIEW_OFFSET_Y_MM} from '../domain/build-guide/twist-animation';
 import {componentWorldMeshes, modelCollisionPairs} from '../domain/mesh-collisions';
 import {nextBuildGuideStage, type BuildGuideStage} from '../domain/build-guide/navigation';
 import {findAccessCameraPosition} from '../domain/build-guide/access-focus';
@@ -2062,8 +2063,12 @@ export function App() {
         ...layout.axes.map(({from})=>world(...from))];
     } else if (twistReady && guideJoint) {
       const [x,,z]=boardHoleWorld(board,guideJoint.hole);
-      const y=-board.definition.thicknessMm-4;
-      detail=[[x-2,y,z-2],[x+2,y,z+2]];
+      const y=-board.definition.thicknessMm+TWIST_PREVIEW_OFFSET_Y_MM;
+      // Show the twist and a short length of both prepared insulated runs.
+      const bundle=twistFocusPoints(twistWires??[],{
+        boardId:guideJoint.boardId,hole:guideJoint.hole,face:'bottom',
+      });
+      detail=[[x-2,y,z-2],[x+2,y,z+2],...bundle];
     } else if (guideJoint) {
       const layout=placementDimensions(board,guideJoint.hole,true);
       detail=layout.axes.flatMap(({from,to})=>[world(...from),world(...to)]);
