@@ -31,10 +31,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri -> target
+      - name: Install native Windows Rust MSVC toolchain
+        shell: powershell
+        run: .\scripts\ensure-windows-rust.ps1
       - name: Verify synchronized application version
         run: node --test scripts/release-version.check.mjs
       - name: Install JavaScript dependencies
