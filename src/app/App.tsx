@@ -530,12 +530,8 @@ function CommandStrip({ onCommand, guideReadOnly }: { onCommand: (id: CommandId)
   const inWiringMode=useEditor(state=>state.editSession?.kind==='wire');
   const availability=useCommandContext();
   const multipleWiresSelected=(availability.selectedWireIds?.length??0)>1;
-  // In the read-only guide, offer genuinely usable view commands in the
-  // ribbon while rendering editor tools visibly disabled.
-  const guideViewGroups:typeof toolsGroups = guideReadOnly ? [{title:'View',actions:allActions.filter(action=>
-    ['view-isometric','view-top','view-bottom','toggle-grid','toggle-browser',
-      'toggle-inspector'].includes(action.id))}] : [];
-  const visibleGroups=[...toolsGroups,...guideViewGroups].map(group=>({
+  // Keep the original ribbon layout; view commands remain in the top menu.
+  const visibleGroups=toolsGroups.map(group=>({
     ...group,actions:group.actions.filter(action=>
       !action.disabled &&
       (!['cut-wire','pencil-wire','strip-wire','bridge-wire','delete-wire-tool'].includes(action.id)||inWiringMode) &&
