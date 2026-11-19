@@ -32,7 +32,7 @@ function exec(command, args) {
 
 export function runDoctor({ platform = process.platform, run = exec, exists = existsSync, home = homedir(), env = process.env, nodeVersion = process.versions.node } = {}) {
   let failures = 0;
-  console.log('\nProtobo development prerequisites\n');
+  console.log('\nEddyCraft development prerequisites\n');
   const nodeMajor = Number(nodeVersion.split('.')[0]);
   if (nodeMajor < 22) {
     console.error('[MISSING] Node.js 22+ is required (detected ' + nodeVersion + ')');
@@ -115,9 +115,9 @@ export function runDoctor({ platform = process.platform, run = exec, exists = ex
     } else {
       console.log('[OK] Apple Clang available');
     }
-    console.log('[INFO] Protobo uses WKWebView on macOS; WebView2 and MSVC are not required.');
+    console.log('[INFO] EddyCraft uses WKWebView on macOS; WebView2 and MSVC are not required.');
   } else {
-    console.log('[INFO] This platform has not been verified for Protobo desktop builds.');
+    console.log('[INFO] This platform has not been verified for EddyCraft desktop builds.');
   }
 
   if (failures) {

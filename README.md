@@ -1,10 +1,10 @@
-# Protobo
+# EddyCraft
 
-Protobo is a Windows-first, native, 3D-first electronics prototyping CAD application. **KiCad defines the circuit; Protobo defines its physical construction.**
+EddyCraft is a Windows-first, native, 3D-first electronics prototyping CAD application. **KiCad defines the circuit; EddyCraft defines its physical construction.**
 
 ## Status (19 November 2026)
 
-**Current milestone: 0.3.0-beta.1, unsigned preview preparation on `dev`.**
+**Current milestone: EddyCraft 0.3.0-beta.1, rebranded preview on `dev`.**
 This is an early beta of the existing physical CAD, manual wiring, KiCad sync,
 conventional autorouter and Interactive Build Guide, not the final 0.5 export release.
 Phase 9 was integrated into `dev` on 19 November. Phase 10 remains the broader
@@ -23,6 +23,12 @@ macOS printing requires acceptance, and populated Build Guide views have
 a known underside-orbit performance problem. Native install and end-to-end
 electrical/DRC acceptance are not yet complete. The project file format remains
 schema version 2; application versioning does not change that document schema.
+
+**Compatibility during the rebrand:** Existing `.protobo` project files,
+recovery snapshots, local preferences and the Tauri application identifier
+`dev.protobo.app` are deliberately preserved. The internal GitHub repository
+and self-hosted runner labels are also unchanged. Only the displayed product
+identity and package/binary names become EddyCraft.
 
 Unsigned Windows NSIS and macOS DMG build jobs are defined in
 [the beta packaging workflow](.github/workflows/beta-packages.yml).

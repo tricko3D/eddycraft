@@ -1,4 +1,12 @@
-# Protobo AI engineering contract
+# EddyCraft AI engineering contract
+
+**Brand update (19 November 2026):** This application is now named EddyCraft.
+Keep existing `.protobo` project documents, recovery names, Tauri identifier
+`dev.protobo.app` and persisted `protobo:` event/storage keys compatible.
+They are stable internal identifiers, not a reason to display the old brand.
+The canonical flat coil/current logo is `src-tauri/icon.svg`, mirrored to
+`public/eddycraft-icon.svg` and `public/favicon.svg`. The GitHub repository
+remains `tricko3D/protocad` and the Docker runner labels remain unchanged.
 
 > **Current focus (19 November 2026):** Phase 9 Interactive Build Guide is merged into `dev`. The immediate release task is the unsigned **0.3.0-beta.1** preview, with a narrowly scoped diagnostics correction and native packaging. The old `p9` implementation contract below is retained as a historical acceptance record, not an instruction to work on `p9`. The current roadmap is [docs/roadmap.md](docs/roadmap.md), and the beta scope and known gaps are in [docs/releases/0.3.0-beta.1.md](docs/releases/0.3.0-beta.1.md).
 
@@ -32,7 +40,7 @@ Start from the present `p9` checkout, whose baseline is `dev`. **Do not consult,
 ### Owner questions and native visual acceptance
 
 - Ask the owner whenever a missing, ambiguous, conflicting or newly discovered requirement affects an implementation decision. The owner explicitly requests questions, even frequent ones. State the missing fact and the consequence; do not invent a default, conceal the uncertainty or substitute a shortcut. Independent work can continue while the affected decision awaits a response.
-- The owner will perform visual acceptance in the native Protobo application. Provide exact steps, project/fixture, substep and animation time to inspect. Record the owner's observed results, and do not claim native visual validation based on compilation or code inspection alone.
+- The owner will perform visual acceptance in the native EddyCraft application. Provide exact steps, project/fixture, substep and animation time to inspect. Record the owner's observed results, and do not claim native visual validation based on compilation or code inspection alone.
 
 ### Fixed architectural boundaries
 
@@ -179,7 +187,7 @@ Check the current checkpoint in the Phase 9 implementation plan. Prove the physi
 - Crossing conductors do not electrically connect automatically. Soldered taps and through-hole transitions must be explicit.
 - Wire colour belongs to the electrical net when known.
 - KiCad files are read-only inputs. Rust owns KiCad parsing, model/footprint mapping, source snapshotting, project diffing and filesystem watching.
-- Source edits in KiCad cannot silently delete component placements or wires in Protobo; show a reviewable change set.
+- Source edits in KiCad cannot silently delete component placements or wires in EddyCraft; show a reviewable change set.
 - No autorouter in V1. Ordinary wire extrusion already supports power buses and branches.
 - Complete assembly GLB export preserving mesh hierarchy and materials is planned for Phase 7; individual model GLB conversion and caching already exist.
 - Coordinate units for physical data are millimetres. World axes: X and Z on board, +Y above the component face.
@@ -360,7 +368,7 @@ Check the current checkpoint in the Phase 9 implementation plan. Prove the physi
 - **Native WebView context menus are suppressed globally** outside text
   inputs, including the schematic canvas and editor panels, so users never
   see "Reload / Inspect Element". Do not block React right-click handlers,
-  since they open **Protobo-specific** context menus for components, wires,
+  since they open **EddyCraft-specific** context menus for components, wires,
   and schematic views. Text selection and native text context menus are
   permitted only in actual inputs (including readonly input/textarea),
   selects and editable text controls. All ordinary UI text is nonselectable

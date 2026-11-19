@@ -68,7 +68,7 @@ Committed wire geometry always remains fully opaque, including the segment under
 
 ## Read-only KiCad integration, initial implementation
 
-Native Rust exports KiCad XML netlists and one SVG per schematic sheet with the installed `kicad-cli`, resolves the component references and pin-to-net assignments, and stores an independent source snapshot in the existing Protobo document. The CLI process is launched on a blocking worker so the desktop UI can continue drawing. Native conversion, library preprocessing, 3D component placement, schematic modification and file watching are deliberately excluded from this milestone.
+Native Rust exports KiCad XML netlists and one SVG per schematic sheet with the installed `kicad-cli`, resolves the component references and pin-to-net assignments, and stores an independent source snapshot in the existing EddyCraft document. The CLI process is launched on a blocking worker so the desktop UI can continue drawing. Native conversion, library preprocessing, 3D component placement, schematic modification and file watching are deliberately excluded from this milestone.
 
 The frontend's schematic tab displays inert SVG images rather than injecting SVG markup into the DOM. Unplaced components appear under the assembly browser and in the inspector. Existing V1 .protobo files without KiCad data remain readable, and imported data survives subsequent manual saves without modifying KiCad source files.
 
@@ -93,7 +93,7 @@ geometric placement. Symbol bodies are approximated by the embedded library
 rectangle, polyline, circle and arc geometry, rotated and mirrored into sheet
 coordinates. The SVG page's physical dimensions/viewBox convert millimetres
 to normalized image locations, persisted under each imported sheet in the
-existing Protobo document. XML netlist component IDs retain ownership of
+existing EddyCraft document. XML netlist component IDs retain ownership of
 electrical identity, with UUID matching preferred over annotation text.
 Repeated hierarchical sheets without an unambiguous exported page/source
 match deliberately do not invent mappings; the import exposes diagnostics.

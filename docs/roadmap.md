@@ -1,4 +1,4 @@
-# Protobo development roadmap
+# EddyCraft development roadmap
 
 > **Canonical roadmap, updated 19 November 2026.** Phases 1–5 and the owner-accepted Phase 7 autorouter are on `dev`. Phase 9 Interactive Build Guide was merged into `dev` on 19 November. An interim unsigned **0.3.0-beta.1** is being prepared for hands-on use with known limitations, not as a claim that Phase 10 or full-scene export is complete. Phase 10 remains the larger export, performance, reliability and distribution milestone. Phase 6 acceptance/gaps still need reconciliation. Accounts, licensing, training-data infrastructure, signing and notarization remain deferred.
 >
@@ -35,7 +35,7 @@ The accepted `dev` baseline includes:
 
 **Already present:** KiCad pin/net metadata, physical wiring geometry and solder visualization, a Problems panel, physical collision checks, and multi-board ownership.
 
-**Done when:** For representative single-board and joined-board projects, Protobo can explain which KiCad connections exist, which are missing and which are electrically wrong. Graph, highlighting, airwires and DRC agree, and saved/reopened assemblies retain their meaning.
+**Done when:** For representative single-board and joined-board projects, EddyCraft can explain which KiCad connections exist, which are missing and which are electrically wrong. Graph, highlighting, airwires and DRC agree, and saved/reopened assemblies retain their meaning.
 
 ## Phase 5.33: Wire System V2 and Unified CAD Selection (consolidated into Phase 5)
 
@@ -76,7 +76,7 @@ The accepted `dev` baseline includes:
 
 **Already present:** Manual wire geometry, board/hole/world transforms, component placement and physical collision infrastructure. The Phase 5 electrical graph is the required new foundation.
 
-**Done when:** Protobo can propose physically plausible, electrically valid connections for a placed KiCad assembly without using AI, including across joined boards, and users can inspect and edit the result.
+**Done when:** EddyCraft can propose physically plausible, electrically valid connections for a placed KiCad assembly without using AI, including across joined boards, and users can inspect and edit the result.
 
 ## Phase 8: Intentionally skipped
 
@@ -121,7 +121,7 @@ No work is assigned to this phase.
 
 ## Deferred: Accounts, licensing and routing intelligence infrastructure
 
-**Goal:** Prepare Protobo to collect useful real-world routing decisions transparently and produce a controlled research dataset. This work is postponed to a later date, outside the current major-completion scope. The previously discussed trial/licensing model remains deferred with it.
+**Goal:** Prepare EddyCraft to collect useful real-world routing decisions transparently and produce a controlled research dataset. This work is postponed to a later date, outside the current major-completion scope. The previously discussed trial/licensing model remains deferred with it.
 
 ### Implement in order
 

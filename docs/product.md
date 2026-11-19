@@ -1,8 +1,8 @@
-# Protobo product contract
+# EddyCraft product contract
 
 > **Current product baseline:** Phases 1–4 and the architecture consolidation are merged into `dev` and accepted by the project owner as of 8 November 2026. The canonical forward plan is [roadmap.md](roadmap.md). Historical feature plans and draft-PR checkpoints are not current work assignments.
 
-Protobo is a native, 3D-first electronics prototyping CAD application. **KiCad defines the circuit; Protobo defines its physical construction.** KiCad source files remain read-only.
+EddyCraft is a native, 3D-first electronics prototyping CAD application. **KiCad defines the circuit; EddyCraft defines its physical construction.** KiCad source files remain read-only.
 
 ## Implemented product scope
 
@@ -38,12 +38,12 @@ This is a validated **feature baseline**, not a certification of physical electr
 | **8** | Conventional autorouting | Constraint-aware deterministic routing, multi-board paths, preview/accept/discard, partial solutions, electrical validation. |
 | **9** | Routing intelligence infrastructure | Free accounts, versioned routing events, local queue, private ingestion, transparent collection controls and training-data preparation. |
 
-A **separate open-source AI routing project** follows Phase 9. The AI code will be open-sourced even if the research fails. The contributed routing-event dataset will remain private, while users retain ownership of their underlying designs. Protobo itself is not made open source by this research plan.
+A **separate open-source AI routing project** follows Phase 9. The AI code will be open-sourced even if the research fails. The contributed routing-event dataset will remain private, while users retain ownership of their underlying designs. EddyCraft itself is not made open source by this research plan.
 
 ## Ownership and data boundaries
 
-- **KiCad owns electrical source truth.** Rust reads/imports KiCad files; physical changes are made in Protobo and source changes must be reviewed before applying updates.
-- **Protobo owns physical construction data.** The versioned project document holds boards, component placements, wires and explicit physical junctions. Rendering/GLB caches are derived artifacts.
+- **KiCad owns electrical source truth.** Rust reads/imports KiCad files; physical changes are made in EddyCraft and source changes must be reviewed before applying updates.
+- **EddyCraft owns physical construction data.** The versioned project document holds boards, component placements, wires and explicit physical junctions. Rendering/GLB caches are derived artifacts.
 - **Connectivity has one future owner.** Phase 5 creates the authoritative physical electrical graph reused by airwires, DRC and the Phase 8 router.
 - **Research events are separate from projects.** Phase 9 event collection has explicit disclosure, scope, access and retention controls. Pseudonymous IDs do not by themselves guarantee anonymity.
 
@@ -53,4 +53,4 @@ Phase 7's primary output is a Blender-compatible full-scene GLB with useful obje
 
 ## Current safety boundary
 
-Protobo currently supports physical construction modeling and physical intersection feedback. It does **not yet** establish complete electrical connectivity, electrical DRC or manufacturing safety. Do not describe model placement or physical collision success as proof of a buildable, electrically correct circuit.
+EddyCraft currently supports physical construction modeling and physical intersection feedback. It does **not yet** establish complete electrical connectivity, electrical DRC or manufacturing safety. Do not describe model placement or physical collision success as proof of a buildable, electrically correct circuit.

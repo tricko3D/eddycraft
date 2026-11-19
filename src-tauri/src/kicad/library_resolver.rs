@@ -37,7 +37,7 @@ pub struct FootprintRepair {
 }
 fn base(app: &AppHandle) -> Result<PathBuf, String> {
     app.path().app_data_dir().map(|p| p.join("kicad"))
-        .map_err(|e| format!("Cannot locate Protobo settings: {e}"))
+        .map_err(|e| format!("Cannot locate EddyCraft settings: {e}"))
 }
 fn overrides_path(base: &Path) -> PathBuf { base.join("footprint-locations.json") }
 fn stored_overrides(app: &AppHandle) -> Result<LibraryOverrides, String> {

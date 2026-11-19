@@ -1,6 +1,6 @@
 # macOS development and local build
 
-Protobo is a Tauri 2 desktop application. macOS uses Apple's WKWebView
+EddyCraft is a Tauri 2 desktop application. macOS uses Apple's WKWebView
 rather than Windows WebView2. The first release workflow for macOS is
 **local**, not GitHub Actions. Builds have not yet been tested on a Mac.
 
@@ -47,8 +47,8 @@ or prerequisite fails. The command refuses to package on a non-Mac host.
 Successful bundle outputs should be:
 
 ```text
-src-tauri/target/release/bundle/macos/Protobo.app
-src-tauri/target/release/bundle/dmg/Protobo_*.dmg
+src-tauri/target/release/bundle/macos/EddyCraft.app
+src-tauri/target/release/bundle/dmg/EddyCraft_*.dmg
 ```
 
 The exact DMG filename includes the version and target architecture.
@@ -80,13 +80,13 @@ libraries. The normal application-bundle location for the CLI is:
 /Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli
 ```
 
-Protobo searches there even when Finder does not provide the shell PATH.
+EddyCraft searches there even when Finder does not provide the shell PATH.
 It also searches `Contents/SharedSupport` for the installed symbol,
 footprint and 3D model libraries, and
 `~/Library/Preferences/kicad/<version>.0/fp-lib-table` for registered
 footprint libraries and path variables.
 
-A nonstandard KiCad installation can be specified before starting Protobo:
+A nonstandard KiCad installation can be specified before starting EddyCraft:
 
 ```bash
 export KICAD_CLI="/path/to/kicad-cli"
@@ -108,7 +108,7 @@ command**. Use a Mac for these bundles. For Intel + Apple Silicon universal
 releases, configure both Rust targets and use the appropriate Tauri universal
 target separately, after validating native builds on each architecture.
 
-If a build fails before Protobo starts, the compiler's diagnostics appear
+If a build fails before EddyCraft starts, the compiler's diagnostics appear
 in Terminal. After startup, runtime warnings and errors are in the single
 application log under **Help > Application log**.
 

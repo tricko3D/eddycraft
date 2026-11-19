@@ -25,7 +25,7 @@ pub struct ApplicationLog {
 
 pub(crate) fn location(app: &AppHandle) -> Result<PathBuf, String> {
     app.path().app_data_dir().map(|dir| dir.join("app.log"))
-        .map_err(|error| format!("Cannot locate Protobo application log: {error}"))
+        .map_err(|error| format!("Cannot locate EddyCraft application log: {error}"))
 }
 fn utc_timestamp(unix: u64) -> String {
     // Convert Unix days to Gregorian UTC without pulling in a date/time
@@ -80,12 +80,12 @@ fn append_to(path: &Path, level: &str, category: &str, message: &str) -> Result<
 
 fn write(level: &str, category: &str, message: &str) {
     let Some(path) = PATH.get() else {
-        eprintln!("Protobo {level} [{category}]: {message}");
+        eprintln!("EddyCraft {level} [{category}]: {message}");
         return;
     };
     if let Ok(_lock) = WRITE_LOCK.lock() {
         if let Err(error) = append_to(path,level,category,message) {
-            eprintln!("Protobo application logging failed: {error}");
+            eprintln!("EddyCraft application logging failed: {error}");
         }
     }
 }
@@ -116,7 +116,7 @@ pub fn initialize(app: &AppHandle) -> Result<(), String> {
     let root = path.parent().ok_or("Invalid log directory")?;
     migrate_legacy(&path,&root.join("kicad").join("footprint-resolution.log"),"kicad.footprints");
     migrate_legacy(&path,&root.join("kicad-assets").join("v1").join("model-import.log"),"kicad.models");
-    info("app", &format!("Protobo {} started on {}",env!("CARGO_PKG_VERSION"),std::env::consts::OS));
+    info("app", &format!("EddyCraft {} started on {}",env!("CARGO_PKG_VERSION"),std::env::consts::OS));
     std::panic::set_hook(Box::new(|panic| {
         error("panic",&format!("{panic}"));
     }));
