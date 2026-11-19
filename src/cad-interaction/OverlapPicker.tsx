@@ -11,8 +11,12 @@ function labelFor(selection:CadSelection,project:ProjectDocument):string {
   }
   if(selection.kind==='wire'){
     const index=project.wires.findIndex(item=>item.id===selection.id);
-    const label=index>=0?'Wire '+String(index+1).padStart(3,'0'):'Wire';
-    return label+(selection.segmentIndex===undefined?'':', segment '+(selection.segmentIndex+1));
+    const wire=index>=0?project.wires[index]:undefined;
+    const bridge=Boolean(wire?.solderBridgeStart);
+    const name=bridge?'Solder bridge':'Wire';
+    const label=index>=0?name+' '+String(index+1).padStart(3,'0'):name;
+    return bridge||selection.segmentIndex===undefined?label:
+      label+', segment '+(selection.segmentIndex+1);
   }
   const {hole}=selection;
   return (hole.side==='bottom'?'Bottom':'Top')+' hole '+(hole.column+1)+', '+(hole.row+1);
