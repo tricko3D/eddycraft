@@ -1,7 +1,7 @@
 import {PlacementPdf} from './PlacementPdf';
 import {placementSheets} from '../domain/build-guide/placement-sheet';
 import {placementDimensions} from '../domain/build-guide/placement-dimensions';
-import {solderGuideFocusBounds} from '../domain/build-guide/solder-focus';
+import {solderGuideFocusBounds,solderGuideFocusPoint} from '../domain/build-guide/solder-focus';
 import {bridgePadCenters, BRIDGE_DEMO_MS} from '../domain/build-guide/bridge-animation';
 import {FinishedWireSketch} from '../viewport/FinishedWireSketch';
 import {wireInsertionOffset, WIRE_INSERTION_MS} from '../domain/build-guide/wire-insertion';
@@ -2095,6 +2095,11 @@ export function App() {
     if (!preserveAngle) setCameraViewSide(solderSide?'solder':'component');
     setCameraCommand(previous=>({preset:preserveAngle ? previous.preset : solderSide?'bottom':'isometric',revision:previous.revision+1,
       guideFrame:{overview,detail,closeUp:twistReady,quick:preserveAngle,preserveAngle,
+        // Already-visible solder joints use a smooth pan at current zoom.
+        // Offscreen or opposite-face joints retain the wide camera movement.
+        panIfVisible:guideOperation.kind==='solder'&&guideJoint
+          ? {point:solderGuideFocusPoint(board,guideJoint.hole,flippedSolder),
+            normalY:flippedSolder?1:-1} : undefined,
         direction:twistReady ? [0.7,-0.55,0.7] : insertionIds ? [0.24,-1,0.46] : undefined},
       onSettled:()=>setSettledCamera(previous.revision+1)}));
   },[guideFocusRequest,guideOpen,guideStage,guidePlan,guideOperation,guideSelection,bridgeBoard,bridgeStartHole,bridgeEndHole,

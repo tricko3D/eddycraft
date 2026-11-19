@@ -42,6 +42,7 @@ import {assemblyBoards, type BoardInstance, type BoardHole} from '../domain/docu
 import {boardPhysicalSize,boardWorldSize} from '../domain/board-assembly';
 import {componentObstacles} from '../wiring/editor/component-obstacles';
 import {cameraMouseButtons,CAMERA_ORBIT} from './camera-navigation';
+import {guideSolderTargetVisible,guidePanPose} from './guide-camera-pan';
 import {cameraGridY,cameraUpY,reflectCameraHeight,
   cameraFacingSide,type CameraViewSide} from './camera-view-side';
 import { useEditor } from '../app/store';
@@ -59,7 +60,9 @@ export interface CameraCommand {
   /** When provided, focus this world-space point without changing orbit orientation. */
   focus?: [number, number, number];
   accessCamera?: readonly [number, number, number];
-  guideFrame?: {overview: readonly (readonly [number,number,number])[]; detail: readonly (readonly [number,number,number])[]; closeUp?: boolean; direction?: readonly [number,number,number]; quick?: boolean; preserveAngle?: boolean};
+  guideFrame?: {overview: readonly (readonly [number,number,number])[]; detail: readonly (readonly [number,number,number])[]; closeUp?: boolean; direction?: readonly [number,number,number]; quick?: boolean; preserveAngle?: boolean;
+    /** Stay at current zoom when a solder pad is visible from its working face. */
+    panIfVisible?:{point:readonly [number,number,number];normalY:-1|1};};
   onSettled?: () => void;
 }
 
@@ -211,7 +214,30 @@ function CameraController({ command }: { command: CameraCommand }) {
     const orbit = controls as unknown as { target: THREE.Vector3; update: () => void } | null;
     const target = command.focus ? new THREE.Vector3(...command.focus) : new THREE.Vector3();
     if (command.guideFrame && !command.focus && orbit) {
-      const {overview,detail,closeUp,direction:heading,quick,preserveAngle}=command.guideFrame;
+      const {overview,detail,closeUp,direction:heading,quick,preserveAngle,panIfVisible}=command.guideFrame;
+      // When the solder pad is already on-screen, gently move the existing
+      // camera and orbit point together, without zooming out or orbiting.
+      if(panIfVisible&&guideSolderTargetVisible(camera,panIfVisible.point,panIfVisible.normalY)){
+        const destination=new THREE.Vector3(...panIfVisible.point);
+        const initialTarget=orbit.target.clone();
+        const initialCamera=camera.position.clone();
+        let elapsed=0;
+        onFramingInterrupted.current=command.onSettled;
+        animate.current=(delta)=>{
+          elapsed+=Math.min(delta,0.05);
+          const pose=guidePanPose(initialCamera,initialTarget,destination,elapsed/0.46);
+          orbit.target.copy(pose.target);
+          camera.position.copy(pose.camera);
+          orbit.update();
+          invalidate();
+          if(elapsed>=0.46){
+            animate.current=null;
+            command.onSettled?.();
+          }
+        };
+        invalidate();
+        return;
+      }
       const aspect=Math.max(0.01,size.width/Math.max(1,size.height));
       const boundsFor=(points:typeof overview)=>new THREE.Box3().setFromPoints(
         points.map(point=>new THREE.Vector3(...point)));
