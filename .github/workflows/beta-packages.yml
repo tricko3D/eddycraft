@@ -98,7 +98,7 @@ jobs:
   publish:
     name: Publish binaries via public docs repository
     needs: [windows, macos]
-    if: github.repository == 'tricko3D/protocad' && github.ref == 'refs/heads/dev'
+    if: ${{ always() && needs.windows.result == 'success' && github.repository == 'tricko3D/protocad' && github.ref == 'refs/heads/dev' }}
     runs-on: [self-hosted, Linux, protobo-p9-docker]
     timeout-minutes: 25
     permissions:
@@ -119,6 +119,7 @@ jobs:
           name: eddycraft-0.3.0-beta.1.1-windows-nsis
           path: distribution/windows
       - name: Download macOS disk image artifact
+        if: needs.macos.result == 'success'
         uses: actions/download-artifact@v4
         with:
           name: eddycraft-0.3.0-beta.1.1-macos-dmg
@@ -131,7 +132,8 @@ jobs:
           const fs=require('node:fs');
           const path=require('node:path');
           const crypto=require('node:crypto');
-          const folders=[['distribution/windows','.exe'],['distribution/macos','.dmg']];
+          const folders=[['distribution/windows','.exe']];
+          if(fs.existsSync('distribution/macos')) folders.push(['distribution/macos','.dmg']);
           const outputs=[];
           for(const [folder,ext] of folders) {
             const matches=fs.readdirSync(folder).filter(f=>f.toLowerCase().endsWith(ext));
@@ -187,7 +189,7 @@ jobs:
               '**Downloads are compiled application binaries. Application source is private and is not included in these assets.**',
               'This public release is hosted in the documentation repository, so GitHub\'s automatic Source code archives refer to documentation, NOT the private EddyCraft application.',
               '',
-              'Windows: NSIS .exe. macOS: .dmg. The installers are unsigned.',
+              'Windows: NSIS .exe. macOS: .dmg where included. Attached packages are unsigned.',
               'OS security warnings may appear. Native installation and full UI smoke testing still require manual acceptance.',
               '',
               'Source revision: '+manifest.sourceCommit+' (private repository)',
