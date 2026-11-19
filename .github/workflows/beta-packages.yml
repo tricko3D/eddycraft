@@ -3,8 +3,6 @@ name: EddyCraft 0.3.0-beta.1.1 native beta binaries
 # Build candidates from the private source repository. Publish only binary
 # assets to the public docs repository, never the private source repository.
 on:
-  push:
-    branches: [dev]
   workflow_dispatch:
 
 permissions:
@@ -17,9 +15,8 @@ concurrency:
 jobs:
   windows:
     name: Windows NSIS and verification
-    # Override with an authorized self-hosted runner label if GitHub-hosted
-    # runners are unavailable; the selected runner MUST be native Windows.
-    runs-on: ${{ vars.EDDYCRAFT_WINDOWS_RUNNER || 'windows-latest' }}
+    # Native host runner provisioned by scripts/setup-windows-runner.ps1.
+    runs-on: [self-hosted, Windows, eddycraft-windows]
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
@@ -58,8 +55,9 @@ jobs:
 
   macos:
     name: macOS DMG and verification
-    # Must run on an actual Mac; Linux cannot produce a validated macOS DMG.
-    runs-on: ${{ vars.EDDYCRAFT_MACOS_RUNNER || 'macos-15' }}
+    # Optional until a real Mac is available; never queue on a missing runner.
+    if: ${{ vars.EDDYCRAFT_ENABLE_MACOS_BETA == 'true' }}
+    runs-on: [self-hosted, macOS, eddycraft-macos]
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
