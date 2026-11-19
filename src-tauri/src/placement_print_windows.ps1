@@ -11,7 +11,7 @@ try {
     $owner.ShowInTaskbar = $false
     $owner.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::FixedToolWindow
     $owner.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterScreen
-    $owner.Size = New-Object System.Drawing.Size(1, 1)
+    $owner.Size = [System.Drawing.Size]::new(1, 1)
     $owner.Opacity = 0
     $owner.TopMost = $true
     $owner.Show()
