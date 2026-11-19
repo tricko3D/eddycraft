@@ -1,7 +1,7 @@
 [package]
 default-run = "eddycraft"
 name = "eddycraft"
-version = "0.3.0-beta.1"
+version = "0.3.0-beta.1.1"
 description = "3D electronics prototyping CAD"
 authors = ["EddyCraft contributors"]
 edition = "2021"
