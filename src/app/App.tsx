@@ -1,6 +1,7 @@
 import {PlacementPdf} from './PlacementPdf';
 import {placementSheets} from '../domain/build-guide/placement-sheet';
 import {placementDimensions} from '../domain/build-guide/placement-dimensions';
+import {solderGuideFocusBounds} from '../domain/build-guide/solder-focus';
 import {bridgePadCenters, BRIDGE_DEMO_MS} from '../domain/build-guide/bridge-animation';
 import {FinishedWireSketch} from '../viewport/FinishedWireSketch';
 import {wireInsertionOffset, WIRE_INSERTION_MS} from '../domain/build-guide/wire-insertion';
@@ -2069,6 +2070,10 @@ export function App() {
         boardId:guideJoint.boardId,hole:guideJoint.hole,face:'bottom',
       });
       detail=[[x-2,y,z-2],[x+2,y,z+2],...bundle];
+    } else if (guideOperation.kind==='solder' && guideJoint) {
+      // Frame the actual target pad; board-edge dimensions are for measuring,
+      // not for setting the solder camera orbit target.
+      detail=solderGuideFocusBounds(board,guideJoint.hole,flippedSolder);
     } else if (guideJoint) {
       const layout=placementDimensions(board,guideJoint.hole,true);
       detail=layout.axes.flatMap(({from,to})=>[world(...from),world(...to)]);
@@ -3478,9 +3483,10 @@ export function App() {
                 wireInsertion={guideStage==='assembly' && insertionReady && insertionIds && guidePlan
                   ? {source:guidePlan.source.wires,wireIds:insertionIds,time:demoTime,
                     clock:playback.operationId===operationId && playback.playing ? insertionClock : undefined} : undefined}
-                wireSolderTarget={guideStage==='assembly' && guideOperation?.kind==='solder' &&
-                  !componentTask && guideJointBoard && guideJoint
-                  ? {board:guideJointBoard,hole:guideJoint.hole} : undefined}
+                solderTarget={guideStage==='assembly' && guideOperation?.kind==='solder' &&
+                  guideJointBoard && guideJoint
+                  ? {board:guideJointBoard,hole:guideJoint.hole,
+                    showDimensions:!componentTask} : undefined}
                 twistPreview={guideStage==='assembly' && twistReady && twistWires && activeJointKey
                   ? {wires:twistWires,jointKey:activeJointKey,time:demoTime} : undefined}
                 assemblyDemoTime={guideStage==='assembly' && (demoReady || wireSolderDemo) ? demoTime : undefined}
