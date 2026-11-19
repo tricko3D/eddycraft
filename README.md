@@ -30,6 +30,15 @@ See the [0.3 beta release notes](docs/releases/0.3.0-beta.1.md) for
 current scope, limitations, and verification status. Artifacts must pass
 native checks before any public release is published.
 
+## On-demand GitHub Actions Docker verification
+
+`npm run ci:docker` starts the isolated Docker runner and, when the
+authenticated GitHub CLI is available, reruns the latest completed `dev`
+Docker verification. Pushes to `dev` also queue that workflow automatically.
+Use `npm run ci:docker:status` and `npm run ci:docker:stop` to inspect
+or stop the runner. See [runner setup](docs/phase9/docker-runner.md).
+The Linux Docker job verifies the frontend and Rust, not native installers.
+
 ## Windows setup
 
 A successful `npm install` is not sufficient to launch Tauri. You also need Rust/Cargo and the Microsoft C++ native toolchain. See [Windows development setup](docs/windows-setup.md) for Microsoft C++ Build Tools, Windows SDK, Rust MSVC and WebView2.

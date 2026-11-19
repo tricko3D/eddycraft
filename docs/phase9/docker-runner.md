@@ -1,4 +1,30 @@
-# On-demand Docker GitHub Actions runner for p9
+# On-demand Docker GitHub Actions runner for dev and p9
+
+**19 November 2026:** The existing Docker runner now also verifies `dev`
+(0.3 beta) using `.github/workflows/dev-docker-verify.yml`. The original
+`p9` workflow, runner registration, Docker image and labels remain intact.
+
+Run `npm run ci:docker` from the repository root. If GitHub CLI (`gh`) is
+installed and authenticated, the command reruns the latest completed `dev`
+Docker check, or uses the current queued one, then starts the runner. Without
+GitHub CLI it still starts the runner to collect jobs queued automatically by
+a push to `dev`.
+
+```sh
+npm run ci:docker
+npm run ci:docker:status
+npm run ci:docker:stop
+```
+
+`npm run ci:docker:start` only starts the runner without requesting a rerun.
+The first launch may ask for a one-time GitHub Actions runner registration token,
+entered privately in the terminal. The POSIX Bash launcher uses a separate
+Compose volume from Windows PowerShell, so changing shell environments may
+require another registration. GitHub self-hosted runs require GitHub Actions
+to allow jobs on the repository; the runner does not bypass account limits.
+The Linux Docker job checks frontend/Rust code, not native installers.
+
+
 
 This is the fastest supported testing path for the Phase 9 Build Guide. It runs GitHub Actions inside a **Linux container on your Windows PC or MacBook**, without installing Node, Rust or Tauri dependencies directly on the host. You still run the native Protobo app yourself for visual acceptance.
 
