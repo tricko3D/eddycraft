@@ -4,7 +4,7 @@ EddyCraft is a Windows-first, native, 3D-first electronics prototyping CAD appli
 
 ## Status (19 November 2026)
 
-**Current milestone: EddyCraft 0.3.0-beta.1, rebranded preview on `dev`.**
+**Current milestone: EddyCraft 0.3.0-beta.1, first source-only GitHub prerelease.**
 This is an early beta of the existing physical CAD, manual wiring, KiCad sync,
 conventional autorouter and Interactive Build Guide, not the final 0.5 export release.
 Phase 9 was integrated into `dev` on 19 November. Phase 10 remains the broader
@@ -33,8 +33,10 @@ identity and package/binary names become EddyCraft.
 Unsigned Windows NSIS and macOS DMG build jobs are defined in
 [the beta packaging workflow](.github/workflows/beta-packages.yml).
 See the [0.3 beta release notes](docs/releases/0.3.0-beta.1.md) for
-current scope, limitations, and verification status. Artifacts must pass
-native checks before any public release is published.
+current scope, limitations, and verification status. The initial GitHub
+prerelease contains **source archives only**, not a Windows installer or
+macOS disk image. Native installers remain blocked until successful
+platform-specific packaging and acceptance.
 
 ## On-demand GitHub Actions Docker verification
 
