@@ -34,6 +34,38 @@ describe('editor document commands', () => {
     expect(useEditor.getState().assemblySelected).toBe(false);
   });
 
+  it('selects wires and solder bridges in the same bulk selection',()=>{
+    const doc=createDocument();
+    const start={boardId:'board-primary',face:'bottom' as const,hole:{column:2,row:3}};
+    const end={boardId:'board-primary',face:'bottom' as const,hole:{column:3,row:3}};
+    const a=anchorPoint(doc,start)!,b=anchorPoint(doc,end)!;
+    doc.wires=[
+      {id:'wire',diameterMm:.54,start,end:{kind:'connected',anchor:end},
+        points:[a,b]},
+      {id:'bridge',diameterMm:.54,start,solderBridgeStart:start,
+        end:{kind:'connected',anchor:end},points:[a,b]},
+    ];
+    useEditor.getState().setDocument(doc);
+    useEditor.getState().selectAllWires();
+    const selected=useEditor.getState();
+    expect(selected.selectedWireIds).toEqual(['wire','bridge']);
+    expect(selected.selectedWireId).toBeNull();
+    expect(selected.tool).toBe('select');
+    expect(selected.document.wires[1].solderBridgeStart).toEqual(start);
+  });
+
+  it('selects a circuit containing only solder bridges',()=>{
+    const doc=createDocument();
+    const start={boardId:'board-primary',face:'bottom' as const,hole:{column:2,row:3}};
+    const end={boardId:'board-primary',face:'bottom' as const,hole:{column:3,row:3}};
+    doc.wires=[{id:'bridge',diameterMm:.54,start,solderBridgeStart:start,
+      end:{kind:'connected',anchor:end},
+      points:[anchorPoint(doc,start)!,anchorPoint(doc,end)!]}];
+    useEditor.getState().setDocument(doc);
+    useEditor.getState().selectAllWires();
+    expect(useEditor.getState().selectedWireIds).toEqual(['bridge']);
+  });
+
   it('selects a completed wire endpoint and disconnects it through the normal Wire session',()=>{
     const doc=createDocument();
     const a={boardId:'board-primary',face:'bottom' as const,hole:{column:2,row:3}};

@@ -655,6 +655,7 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
   const selectedSegments=useEditor(s=>s.selectedWireSegmentIndices);
   const selectedWhole=useEditor(s=>s.selectedWholeWire);
   const bulkHighlighted=useEditor(s=>!s.selectedWireId&&s.selectedWireIds.includes(wire.id));
+  const wholeHighlighted=selectedWhole||bulkHighlighted;
   const selectedVertices=useEditor(s=>s.selectedWireVertexIndices);
   const tool=useEditor(s=>s.tool);
   const cutMode=useEditor(s=>s.wireCutMode);
@@ -708,7 +709,7 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
       {!wire.solderBridgeStart&&<ContinuousWireBody wire={wire}
         primary={color}
         selected={selected} selectedSegments={selectedSegments}
-        selectedWhole={selectedWhole||bulkHighlighted} mismatch={mismatch}
+        selectedWhole={wholeHighlighted} mismatch={mismatch}
         constructionPreview={tool==='wire'&&hoveredSegment!==null&&shiftHover&&
           !cutMode&&!pencilMode&&!stripMode&&!bridgeMode&&!deleteMode}
         displayStyle={displayStyle} traced={traced}/>}
@@ -721,10 +722,10 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
           renderSurface={Boolean(wire.solderBridgeStart)}
           solderBridge={Boolean(wire.solderBridgeStart&&index===wire.points.length-2)}
           hitRadius={Math.max(0.52,diameter/2+0.24)}
-          radius={diameter / 2 * (piece.exposed&&!wire.solderBridgeStart?0.64:1) + (selected&&(selectedWhole||
+          radius={diameter / 2 * (piece.exposed&&!wire.solderBridgeStart?0.64:1) + (selected&&(wholeHighlighted||
             selectedSegments.includes(index)||selectedSegment===index)
             ?0.09:traced?0.025:0)}
-          color={selected&&(selectedWhole||selectedSegments.includes(index)||
+          color={selected&&(wholeHighlighted||selectedSegments.includes(index)||
             selectedSegment===index)?'#3cbcff':wire.solderBridgeStart&&index===wire.points.length-2?
               '#CBCFD6':piece.exposed?COPPER_WIRE_COLOR:color}
           construction={piece.construction ||(hoveredSegment===index&&!shiftHover)}

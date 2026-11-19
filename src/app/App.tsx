@@ -31,7 +31,7 @@ import {listen} from '@tauri-apps/api/event';
 import {
   Box, Cable, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Play, Pause, CircleCheck, CircleDashed, CircleDot, CircleHelp, CircuitBoard,
   Command, Eye, EyeOff, FilePlus2, FolderOpen, GitBranch, GitMerge, Grid2X2,
-  GripVertical, Highlighter, Layers3, Lock, Maximize, Plus,
+  GripVertical, Hammer, Highlighter, Layers3, Lock, Maximize, Plus,
   MousePointer2, Move3D, PanelLeftClose, PanelLeftOpen,
   PanelRightOpen, PanelRightClose, Ruler, Save as SaveIcon,
   Search, Scan, Settings2, Trash2, Waypoints, RotateCcw, Scissors, ListTree, List, Unplug, X,
@@ -3430,7 +3430,7 @@ export function App() {
               {import.meta.env.DEV && <button type="button" role="tab" aria-selected={guideOpen}
                 className={guideOpen ? 'document-tab active' : 'document-tab'}
                 disabled={Boolean(editSession || placementGesture || routeBusy)}
-                onClick={()=>{setBrowserOpen(true);setInspectorOpen(true);setActiveTab('build-guide');}}>Build Guide</button>}
+                onClick={()=>{setBrowserOpen(true);setInspectorOpen(true);setActiveTab('build-guide');}}><Hammer size={15} /> Build Guide</button>}
             </div>
             {show3D && <div className="document-face-label"
               role="status" aria-live="off">
