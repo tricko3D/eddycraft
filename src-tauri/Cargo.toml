@@ -15,9 +15,8 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 protobo-routing = { path = "../routing-core" }
-# Local prototype builds expose web inspector when the OS WebView supports it.
-# Before App Store distribution, remove this feature (private macOS API).
-tauri = { version = "2", features = ["devtools"] }
+# Production binaries must not expose the Tauri devtools feature.
+tauri = "2"
 tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

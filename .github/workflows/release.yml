@@ -1,0 +1,232 @@
+name: Release desktop binaries
+
+# Release deliberately runs only on demand from main. Package version comes
+# from package.json / Cargo.toml / tauri.conf.json, not this workflow name.
+on:
+  workflow_dispatch:
+    inputs:
+      include_macos:
+        description: 'Also build a native macOS DMG (requires an online Mac runner)'
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    name: Build Windows installer
+    if: github.repository == 'tricko3D/protocad' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, Windows, eddycraft-windows]
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+      - name: Verify synchronized application version
+        run: node --test scripts/release-version.check.mjs
+      - name: Install JavaScript dependencies
+        shell: powershell
+        run: |
+          if (Test-Path package-lock.json) { npm ci --no-audit --no-fund }
+          else { npm install --no-save --package-lock=false --no-audit --no-fund }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Run tests and compile NSIS installer
+        run: npm run verify:local -- --bundle
+      - name: Validate compiled installer and production frontend
+        run: node scripts/verify-release-assets.mjs windows
+      - name: Store installer for publication (not a public ZIP download)
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-windows-installer
+          path: src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+          retention-days: 7
+      - name: Preserve failure logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-verification-logs
+          path: |
+            .verification/report.md
+            .verification/last-run.log
+          if-no-files-found: warn
+          retention-days: 7
+
+  macos:
+    name: Build macOS disk image
+    if: github.repository == 'tricko3D/protocad' && github.ref == 'refs/heads/main' && inputs.include_macos == true
+    runs-on: [self-hosted, macOS, eddycraft-macos]
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+      - name: Verify synchronized application version
+        run: node --test scripts/release-version.check.mjs
+      - name: Install JavaScript dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          if test -f package-lock.json; then
+            npm ci --no-audit --no-fund
+          else
+            npm install --no-save --package-lock=false --no-audit --no-fund
+          fi
+      - name: Run tests and compile macOS DMG
+        run: npm run verify:local -- --bundle
+      - name: Validate compiled disk image and production frontend
+        run: node scripts/verify-release-assets.mjs macos
+      - name: Store disk image for publication (not a public ZIP download)
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-macos-dmg
+          path: src-tauri/target/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+          retention-days: 7
+      - name: Preserve failure logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-verification-logs
+          path: |
+            .verification/report.md
+            .verification/last-run.log
+          if-no-files-found: warn
+          retention-days: 7
+
+  publish:
+    name: Publish verified installers only
+    needs: [windows, macos]
+    if: ${{ always() && github.repository == 'tricko3D/protocad' && github.ref == 'refs/heads/main' && needs.windows.result == 'success' && (needs.macos.result == 'success' || needs.macos.result == 'skipped') }}
+    runs-on: [self-hosted, Linux, protobo-p9-docker]
+    timeout-minutes: 30
+    steps:
+      - name: Checkout release metadata, not distributable source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Confirm public-repository publishing credentials
+        shell: bash
+        env:
+          RELEASE_TOKEN: ${{ secrets.EDDYCRAFT_RELEASE_TOKEN }}
+        run: |
+          if [[ -z "$RELEASE_TOKEN" ]]; then
+            echo '::error::EDDYCRAFT_RELEASE_TOKEN must have Contents write permission on tricko3D/eddy-craft-docs.'
+            exit 1
+          fi
+      - name: Download compiled Windows installer
+        uses: actions/download-artifact@v4
+        with:
+          name: native-windows-installer
+          path: distribution/windows
+      - name: Download compiled macOS disk image
+        if: needs.macos.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: native-macos-dmg
+          path: distribution/macos
+      - name: Validate standalone binaries and create SHA-256 manifest
+        shell: bash
+        env:
+          INCLUDE_MACOS: ${{ inputs.include_macos }}
+        run: node scripts/verify-release-assets.mjs publish
+      - name: Publish binaries as direct release assets in public docs repository
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.EDDYCRAFT_RELEASE_TOKEN }}
+          script: |
+            const fs = require('node:fs');
+            const path = require('node:path');
+            const crypto = require('node:crypto');
+            const owner = 'tricko3D';
+            const repo = 'eddy-craft-docs';
+            const manifest = JSON.parse(fs.readFileSync('distribution/manifest.json', 'utf8'));
+            if (manifest.sourceCommit !== context.sha) throw Error('Release commit mismatch');
+            if (manifest.version !== JSON.parse(fs.readFileSync('package.json','utf8')).version) {
+              throw Error('Release package version mismatch');
+            }
+            const tag = 'v' + manifest.version;
+            const files = [
+              ...manifest.assets.map(asset => {
+                const parts = asset.path.split('/');
+                const extension = parts[0] === 'windows' ? '.exe' : parts[0] === 'macos' ? '.dmg' : '';
+                if (parts.length !== 2 || !extension || !parts[1].endsWith(extension)) {
+                  throw Error('Unsupported release asset path: ' + asset.path);
+                }
+                const file = path.join('distribution', asset.path);
+                const bytes = fs.readFileSync(file);
+                const digest = crypto.createHash('sha256').update(bytes).digest('hex');
+                if (digest !== asset.sha256 || bytes.length !== asset.bytes) {
+                  throw Error('Release asset checksum mismatch: ' + asset.path);
+                }
+                return file;
+              }),
+              'distribution/SHA256SUMS.txt',
+              'distribution/manifest.json',
+            ];
+            try {
+              await github.rest.repos.getReleaseByTag({owner, repo, tag});
+              throw Error('Version already released, refusing to overwrite: ' + tag);
+            } catch (error) {
+              if (error.status !== 404) throw error;
+            }
+            const note = [
+              '# EddyCraft ' + manifest.version,
+              '',
+              'Compiled native application installers only. The proprietary application source is private and is not included.',
+              'Windows: run the attached .exe installer. macOS (when provided): open the .dmg disk image.',
+              'These are currently unsigned beta builds; OS security warnings may appear.',
+              'The auto-generated GitHub Source code archives refer only to this public documentation repository, not to the EddyCraft application.',
+              '',
+              'Source revision: ' + manifest.sourceCommit,
+              '',
+              'SHA-256:',
+              ...manifest.assets.map(a => '- ' + a.name + ': ' + a.sha256),
+              '',
+              'Known limitations: Build Guide progress is not yet persisted, full-assembly GLB export is unavailable, and some native print flows need further testing.',
+            ].join('\n');
+            // A failed binary upload leaves the release in draft state.
+            const release = (await github.rest.repos.createRelease({
+              owner, repo, tag_name: tag, target_commitish: 'main',
+              name: 'EddyCraft ' + manifest.version,
+              body: note, draft: true, prerelease: true,
+              make_latest: 'false', generate_release_notes: false,
+            })).data;
+            for (const file of files) {
+              const data = fs.readFileSync(file);
+              await github.rest.repos.uploadReleaseAsset({
+                owner, repo, release_id: release.id,
+                name: path.basename(file), data,
+                headers: {
+                  'content-type': file.endsWith('.exe') ? 'application/vnd.microsoft.portable-executable'
+                    : file.endsWith('.dmg') ? 'application/x-apple-diskimage'
+                    : 'application/octet-stream',
+                  'content-length': data.length,
+                },
+              });
+            }
+            const published = (await github.rest.repos.updateRelease({
+              owner, repo, release_id: release.id,
+              draft: false, prerelease: true, make_latest: 'false',
+            })).data;
+            core.notice('Published direct binary downloads: ' + published.html_url);

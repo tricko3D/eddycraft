@@ -1,0 +1,50 @@
+name: Verify
+
+on:
+  push:
+    branches: [main, dev, p9]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Frontend and Rust verification
+    if: github.repository == 'tricko3D/protocad'
+    runs-on: [self-hosted, Linux, protobo-p9-docker]
+    timeout-minutes: 120
+    steps:
+      - name: Checkout without persistent credentials
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install JavaScript dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          if test -f package-lock.json; then
+            npm ci --no-audit --no-fund
+          else
+            echo '::warning::No committed npm lockfile; build is not reproducible.'
+            npm install --no-save --package-lock=false --no-audit --no-fund
+          fi
+
+      - name: Run frontend and Rust checks
+        run: npm run verify:local
+
+      - name: Preserve verification logs (internal only)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verification-log
+          path: |
+            .verification/report.md
+            .verification/last-run.log
+          if-no-files-found: warn
+          retention-days: 7
