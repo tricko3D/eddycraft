@@ -258,8 +258,8 @@ function SolderedTerminations({occupied,displayStyle,bottomOnly=false,amount=1,u
 
 /** Persistent vertex target, with visuals excluded from raycasting.
  * Endpoints and bend vertices are distinct from selectable wire edges. */
-function WireVertex({wire,index,selected,color}:{
-  wire:WirePath;index:number;selected:boolean;color:string;
+function WireVertex({wire,index,selected,color,showMarker=true}:{
+  wire:WirePath;index:number;selected:boolean;color:string;showMarker?:boolean;
 }){
   const [hovered,setHovered]=useState(false);
   const position=wire.points[index];
@@ -272,14 +272,15 @@ function WireVertex({wire,index,selected,color}:{
   const connectedAnchor=index===0 ? wire.start :
     index===wire.points.length-1&&wire.end.kind==='connected' ? wire.end.anchor : null;
   const joinTarget=Boolean((openTip||connectedAnchor)&&activeWireId&&activeWireId!==wire.id);
+  const endpoint=index===0||index===wire.points.length-1;
   const radius=openTip?wire.diameterMm*.83:wire.diameterMm*.58;
   return <group position={position}
-    userData={{cadPick:{kind:'wire',id:wire.id,vertexIndex:index}}}>
-    <mesh raycast={()=>null}>
+    userData={{cadPick:{kind:'wire',id:wire.id,vertexIndex:index,endpoint}}}>
+    {(showMarker||hovered||selected)&&<mesh raycast={()=>null}>
       <boxGeometry args={[radius*1.5,radius*1.5,radius*1.5]}/>
       <meshBasicMaterial color={selected?'#facc15':hovered?'#ffe5a0':color}
         transparent opacity={selected||hovered?1:.48} depthTest/>
-    </mesh>
+    </mesh>}
     <mesh
       onPointerOver={event=>{event.stopPropagation();setHovered(true);}}
       onPointerOut={event=>{event.stopPropagation();setHovered(false);}}
@@ -296,9 +297,9 @@ function WireVertex({wire,index,selected,color}:{
         else editorSelectVertex(wire.id,index,
           event.nativeEvent.ctrlKey||event.nativeEvent.metaKey);
       }}>
-      <boxGeometry args={[Math.max(1.05,wire.diameterMm*1.65),
-        Math.max(1.05,wire.diameterMm*1.65),
-        Math.max(1.05,wire.diameterMm*1.65)]}/>
+      <boxGeometry args={[Math.max(endpoint?1.45:1.05,wire.diameterMm*1.65),
+        Math.max(endpoint?1.45:1.05,wire.diameterMm*1.65),
+        Math.max(endpoint?1.45:1.05,wire.diameterMm*1.65)]}/>
       <meshBasicMaterial transparent opacity={0} colorWrite={false}
         depthWrite={false}/>
     </mesh>
@@ -770,11 +771,13 @@ function WireMesh({ wire, originalWire, selected, editing, project, displayStyle
             else selectWire(wire.id,index);
           }} />
       );})}
-      {tool==='wire'&&!deleteMode&&!cutMode&&!pencilMode&&!stripMode&&!bridgeMode&&wire.points.map((_,index)=>
-        !isRedundantWireVertex(wire,index)&&
+      {(tool==='wire'||tool==='select')&&!deleteMode&&!cutMode&&!pencilMode&&!stripMode&&!bridgeMode&&
+        wire.points.map((_,index)=>
+        (tool==='wire'? !isRedundantWireVertex(wire,index):
+          index===0||index===wire.points.length-1)&&
         <WireVertex key={index} wire={wire} index={index}
           selected={selected&&(previewVertexIndices??selectedVertices).includes(index)}
-          color={color}/>)}
+          color={color} showMarker={tool==='wire'}/>)}
       {boundaryPlane&&<mesh position={boundaryPlane.point}
         quaternion={boundaryPlane.rotation} renderOrder={15} raycast={()=>null}>
         <planeGeometry args={[diameter*4.2,diameter*4.2]}/>

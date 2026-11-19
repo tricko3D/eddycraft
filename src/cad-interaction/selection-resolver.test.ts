@@ -46,6 +46,23 @@ describe('Phase 5.33 semantic viewport picking',()=>{
       {kind:'hole',hole:{boardId:'b',column:2,row:2,side:'top'}},
     ]);
   });
+  it('selects a visible wire endpoint ahead of its segment and drilled pad in Select mode',()=>{
+    const endpoint=node({kind:'wire',id:'w',vertexIndex:0,endpoint:true});
+    const span=node({kind:'wire',id:'w',segmentIndex:0});
+    const hole=node({kind:'hole',boardId:'board-primary',columns:10,face:'bottom'});
+    expect(cadCandidates([hit(1.2,endpoint),hit(1,span),hit(1.1,hole,22)]))
+      .toEqual([
+        {kind:'wire',id:'w',vertexIndex:0},
+        {kind:'wire',id:'w',segmentIndex:0},
+        {kind:'hole',hole:{boardId:'board-primary',column:2,row:2,side:'bottom'}},
+      ]);
+  });
+  it('does not favor wire ends hidden behind the foreground component',()=>{
+    const endpoint=node({kind:'wire',id:'w',vertexIndex:1,endpoint:true});
+    const component=node({kind:'component',id:'U3'});
+    expect(cadCandidates([hit(1,component),hit(2,endpoint)]))
+      .toEqual([{kind:'component',id:'U3'}]);
+  });
   it('discards deep layers but keeps an adjacent target on the front surface',()=>{
     const near=node({kind:'wire',id:'front',segmentIndex:0});
     const adjacent=node({kind:'wire',id:'close',segmentIndex:1});

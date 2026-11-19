@@ -9,7 +9,7 @@ export type CadSelection =
 
 export type CadPickTag =
   | {kind:'hole';boardId:string;columns:number;face:'top'|'bottom'}
-  | {kind:'wire';id:string;segmentIndex?:number;vertexIndex?:number}
+  | {kind:'wire';id:string;segmentIndex?:number;vertexIndex?:number;endpoint?:boolean}
   | {kind:'component';id:string};
 
 export interface CadObject {
@@ -95,6 +95,9 @@ export function sortCadIntersections<T extends CadIntersection>(
     cadHitPriority(hit,preferWires)>=100?min:Math.min(min,hit.distance),Infinity);
   const priority=(tag:CadPickTag|null)=>{
     if(!tag)return 0;
+    // Physical wire endpoints take priority over their adjoining span and pad
+    // when all candidates are within the foremost visible depth layer.
+    if(tag.kind==='wire'&&tag.endpoint)return 300;
     if(preferWires&&tag.kind==='wire')
       return (tag.id===preferredWireId?200:100)+
         (tag.vertexIndex===undefined?0:10);
