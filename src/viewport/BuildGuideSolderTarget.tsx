@@ -1,4 +1,3 @@
-import {Html} from '@react-three/drei';
 import * as THREE from 'three';
 import type {BoardHole,BoardInstance} from '../domain/document';
 import {boardHoleWorld} from '../domain/geometry/board-frames';
@@ -21,11 +20,5 @@ export function BuildGuideSolderTarget({board,hole}:{
       <meshBasicMaterial color="#1C2933" side={THREE.DoubleSide}
         depthTest={false} depthWrite={false} toneMapped={false}/>
     </mesh>
-    <Html position={[3.6,-0.55,1.8]} center style={{pointerEvents:'none'}}>
-      <div style={{whiteSpace:'nowrap',padding:'4px 7px',borderRadius:4,
-        border:'1px solid #FFCB46',background:'#1C2933',color:'#FFE6A5',
-        fontSize:11,fontWeight:700,letterSpacing:'0.3px',
-        boxShadow:'0 2px 8px rgba(0,0,0,0.45)'}}>SOLDER HERE</div>
-    </Html>
   </group>;
 }
