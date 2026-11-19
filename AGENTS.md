@@ -1,6 +1,6 @@
 # Protobo AI engineering contract
 
-> **Current development focus (12 November 2026):** Phase 9 is the **Interactive Build Guide**, developed on branch `p9` starting from `dev`. The canonical current scope is [docs/roadmap.md](docs/roadmap.md), the complete [Phase 9 requirements](docs/phase9/requirements.md), and the [Phase 9 implementation plan](docs/phase9/implementation-plan.md). Some historical phase names and acceptance notes below reflect earlier plans; do not mistake them for the current Phase 9 scope.
+> **Current focus (19 November 2026):** Phase 9 Interactive Build Guide is merged into `dev`. The immediate release task is the unsigned **0.3.0-beta.1** preview, with a narrowly scoped diagnostics correction and native packaging. The old `p9` implementation contract below is retained as a historical acceptance record, not an instruction to work on `p9`. The current roadmap is [docs/roadmap.md](docs/roadmap.md), and the beta scope and known gaps are in [docs/releases/0.3.0-beta.1.md](docs/releases/0.3.0-beta.1.md).
 
 Read this file before modifying any code. The repository owner delegates technical development, but ownership does not excuse untested claims.
 

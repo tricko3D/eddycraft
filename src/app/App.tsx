@@ -360,7 +360,7 @@ function Brand() {
     <div className="brand">
       <div className="brand-icon" aria-hidden="true"><img src="/protobo-icon.svg" alt="" /></div>
       <span>Protobo</span>
-      <span className="brand-version">0.1</span>
+      <span className="brand-version">0.3 beta</span>
     </div>
   );
 }
@@ -3427,7 +3427,7 @@ export function App() {
               {kicad && <button className={activeTab === 'schematic' ? 'document-tab active' : 'document-tab'}
                 role="tab" aria-selected={activeTab === 'schematic'}
                 onClick={() => setActiveTab('schematic')}><CircuitBoard size={15} /> Schematic</button>}
-              {import.meta.env.DEV && <button type="button" role="tab" aria-selected={guideOpen}
+              {<button type="button" role="tab" aria-selected={guideOpen}
                 className={guideOpen ? 'document-tab active' : 'document-tab'}
                 disabled={Boolean(editSession || placementGesture || routeBusy)}
                 onClick={()=>{setBrowserOpen(true);setInspectorOpen(true);setActiveTab('build-guide');}}><Hammer size={15} /> Build Guide</button>}
@@ -4112,7 +4112,7 @@ export function App() {
           <button type="button" className="tiny-icon" title="Close"
             onClick={()=>setAboutOpen(false)}><X size={18}/></button>
           <img className="about-brand" src="/protobo-logo.svg" alt="Protobo" />
-          <p>Version 0.1.0</p>
+          <p>Version 0.3.0-beta.1</p>
           <small>3D-first perfboard design</small>
         </section>
       </div>}

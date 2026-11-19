@@ -2,23 +2,33 @@
 
 Protobo is a Windows-first, native, 3D-first electronics prototyping CAD application. **KiCad defines the circuit; Protobo defines its physical construction.**
 
-## Status (8 November 2026)
+## Status (19 November 2026)
 
-**Phases 1–4 and the architecture consolidation are merged into `dev` and accepted by the project owner.** The original 0.1 prototype and draft Phase 4 descriptions are historical, not the current development status.
+**Current milestone: 0.3.0-beta.1, unsigned preview preparation on `dev`.**
+This is an early beta of the existing physical CAD, manual wiring, KiCad sync,
+conventional autorouter and Interactive Build Guide, not the final 0.5 export release.
+Phase 9 was integrated into `dev` on 19 November. Phase 10 remains the broader
+release-hardening and full-scene GLB export milestone.
 
-The implemented workspace includes read-only KiCad project/schematic import, footprint and cached 3D model support, physical component placement and Place All, multi-board assemblies and joined-board wiring, constrained manual 3D wire routing, solder/leads visualization, physical collision diagnostics, project save/open/undo/redo, and a light-first CAD interface.
+The native application imports KiCad projects read-only, supports physical
+component placement and multi-board assemblies, explicit insulated/bare wiring
+and solder bridges, electrical connectivity/Problems, automatic routing,
+source-change review, private recovery checkpoints, and a 3D Interactive Build
+Guide with a 1:1 placement PDF preview.
 
-**Next development:**
-- **Phase 5:** physical electrical connectivity, advanced wire editing, net colors, airwires and electrical DRC.
-- **Phase 6:** KiCad source-change watching/review and recovery restoration.
-- **Phase 7:** complete GLB/optional OBJ assembly export and release distribution.
-- **Phase 8:** conventional, non-AI automatic routing.
-- **Phase 9:** free accounts, transparent routing-event collection and private dataset preparation.
-- **After Phase 9:** separate open-source AI routing research; the training dataset remains private.
+**Known beta limitations:** Full-assembly GLB export is not yet available,
+Build Guide progress is not persisted across project reloads,
+the Windows native PDF Print dialog requires retesting,
+macOS printing requires acceptance, and populated Build Guide views have
+a known underside-orbit performance problem. Native install and end-to-end
+electrical/DRC acceptance are not yet complete. The project file format remains
+schema version 2; application versioning does not change that document schema.
 
-See the [current roadmap](docs/roadmap.md) for implementation order, existing foundations and completion criteria, and the [product contract](docs/product.md) for boundaries and ownership.
-
-**Electrical safety:** Physical collision checks and imported KiCad net metadata are **not** electrical connectivity validation or manufacturing DRC. Until Phase 5 is implemented and verified, do not rely on Protobo alone to establish that a physical wiring assembly is electrically correct.
+Unsigned Windows NSIS and macOS DMG build jobs are defined in
+[the beta packaging workflow](.github/workflows/beta-packages.yml).
+See the [0.3 beta release notes](docs/releases/0.3.0-beta.1.md) for
+current scope, limitations, and verification status. Artifacts must pass
+native checks before any public release is published.
 
 ## Windows setup
 

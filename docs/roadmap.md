@@ -1,6 +1,6 @@
 # Protobo development roadmap
 
-> **Canonical roadmap, updated 12 November 2026.** Phases 1–5, including Wire System V2 (5.33), are merged into `dev` and accepted by the project owner. Autorouting is owner-declared complete. The remaining major application work is Phase 9 (Simple Build Guide) and Phase 10 (Unsigned beta release preparation). Accounts, licensing and training-data infrastructure are deferred to a later date and are not prerequisites for completing this scope. Phase 6's documented acceptance/gaps remain to be reconciled.
+> **Canonical roadmap, updated 19 November 2026.** Phases 1–5 and the owner-accepted Phase 7 autorouter are on `dev`. Phase 9 Interactive Build Guide was merged into `dev` on 19 November. An interim unsigned **0.3.0-beta.1** is being prepared for hands-on use with known limitations, not as a claim that Phase 10 or full-scene export is complete. Phase 10 remains the larger export, performance, reliability and distribution milestone. Phase 6 acceptance/gaps still need reconciliation. Accounts, licensing, training-data infrastructure, signing and notarization remain deferred.
 >
 > Earlier 0.1–0.6 milestone numbers and Phase 4 draft/PR checkpoints have been superseded by this phase sequence. The older planning documents remain historical references, not active status reports.
 
@@ -142,7 +142,7 @@ The neural/AI routing engine is a **separate project**, not a hidden prerequisit
 
 ## Delivery order and design constraints
 
-**Active remaining sequence: Phase 7 autorouting (complete) → Phase 8 (intentionally skipped) → Phase 9 (Simple Build Guide) → Phase 10 (Unsigned beta release preparation). Accounts, licensing, data infrastructure, signing/notarization and separate AI research are deferred.**
+**Delivery sequence: Phase 7 autorouting (complete) → Phase 8 (skipped) → Phase 9 Build Guide (merged) → interim 0.3 beta preview → Phase 10 export, performance and unsigned release hardening. Accounts, licensing, data infrastructure, signing/notarization and separate AI research remain deferred.**
 
 The earlier export/distribution scope is consolidated into Phase 10, alongside performance, Problems and DRC reliability. Known Phase 6 gaps retain their documented status until reconciled during beta preparation. Each phase should integrate into the existing domain document and editing architecture. Do not introduce a parallel representation of nets, boards or physical wiring.
 

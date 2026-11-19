@@ -1,7 +1,7 @@
 [package]
 default-run = "protobo"
 name = "protobo"
-version = "0.1.0"
+version = "0.3.0-beta.1"
 description = "3D electronics prototyping CAD"
 authors = ["Protobo contributors"]
 edition = "2021"
