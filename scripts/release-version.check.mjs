@@ -32,3 +32,10 @@ test('public desktop releases cannot expose the custom Tauri developer inspector
   assert.doesNotMatch(entry,/devtools-shortcut|installDevtoolsShortcut|open_proto_devtools/);
   assert.match(vite,/sourcemap:\s*false/);
 });
+
+test('release builds obfuscate first-party JavaScript after Vite',()=>{
+  const pkg=JSON.parse(read('package.json'));
+  assert.match(pkg.scripts.build,/vite build && node scripts\/obfuscate-build\.mjs/);
+  assert.match(read('vite.config.ts'),/manualChunks\(id\)/);
+  assert.match(read('scripts/verify-release-assets.mjs'),/eddycraft-obfuscated-v1/);
+});

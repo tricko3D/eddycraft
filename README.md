@@ -24,14 +24,14 @@ a known underside-orbit performance problem. Native install and end-to-end
 electrical/DRC acceptance are not yet complete. The project file format remains
 schema version 2; application versioning does not change that document schema.
 
-**Compatibility during the rebrand:** Existing `.protobo` project files,
-recovery snapshots, local preferences and the Tauri application identifier
-`dev.protobo.app` are deliberately preserved. The internal GitHub repository
-and self-hosted runner labels are also unchanged. Only the displayed product
-identity and package/binary names become EddyCraft.
+**Project format:** EddyCraft uses the `.eddy` extension and a versioned
+MessagePack binary project container with integrity checking. Older `.protobo`
+JSON documents are not supported or migrated. Native file associations register
+`.eddy` on Windows and macOS. The existing Tauri application identifier is
+unchanged to avoid changing the installed application's OS identity.
 
 Unsigned Windows NSIS and macOS DMG build jobs are defined in
-[the beta packaging workflow](.github/workflows/beta-packages.yml).
+[the release workflow](.github/workflows/release.yml).
 See the [0.3 beta release notes](docs/releases/0.3.0-beta.1.md) for
 current scope, limitations, and verification status. The initial GitHub
 prerelease contains **source archives only**, not a Windows installer or
@@ -102,3 +102,16 @@ Tauri 2 and Rust handle native filesystem and KiCad operations; React, TypeScrip
 Before modifying the product, read [AGENTS.md](AGENTS.md), [architecture](docs/architecture.md), [product contract](docs/product.md) and [roadmap](docs/roadmap.md). Historical implementation plans are not future-feature checklists.
 
 This project is distinct from Perfboard Studio. Reuse of external code or assets requires license review.
+
+## New project format and frontend protection
+
+EddyCraft writes only `.eddy` project files. These are versioned MessagePack
+binary containers with an `EDDY` signature and SHA-256 integrity checks.
+Legacy `.protobo` JSON files are not supported.
+
+The production build compiles TypeScript, minifies the JavaScript bundles,
+then obfuscates EddyCraft's first-party bundles using `javascript-obfuscator`.
+React/Three.js vendor code is minified but not obfuscated to avoid a viewport
+performance penalty. No source maps are included. Binary serialization and
+obfuscation increase reverse-engineering effort, but do not encrypt the files
+or prevent client-side code extraction.

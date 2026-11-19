@@ -254,8 +254,8 @@ describe('editor document commands', () => {
     expect(isDocumentDirty(useEditor.getState())).toBe(true);
     useEditor.getState().undo();
     expect(isDocumentDirty(useEditor.getState())).toBe(false);
-    useEditor.getState().markSaved(current, 'C:\\temp\\assembly.protobo');
-    expect(useEditor.getState().projectPath).toBe('C:\\temp\\assembly.protobo');
+    useEditor.getState().markSaved(current, 'C:\\temp\\assembly.eddy');
+    expect(useEditor.getState().projectPath).toBe('C:\\temp\\assembly.eddy');
     useEditor.getState().renameProject('Edited again');
     expect(isDocumentDirty(useEditor.getState())).toBe(true);
   });
@@ -263,16 +263,16 @@ describe('editor document commands', () => {
   it('uses the snapshot actually saved, even if the user edits during native IO', () => {
     const saved = useEditor.getState().document;
     useEditor.getState().renameProject('Modified while saving');
-    useEditor.getState().markSaved(saved, 'C:\\temp\\old.protobo');
+    useEditor.getState().markSaved(saved, 'C:\\temp\\old.eddy');
     expect(isDocumentDirty(useEditor.getState())).toBe(true);
-    expect(useEditor.getState().projectPath).toBe('C:\\temp\\old.protobo');
+    expect(useEditor.getState().projectPath).toBe('C:\\temp\\old.eddy');
   });
 
   it('loads a file cleanly and resets its associated manual path on New Assembly', () => {
     const loaded = createDocument();
     loaded.name = 'Loaded project';
-    useEditor.getState().setDocument(loaded, 'C:\\temp\\loaded.protobo');
-    expect(useEditor.getState().projectPath).toBe('C:\\temp\\loaded.protobo');
+    useEditor.getState().setDocument(loaded, 'C:\\temp\\loaded.eddy');
+    expect(useEditor.getState().projectPath).toBe('C:\\temp\\loaded.eddy');
     expect(isDocumentDirty(useEditor.getState())).toBe(false);
     const newDoc = createDocument();
     useEditor.getState().setDocument(newDoc);
@@ -294,7 +294,7 @@ describe('editor document commands', () => {
         sheetPath: '/', pins: { '1': 'GND' } }],
       sheets: [{ id: 'root', name: 'Root', svg: '<svg/>' }],
     };
-    useEditor.getState().setDocument(opened, 'C:\\projects\\controller.protobo');
+    useEditor.getState().setDocument(opened, 'C:\\projects\\controller.eddy');
     useEditor.getState().selectComponent('root:U1');
     useEditor.getState().setHoveredHole({ column: 3, row: 3 });
     useEditor.getState().setShortcutOpen(true);

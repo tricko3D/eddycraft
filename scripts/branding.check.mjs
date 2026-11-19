@@ -25,9 +25,30 @@ test('the approved vector mark is used consistently',()=>{
   for(const path of ['src/app/App.tsx','src/app/WindowChrome.tsx','src/app/StartupDialog.tsx','public/splashscreen.html'])
     assert.ok(read(path).includes('eddycraft-icon.svg'),path);
 });
-test('existing project files and saved settings keep their stable identifiers',()=>{
-  assert.equal(JSON.parse(read('src-tauri/tauri.conf.json')).identifier,'dev.protobo.app');
-  assert.match(read('src/app/WindowChrome.tsx'),/\.protobo/);
-  assert.match(read('src-tauri/src/recovery.rs'),/\.protobo\.recovery\.json/);
+test('EddyCraft owns only the .eddy extension and keeps its installed app identity',()=>{
+  const config=JSON.parse(read('src-tauri/tauri.conf.json'));
+  assert.equal(config.identifier,'dev.protobo.app');
+  assert.deepEqual(config.bundle.fileAssociations.map(item=>item.ext),[['eddy']]);
+  assert.equal(config.bundle.fileAssociations[0].role,'Editor');
+  assert.ok(config.bundle.fileAssociations[0].exportedType.identifier);
+  assert.match(read('src/app/WindowChrome.tsx'),/\.eddy/);
+  assert.match(read('src-tauri/src/recovery.rs'),/\.eddy\.recovery\.json/);
+  assert.match(read('src/app/App.tsx'),/PROJECT_EXTENSIONS/);
+  assert.doesNotMatch(read('src/app/App.tsx'),/extensions: \['protobo'\]/);
   assert.match(read('src/app/App.tsx'),/protobo:native-menu/);
+});
+
+test('native file-open handoff supports cold and running-app .eddy files',()=>{
+  const native=read('src-tauri/src/lib.rs');
+  const incoming=read('src-tauri/src/project_open.rs');
+  const frontend=read('src/app/App.tsx');
+  const cargo=read('src-tauri/Cargo.toml');
+  assert.match(native,/tauri_plugin_single_instance::init/);
+  assert.match(native,/RunEvent::Opened/);
+  assert.match(native,/take_pending_project_open/);
+  assert.match(incoming,/eddycraft:open-project/);
+  assert.match(incoming,/validate_extension/);
+  assert.match(frontend,/listen<string>\('eddycraft:open-project'/);
+  assert.match(frontend,/confirmReplacingModifiedDocument/);
+  assert.match(cargo,/tauri-plugin-single-instance\s*=\s*"2"/);
 });

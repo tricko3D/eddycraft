@@ -6,7 +6,7 @@ EddyCraft is a native, 3D-first electronics prototyping CAD application. **KiCad
 
 ## Implemented product scope
 
-- New physical assembly from a KiCad project or open an existing `.protobo` project through the mandatory startup gate.
+- New physical assembly from a KiCad project or open an existing `.eddy` project through the mandatory startup gate.
 - Read-only imported KiCad schematic sheets, symbol selection, component/pin/net metadata and footprint/model resolution.
 - 3D physical workspace with component browser and Inspector, camera controls, contextual S menu, undo/redo and project save/open.
 - Individual and grouped component placement, hole snapping, locking, rotation, flipping, both mounting faces, staging and Place All.

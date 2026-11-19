@@ -90,6 +90,7 @@ import {
   type AssemblyLayer, type AssemblyDisplayStyle,
 } from './assembly-view-settings';
 import { WindowChrome } from './WindowChrome';
+import { PROJECT_DIALOG_NAME, PROJECT_EXTENSIONS, defaultProjectFilename, ensureEddySavePath, saveAsDefaultPath } from './project-file';
 import type { BoardProjector, CameraCommand, ViewPreset } from '../viewport/Workspace3D';
 import {toggleCameraViewSide,type CameraViewSide} from '../viewport/camera-view-side';
 import { isStagedOffBoard, placementExtent } from '../domain/placement-validation';
@@ -271,14 +272,16 @@ async function saveAssembly(forceSaveAs=false): Promise<boolean> {
   if (!path) {
     path = await save({
       title: 'Save EddyCraft circuit',
-      filters: [{ name: 'EddyCraft circuit', extensions: ['protobo'] }],
-      defaultPath: forceSaveAs&&initial.projectPath?initial.projectPath:`${initial.document.name}.protobo`,
+      filters: [{ name: PROJECT_DIALOG_NAME, extensions: [...PROJECT_EXTENSIONS] }],
+      defaultPath: forceSaveAs
+        ? saveAsDefaultPath(initial.projectPath,initial.document.name)
+        : defaultProjectFilename(initial.document.name),
     });
   }
   if (!path) return false;
+  path = ensureEddySavePath(path);
   const document = useEditor.getState().document;
-  // Opening an older circuit remains supported, but obsolete dual-colour
-  // data is no longer written into newly saved EddyCraft projects.
+  // Obsolete dual-colour data is not included in new EddyCraft projects.
   await invoke('save_project',{path,contents:JSON.stringify(document,
     (key,value)=>key==='netSecondaryColors'?undefined:value,2)});
   if(useEditor.getState().document!==document){
@@ -301,7 +304,7 @@ async function openAssembly(recentPath?:string): Promise<boolean> {
     title: 'Open EddyCraft circuit',
     multiple: false,
     directory: false,
-    filters: [{ name: 'EddyCraft circuit', extensions: ['protobo'] }],
+    filters: [{ name: PROJECT_DIALOG_NAME, extensions: [...PROJECT_EXTENSIONS] }],
   });
   if (typeof path !== 'string') return false;
   const loading=beginLoading('Opening EddyCraft circuit',{priority:25,blocking:true});
@@ -1515,8 +1518,8 @@ export function App() {
   const [recentProjectsOpen,setRecentProjectsOpen]=useState(false);
   useEffect(()=>{
     const update=()=>setRecentProjects(loadRecentProjects());
-    window.addEventListener('protobo:recent-projects-changed',update);
-    return ()=>window.removeEventListener('protobo:recent-projects-changed',update);
+    window.addEventListener('eddycraft:recent-projects-changed',update);
+    return ()=>window.removeEventListener('eddycraft:recent-projects-changed',update);
   },[]);
   useEffect(()=>{
     if(!isTauri()||!startupOpen)return;
@@ -2675,6 +2678,33 @@ export function App() {
       if(startupOpen)setStartupError(detail);else setNotice(detail);
     }finally{setStartupBusy(false);}
   },[startupBusy,startupOpen,setNotice]);
+
+  // An associated .eddy file can arrive at cold startup, or by double-click
+  // while EddyCraft is already running. Preserve the same unsaved-change guard
+  // used for recent projects and normal Open.
+  const lastOsOpen=useRef<{path:string;at:number}|null>(null);
+  useEffect(()=>{
+    if(!isTauri())return;
+    let live=true;
+    let unsubscribe:(()=>void)|undefined;
+    const openAssociated=(path:string)=>{
+      if(!/\.eddy$/i.test(path))return;
+      const now=Date.now();
+      if(lastOsOpen.current?.path===path && now-lastOsOpen.current.at<1500)return;
+      lastOsOpen.current={path,at:now};
+      void openRecentProject(path);
+    };
+    void listen<string>('eddycraft:open-project',event=>{
+      if(live)openAssociated(event.payload);
+    }).then(cleanup=>{
+      if(!live){cleanup();return;}
+      unsubscribe=cleanup;
+      void invoke<string|null>('take_pending_project_open')
+        .then(path=>{if(live&&path)openAssociated(path);})
+        .catch(error=>reportAppEvent('WARN','associated-project-open',error));
+    }).catch(error=>reportAppEvent('WARN','associated-project-listener',error));
+    return()=>{live=false;unsubscribe?.();};
+  },[openRecentProject]);
 
   const restoreRecovery=useCallback(async(snapshotId:string)=>{
     if(startupBusy||importInProgress.current)return;

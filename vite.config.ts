@@ -10,5 +10,13 @@ export default defineConfig({
     // Shipped Tauri bundles contain production JavaScript, not TS source maps.
     sourcemap: false,
     minify: 'esbuild',
+    rollupOptions: {
+      output: {
+        // Keep vendor React/Three.js minified but unobfuscated.
+        manualChunks(id) {
+          if (id.replaceAll('\\', '/').includes('/node_modules/')) return 'vendor';
+        },
+      },
+    },
   },
 });

@@ -26,6 +26,11 @@ function checkFrontend() {
       if (!entry.isFile()) fail('Unexpected frontend entry: ' + file);
       if (/\.(?:map|ts|tsx|rs|zip|tar|gz|7z|pdb)$/i.test(entry.name) ||
           entry.name.endsWith('.d.ts')) fail('Raw source/debug/archive file in frontend: ' + file);
+      if (entry.name.endsWith('.js') && !/^vendor(?:-|\.js$)/.test(entry.name)) {
+        if (!readFileSync(file,'utf8').startsWith('/* eddycraft-obfuscated-v1 */')) {
+          fail('First-party JavaScript was not obfuscated: '+file);
+        }
+      }
       assets++;
     }
   };

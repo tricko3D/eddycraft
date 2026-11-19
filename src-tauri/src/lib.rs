@@ -5,6 +5,8 @@ mod recovery;
 mod logging;
 mod input_devices;
 mod child_process;
+mod project_file;
+mod project_open;
 pub mod routing;
 
 use std::fs;
@@ -13,31 +15,23 @@ use std::path::PathBuf;
 #[tauri::command]
 fn save_project(path: String, contents: String) -> Result<(), String> {
     let path = PathBuf::from(path);
-    let data: serde_json::Value =
-        serde_json::from_str(&contents).map_err(|error| format!("Invalid project JSON: {error}"))?;
-    if data.get("schemaVersion").and_then(|v| v.as_u64()) != Some(2) {
-        return Err("Unsupported EddyCraft project schema".into());
-    }
+    project_file::validate_extension(&path)?;
+    let encoded = project_file::encode(&contents)?;
     let parent = path.parent().ok_or("Invalid project path")?;
     let temp = parent.join(format!(
         ".{}.tmp",
-        path.file_name()
-            .and_then(|s| s.to_str())
-            .ok_or("Invalid project filename")?
+        path.file_name().and_then(|s| s.to_str()).ok_or("Invalid project filename")?
     ));
-    fs::write(&temp, contents).map_err(|error| error.to_string())?;
+    fs::write(&temp, encoded).map_err(|error| error.to_string())?;
     fs::rename(&temp, &path).map_err(|error| error.to_string())
 }
 
 #[tauri::command]
 fn load_project(path: String) -> Result<String, String> {
-    let contents = fs::read_to_string(&path).map_err(|error| error.to_string())?;
-    let doc: serde_json::Value =
-        serde_json::from_str(&contents).map_err(|error| format!("Invalid JSON: {error}"))?;
-    if doc.get("schemaVersion").and_then(|v| v.as_u64()) != Some(2) {
-        return Err("Unsupported EddyCraft project schema".into());
-    }
-    Ok(contents)
+    let path = PathBuf::from(path);
+    project_file::validate_extension(&path)?;
+    let bytes = fs::read(&path).map_err(|error| error.to_string())?;
+    project_file::decode(&bytes)
 }
 
 /// Show the editor only once React has painted its first frame.
@@ -173,11 +167,33 @@ fn install_macos_menu(app:&mut tauri::App)->tauri::Result<()>{
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let mut builder = tauri::Builder::default()
+        .manage(project_open::PendingOpen::default());
+
+    // Windows opens an associated file via a second process. Forward it into
+    // the existing editor, instead of showing a second blank CAD window.
+    #[cfg(target_os = "windows")]
+    {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            use tauri::Manager;
+            project_open::receive_args(app, args.into_iter().skip(1), std::path::Path::new(&cwd));
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }));
+    }
+
+    builder
         .manage(kicad::watch::SourceWatchState::default())
         .manage(routing::RoutingRuntime::default())
 .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            #[cfg(target_os="windows")]
+            {
+                let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+                project_open::receive_args(app.handle(), std::env::args().skip(1), &cwd);
+            }
             #[cfg(target_os="macos")]
             install_macos_menu(app)?;
             {
@@ -201,6 +217,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            project_open::take_pending_project_open,
             app_health,
             placement_print::print_placement_sheet,
             placement_print::save_placement_pdf,
@@ -235,7 +252,20 @@ pub fn run() {
             logging::read_application_log,
             logging::export_application_log
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running EddyCraft");
+        .build(tauri::generate_context!())
+        .expect("error while building EddyCraft")
+        .run(|app, event| {
+            // Finder sends file-open URLs to the running app, also on cold start.
+            #[cfg(target_os="macos")]
+            if let tauri::RunEvent::Opened { urls } = event {
+                for url in urls {
+                    if let Ok(path) = url.to_file_path() {
+                        project_open::queue(app, path);
+                    }
+                }
+            }
+            #[cfg(not(target_os="macos"))]
+            let _ = (app, event);
+        });
 }
 
