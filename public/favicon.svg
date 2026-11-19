@@ -1,42 +1,55 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="768" height="768" viewBox="0 0 768 768" role="img" aria-label="Protobo icon: orange dot-matrix letter P on PCB green"><defs><radialGradient id="pcb" cx="51%" cy="40%" r="78%"><stop offset="0%" stop-color="#046846"/><stop offset="62%" stop-color="#00583B"/><stop offset="100%" stop-color="#003D2D"/></radialGradient><linearGradient id="copper" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#FFB21A"/><stop offset="100%" stop-color="#FF9900"/></linearGradient></defs><rect width="768" height="768" fill="url(#pcb)"/><g id="dot-matrix-P"><circle cx="178" cy="146" r="28" fill="url(#copper)"/>
-<circle cx="258" cy="146" r="28" fill="url(#copper)"/>
-<circle cx="338" cy="146" r="28" fill="url(#copper)"/>
-<circle cx="418" cy="146" r="28" fill="url(#copper)"/>
-<circle cx="498" cy="146" r="28" fill="url(#copper)"/>
-<circle cx="578" cy="146" r="28" fill="#398768" opacity=".62"/>
-<circle cx="178" cy="226" r="28" fill="url(#copper)"/>
-<circle cx="258" cy="226" r="28" fill="url(#copper)"/>
-<circle cx="338" cy="226" r="28" fill="#398768" opacity=".62"/>
-<circle cx="418" cy="226" r="28" fill="#398768" opacity=".62"/>
-<circle cx="498" cy="226" r="28" fill="url(#copper)"/>
-<circle cx="578" cy="226" r="28" fill="url(#copper)"/>
-<circle cx="178" cy="306" r="28" fill="url(#copper)"/>
-<circle cx="258" cy="306" r="28" fill="url(#copper)"/>
-<circle cx="338" cy="306" r="28" fill="#398768" opacity=".62"/>
-<circle cx="418" cy="306" r="28" fill="#398768" opacity=".62"/>
-<circle cx="498" cy="306" r="28" fill="url(#copper)"/>
-<circle cx="578" cy="306" r="28" fill="url(#copper)"/>
-<circle cx="178" cy="386" r="28" fill="url(#copper)"/>
-<circle cx="258" cy="386" r="28" fill="url(#copper)"/>
-<circle cx="338" cy="386" r="28" fill="url(#copper)"/>
-<circle cx="418" cy="386" r="28" fill="url(#copper)"/>
-<circle cx="498" cy="386" r="28" fill="url(#copper)"/>
-<circle cx="578" cy="386" r="28" fill="#398768" opacity=".62"/>
-<circle cx="178" cy="466" r="28" fill="url(#copper)"/>
-<circle cx="258" cy="466" r="28" fill="url(#copper)"/>
-<circle cx="338" cy="466" r="28" fill="#398768" opacity=".62"/>
-<circle cx="418" cy="466" r="28" fill="#398768" opacity=".62"/>
-<circle cx="498" cy="466" r="28" fill="#398768" opacity=".62"/>
-<circle cx="578" cy="466" r="28" fill="#398768" opacity=".62"/>
-<circle cx="178" cy="546" r="28" fill="url(#copper)"/>
-<circle cx="258" cy="546" r="28" fill="url(#copper)"/>
-<circle cx="338" cy="546" r="28" fill="#398768" opacity=".62"/>
-<circle cx="418" cy="546" r="28" fill="#398768" opacity=".62"/>
-<circle cx="498" cy="546" r="28" fill="#398768" opacity=".62"/>
-<circle cx="578" cy="546" r="28" fill="#398768" opacity=".62"/>
-<circle cx="178" cy="626" r="28" fill="url(#copper)"/>
-<circle cx="258" cy="626" r="28" fill="url(#copper)"/>
-<circle cx="338" cy="626" r="28" fill="#398768" opacity=".62"/>
-<circle cx="418" cy="626" r="28" fill="#398768" opacity=".62"/>
-<circle cx="498" cy="626" r="28" fill="#398768" opacity=".62"/>
-<circle cx="578" cy="626" r="28" fill="#398768" opacity=".62"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-labelledby="title desc">
+  <title id="title">EddyCraft</title>
+  <desc id="desc">A flat copper induction coil between two copper terminal pads, surrounded by cream-colored circulating current lines and arrows on a deep PCB-green background.</desc>
+  <rect width="1024" height="1024" fill="#00513E"/>
+
+  <!-- Upper and lower field loops: open behind the central winding. -->
+  <g fill="none" stroke="#F5F0DF" stroke-width="13" stroke-linecap="round">
+    <path d="M471 224 C336 215 209 251 171 310 C111 405 237 461 397 472"/>
+    <path d="M552.00 224.00 C629.84 218.40 703.29 227.54 759.53 247.20"/>
+    <path d="M799.53 264.52 C824.01 277.60 842.79 293.30 854.00 311.00 C909.00 404.00 790.00 456.00 647.00 471.00"/>
+    <path d="M469 280 C359 275 258 300 229 344 C196 398 290 430 401 437"/>
+    <path d="M554 280 C675 271 769 303 797 345 C829 399 735 430 649 437"/>
+
+    <path d="M400.00 583.00 C261.00 602.00 152.00 668.00 164.00 744.00 C170.88 782.27 200.87 806.30 244.20 818.88"/>
+    <path d="M290.42 827.62 C341.39 833.03 402.51 827.90 464.00 815.00"/>
+    <path d="M644 583 C782 600 867 666 858 742 C844 830 717 847 560 815"/>
+    <path d="M401 645 C293 659 228 689 231 733 C234 779 329 801 454 782"/>
+    <path d="M645 645 C744 657 801 690 797 733 C793 778 712 799 570 782"/>
+  </g>
+
+  <!-- Two restrained, tangent-aligned current arrows, with intentional gaps in the loop strokes. -->
+  <g>
+    <path d="M754.33 260.20 L785.26 257.48 L764.72 234.20 Z" fill="#F5F0DF"/>
+    <path d="M292.59 813.79 L259.84 822.81 L288.24 841.45 Z" fill="#F5F0DF"/>
+  </g>
+
+  <!-- A single, continuous copper winding with rounded leads. -->
+  <path
+    d="M512 152 V360
+       C512 383 435 384 423 406
+       C399 449 481 445 533 438
+       C600 429 646 414 646 442
+       C646 469 536 462 480 474
+       C411 488 399 518 469 524
+       C535 533 645 504 647 528
+       C650 557 546 550 486 560
+       C410 573 405 600 470 609
+       C533 618 646 587 647 614
+       C650 644 548 637 486 646
+       C417 658 407 684 473 693
+       C539 704 648 674 649 704
+       C650 732 544 728 485 741
+       C430 753 417 779 476 785
+       C543 791 648 763 645 793
+       C643 817 546 803 520 822
+       C513 828 512 845 512 863 V869"
+    fill="none" stroke="#F2A154" stroke-width="29"
+    stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Copper-plated terminal pads. -->
+  <g fill="#F2A154" fill-rule="evenodd">
+    <path d="M512 78 a34 34 0 1 0 0 68 a34 34 0 1 0 0 -68 Z M512 98 a14 14 0 1 1 0 28 a14 14 0 1 1 0 -28 Z"/>
+    <path d="M512 878 a34 34 0 1 0 0 68 a34 34 0 1 0 0 -68 Z M512 898 a14 14 0 1 1 0 28 a14 14 0 1 1 0 -28 Z"/>
+  </g>
+</svg>

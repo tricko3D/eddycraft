@@ -3,7 +3,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Protobo",
+        "title": "EddyCraft",
         "width": 1440,
         "height": 900,
         "minWidth": 900,
@@ -20,7 +20,7 @@
       },
       {
         "label": "splashscreen",
-        "title": "Protobo",
+        "title": "EddyCraft",
         "width": 480,
         "height": 310,
         "minWidth": 480,

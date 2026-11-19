@@ -6,7 +6,7 @@ import { Copy, Minus, Square, X } from 'lucide-react';
 import { isDocumentDirty, useEditor } from './store';
 
 /**
- * Protobo's single Windows title bar. Only blank space and the project
+ * EddyCraft's single Windows title bar. Only blank space and the project
  * title initiate window dragging; the CAD menus and window buttons do not.
  */
 export function WindowChrome({ projectName, showDocument=true,nativeMac=false }: {
@@ -56,7 +56,7 @@ export function WindowChrome({ projectName, showDocument=true,nativeMac=false }:
         onMouseDown={dragHeader}
         aria-label="Window title"
       >
-        {nativeMac&&<span className="macos-title-logo"><img className="macos-brand-icon" src="/protobo-icon.svg" alt="" /> Protobo</span>}
+        {nativeMac&&<span className="macos-title-logo"><img className="macos-brand-icon" src="/eddycraft-icon.svg" alt="" /> EddyCraft</span>}
         {showDocument && (nativeMac
           ?<span className="document-name macos-document-name" title={nativeFilename}>
             {nativeFilename}{modified&&' *'}

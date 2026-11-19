@@ -898,7 +898,7 @@ button svg { flex: 0 0 auto; }
   -webkit-user-select:text !important;
   user-select:text !important;
 }
-/* Schematic uses the same custom popup styling as the rest of Protobo. */
+/* Schematic uses the same custom popup styling as the rest of EddyCraft. */
 .schematic-context-menu {
   min-width:185px;
   font-size:12px;
@@ -1174,7 +1174,7 @@ button svg { flex: 0 0 auto; }
   bottom:10px;font-size:11px;color:light-dark(#718198,#d4cdc4);pointer-events:none;}
 
 /* The on-board legend uses light silkscreen pigments. Render its transparent
- * source canvas against Protobo's real substrate color, not near-light-dark(#ffffff,#f5f1ea). */
+ * source canvas against EddyCraft's real substrate color, not near-light-dark(#ffffff,#f5f1ea). */
 .place-all-footprint:not(.unavailable) {background:light-dark(#176b53,#797269);}
 .place-all-footprint.unavailable {background:light-dark(#f7f8fa,#3b3835);}
 .model-viewer-footprint-view {background:light-dark(#176b53,#797269);}
@@ -1581,15 +1581,15 @@ button.component-lock-icon:focus-visible {outline:2px solid light-dark(#2fc37b,#
 .net-color-clear{background:light-dark(#f7f8fb,#3b3835);color:light-dark(#68788e,#eeeae3);font-size:9px;}
 
 .cad-menu-item:disabled{opacity:.42;cursor:default;pointer-events:none;}
-.about-protobo-backdrop{position:fixed;inset:0;z-index:4000;background:light-dark(#2f6f5088,#25221f88);
+.about-eddycraft-backdrop{position:fixed;inset:0;z-index:4000;background:light-dark(#2f6f5088,#25221f88);
   display:grid;place-items:center;}
-.about-protobo-dialog{position:relative;width:320px;background:light-dark(#ffffff,#3b3835);border-radius:10px;
+.about-eddycraft-dialog{position:relative;width:320px;background:light-dark(#ffffff,#3b3835);border-radius:10px;
   padding:38px 20px;text-align:center;box-shadow:0 12px 32px light-dark(#00000022,#3b383522);}
-.about-protobo-dialog>.tiny-icon{position:absolute;right:12px;top:12px;}
-.about-protobo-dialog>svg{color:light-dark(#3c9168,#a6d2b0);}
-.about-protobo-dialog h2{font-size:20px;color:light-dark(#2f6f50,#a6d2b0);margin:12px 0 6px;}
-.about-protobo-dialog p{font-size:12px;color:light-dark(#68788b,#eeeae3);}
-.about-protobo-dialog small{color:light-dark(#8794a6,#d4cdc4);}
+.about-eddycraft-dialog>.tiny-icon{position:absolute;right:12px;top:12px;}
+.about-eddycraft-dialog>svg{color:light-dark(#3c9168,#a6d2b0);}
+.about-eddycraft-dialog h2{font-size:20px;color:light-dark(#2f6f50,#a6d2b0);margin:12px 0 6px;}
+.about-eddycraft-dialog p{font-size:12px;color:light-dark(#68788b,#eeeae3);}
+.about-eddycraft-dialog small{color:light-dark(#8794a6,#d4cdc4);}
 
 /* CAD launcher: recent files are primary, recovery is intentionally secondary. */
 .startup-dialog:not(.startup-history-view){width:min(710px,calc(100vw - 36px));padding:25px 28px;}
@@ -1888,7 +1888,7 @@ button.component-lock-icon:focus-visible {outline:2px solid light-dark(#2fc37b,#
 .macos-brand-icon {width:17px;height:17px;object-fit:cover;vertical-align:middle;border-radius:3px;margin-right:4px;}
 .startup-emblem {padding:0;overflow:hidden;background:transparent;border:0;box-shadow:none;}
 .startup-emblem img {width:100%;height:100%;display:block;object-fit:cover;border-radius:11px;}
-.about-brand {width:min(220px,80%);height:auto;display:block;margin:0 auto 12px;border-radius:8px;}
+.about-brand {width:92px;height:92px;display:block;margin:0 auto 8px;border-radius:8px;}
 
 /* Purposeful CAD settings hierarchy, not SaaS-style cards. */
 .settings-modal {background:var(--surface);border-color:var(--edge);
@@ -1953,7 +1953,7 @@ button.component-lock-icon:focus-visible {outline:2px solid light-dark(#2fc37b,#
   .theme-option {gap:11px;padding-inline:8px;}
 }
 
-/* Protobo dark-mode direction: neutral charcoal, not green-tinted panels.
+/* EddyCraft dark-mode direction: neutral charcoal, not green-tinted panels.
    Brand green remains a restrained focus/selection accent only. */
 :root[data-theme="dark"] .ribbon-tab.active,
 :root[data-theme="dark"] .document-tab.active,

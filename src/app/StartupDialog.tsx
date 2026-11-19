@@ -24,9 +24,9 @@ export function StartupDialog({busy,error,onNew,onOpen,recoveries=[],onRestore,o
       role="dialog" aria-modal="true" aria-labelledby="startup-title"
       aria-describedby="startup-description">
       {view==='start'?<>
-        <div className="startup-emblem"><img src="/protobo-icon.svg" alt="" /></div>
-        <h1 id="startup-title">Protobo</h1>
-        <p id="startup-description">3D perfboard design and routing</p>
+        <div className="startup-emblem"><img src="/eddycraft-icon.svg" alt="" /></div>
+        <h1 id="startup-title">EddyCraft</h1>
+        <p id="startup-description">3D circuit design, routing and assembly</p>
         <div className="startup-main-actions">
           <button type="button" disabled={busy} onClick={onNew}><FolderPlus size={21}/> New Project</button>
           <button type="button" disabled={busy} onClick={onOpen}><FolderOpen size={21}/> Open Project</button>
@@ -64,7 +64,7 @@ export function StartupDialog({busy,error,onNew,onOpen,recoveries=[],onRestore,o
             key={projectId}>
             <div className="startup-history-project">
               <strong>{entries[0].name||'Untitled circuit'}</strong>
-              <small>Protobo project ID: {projectId}</small>
+              <small>EddyCraft project ID: {projectId}</small>
             </div>
             {entries.map(entry=><div className="startup-recovery" key={entry.snapshotId}>
               <div><strong>{new Date(entry.modifiedAtMs).toLocaleString()}</strong>

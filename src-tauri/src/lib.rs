@@ -15,7 +15,7 @@ fn save_project(path: String, contents: String) -> Result<(), String> {
     let data: serde_json::Value =
         serde_json::from_str(&contents).map_err(|error| format!("Invalid project JSON: {error}"))?;
     if data.get("schemaVersion").and_then(|v| v.as_u64()) != Some(2) {
-        return Err("Unsupported Protobo project schema".into());
+        return Err("Unsupported EddyCraft project schema".into());
     }
     let parent = path.parent().ok_or("Invalid project path")?;
     let temp = parent.join(format!(
@@ -34,7 +34,7 @@ fn load_project(path: String) -> Result<String, String> {
     let doc: serde_json::Value =
         serde_json::from_str(&contents).map_err(|error| format!("Invalid JSON: {error}"))?;
     if doc.get("schemaVersion").and_then(|v| v.as_u64()) != Some(2) {
-        return Err("Unsupported Protobo project schema".into());
+        return Err("Unsupported EddyCraft project schema".into());
     }
     Ok(contents)
 }
@@ -55,7 +55,7 @@ fn show_main_window(app: tauri::AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 fn app_health() -> &'static str {
-    "Protobo native backend ready"
+    "EddyCraft native backend ready"
 }
 
 #[tauri::command]
@@ -119,12 +119,12 @@ fn install_macos_menu(app:&mut tauri::App)->tauri::Result<()>{
     use tauri::menu::{MenuBuilder,SubmenuBuilder,MenuItem};
     use tauri::{Emitter,Manager};
     // The first submenu is the native application menu.
-    let app_menu=SubmenuBuilder::new(app,"Protobo")
-        .text("about","About Protobo")
+    let app_menu=SubmenuBuilder::new(app,"EddyCraft")
+        .text("about","About EddyCraft")
         .separator()
         .text("settings","Settings…")
         .separator()
-        .text("quit","Quit Protobo")
+        .text("quit","Quit EddyCraft")
         .build()?;
     let new_item=MenuItem::with_id(app,"new","New Circuit",true,Some("Cmd+N"))?;
     let open_item=MenuItem::with_id(app,"open","Open…",true,Some("Cmd+O"))?;
@@ -167,7 +167,7 @@ fn install_macos_menu(app:&mut tauri::App)->tauri::Result<()>{
     let help=SubmenuBuilder::new(app,"Help")
         .text("help","Controls and Shortcuts")
         .item(&documentation)
-        .text("about","About Protobo")
+        .text("about","About EddyCraft")
         .build()?;
     let menu=MenuBuilder::new(app).items(&[&app_menu,&file,&edit,&view,&help]).build()?;
     app.set_menu(menu)?;
@@ -206,7 +206,7 @@ pub fn run() {
                 });
             }
             if let Err(error) = logging::initialize(app.handle()) {
-                eprintln!("Could not initialize Protobo application log: {error}");
+                eprintln!("Could not initialize EddyCraft application log: {error}");
             }
             Ok(())
         })
@@ -247,6 +247,6 @@ pub fn run() {
             logging::export_application_log
         ])
         .run(tauri::generate_context!())
-        .expect("error while running Protobo");
+        .expect("error while running EddyCraft");
 }
 
