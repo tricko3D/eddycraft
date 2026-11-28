@@ -201,6 +201,8 @@ window.__audit = {
   scene: sceneCounts,
   counters: () => ({storeUpdates, modelUpdates, ipc: {...ipcCounts}}),
   stringifyCost,
+  r3fState: () => { const first = [..._roots.values()][0] as {store: {getState(): unknown}} | undefined; return first?.store.getState(); },
+  editorStore: () => useEditor,
   setTool: (tool: string) => {
     const s = useEditor.getState() as unknown as Record<string, (...x: unknown[]) => unknown>;
     if (tool === 'wire' && typeof s.setTool === 'function') s.setTool('wire');

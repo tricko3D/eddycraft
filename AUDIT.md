@@ -347,3 +347,132 @@ There **is** a real domain layer, and it is the best part of the codebase: `src/
 | 3D scene / React UI | None. Every `.tsx` in `src/viewport` and `App.tsx` is at 0 % line coverage. | No render test, no Playwright E2E. Nothing would catch "the board no longer renders" or a draw-call regression. |
 
 **End-to-end test with a fully routed reference project: none [Fact].** The only full projects in the repo (`benchmarks/botty-fisher/board.protobo`, `compact-unrouted.protobo`) have **0 wires**, and they are legacy JSON that the app refuses to open. The routed build-guide fixtures are excerpts. The audit harness in `audit/perf/` (mocked IPC + Playwright) is a working starting point for an E2E smoke test.
+
+---
+
+## 6. 3D performance report (Phase 3)
+
+### 6.1 Method [Fact]
+
+- **Harness** (`audit/perf/`): `vite.harness.config.mjs` serves the real app with one injected module, `harness-entry.ts`, which mocks every Tauri command with `mockIPC`/`mockWindows` (project load, model preparation, GLB bytes, recovery, watcher, routing cache) and instruments the live renderer through R3F's exported `_roots`. Nothing in `src/` was changed. Projects are opened through the app's real path (`eddycraft:open-project` event → `openRecentProject` → `load_project` → `setDocument`).
+- **Fixture** (`audit/perf/generate-project.ts`, output `fixtures/large-board.json`): the real Botty Fisher KiCad import tiled 3×3 onto a 100×80-hole board: **8,000 holes, 99 placed parts (7 footprints), 360 wires (683 segments) on the solder side, 976 KB document** (664 KB of which is the schematic SVG that the project embeds). Wires join the real pin holes of each net, found with the app's own `analyzeElectrical`. Component GLBs are synthetic (body + cap + one cylinder per pin, metres like KiCad exports, ~1–3k triangles per part), which is **lighter** than real tessellated STEP models.
+- **Runner** (`run.mjs`): Playwright + headless Chromium (SwiftShader WebGL). Pass A without instrumentation for CPU/heap; pass B with a DevTools-style React commit hook (counts components whose render function ran, using the `PerformedWork` flag and skipping bailed-out subtrees). Main-thread time comes from CDP `Performance.getMetrics` (`ScriptDuration`, `TaskDuration`); heap from `Runtime.getHeapUsage` after forced GC.
+- **Micro** (`micro.mjs`): GPU-independent costs: the raycast R3F performs per pointer move, one hover store update, `JSON.stringify(document)`.
+- **Substrate** (`substrate-cost.mjs`): builds the board substrate exactly as `Board.tsx:30-66` does, in Node, at five board sizes.
+- **What is not meaningful here:** frame rate and wall-clock interaction times (SwiftShader renders one frame of this scene in ~2 s, and Playwright waits for frames). They are recorded but not used for conclusions. Counts and CPU time are used.
+
+Raw data: `audit/perf/results/pass-A.json`, `pass-B.json`, `micro.json`, `substrate-cost.jsonl`, `summary.md`.
+
+### 6.2 Measurements [Fact]
+
+**Scene after loading the large board:**
+
+| Metric | Value |
+|---|---|
+| Draw calls per frame | **15,539** |
+| Triangles per frame | **11,183,154** |
+| JS time inside `gl.render()` per frame | 147.6 ms (software GL; see 6.4 for what transfers to real hardware) |
+| Scene objects / meshes / groups | 28,815 / 15,696 / 12,986 |
+| `InstancedMesh` | 7 (33,581 instances) |
+| Unique geometries / unique materials | **14,483 / 14,509** (about one of each per mesh) |
+| Geometries / textures / programs held by the renderer | 13,981 / 103 / 17 |
+| Meshes with opacity ≈ 0 that are still drawn | 2,224 |
+| Interactive objects R3F raycasts on every pointer move | 4,093 objects (incl. 16,000 instanced hole targets) |
+| JS heap after GC: empty app → large board loaded | 20.9 MB → **421.3 MB** |
+
+**Where the draw calls and triangles come from** (mesh count ≈ draw calls):
+
+| Geometry type | Meshes | Triangles | Source in code |
+|---|---|---|---|
+| `LineGeometry` (drei `<Line>`) | **6,993** | 41,958 | Footprint outlines: every outline drawn as two `<Line>`s per face (`BacksideFootprint.tsx:172-176`), plus Fab/Courtyard graphics (`PhysicalComponent.tsx:160`) |
+| `CylinderGeometry` | 3,131 | 150,288 | Per-segment wire hit proxies (1,403 of them invisible, `Wires.tsx:184-190`), straight copper leads (`wire-tube-clean.ts:76`), component leads (`ComponentSolder.tsx:17-21`) |
+| `BufferGeometry` (GLB) | 1,300 | 182,288 | Component models: a deep clone per placement, one draw per GLB mesh (`PhysicalComponent.tsx:29-49`) |
+| `TubeGeometry` | 1,006 | **7,460,416** | Wire bodies: copper core tube + insulation sleeve tube per wire at 32 radial segments and up to 480 tubular segments (`wire-tube-clean.ts:10,105-121`). The core is drawn in full even where the sleeve hides it. |
+| `SphereGeometry` | 900 | 411,840 | Wire elbows (`wire-tube-clean.ts:83`) and component solder fillets, 2 per lead (`ComponentSolder.tsx:59-68`) |
+| `RingGeometry` / `CircleGeometry` | 720 / 720 | 46,080 / 23,040 | Sleeve rims and copper caps, 2 each per wire (`wire-tube-clean.ts:68,71`) |
+| `BoxGeometry` (all invisible) | 720 | 8,640 | Wire endpoint pick targets (`Wires.tsx:263+`) |
+| `ExtrudeGeometry` | 1 | **800,012** | Board substrate with 8,000 holes cut into it (`Board.tsx:30-66`) |
+| Instanced cylinders / rings / spheres | 7 meshes | 2,143,104 | Hole hit targets (16,000, drawn at opacity 0.001), copper pads (16,000), wire solder joints |
+
+**Scenarios, pass A (CPU) and pass B (React):**
+
+| Scenario | Main-thread script ms (A) | Store updates (A) | React component renders (B) | Top re-rendered components (B) |
+|---|---|---|---|---|
+| Load large board | **58,816** | 1 | 170,789 | `Line` 64,791, `SolderSurface` 20,412, `LeadSegment` 15,552, `WireSegment` 12,627 |
+| Idle 3 s | 472 (4 frames) | 0 | 0 | |
+| Orbit, middle drag, 24 moves | 9,666 | 8 | **47,302** | `WireSegment` 12,639, `Line` 7,137, `WireVertex` 6,487, `WireMesh` 3,243, `ContinuousWireBody` 3,243 |
+| Pointer sweep, Select tool, 62 moves | 11,814 | 0 | 2,573 | `SolderSurface` 896, `LeadSegment` 692, `Line` 392 (component hover state) |
+| Pointer sweep after `W` key, 62 moves | 13,178 | 0 | 2,848 | same (the `W` key did not enter Wiring with nothing selected; see micro run) |
+| Toggle underside view ×4 | 26,997 | 0 | **143,073** (~35,800 per toggle) | `Line` 55,944, `SolderSurface` 18,144, `WireSegment` 11,224, `TreeToggle` 3,992 |
+| Reload large ↔ small ×10 | 667,327 | 20 | 419,086 for 2 cycles | |
+
+**Micro measurements (GPU-independent):**
+
+| Measure | Value |
+|---|---|
+| R3F raycast per pointer move (`intersectObjects` over its interaction list) | **6.5 ms** |
+| `JSON.stringify(document)` (976 KB) | 2.9–12.2 ms (two runs) |
+| One `setHoveredHole` store update, synchronous listener time (median of 10) | **10.4 ms** |
+| Board substrate build, 806 / 1,925 / 3,600 / 8,000 / 10,000 holes | 0.8 s / 2.5 s / 8.9 s / **44.5 s** / 80.2 s; 80k → 1.0 M triangles |
+
+**Leak check, reload loop (pass A, after each large load, after GC):**
+
+| Cycle | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| JS heap MB | 442.6 | 449.9 | 458.0 | 462.7 | 473.6 | 478.4 | 489.1 | 496.4 | 504.3 | 512.1 |
+| Renderer geometries | 14,369 | 14,511 | 14,653 | 14,795 | 14,937 | 15,079 | 15,221 | 15,363 | 15,505 | 15,647 |
+
+Textures stay at 105. **Heap grows ~7.7 MB and the renderer keeps +142 geometries per cycle, linearly.** That is a leak.
+
+### 6.3 Ranked causes and fixes
+
+Ranked by measured cost. Each finding is also in section 4's ID scheme.
+
+#### F-PERF-1 · Critical · Draw-call explosion: one mesh, geometry and material per tiny thing
+- **Evidence [Fact]:** 15,539 draw calls per frame, 14,483 unique geometries, 14,509 unique materials for 99 parts and 360 wires (6.2). 45 % of all draw calls are footprint outline lines (6,993). Each wire is ~8 separate meshes (`wire-tube-clean.ts:90-140`) plus one hit cylinder per segment (`Wires.tsx:184-190`). Component solder and leads are a mesh per lead (`ComponentSolder.tsx`), while wire solder is already instanced (`Wires.tsx:574-627`) and the build guide already merges wires into 2 draw calls (`Wires.tsx:369-399`). So the team has the right techniques; the editor path does not use them.
+- **Why it matters [Judgement, see 6.4]:** three.js submits draw calls on the main thread. At ~15k calls, the CPU cost of `gl.render` alone exceeds a 16 ms frame budget on any desktop CPU, before React, raycasting or the GPU do anything.
+- **Fix (ordered by payoff):**
+  1. Footprint outlines: build **one** `LineSegments` (or `LineSegments2`) per component face, or bake the outlines into the footprint texture that `BacksideFootprint` already renders (`BacksideFootprint.tsx:27-96`). 6,993 → ~200 draws.
+  2. Hit proxies must not render: set `visible={false}` on invisible pick meshes or move them to a separate layer that the raycaster tests but the camera does not render. Removes ~2,200 draws and the 16,000-instance hole hit cylinders (818k triangles).
+  3. Wires: merge each wire's parts into one `BufferGeometry` with vertex colours (as `StaticBuildGuideWires` already does), and batch all non-selected wires into one or two meshes; draw the selected/hovered wire separately.
+  4. Instance component leads, fillets and pads per board (one `InstancedMesh` each), like wire solder.
+  5. Components: share materials across clones (they already share geometry); for repeated footprints, use `InstancedMesh` or `BatchedMesh` per GLB mesh.
+  **Expected:** from ~15,500 to well under 1,000 draw calls for this board.
+
+#### F-PERF-2 · Critical · The drilled board substrate is a 44-second, 800k-triangle CSG triangulation
+- **Evidence [Fact]:** `Board.tsx:30-66` cuts every hole into one `THREE.Shape` and calls `ExtrudeGeometry` (earcut). Measured: 0.8 s for 806 holes, 2.5 s for the 10×15 cm board (1,925 holes), **44.5 s and 800k triangles for 8,000 holes**, 80 s for the 100×100 maximum. Cost grows faster than linearly. It runs on the main thread during load (load-large: 58.8 s of script), and again for any new `BoardDefinition` object (the `WeakMap` cache at `Board.tsx:19-21` is keyed by object identity, so every project open and every board edit rebuilds it).
+- **Fix:** draw the substrate as a plain box (12 triangles) and draw holes as instanced short open cylinders (hole walls) plus the existing dark `HoleDots` discs (`Board.tsx:217-251` already implements an instanced hole look for the simplified mode). Or use a single fragment shader that discards inside the hole radius on the top and bottom faces. Either is O(holes) and instanced. **Expected:** load time for this board drops by ~45 s of CPU; −800k triangles per frame.
+
+#### F-PERF-3 · High · React re-renders the whole scene for camera moves, toggles and unrelated store writes
+- **Evidence [Fact]:** orbiting the camera (24 moves) caused 47,302 component renders; each view-side toggle ~35,800. No list component in the editor path is memoised: `WireMesh` (`Wires.tsx:639`) receives the whole `project` as a prop and is rendered by `Wires` (`Wires.tsx:1214-1227`) for every wire on every `Wires` render. `Wires` subscribes to 20+ store fields including `hoveredHole` (`Wires.tsx:1141`). 11 components subscribe to the whole `state.document` (`Workspace3D.tsx:320,380,411,478,730`, `Wires.tsx:1101`, `PlacedComponents.tsx:159`, `BoardsScene.tsx:146`, `ElectricalOverlay.tsx:86`, `DiagnosticsStatusBar.tsx:13`, `ElectricalInspector.tsx:9`), as does `App()` itself. `Scene` is re-rendered with a new inline `onViewportReady` closure on every `Workspace3D` render (`Workspace3D.tsx:803`). `clearSelection` writes fresh `[]` arrays every time, even when nothing is selected (`store.ts:940-950`), so every subscriber to `selectedWireSegmentIndices`/`selectedWireVertexIndices` (each `WireMesh`, `Wires.tsx:654-658`) re-renders. [Judgement] The 8 store writes during the orbit drag are most likely this: a pointer-up that R3F reports as "missed" calls `clearSelection` (`Workspace3D.tsx:798`).
+- **Fix:** `React.memo` on `WireMesh`, `WireSegment`, `PlacedModel`, `BacksideFootprint`, solder components, with primitive props (pass `color`, `netId`, not `project`). Return the same empty-array constant from `clearSelection`/`selectTarget` when already empty, or use `useShallow`. Move high-frequency transient state (hover, gesture candidate) to a separate store that only the overlay components read. Subscribe to slices (`s.document.wires`) instead of the whole document.
+
+#### F-PERF-4 · High · Every store write pays two full-document `JSON.stringify` calls
+- **Evidence [Fact]:** `isDocumentDirty` stringifies the whole document (`store.ts:66-68`) and is used as a zustand **selector** in `WindowChrome.tsx:17` and `DiagnosticsStatusBar.tsx:14`. Zustand runs every selector on every `set`, so each hover, selection or tool change stringifies the 976 KB document twice (2.9–12.2 ms each). Measured: one `setHoveredHole` costs **10.4 ms** synchronously. `discard-confirmation.ts:6` and `store.ts:382,401` do the same comparison on session exit.
+- **Fix:** keep a `revision` counter on the document (increment in `pushDocument`) and `savedRevision`; dirty = `revision !== savedRevision`. If undo-to-clean must stay exact, compare object identity against the saved document reference (`document === savedDocument`), since edits are immutable. Cost becomes O(1).
+
+#### F-PERF-5 · High · Wire tubes are over-tessellated and partly hidden
+- **Evidence [Fact]:** 7.46 M of the 11.2 M triangles per frame are wire tubes. `RADIAL=32` (`wire-tube-clean.ts:10`), up to 480 tubular segments at 3.2 per mm (`wire-tube-clean.ts:105`), and the insulated copper core tube is generated for the full length even though the sleeve covers it (`wire-tube-clean.ts:106-108` vs `118-121`). A 0.54 mm wire is a few pixels wide at normal zoom. [Judgement] These buffers (position, normal, uv, colour) are also most of the 400 MB heap after load.
+- **Fix:** 8 radial segments for insulated wire, tubular segments only at bends (straight runs need 1 segment), generate the core only where exposed. **Expected:** ≥ 10× fewer wire triangles.
+
+#### F-PERF-6 · High · Pointer moves raycast thousands of objects
+- **Evidence [Fact]:** R3F's interaction list holds 4,093 objects including two 8,000-instance hole hit meshes (`Board.tsx:318-337`); `InstancedMesh.raycast` tests every instance. One raycast costs **6.5 ms** of CPU per pointer move. Hit targets are separate meshes per wire segment (683) and per wire endpoint (720).
+- **Fix:** replace the per-hole instanced raycast with arithmetic: intersect the ray with the board top/bottom planes (`domain/geometry/board-projector.ts` already does this) and round to the nearest hole. Keep R3F raycasting for wires/components only, and give those a BVH (`three-mesh-bvh` is already a dependency) or a single merged pick mesh per wire layer.
+
+#### F-PERF-7 · Medium · Geometry and heap leak on every project reload
+- **Evidence [Fact]:** +142 renderer geometries and ~+7.7 MB heap (after GC) per large↔small reload cycle, linearly over 10 cycles (6.2). Known contributors in code: the substrate geometry is never disposed by design (`dispose={null}` + `WeakMap` cache, `Board.tsx:19-21,73`), and `clearModelResources` drops decoded GLB scenes without calling `dispose()` on their geometries/materials (`model-assets.ts:150-155`). I did not attribute all 142 per cycle.
+- **Fix:** an explicit resource owner per project: on project close, dispose the substrate cache entries, decoded GLBs, and featureEdge caches; assert in the harness that `renderer.info.memory.geometries` returns to its baseline after a reload.
+
+#### F-PERF-8 · Medium · The canvas renders continuously, even when idle
+- **Evidence [Fact]:** `<Canvas>` has no `frameloop` prop (`Workspace3D.tsx:785-797`), so R3F renders every animation frame. Idle 3 s: 4 frames, 472 ms script, all draw calls every frame. The code already calls `invalidate()` in many places as if it were on-demand.
+- **Fix:** `frameloop="demand"`, and call `invalidate()` from the few `useFrame` animations (airwire dash, pulses, build-guide playback) while they run. On real hardware this removes idle GPU/CPU load completely.
+
+#### F-PERF-9 · Low · View-side toggle and camera presets raise a blocking loading overlay
+- **Evidence [Fact]:** `viewportEpoch` includes `cameraCommand.revision` and `viewSide` (`Workspace3D.tsx:733`), and every epoch change starts a `blocking: true` "Preparing 3D viewport" task (`Workspace3D.tsx:737-744`) until two frames render. On a slow frame this shows as a blur flash on every camera button.
+- **Fix:** key the readiness gate on project identity and canvas remount only.
+
+### 6.4 What transfers to a real GPU [Judgement]
+
+- The **CPU-side** numbers transfer: substrate triangulation (44.5 s), whole-document stringify per store write (10.4 ms per hover), raycasting (6.5 ms per move), React re-rendering tens of thousands of components per camera move, and three.js issuing 15,500 draw calls per frame. A modern desktop CPU might be 2–4× faster than this container, which still leaves each of these at or above a 16 ms frame budget on this board.
+- The **GPU-side** numbers (11 M triangles) would be fine on a discrete GPU and heavy on integrated graphics.
+- Conclusion: on this board the bottleneck is **the code's CPU work per frame and per interaction**, not the webview. Section 7 says what would change that.

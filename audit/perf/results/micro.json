@@ -1,0 +1,44 @@
+{
+ "interactiveObjects": 4093,
+ "interactiveInstances": 16000,
+ "raycastMsPerPointerMove": 6.48,
+ "avgHitsPerRay": 2.6,
+ "stringifyMs": 12.19,
+ "docBytes": 976406,
+ "hoverUpdate": {
+  "syncMsMedian": 10.4,
+  "untilNextTaskMsMedian": 2593.9
+ },
+ "wireToolSweep": {
+  "tool": "wire",
+  "moves": 21,
+  "storeUpdates": 6,
+  "scriptMs": 6208.3
+ },
+ "guide": {
+  "tabFound": 1,
+  "clicks": [],
+  "scriptMs": 3148.9,
+  "renderer": {
+   "lastFrame": {
+    "calls": 13,
+    "triangles": 1568060,
+    "points": 0,
+    "lines": 202,
+    "renders": 2,
+    "renderJsMs": 0.40000000037252903
+   },
+   "memory": {
+    "geometries": 96,
+    "textures": 6
+   },
+   "programs": 6,
+   "framesRendered": 105
+  },
+  "scene": {
+   "objects": 16,
+   "meshes": 3,
+   "uniqueGeometries": 3
+  }
+ }
+}

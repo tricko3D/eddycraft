@@ -80,7 +80,8 @@ try {
   const m1 = await metric(); const c1 = await p.evaluate(() => window.__audit.counters());
   result.wireToolSweep = {tool: await p.evaluate(() => window.__audit.state().tool), moves, storeUpdates: c1.storeUpdates - c0.storeUpdates,
     scriptMs: +((m1.ScriptDuration - m0.ScriptDuration) * 1000).toFixed(1)};
-  await p.evaluate(() => window.__audit.editorStore().getState().setTool('select'));
+  await p.evaluate(() => { const s = window.__audit.editorStore().getState(); if (s.editSession) s.acceptEditSession(); s.setTool('select'); });
+  await p.keyboard.press('Escape');
   await new Promise(r => setTimeout(r, 1500));
   // Build guide: open the tab, step through review and substeps.
   const g0 = await metric();
@@ -89,10 +90,18 @@ try {
   if (result.guide.tabFound) {
     await tab.click();
     await new Promise(r => setTimeout(r, 3000));
+    const agree = p.getByText('I understand').first();
+    if (await agree.count()) { await agree.click(); await p.getByRole('button', {name: 'Continue'}).first().click(); await new Promise(r => setTimeout(r, 3000)); }
     const clicks = [];
-    for (let i = 0; i < 6; i++) for (const label of ['Mark the board', 'Start assembly', 'Next substep']) {
+    for (let i = 0; i < 8; i++) for (const label of ['Mark the board', 'Start assembly', 'Next substep']) {
       const b = p.locator(`button[aria-label="${label}"]:not([disabled])`).first();
-      if (await b.count()) { await b.click(); clicks.push(label); await new Promise(r => setTimeout(r, 1500)); }
+      if (await b.count()) {
+        const a0 = await metric();
+        await b.click(); await new Promise(r => setTimeout(r, 2500));
+        const a1 = await metric();
+        const r = await p.evaluate(() => window.__audit.renderer().lastFrame);
+        clicks.push({label, scriptMs: +((a1.ScriptDuration - a0.ScriptDuration) * 1000).toFixed(1), calls: r.calls, triangles: r.triangles});
+      }
     }
     const g1 = await metric();
     result.guide.clicks = clicks;

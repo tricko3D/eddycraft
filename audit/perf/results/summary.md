@@ -67,3 +67,16 @@
 | 8 | 496.4 | 15,363 | 105 |
 | 9 | 504.3 | 15,505 | 105 |
 | 10 | 512.1 | 15,647 | 105 |
+
+### React work per scenario, pass B (commit hook installed)
+
+| Scenario | Commits (by renderer id) | Component renders | Top components (renders) |
+|---|---|---|---|
+| load-large | {"1":10,"2":31} | 170,789 | Line5 64791, SolderSurface 20412, LeadSegment 15552, WireSegment 12627, BentComponentLead 7533, Anonymous 6549, WireVertex 6480, PadShape 6084 |
+| idle-3s | {} | 0 |  |
+| orbit-middle-drag | {"1":20,"2":10} | 47,302 | WireSegment 12639, Line5 7137, WireVertex 6487, SolderSurface 3376, WireMesh 3243, ContinuousWireBody 3243, WireSurfaceMaterial 3243, LeadSegment 2440 |
+| pointer-sweep-select-tool | {"1":17} | 2,573 | SolderSurface 896, LeadSegment 692, Line5 392, BentComponentLead 346, SolderFillet 102, PlacedModel 29, ComponentGeometry 29, PartMesh 29 |
+| pointer-sweep-wire-tool | {"1":18} | 2,848 | SolderSurface 1020, LeadSegment 768, Line5 400, BentComponentLead 384, SolderFillet 126, PlacedModel 30, ComponentGeometry 30, PartMesh 30 |
+| toggle-underside-x4 | {"1":16,"2":20} | 143,073 | Line5 55944, SolderSurface 18144, LeadSegment 13824, WireSegment 11224, BentComponentLead 6696, WireVertex 5760, Anonymous 5172, TreeToggle 3992 |
+| build-guide-step-x6 | {} | 0 |  |
+| load-unload-x2 | {"1":40,"2":130} | 419,086 | Line5 160320, SolderSurface 53400, LeadSegment 38600, WireSegment 28060, BentComponentLead 18740, Anonymous 16270, WireVertex 14400, PadShape 13520 |
