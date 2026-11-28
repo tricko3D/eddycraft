@@ -323,3 +323,27 @@ There **is** a real domain layer, and it is the best part of the codebase: `src/
 - **Allocation hot paths:** `SearchMemory` reuses stamped `distance/previous/stamp` buffers across searches (`search.rs:263-298`), which is the right design. But each route attempt clones the occupied wire list (`search.rs:469` `occupied.to_vec()` in `valid_bundle`, `search.rs:669` `q.occupied.to_vec()`, `lib.rs:363` `input.existing_wires.clone()` per iteration), and `Wire`/`Anchor` hold `String` ids, so each clone allocates per wire. With hundreds of existing wires this is O(wires) allocation per probe. Fix: pass `&[Wire]` plus a small "added" vector, or intern ids as `u32`.
 - **Formatting:** neither crate is rustfmt-formatted (16 and 330 diff hunks).
 - **Reproducibility:** `src-tauri/Cargo.lock` and `package-lock.json` are not committed (`.gitignore` does not exclude them; they are simply absent). Release builds resolve fresh dependency versions every time.
+
+### Phase 4: test quality
+
+**Sample [Fact].** I took every 20th test across all 116 Vitest files (30 tests, list reproducible with `grep -rnE "^\s*(it|test)\('" src --include=*.test.ts* | awk 'NR%20==3'`) and read the bodies, plus about a dozen others in store, planner, router, KiCad sync and persistence.
+
+| Verdict | Count of 30 | Examples |
+|---|---|---|
+| Asserts behaviour with concrete inputs and expected outputs | 24 | `component-collisions.test.ts:51` (shared hole across faces is reported and both parts flagged), `gizmo-movement.test.ts:9` (signed axis snapping), `snap-solver.test.ts:80` (cross-board transfer keeps world yaw), `kicad-sync.test.ts:129`, `pointer-controller.test.ts:22`, `store.test.ts:356` (flip + undo restores both sides) |
+| Pins a constant or a list, so it fails on any change but proves little | 5 | `gizmos.test.ts:16` (`GIZMO_PIXELS.component === 112`), `context-actions.test.ts:7` (exact menu id list), `cad-axis-labels.test.ts`, `board-naming.test.ts:57`, `component-animation.test.ts:17` |
+| Only executes code / snapshot | 1 / 0 | No snapshot tests exist anywhere (`toMatchSnapshot` 0 hits). 2,443 `expect(` calls in 116 files. |
+
+**[Judgement]** The tests that exist are honest: they check results, not "it didn't throw". Test files are often named after delivery phases (`phase5.33-pliers.test.ts`, `phase7-joinery-store.test.ts`, 13 such files) rather than the module they cover, which makes it hard to see what a module's contract is.
+
+**Critical paths without a meaningful test [Fact]:**
+
+| Path | What exists | Gap |
+|---|---|---|
+| Autorouter correctness | `routing-core` 18 Rust tests: candidates pass `valid_wire`, bare-wire policy, terminal clearance, cancellation (`routing-core/src/lib.rs:450+`). TS tests build requests and re-validate candidates. | No test runs the router on the real benchmark (`compact-unrouted.protobo`, 45 connections) and asserts completion rate or that a known-routable board gets fully routed. No benchmark/timing harness. |
+| `.eddy` save/load round trip and checksum | `project_file.rs` tests: tiny 5-field JSON round-trips, tamper/truncation/version rejection (`project_file.rs:64-106`). TS: `document-integrity.test.ts` round-trips `createDocument()` through `JSON.stringify`. | Nothing round-trips a **real** project (with KiCad import, footprints, wires, placements) through `encode → decode → isProjectDocument` and compares deep-equal. MessagePack-specific risks (integer vs float, `-0`, large ints, key order) are untested on real data. The TS↔Rust command boundary is never exercised. |
+| KiCad import | `kicad/importer.rs` 4 tests on inline netlist strings; `mapping.rs` 7, `library_resolver.rs` 6, `footprint.rs` 2. | No `.kicad_sch`/`.kicad_pcb` fixture exists in the repo (`find . -name "*.kicad_*"` → none). The `kicad-cli` invocation path, the end-to-end import of a real project, and footprint parsing of real library files are untested. |
+| Build-guide step generation | Good: `planner.test.ts` uses a real routed excerpt (`fixtures/target-assembly.json`, `target-wire-excerpt.json`) and checks ordering, twists, bridges and completion of the full target (`planner.test.ts:196`). | Covers one design. No property test ("every wire and component appears exactly once, dependencies respected") over generated boards. |
+| 3D scene / React UI | None. Every `.tsx` in `src/viewport` and `App.tsx` is at 0 % line coverage. | No render test, no Playwright E2E. Nothing would catch "the board no longer renders" or a draw-call regression. |
+
+**End-to-end test with a fully routed reference project: none [Fact].** The only full projects in the repo (`benchmarks/botty-fisher/board.protobo`, `compact-unrouted.protobo`) have **0 wires**, and they are legacy JSON that the app refuses to open. The routed build-guide fixtures are excerpts. The audit harness in `audit/perf/` (mocked IPC + Playwright) is a working starting point for an E2E smoke test.
