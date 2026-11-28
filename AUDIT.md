@@ -162,12 +162,12 @@ Top 20 functions by length (non-test):
 | 2 | 8 / 103 | `src/domain/board-replacement.ts:23-30` | `src/domain/geometry/board-frames.ts:49-56` | Board-local ↔ world quarter-turn rotation |
 | 3 | 7 / 87 | `board-replacement.ts:24-30` | `board-frames.ts:40-46` | Same rotation, other direction |
 | 4 | 6 / 85 | `board-replacement.ts:24-29` | `src/domain/placement-validation.ts:66-71` | Same rotation a third time |
-| 5 | 13 / 99 | `src/app/store.ts:1187-1199` | `store.ts:1208-1220` | Two near-identical store actions |
+| 5 | 13 / 99 | `src/app/store.ts:1187-1199` | `store.ts:1208-1220` | `rotateSelectedComponent` vs `flipSelectedComponent`: identical validate-then-commit body |
 | 6 | 7 / 81 | `store.ts:552-558` | `store.ts:612-619` | Cut-wire result handling, single vs double cut |
-| 7 | 6 / 80 | `store.ts:325-330` | `store.ts:639-649` | Tool-reset state block |
+| 7 | 6 / 80 | `store.ts:325-330` | `store.ts:639-649` | The list of ~20 transient tool/selection fields, written once as a reset and once as initial state |
 | 8 | 5 / 77 | `src/viewport/Board.tsx:254-258` | `Board.tsx:259-263` | Top/bottom instanced matrix fill |
-| 9 | 8 / 76 | `src-tauri/src/assets/mod.rs:572-579` | `assets/mod.rs:629-636` | Asset progress bookkeeping |
-| 10 | 8 / 75 | `routing-core/src/lib.rs:606-613` | `lib.rs:684-691` | Test request builder |
+| 9 | 8 / 76 | `src-tauri/src/assets/mod.rs:572-579` | `assets/mod.rs:629-636` | Setup of `prepare_kicad_assets` vs `prepare_kicad_project_assets` (job lock, CLI detection) |
+| 10 | 8 / 75 | `routing-core/src/lib.rs:606-613` | `lib.rs:684-691` | Test request builder (inside `#[cfg(test)]`) |
 | 11–15 | | `edit-modes.test.ts`, `kicad-sync.test.ts`, `wire-insertion.test.ts` | | Test fixture setup |
 
 The real duplication problem is **conceptual**: the same idea re-implemented in a different shape (section 5). jscpd cannot see that.
