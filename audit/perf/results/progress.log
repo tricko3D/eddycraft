@@ -1,0 +1,28 @@
+[A] load-large 105745ms
+[A] idle-3s 3000ms
+[A] orbit-middle-drag 60214ms
+[A] pointer-sweep-select-tool 87543ms
+[A] pointer-sweep-wire-tool 94574ms
+[A] toggle-underside-x4 102462ms
+[A] build-guide-step-x6 26809ms
+loop 0
+loop 1
+loop 2
+loop 3
+loop 4
+loop 5
+loop 6
+loop 7
+loop 8
+loop 9
+[A] load-unload-x10 1068391ms
+[B] load-large 111881ms
+[B] idle-3s 3003ms
+[B] orbit-middle-drag 58991ms
+[B] pointer-sweep-select-tool 82016ms
+[B] pointer-sweep-wire-tool 89832ms
+[B] toggle-underside-x4 96073ms
+[B] build-guide-step-x6 24528ms
+loop 0
+loop 1
+[B] load-unload-x2 184116ms

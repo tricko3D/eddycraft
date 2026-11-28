@@ -1,44 +1,51 @@
 {
  "interactiveObjects": 4093,
  "interactiveInstances": 16000,
- "raycastMsPerPointerMove": 6.48,
+ "raycastMsPerPointerMove": 13.05,
  "avgHitsPerRay": 2.6,
- "stringifyMs": 12.19,
+ "stringifyMs": 3.58,
  "docBytes": 976406,
  "hoverUpdate": {
-  "syncMsMedian": 10.4,
-  "untilNextTaskMsMedian": 2593.9
+  "syncMsMedian": 10.7,
+  "untilNextTaskMsMedian": 2496
  },
  "wireToolSweep": {
   "tool": "wire",
   "moves": 21,
   "storeUpdates": 6,
-  "scriptMs": 6208.3
+  "scriptMs": 6162.2
  },
  "guide": {
   "tabFound": 1,
-  "clicks": [],
-  "scriptMs": 3148.9,
+  "clicks": [
+   {
+    "label": "Mark the board",
+    "scriptMs": 2711.8,
+    "calls": 14,
+    "triangles": 1568084
+   }
+  ],
+  "scriptMs": 21787.4,
   "renderer": {
    "lastFrame": {
-    "calls": 13,
-    "triangles": 1568060,
+    "calls": 14,
+    "triangles": 1568084,
     "points": 0,
     "lines": 202,
     "renders": 2,
-    "renderJsMs": 0.40000000037252903
+    "renderJsMs": 0.39999999944120646
    },
    "memory": {
-    "geometries": 96,
+    "geometries": 97,
     "textures": 6
    },
-   "programs": 6,
-   "framesRendered": 105
+   "programs": 7,
+   "framesRendered": 167
   },
   "scene": {
-   "objects": 16,
-   "meshes": 3,
-   "uniqueGeometries": 3
+   "objects": 22,
+   "meshes": 6,
+   "uniqueGeometries": 6
   }
  }
 }

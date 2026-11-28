@@ -12,7 +12,7 @@ Labels used throughout: **[Fact]** means measured or seen directly in code or to
 3. **Two god-modules carry everything else:** `App()` is one 2,699-line component (73 `useState`, 35 `useEffect`, 81 imports, 0 % covered) and the zustand store is one 2,007-line initializer that mixes the document, undo history, every tool's flags, hover and drag state. [Fact]
 4. **3D performance is the code, not the shell.** On a generated large board (8,000 holes, 99 parts, 360 wires) the scene costs **15,539 draw calls and 11.2 M triangles per frame**, with **14,483 unique geometries and 14,509 unique materials**: nearly one of each per mesh. 45 % of draw calls are footprint outline lines. [Fact]
 5. **Opening a large board spends 44.5 s of CPU building the drilled substrate** as one `ExtrudeGeometry` with 8,000 holes (800k triangles); a 10×15 cm board costs 2.5 s, and the cost grows faster than linearly. [Fact]
-6. **React does far too much work.** Orbiting the camera (24 mouse moves) re-rendered 47,302 components; each solder-side toggle ~35,800. Every store write, including a hover, runs two full-document `JSON.stringify` calls through the dirty-check selector: **10.4 ms per hover update**. Each pointer move raycasts 4,093 objects (**6.5 ms**). [Fact]
+6. **React does far too much work.** Orbiting the camera (24 mouse moves) re-rendered 47,302 components; each solder-side toggle ~35,800. Every store write, including a hover, runs two full-document `JSON.stringify` calls through the dirty-check selector: **10.4 ms per hover update**. Each pointer move raycasts 4,093 objects (**6.5–13 ms**). [Fact]
 7. **There is a leak:** each project reload keeps ~142 more GPU geometries and ~7.7 MB more heap, linearly over 10 reloads. The canvas also renders continuously when idle. [Fact]
 8. **Rust is in reasonable shape.** `routing-core` is a standalone, testable crate with a clean request/response/cancel API; user-reachable panics are essentially absent. Weak spots: per-probe cloning of the occupied-wire list, 12-argument functions, no rustfmt, no benchmark harness, and a KiCad "watcher" that re-hashes the project folder every 900 ms. [Fact]
 9. **Critical paths lack end-to-end tests:** no fully routed reference project, no real-project `.eddy` round-trip, no real KiCad fixture, no rendering or E2E test; lockfiles are not committed. [Fact]
@@ -292,7 +292,7 @@ Severity scale: **Critical** (blocks the product goal or risks data), **High** (
 | F-PERF-3 | High | 3D performance | Camera orbit re-renders 47k components; no memoisation; fresh `[]` on clear | §6.3 |
 | F-PERF-4 | High | 3D performance | Two full-document `JSON.stringify` per store write (10.4 ms per hover) | §6.3 |
 | F-PERF-5 | High | 3D performance | Wire tubes 7.46 M triangles, hidden copper core drawn | §6.3 |
-| F-PERF-6 | High | 3D performance | 6.5 ms raycast over 4,093 objects per pointer move | §6.3 |
+| F-PERF-6 | High | 3D performance | 6.5–13 ms raycast over 4,093 objects per pointer move | §6.3 |
 | F-ARCH-3 | Medium | Architecture | Domain depends on three.js scene types | below |
 | F-ARCH-4 | Medium | Architecture / bridge | Untyped command strings, hand-mirrored Rust types, JSON-string project transport | below |
 | F-ARCH-5 | Medium | Reuse | Wire validity rules in both TS and Rust | below |
@@ -310,12 +310,12 @@ Severity scale: **Critical** (blocks the product goal or risks data), **High** (
 ### Phase 2: architecture and reuse
 
 #### F-ARCH-1 · High · Architecture · `App()` is a 2,699-line god-component
-- **Evidence [Fact]:** `src/app/App.tsx:1479-4177`. One function holds 73 `useState`, 35 `useEffect`, 35 `useCallback`, 18 `useMemo`, 16 `useRef`, a 158-line keyboard handler (`App.tsx:3102-3259`), the startup/open/save/import flows (`App.tsx:2600-2700`), the autorouter orchestration (`App.tsx:2190-2400`), the build-guide wizard state and transport bar (`App.tsx:3640-3800`), camera commands and every dialog. It imports 81 modules. Line coverage 0 %.
+- **Evidence [Fact]:** `src/app/App.tsx:1479-4177`. One function holds 73 `useState`, 35 `useEffect`, 35 `useCallback`, 18 `useMemo`, 16 `useRef`, a 158-line keyboard handler (`App.tsx:3102-3259`), the startup/open/save/import flows (`App.tsx:2600-2700`), the autorouter orchestration (`App.tsx:2190-2400`), the build-guide wizard state (from `App.tsx:1930`) and transport bar (`App.tsx:3667-3800`), camera commands and every dialog. It imports 81 modules. Line coverage 0 %.
 - **Why it matters:** every state change inside `App` re-renders the whole shell; it subscribes to `state.document` (`App.tsx:1757`), so *every document edit* re-renders 2,700 lines of JSX and passes fresh props to the viewport. Nobody can test or reason about one feature in isolation. This is where agents have been adding code because there was nowhere else to put it.
 - **Fix:** split by feature into self-contained containers that own their state: `BuildGuideController`, `RoutingController`, `DocumentLifecycle` (open/save/import/recovery as a hook + service module), `KeyboardShortcuts` (a command registry instead of a switch), `CameraCommands`. `App` should end up as layout only (<200 lines).
 
 #### F-ARCH-2 · High · Architecture · One global store holds document, history, all tool state and hover
-- **Evidence [Fact]:** `src/app/store.ts:69-228` declares `EditorState` with ~150 members; the initializer is one 2,007-line object literal (`store.ts:337-2343`). It mixes persistent data (`document`, `history`, `future`), per-tool modes (`wireCutMode`, `wireStripMode`, `wireBridgeMode`, `wireVertexMode`, `wireDeleteMode`, `stripFirst`, `bridgeFirst`, `wireCutFirst`), per-pointer hover (`hoveredHole` `store.ts`, `hoveredWireInsertion`), drag gestures (`placementGesture`) and UI (`notice`, `shortcutOpen`). The list of transient fields is spelled out by hand at least twice (`store.ts:323-330` and `store.ts:638-650`; jscpd clone #7).
+- **Evidence [Fact]:** `src/app/store.ts:72-228` declares `EditorState` with ~150 members; the initializer is one 2,007-line object literal (`store.ts:337-2343`). It mixes persistent data (`document`, `history`, `future`), per-tool modes (`wireCutMode`, `wireStripMode`, `wireBridgeMode`, `wireVertexMode`, `wireDeleteMode`, `stripFirst`, `bridgeFirst`, `wireCutFirst`), per-pointer hover (`hoveredHole` `store.ts`, `hoveredWireInsertion`), drag gestures (`placementGesture`) and UI (`notice`, `shortcutOpen`). The list of transient fields is spelled out by hand at least twice (`store.ts:323-330` and `store.ts:638-650`; jscpd clone #7).
 - **Why it matters:** (a) performance: every hover writes to the same store that 11 components read the whole document from, and the dirty-check selector runs on every write (F-PERF-1); (b) correctness: adding a tool means remembering to reset its fields in several hand-written lists; (c) it makes the undo model all-or-nothing whole-document snapshots.
 - **Fix:** split into slices with separate stores or at least separate subscriptions: `documentStore` (document + history, the only thing undo touches), `toolStore` (active tool as a discriminated union `{kind:'wire-cut', first?}|{kind:'strip', first?}|…` instead of six booleans), `hoverStore` (transient, high-frequency, never read by heavy components), `uiStore`. Model each tool as a small state machine object (`src/editor/machine.ts` already started this and is well tested, 96.7 %).
 
@@ -468,14 +468,16 @@ Raw data: `audit/perf/results/pass-A.json`, `pass-B.json`, `micro.json`, `substr
 | Pointer sweep after `W` key, 62 moves | 13,178 | 0 | 2,848 | same (the `W` key did not enter Wiring with nothing selected; see micro run) |
 | Toggle underside view ×4 | 26,997 | 0 | **143,073** (~35,800 per toggle) | `Line` 55,944, `SolderSurface` 18,144, `WireSegment` 11,224, `TreeToggle` 3,992 |
 | Reload large ↔ small ×10 | 667,327 | 20 | 419,086 for 2 cycles | |
+| Build guide (micro run) | ~19,000 to open the tab | – | not profiled | Stepping past the review screen was not achieved in the time available; only "Mark the board" was exercised. |
 
 **Micro measurements (GPU-independent):**
 
 | Measure | Value |
 |---|---|
-| R3F raycast per pointer move (`intersectObjects` over its interaction list) | **6.5 ms** |
-| `JSON.stringify(document)` (976 KB) | 2.9–12.2 ms (two runs) |
-| One `setHoveredHole` store update, synchronous listener time (median of 10) | **10.4 ms** |
+| R3F raycast per pointer move (`intersectObjects` over its interaction list) | **6.5–13.1 ms** (two runs) |
+| `JSON.stringify(document)` (976 KB) | 2.9–12.2 ms (three runs) |
+| One `setHoveredHole` store update, synchronous listener time (median of 10) | **10.4–10.7 ms** (two runs) |
+| Opening the Build Guide tab on the large board (incl. terms + "Mark the board") | **~19 s** main-thread script; the guide scene itself then renders only 14 draw calls / 1.57 M triangles |
 | Board substrate build, 806 / 1,925 / 3,600 / 8,000 / 10,000 holes | 0.8 s / 2.5 s / 8.9 s / **44.5 s** / 80.2 s; 80k → 1.0 M triangles |
 
 **Leak check, reload loop (pass A, after each large load, after GC):**
@@ -519,7 +521,7 @@ Ranked by measured cost. Each finding is also in section 4's ID scheme.
 - **Fix:** 8 radial segments for insulated wire, tubular segments only at bends (straight runs need 1 segment), generate the core only where exposed. **Expected:** ≥ 10× fewer wire triangles.
 
 #### F-PERF-6 · High · Pointer moves raycast thousands of objects
-- **Evidence [Fact]:** R3F's interaction list holds 4,093 objects including two 8,000-instance hole hit meshes (`Board.tsx:322-339`); `InstancedMesh.raycast` tests every instance. One raycast costs **6.5 ms** of CPU per pointer move. Hit targets are separate meshes per wire segment (683) and per wire endpoint (720).
+- **Evidence [Fact]:** R3F's interaction list holds 4,093 objects including two 8,000-instance hole hit meshes (`Board.tsx:322-339`); `InstancedMesh.raycast` tests every instance. One raycast costs **6.5–13.1 ms** of CPU per pointer move (two runs). Hit targets are separate meshes per wire segment (683) and per wire endpoint (720).
 - **Fix:** replace the per-hole instanced raycast with arithmetic: intersect the ray with the board top/bottom planes (`domain/geometry/board-projector.ts` already does this) and round to the nearest hole. Keep R3F raycasting for wires/components only, and give those a BVH (`three-mesh-bvh` is already a dependency) or a single merged pick mesh per wire layer.
 
 #### F-PERF-7 · Medium · Geometry and heap leak on every project reload
@@ -541,7 +543,7 @@ Ranked by measured cost. Each finding is also in section 4's ID scheme.
 
 ### 6.4 What transfers to a real GPU [Judgement]
 
-- The **CPU-side** numbers transfer: substrate triangulation (44.5 s), whole-document stringify per store write (10.4 ms per hover), raycasting (6.5 ms per move), React re-rendering tens of thousands of components per camera move, and three.js issuing 15,500 draw calls per frame. A modern desktop CPU might be 2–4× faster than this container, which still leaves each of these at or above a 16 ms frame budget on this board.
+- The **CPU-side** numbers transfer: substrate triangulation (44.5 s), whole-document stringify per store write (10.4 ms per hover), raycasting (6.5–13 ms per move), React re-rendering tens of thousands of components per camera move, and three.js issuing 15,500 draw calls per frame. A modern desktop CPU might be 2–4× faster than this container, which still leaves each of these at or above a 16 ms frame budget on this board.
 - The **GPU-side** numbers (11 M triangles) would be fine on a discrete GPU and heavy on integrated graphics.
 - Conclusion: on this board the bottleneck is **the code's CPU work per frame and per interaction**, not the webview. Section 7 says what would change that.
 
@@ -552,7 +554,7 @@ Ranked by measured cost. Each finding is also in section 4's ID scheme.
 **Verdict [Judgement]: the evidence points at the code, not at the Tauri shell. Stay on Tauri. Do not rewrite.** This is provisional until the owner runs `audit/perf/LOCAL_CHECK.md`.
 
 Why:
-1. The costs measured in section 6 happen **before anything reaches the webview's compositor**: 44.5 s of earcut triangulation for the board, 10.4 ms of `JSON.stringify` per hover, 6.5 ms of raycasting per pointer move, ~35,000 React component renders per view toggle, and three.js preparing 15,500 draw calls per frame. Each of these would cost the same in Electron (same V8, same three.js) and would still need rewriting in a native engine.
+1. The costs measured in section 6 happen **before anything reaches the webview's compositor**: 44.5 s of earcut triangulation for the board, 10.4 ms of `JSON.stringify` per hover, 6.5–13 ms of raycasting per pointer move, ~35,000 React component renders per view toggle, and three.js preparing 15,500 draw calls per frame. Each of these would cost the same in Electron (same V8, same three.js) and would still need rewriting in a native engine.
 2. The renderer's draw-call count is 15–50× what this scene needs (section 6.3). Fixing that is a few weeks of focused work in the existing code. Every fix is local to `src/viewport` and the store.
 3. The non-UI core is already in Rust (`routing-core`, KiCad import, file format), so a native rewrite would mostly redo the editor UI, which is the part with the least test coverage and the most domain behaviour.
 
@@ -654,4 +656,5 @@ Every directory was covered by the automated tools (cloc, jscpd, knip, madge, ts
 | `cargo test` / `clippy` src-tauri | First attempt **failed**: `generate_context!` needs `src-tauri/icons/icon.png`, which is generated by `npm run tauri:icon` and not committed. Installed `libwebkit2gtk-4.1-dev` and friends via apt, generated icons with `npx tauri icon`, then 48 pass. The icon generation overwrote the tracked `src-tauri/icons/icon.ico`; I restored it with `git checkout` and did not commit any generated icon. |
 | Tauri desktop app | Not run (no display), as instructed. |
 | Perf harness | Ran in headless Chromium with SwiftShader. Frame rate meaningless and not used. The `W` key did not enter Wiring in the first runner (nothing selected), so Wiring-mode hover was measured separately in `micro.mjs` via the store's `setTool('wire')`. |
-| Routing benchmark (`audit/routing-bench`) | See section 6.5 if present; otherwise not run for lack of time. |
+| Build-guide stepping | Opened the guide, accepted the terms, skipped the tour and pressed "Mark the board"; the runner did not reach "Start assembly"/substeps, so per-substep counts are **not measured**. The first runner looked for the tab as a button and missed it (it is `role="tab"`). |
+| Routing benchmark (`audit/routing-bench`) | See section 6.5. |

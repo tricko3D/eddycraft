@@ -1,0 +1,125 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling serde_core v1.0.229
+   Compiling zmij v1.0.23
+   Compiling serde_json v1.0.154
+   Compiling serde v1.0.229
+    Checking itoa v1.0.19
+    Checking memchr v2.8.3
+   Compiling syn v3.0.10
+   Compiling serde_derive v1.0.229
+    Checking protobo-routing v0.1.0 (/home/user/protocad/routing-core)
+src/geometry.rs:78:17: warning: 6 bindings with single-character names in scope
+src/geometry.rs:272:5: warning: 5 bindings with single-character names in scope
+src/search.rs:196:9: warning: 5 bindings with single-character names in scope
+src/search.rs:218:18: warning: 5 bindings with single-character names in scope
+src/search.rs:537:5: warning: 5 bindings with single-character names in scope
+src/search.rs:993:14: warning: 6 bindings with single-character names in scope
+src/lib.rs:99:13: warning: binding's name is too similar to existing binding
+src/lib.rs:849:34: warning: this looks like you are trying to use `.. -= ..`, but you really are doing `.. = (- ..)`
+src/geometry.rs:1:5: warning: usage of wildcard import: help: try: `crate::types::{Point, Anchor, Board, Hole, Box3, Face, Wire, Endpoint, Request}`
+src/geometry.rs:23:12: warning: this method could have a `#[must_use]` attribute
+src/geometry.rs:24:18: warning: casting `usize` to `f64` may cause a loss of precision (`usize` can be up to 64 bits wide depending on the target architecture, but `f64`'s mantissa is only 52 bits wide)
+src/geometry.rs:24:37: warning: casting `usize` to `f64` may cause a loss of precision (`usize` can be up to 64 bits wide depending on the target architecture, but `f64`'s mantissa is only 52 bits wide)
+src/geometry.rs:25:18: warning: casting `usize` to `f64` may cause a loss of precision (`usize` can be up to 64 bits wide depending on the target architecture, but `f64`'s mantissa is only 52 bits wide)
+src/geometry.rs:25:34: warning: casting `usize` to `f64` may cause a loss of precision (`usize` can be up to 64 bits wide depending on the target architecture, but `f64`'s mantissa is only 52 bits wide)
+src/geometry.rs:34:12: warning: this method could have a `#[must_use]` attribute
+src/geometry.rs:35:25: warning: manual implementation of `.is_multiple_of()`: help: replace with: `self.rotation_quarter_turns.is_multiple_of(2)`
+src/geometry.rs:133:22: warning: casting `f64` to `i32` may truncate the value
+src/geometry.rs:133:55: warning: casting `f64` to `i32` may truncate the value
+src/geometry.rs:134:26: warning: casting `f64` to `i32` may truncate the value
+src/geometry.rs:134:59: warning: casting `f64` to `i32` may truncate the value
+src/geometry.rs:146:13: warning: casting `f64` to `i32` may truncate the value
+src/geometry.rs:146:58: warning: casting `f64` to `i32` may truncate the value
+src/geometry.rs:148:22: warning: casting `f64` to `i32` may truncate the value
+src/geometry.rs:149:20: warning: casting `f64` to `i32` may truncate the value
+src/geometry.rs:179:1: warning: this function has too many arguments (9/7)
+src/geometry.rs:207:13: warning: manual implementation of `midpoint` which can overflow: help: use `f64::midpoint` instead: `f64::midpoint(a.diameter_mm, b.diameter_mm)`
+src/geometry.rs:269:1: warning: this function has too many lines (156/100)
+src/geometry.rs:393:21: warning: consider adding a `;` to the last statement for consistent formatting: help: add a `;` here: `a[1] += (b[1] - a[1]) * collar / length;`
+src/geometry.rs:395:21: warning: consider adding a `;` to the last statement for consistent formatting: help: add a `;` here: `b[1] -= (b[1] - a[1]) * collar / length;`
+src/geometry.rs:420:5: warning: this `if` statement can be collapsed
+src/search.rs:1:13: warning: usage of wildcard import: help: try: `geometry::{EPS, Obstacles, segment_box, distance, anchor_point, separated_above_bridge, segment_distance, same_hole, valid_wire, simplify, approach, axis}`
+src/search.rs:1:26: warning: usage of wildcard import: help: try: `types::{Wire, Face, Request, Hole, Point, Anchor, Endpoint}`
+src/search.rs:30:5: warning: this function has too many lines (111/100)
+src/search.rs:36:29: warning: casting `f64` to `usize` may truncate the value
+src/search.rs:36:29: warning: casting `f64` to `usize` may lose the sign of the value
+src/search.rs:48:38: warning: casting `usize` to `f64` may cause a loss of precision (`usize` can be up to 64 bits wide depending on the target architecture, but `f64`'s mantissa is only 52 bits wide)
+src/search.rs:48:65: warning: casting `usize` to `f64` may cause a loss of precision (`usize` can be up to 64 bits wide depending on the target architecture, but `f64`'s mantissa is only 52 bits wide)
+src/search.rs:116:51: warning: casting `usize` to `f64` may cause a loss of precision (`usize` can be up to 64 bits wide depending on the target architecture, but `f64`'s mantissa is only 52 bits wide)
+src/search.rs:171:13: warning: consider adding a `;` to the last statement for consistent formatting: help: add a `;` here: `out.push((self.id(x - 1, z, l), 0));`
+src/search.rs:174:13: warning: consider adding a `;` to the last statement for consistent formatting: help: add a `;` here: `out.push((self.id(x + 1, z, l), 1));`
+src/search.rs:177:13: warning: consider adding a `;` to the last statement for consistent formatting: help: add a `;` here: `out.push((self.id(x, z - 1, l), 2));`
+src/search.rs:180:13: warning: consider adding a `;` to the last statement for consistent formatting: help: add a `;` here: `out.push((self.id(x, z + 1, l), 3));`
+src/search.rs:344:17: warning: manual implementation of `midpoint` which can overflow: help: use `f64::midpoint` instead: `f64::midpoint(w.diameter_mm, input.settings.diameter_mm)`
+src/search.rs:407:17: warning: casting `usize` to `i32` may truncate the value on targets with 64-bit wide pointers
+src/search.rs:407:17: warning: casting `usize` to `i32` may wrap around the value on targets with 32-bit wide pointers
+src/search.rs:408:17: warning: casting `usize` to `i32` may truncate the value on targets with 64-bit wide pointers
+src/search.rs:408:17: warning: casting `usize` to `i32` may wrap around the value on targets with 32-bit wide pointers
+src/search.rs:409:35: warning: casting `usize` to `i32` may truncate the value on targets with 64-bit wide pointers
+src/search.rs:409:35: warning: casting `usize` to `i32` may wrap around the value on targets with 32-bit wide pointers
+src/search.rs:409:64: warning: casting `usize` to `i32` may truncate the value on targets with 64-bit wide pointers
+src/search.rs:409:64: warning: casting `usize` to `i32` may wrap around the value on targets with 32-bit wide pointers
+src/search.rs:414:25: warning: casting `i32` to `usize` may lose the sign of the value
+src/search.rs:415:22: warning: casting `i32` to `usize` may lose the sign of the value
+src/search.rs:534:1: warning: this function has too many lines (244/100)
+src/search.rs:573:54: warning: casting `usize` to `f64` may cause a loss of precision (`usize` can be up to 64 bits wide depending on the target architecture, but `f64`'s mantissa is only 52 bits wide)
+src/search.rs:591:63: warning: casting `usize` to `f64` may cause a loss of precision (`usize` can be up to 64 bits wide depending on the target architecture, but `f64`'s mantissa is only 52 bits wide)
+src/search.rs:739:28: warning: called `map(<f>).unwrap_or(<a>)` on an `Option` value
+src/search.rs:740:26: warning: called `map(<f>).unwrap_or(<a>)` on an `Option` value
+src/search.rs:742:27: warning: this expression creates a reference which is immediately dereferenced by the compiler: help: change this to: `from`
+src/search.rs:745:51: warning: this expression creates a reference which is immediately dereferenced by the compiler: help: change this to: `from`
+src/search.rs:746:40: warning: this expression creates a reference which is immediately dereferenced by the compiler: help: change this to: `from`
+src/search.rs:747:39: warning: this expression creates a reference which is immediately dereferenced by the compiler: help: change this to: `to`
+src/search.rs:750:55: warning: this expression creates a reference which is immediately dereferenced by the compiler: help: change this to: `to`
+src/search.rs:751:44: warning: this expression creates a reference which is immediately dereferenced by the compiler: help: change this to: `to`
+src/search.rs:761:25: warning: casts from `u16` to `f64` can be expressed infallibly using `From`
+src/search.rs:765:42: warning: casting `usize` to `f64` may cause a loss of precision (`usize` can be up to 64 bits wide depending on the target architecture, but `f64`'s mantissa is only 52 bits wide)
+src/search.rs:789:9: warning: consider adding a `;` to the last statement for consistent formatting: help: add a `;` here: `i = parent[i];`
+src/search.rs:793:1: warning: this function has too many arguments (12/7)
+src/search.rs:793:1: warning: this function has too many lines (149/100)
+src/search.rs:813:13: warning: consider adding a `;` to the last statement for consistent formatting: help: add a `;` here: `occupancy[v] = occupancy[v].saturating_add(1);`
+src/search.rs:845:38: warning: casting `usize` to `f64` may cause a loss of precision (`usize` can be up to 64 bits wide depending on the target architecture, but `f64`'s mantissa is only 52 bits wide)
+src/search.rs:845:58: warning: casting `u64` to `usize` may truncate the value on targets with 32-bit wide pointers
+src/search.rs:939:21: warning: consider adding a `;` to the last statement for consistent formatting: help: add a `;` here: `occupancy[v] = occupancy[v].saturating_add(1);`
+src/search.rs:963:65: warning: this argument is passed by value, but not consumed in the function body: help: consider changing the type to: `&[Wire]`
+src/types.rs:41:12: warning: this method could have a `#[must_use]` attribute
+src/lib.rs:5:5: warning: usage of wildcard import: help: try: `geometry::{distance, Obstacles, wires_conflict}`
+src/lib.rs:6:5: warning: usage of wildcard import: help: try: `search::{Grid, Routed, root, intermediate_height_changes, choose_construction, SearchMemory, SearchControl, route_net, valid_bundle}`
+src/lib.rs:31:8: warning: this function could have a `#[must_use]` attribute
+src/lib.rs:59:13: warning: consider adding a `;` to the last statement for consistent formatting: help: add a `;` here: `missing.push(n.id.clone());`
+src/lib.rs:84:25: warning: casting `f64` to `usize` may truncate the value
+src/lib.rs:84:25: warning: casting `f64` to `usize` may lose the sign of the value
+src/lib.rs:110:11: warning: casting `usize` to `f64` may cause a loss of precision (`usize` can be up to 64 bits wide depending on the target architecture, but `f64`'s mantissa is only 52 bits wide)
+src/lib.rs:111:11: warning: casting `usize` to `f64` may cause a loss of precision (`usize` can be up to 64 bits wide depending on the target architecture, but `f64`'s mantissa is only 52 bits wide)
+src/lib.rs:112:11: warning: casting `usize` to `f64` may cause a loss of precision (`usize` can be up to 64 bits wide depending on the target architecture, but `f64`'s mantissa is only 52 bits wide)
+src/lib.rs:150:44: warning: this manual char comparison can be written more succinctly: help: consider using an array of `char`: `['+', '-']`
+src/lib.rs:168:27: warning: this `repeat().take()` can be written more concisely: help: consider using `repeat_n()` instead: `std::iter::repeat_n(route.net, route.wires.len())`
+src/lib.rs:186:39: warning: casting `usize` to `f64` may cause a loss of precision (`usize` can be up to 64 bits wide depending on the target architecture, but `f64`'s mantissa is only 52 bits wide)
+src/lib.rs:187:16: warning: casting `f64` to `usize` may truncate the value
+src/lib.rs:187:16: warning: casting `f64` to `usize` may lose the sign of the value
+src/lib.rs:190:29: warning: casting `usize` to `f64` may cause a loss of precision (`usize` can be up to 64 bits wide depending on the target architecture, but `f64`'s mantissa is only 52 bits wide)
+src/lib.rs:266:1: warning: docs for function which may panic missing `# Panics` section
+src/lib.rs:266:1: warning: this function has too many lines (168/100)
+src/lib.rs:267:12: warning: this argument is passed by value, but not consumed in the function body
+src/lib.rs:268:12: warning: this argument is passed by value, but not consumed in the function body
+src/lib.rs:279:18: warning: casting `u64` to `f64` may cause a loss of precision (`u64` is 64 bits wide, but `f64`'s mantissa is only 52 bits wide)
+src/lib.rs:290:19: warning: called `map(<f>).unwrap_or(<a>)` on a `Result` value
+src/lib.rs:291:14: warning: redundant closure: help: replace the closure with the method itself: `std::num::NonZero::get`
+src/lib.rs:328:24: warning: manual implementation of `.is_multiple_of()`: help: replace with: `iteration.is_multiple_of(7)`
+src/lib.rs:328:71: warning: needless use of `for_each`: help: try: `for v in history.iter_mut() { *v*=0.35; }`
+src/lib.rs:332:28: warning: manual implementation of `.is_multiple_of()`: help: replace with: `(iteration + worker as u64).is_multiple_of(2)`
+src/lib.rs:334:71: warning: casting `u64` to `usize` may truncate the value on targets with 32-bit wide pointers
+src/lib.rs:335:93: warning: casting `u64` to `f64` may cause a loss of precision (`u64` is 64 bits wide, but `f64`'s mantissa is only 52 bits wide)
+src/lib.rs:343:43: warning: casting `usize` to `f64` may cause a loss of precision (`usize` can be up to 64 bits wide depending on the target architecture, but `f64`'s mantissa is only 52 bits wide)
+src/lib.rs:395:21: warning: called `map(<f>).unwrap_or(<a>)` on an `Option` value
+src/lib.rs:418:29: warning: casting `u128` to `u64` may truncate the value
+src/lib.rs:419:28: warning: casting `f64` to `u64` may truncate the value
+src/lib.rs:419:28: warning: casting `f64` to `u64` may lose the sign of the value
+warning: `protobo-routing` (lib) generated 107 warnings (8 duplicates) (run `cargo clippy --fix --lib -p protobo-routing -- -W clippy::pedantic` to apply 39 suggestions)
+src/lib.rs:674:9: warning: strict comparison of `f32` or `f64` arrays
+src/lib.rs:675:9: warning: strict comparison of `f32` or `f64` arrays
+warning: `protobo-routing` (lib test) generated 105 warnings (95 duplicates)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.71s
+exit 0

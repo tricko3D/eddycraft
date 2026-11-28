@@ -1,0 +1,57 @@
+    Updating crates.io index
+ Downloading crates ...
+  Downloaded serde_core v1.0.229
+  Downloaded serde_json v1.0.154
+  Downloaded serde_derive v1.0.229
+  Downloaded memchr v2.8.3
+  Downloaded serde v1.0.229
+  Downloaded unicode-ident v1.0.27
+  Downloaded syn v3.0.10
+  Downloaded zmij v1.0.23
+  Downloaded proc-macro2 v1.0.107
+  Downloaded quote v1.0.47
+  Downloaded itoa v1.0.19
+   Compiling proc-macro2 v1.0.107
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling serde_core v1.0.229
+   Compiling zmij v1.0.23
+   Compiling serde_json v1.0.154
+   Compiling serde v1.0.229
+   Compiling itoa v1.0.19
+   Compiling memchr v2.8.3
+   Compiling syn v3.0.10
+   Compiling serde_derive v1.0.229
+   Compiling protobo-routing v0.1.0 (/home/user/protocad/routing-core)
+    Finished `release` profile [optimized] target(s) in 20.76s
+     Running unittests src/lib.rs (target/release/deps/protobo_routing-22b1579f1c806a44)
+
+running 18 tests
+test tests::bare_wire_net_policy_preserves_geometry_and_solder_bridges ... ok
+test tests::bare_policy_uses_short_links_and_respects_opt_out_and_crossings ... ok
+test tests::clock_opens_one_level_at_a_time ... ok
+test tests::common_voltage_and_ground_net_names_are_recognized ... ok
+test tests::continuation_cursor_defaults_to_zero ... ok
+test geometry::bridge_clearance_tests::flat_bridge_consumes_no_wire_level ... ok
+test tests::cross_board_connection_uses_each_boards_own_solder_surface ... ok
+test tests::continuation_cursor_round_trips ... ok
+test tests::diagonal_or_undeclared_board_contacts_are_rejected ... ok
+test tests::equal_height_complete_routes_prefer_one_side_over_less_raised_wire ... ok
+test tests::removes_height_stairs_only_when_the_flat_run_is_clear ... ok
+test tests::already_cancelled_run_returns_without_search ... ok
+test tests::fixed_manual_wire_is_preserved_and_avoided ... ok
+test tests::insulated_fallback_does_not_expose_metal_over_foreign_pins ... ok
+test tests::trimmed_pin_obstacles_allow_terminal_entry_without_ignoring_bodies ... ok
+test tests::three_parallel_low_routes_are_complete_and_physically_valid ... ok
+test tests::routes_from_a_blocked_terminal_via_a_free_pad_bridge ... ok
+test tests::rust_solver_connects_a_net_across_two_separate_boards ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.28s
+
+   Doc-tests protobo_routing
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+exit 0

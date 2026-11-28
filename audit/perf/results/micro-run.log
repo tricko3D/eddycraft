@@ -1,0 +1,52 @@
+{
+ "interactiveObjects": 4093,
+ "interactiveInstances": 16000,
+ "raycastMsPerPointerMove": 13.05,
+ "avgHitsPerRay": 2.6,
+ "stringifyMs": 3.58,
+ "docBytes": 976406,
+ "hoverUpdate": {
+  "syncMsMedian": 10.7,
+  "untilNextTaskMsMedian": 2496
+ },
+ "wireToolSweep": {
+  "tool": "wire",
+  "moves": 21,
+  "storeUpdates": 6,
+  "scriptMs": 6162.2
+ },
+ "guide": {
+  "tabFound": 1,
+  "clicks": [
+   {
+    "label": "Mark the board",
+    "scriptMs": 2711.8,
+    "calls": 14,
+    "triangles": 1568084
+   }
+  ],
+  "scriptMs": 21787.4,
+  "renderer": {
+   "lastFrame": {
+    "calls": 14,
+    "triangles": 1568084,
+    "points": 0,
+    "lines": 202,
+    "renders": 2,
+    "renderJsMs": 0.39999999944120646
+   },
+   "memory": {
+    "geometries": 97,
+    "textures": 6
+   },
+   "programs": 7,
+   "framesRendered": 167
+  },
+  "scene": {
+   "objects": 22,
+   "meshes": 6,
+   "uniqueGeometries": 6
+  }
+ }
+}
+exit 0

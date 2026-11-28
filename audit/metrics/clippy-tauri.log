@@ -1,0 +1,348 @@
+   Compiling hashbrown v0.17.2
+   Compiling equivalent v1.0.3
+    Checking libc v0.2.191
+    Checking serde_core v1.0.229
+   Compiling siphasher v1.0.4
+   Compiling phf_shared v0.13.1
+   Compiling phf_generator v0.13.1
+   Compiling indexmap v2.14.2
+   Compiling cfg-if v1.0.5
+    Checking memchr v2.8.3
+   Compiling zerofrom v0.1.8
+   Compiling yoke v0.8.4
+   Compiling toml_edit v0.20.2
+   Compiling zerovec v0.11.9
+    Checking smallvec v1.16.6
+   Compiling phf_macros v0.13.1
+   Compiling time-core v0.1.9
+   Compiling num-conv v0.2.2
+   Compiling tinystr v0.8.5
+   Compiling phf_codegen v0.13.1
+   Compiling utf_types v1.0.0
+   Compiling litemap v0.8.3
+   Compiling itoa v1.0.19
+   Compiling writeable v0.6.4
+   Compiling utf8_iter v1.1.0
+   Compiling potential_utf v0.1.6
+   Compiling icu_locale_core v2.4.0
+   Compiling zerotrie v0.2.5
+   Compiling icu_collections v2.4.0
+    Checking futures-core v0.3.34
+   Compiling scopeguard v1.2.0
+    Checking pin-project-lite v0.2.18
+   Compiling toml v0.8.2
+   Compiling lock_api v0.4.14
+   Compiling phf v0.13.1
+   Compiling system-deps v6.2.2
+   Compiling parking_lot_core v0.9.12
+   Compiling icu_provider v2.4.0
+   Compiling icu_properties_data v2.4.0
+   Compiling icu_normalizer_data v2.4.0
+   Compiling string_cache_codegen v0.6.1
+    Checking slab v0.4.12
+    Checking once_cell v1.21.4
+    Checking futures-task v0.3.34
+   Compiling glib-sys v0.18.1
+   Compiling gobject-sys v0.18.0
+   Compiling gio-sys v0.18.1
+   Compiling gdk-sys v0.18.2
+    Checking futures-util v0.3.34
+   Compiling web_atoms v0.2.6
+   Compiling atk-sys v0.18.2
+   Compiling gdk-pixbuf-sys v0.18.0
+   Compiling pango-sys v0.18.0
+   Compiling cairo-sys-rs v0.18.2
+   Compiling icu_normalizer v2.4.0
+   Compiling icu_properties v2.4.0
+   Compiling parking_lot v0.12.5
+   Compiling proc-macro-crate v2.0.2
+    Checking bitflags v2.13.2
+   Compiling zmij v1.0.23
+    Checking stable_deref_trait v1.2.1
+   Compiling winnow v1.0.5
+   Compiling glib-macros v0.18.5
+   Compiling serde_json v1.0.154
+   Compiling idna_adapter v1.2.2
+   Compiling toml_parser v1.1.7+spec-1.1.0
+    Checking thiserror v1.0.69
+    Checking futures-executor v0.3.34
+   Compiling string_cache v0.9.0
+   Compiling getrandom v0.4.3
+    Checking futures-channel v0.3.34
+   Compiling toml_datetime v1.1.3+spec-1.1.0
+   Compiling serde_spanned v1.1.3
+   Compiling log v0.4.35
+   Compiling toml_writer v1.2.0+spec-1.1.0
+   Compiling form_urlencoded v1.2.3
+   Compiling toml v1.2.3+spec-1.1.0
+   Compiling uuid v1.29.3
+    Checking serde v1.0.229
+   Compiling idna v1.1.0
+   Compiling selectors v0.38.0
+    Checking glib v0.18.5
+   Compiling aho-corasick v1.1.5
+   Compiling alloc-no-stdlib v3.0.0
+   Compiling regex-syntax v0.8.12
+   Compiling alloc-stdlib v0.3.0
+   Compiling cssparser v0.37.0
+   Compiling markup5ever v0.39.0
+   Compiling url v2.5.9
+   Compiling regex-automata v0.4.19
+   Compiling gtk-sys v0.18.2
+   Compiling typeid v1.0.3
+   Compiling thiserror v2.0.21
+   Compiling powerfmt v0.2.1
+   Compiling web-time v1.1.0
+   Compiling fnv v1.0.7
+   Compiling deranged v0.5.9
+   Compiling time v0.3.55
+   Compiling cfb v0.14.0
+   Compiling erased-serde v0.4.11
+   Compiling regex v1.13.2
+   Compiling html5ever v0.39.0
+   Compiling brotli-decompressor v6.4.0
+   Compiling jsonptr v0.7.1
+   Compiling quick-xml v0.42.0
+   Compiling dunce v1.0.5
+   Compiling same-file v1.0.6
+   Compiling bytes v1.12.2
+   Compiling base64 v0.23.1
+   Compiling dom_query v0.28.0
+   Compiling plist v1.10.5
+   Compiling http v1.5.0
+   Compiling walkdir v2.5.1
+   Compiling json-patch v4.2.0
+   Compiling schemars v0.8.22
+   Compiling cargo_metadata v0.19.2
+   Compiling brotli v9.1.3
+   Compiling urlpattern v0.6.0
+   Compiling serde-untagged v0.1.9
+   Compiling infer v0.22.0
+   Compiling serde_with v3.25.0
+   Compiling anyhow v1.0.105
+    Checking futures-io v0.3.34
+   Compiling glob v0.3.4
+   Compiling ctor v1.0.14
+    Checking gio v0.18.4
+   Compiling tauri-utils v2.10.4
+    Checking cairo-rs v0.18.5
+   Compiling toml_edit v0.19.15
+    Checking percent-encoding v2.3.2
+   Compiling proc-macro-crate v1.3.1
+    Checking memoffset v0.9.1
+   Compiling soup3-sys v0.5.0
+   Compiling javascriptcore-rs-sys v1.1.1
+   Compiling gtk v0.18.2
+   Compiling gtk3-macros v0.18.2
+    Checking field-offset v0.3.6
+    Checking atk v0.18.2
+   Compiling webkit2gtk-sys v2.0.2
+   Compiling time-macros v0.2.32
+   Compiling gdkx11-sys v0.18.2
+    Checking bitflags v1.3.2
+    Checking pango v0.18.3
+    Checking gdk-pixbuf v0.18.5
+    Checking gdk v0.18.2
+    Checking x11 v2.21.0
+   Compiling crc32fast v1.5.6
+    Checking dpi v0.1.2
+    Checking raw-window-handle v0.6.2
+   Compiling flate2 v1.1.11
+    Checking crossbeam-utils v0.8.23
+   Compiling tauri v2.12.7
+    Checking soup3 v0.5.0
+    Checking javascriptcore-rs v1.1.2
+   Compiling tauri-plugin v2.7.4
+    Checking option-ext v0.2.0
+    Checking dirs-sys v0.5.0
+   Compiling png v0.18.1
+    Checking crossbeam-channel v0.5.17
+    Checking cookie v0.18.3
+    Checking libdbus-sys v0.2.7
+    Checking x11-dl v2.21.0
+    Checking semver v1.0.28
+   Compiling ico v0.6.0
+   Compiling wry v0.57.4
+   Compiling sha2 v0.11.2
+    Checking dlopen2 v0.8.2
+    Checking dbus v0.9.12
+    Checking dirs v7.0.0
+   Compiling tauri-plugin-fs v2.7.1
+    Checking gdkx11 v0.18.2
+    Checking gdkwayland-sys v0.18.2
+    Checking typenum v1.20.1
+   Compiling tauri-codegen v2.7.6
+    Checking generic-array v0.14.7
+   Compiling embed-resource v3.0.12
+    Checking keyboard-types v0.8.3
+    Checking serialize-to-javascript v0.1.2
+   Compiling tauri-macros v2.7.6
+   Compiling tauri-winres v0.3.7
+    Checking getrandom v0.3.4
+   Compiling tauri-plugin-dialog v2.8.4
+    Checking tokio v1.54.1
+   Compiling cargo_toml v1.0.1
+    Checking mime v0.3.18
+   Compiling rfd v0.17.2
+    Checking num-traits v0.2.19
+    Checking block-buffer v0.10.4
+    Checking crypto-common v0.1.7
+    Checking digest v0.10.7
+    Checking rmp v0.8.15
+   Compiling tauri-build v2.7.6
+    Checking cpufeatures v0.2.17
+   Compiling eddycraft v0.3.0-beta.1.1 (/home/user/protocad/src-tauri)
+    Checking sha2 v0.10.9
+    Checking rmp-serde v1.3.1
+    Checking protobo-routing v0.1.0 (/home/user/protocad/routing-core)
+build.rs:9:5: warning: consider adding a `;` to the last statement for consistent formatting: help: add a `;` here: `tauri_build::build();`
+    Checking roxmltree v0.20.0
+warning: `eddycraft` (build script) generated 1 warning
+    Checking webkit2gtk v2.0.2
+    Checking tao v0.37.3
+    Checking muda v0.20.0
+    Checking tauri-runtime v2.12.4
+    Checking tauri-runtime-wry v2.12.5
+src/lib.rs:170:9: warning: variable does not need to be mutable
+src/input_devices.rs:16:6: warning: enum `NativeDevice` is never used
+src/input_devices.rs:23:4: warning: function `classify_device` is never used
+src/input_devices.rs:39:4: warning: function `inventory_from_lines` is never used
+src/project_open.rs:12:15: warning: function `queue` is never used
+src/kicad/mod.rs:1:5: warning: item in documentation is missing backticks
+src/kicad/importer.rs:1:15: warning: item in documentation is missing backticks
+src/kicad/importer.rs:2:14: warning: item in documentation is missing backticks
+src/kicad/importer.rs:141:1: warning: docs for function returning `Result` missing `# Errors` section
+src/kicad/importer.rs:232:35: warning: item in documentation is missing backticks
+src/kicad/importer.rs:234:1: warning: docs for function returning `Result` missing `# Errors` section
+src/kicad/importer.rs:247:40: warning: this argument is passed by value, but not consumed in the function body: help: consider changing the type to: `&str`
+src/kicad/importer.rs:303:52: warning: variables can be used directly in the `format!` string
+src/kicad/importer.rs:308:44: warning: variables can be used directly in the `format!` string
+src/kicad/mapping.rs:1:55: warning: item in documentation is missing backticks
+src/kicad/mapping.rs:122:64: warning: item in documentation is missing backticks
+src/kicad/mapping.rs:140:28: warning: item in documentation is missing backticks
+src/kicad/mapping.rs:230:17: warning: manual implementation of `midpoint` which can overflow: help: use `f64::midpoint` instead: `f64::midpoint(result.min_x, result.max_x)`
+src/kicad/mapping.rs:231:17: warning: manual implementation of `midpoint` which can overflow: help: use `f64::midpoint` instead: `f64::midpoint(result.min_y, result.max_y)`
+src/kicad/mapping.rs:312:11: warning: struct update has no effect, all the fields in the struct have already been specified
+src/kicad/mapping.rs:338:1: warning: docs for function returning `Result` missing `# Errors` section
+src/kicad/mapping.rs:403:8: warning: this function could have a `#[must_use]` attribute
+src/kicad/mapping.rs:409:8: warning: this function could have a `#[must_use]` attribute
+src/kicad/mapping.rs:420:5: warning: consider using `sort_by_key`
+src/kicad/footprint.rs:1:15: warning: item in documentation is missing backticks
+src/kicad/footprint.rs:14:9: warning: item in documentation is missing backticks
+src/kicad/footprint.rs:144:1: warning: docs for function returning `Result` missing `# Errors` section
+src/kicad/footprint.rs:167:8: warning: this function could have a `#[must_use]` attribute
+src/kicad/mapping.rs:431:24: warning: empty String is being created manually: help: consider using: `String::new()`
+src/kicad/mapping.rs:431:47: warning: empty String is being created manually: help: consider using: `String::new()`
+src/kicad/mapping.rs:460:21: warning: replacing text with itself
+src/kicad/library_resolver.rs:1:55: warning: item in documentation is missing backticks
+src/kicad/library_resolver.rs:34:22: warning: item in documentation is missing backticks
+src/kicad/library_resolver.rs:81:38: warning: redundant closure: help: replace the closure with the method itself: `char::is_ascii_digit`
+src/kicad/library_resolver.rs:163:1: warning: this function has too many arguments (8/7)
+src/kicad/library_resolver.rs:267:5: warning: you seem to be trying to use `match` for destructuring a single pattern. Consider using `if let`
+src/kicad/library_resolver.rs:276:8: warning: this function could have a `#[must_use]` attribute
+src/kicad/library_resolver.rs:286:1: warning: docs for function returning `Result` missing `# Errors` section
+src/kicad/library_resolver.rs:305:9: warning: `format!(..)` appended to existing `String`
+src/kicad/library_resolver.rs:311:9: warning: `format!(..)` appended to existing `String`
+src/kicad/library_resolver.rs:314:32: warning: `format!(..)` appended to existing `String`
+src/kicad/library_resolver.rs:323:9: warning: `format!(..)` appended to existing `String`
+src/kicad/library_resolver.rs:326:13: warning: `format!(..)` appended to existing `String`
+src/kicad/library_resolver.rs:329:13: warning: `format!(..)` appended to existing `String`
+src/kicad/library_resolver.rs:330:37: warning: `format!(..)` appended to existing `String`
+src/kicad/footprint.rs:221:9: warning: strict comparison of `f32` or `f64` arrays
+src/kicad/library_resolver.rs:339:1: warning: docs for function returning `Result` missing `# Errors` section
+src/kicad/footprint.rs:222:9: warning: strict comparison of `f32` or `f64`
+src/kicad/footprint.rs:225:9: warning: strict comparison of `f32` or `f64` arrays
+src/kicad/footprint.rs:226:9: warning: strict comparison of `f32` or `f64` arrays
+src/kicad/footprint.rs:227:9: warning: strict comparison of `f32` or `f64` arrays
+src/kicad/mod.rs:36:8: warning: this function could have a `#[must_use]` attribute
+src/kicad/watch.rs:1:17: warning: item in documentation is missing backticks
+src/kicad/watch.rs:4:39: warning: item in documentation is missing backticks
+src/kicad/watch.rs:86:1: warning: docs for function returning `Result` missing `# Errors` section
+src/kicad/watch.rs:115:21: warning: called `map(<f>).unwrap_or(<a>)` on an `Option` value
+src/kicad/watch.rs:133:32: warning: this argument is passed by value, but not consumed in the function body
+src/assets/mod.rs:1:13: warning: item in documentation is missing backticks
+src/assets/catalog.rs:1:30: warning: item in documentation is missing backticks
+src/assets/catalog.rs:2:11: warning: item in documentation is missing backticks
+src/assets/catalog.rs:25:61: warning: item in documentation is missing backticks
+src/assets/catalog.rs:57:21: warning: redundant closure: help: replace the closure with the method itself: `char::is_ascii_digit`
+src/assets/catalog.rs:77:20: warning: variables can be used directly in the `format!` string
+src/assets/catalog.rs:141:20: warning: this `if` statement can be collapsed
+src/assets/catalog.rs:185:20: warning: called `map(<f>).unwrap_or(<a>)` on a `Result` value
+src/assets/catalog.rs:226:45: warning: item in documentation is missing backticks
+src/assets/convert.rs:1:18: warning: item in documentation is missing backticks
+src/assets/convert.rs:1:60: warning: item in documentation is missing backticks
+src/assets/convert.rs:2:35: warning: item in documentation is missing backticks
+src/assets/convert.rs:65:5: warning: item in documentation is missing backticks
+src/assets/on_demand.rs:1:57: warning: item in documentation is missing backticks
+src/assets/on_demand.rs:22:44: warning: item in documentation is missing backticks
+src/assets/on_demand.rs:28:13: warning: item in documentation is missing backticks
+src/assets/catalog.rs:245:38: warning: unnecessary use of `clone` to create a slice from a reference: help: try: `std::slice::from_ref(&dir)`
+src/assets/mod.rs:70:55: warning: item in documentation is missing backticks
+src/assets/convert.rs:196:15: warning: manual implementation of `.is_multiple_of()`: help: replace with: `!json.len().is_multiple_of(4)`
+src/assets/convert.rs:197:21: warning: casting `usize` to `u32` may truncate the value on targets with 64-bit wide pointers
+src/assets/convert.rs:201:34: warning: casting `usize` to `u32` may truncate the value on targets with 64-bit wide pointers
+src/assets/mod.rs:289:32: warning: called `map(<f>).unwrap_or(<a>)` on an `Option` value
+src/assets/mod.rs:337:22: warning: allocating a local array larger than 16384 bytes
+src/assets/mod.rs:345:1: warning: this function has too many arguments (10/7)
+src/assets/mod.rs:352:21: warning: casting `f64` to `u64` may truncate the value
+src/assets/mod.rs:352:21: warning: casting `f64` to `u64` may lose the sign of the value
+src/assets/mod.rs:352:55: warning: casting `usize` to `f64` may cause a loss of precision (`usize` can be up to 64 bits wide depending on the target architecture, but `f64`'s mantissa is only 52 bits wide)
+src/assets/mod.rs:353:15: warning: casting `usize` to `f64` may cause a loss of precision (`usize` can be up to 64 bits wide depending on the target architecture, but `f64`'s mantissa is only 52 bits wide)
+src/assets/mod.rs:405:1: warning: this function has too many arguments (10/7)
+src/assets/mod.rs:418:1: warning: this function has too many lines (134/100)
+src/assets/mod.rs:420:11: warning: this argument is passed by value, but not consumed in the function body
+src/assets/mod.rs:437:26: warning: unchecked subtraction of a `Duration`: help: try: `Instant::now().checked_sub(Duration::from_secs(1)).unwrap()`
+src/assets/mod.rs:468:18: warning: unchecked subtraction of a `Duration`: help: try: `Instant::now().checked_sub(Duration::from_secs(1)).unwrap()`
+src/assets/mod.rs:478:19: warning: called `map(<f>).unwrap_or(<a>)` on a `Result` value
+src/assets/mod.rs:497:34: warning: `match` on a boolean expression
+src/assets/mod.rs:550:13: warning: assigning the result of `Clone::clone()` may be inefficient: help: use `clone_from()`: `manifest.failures.clone_from(&errors)`
+src/assets/mod.rs:555:5: warning: assigning the result of `Clone::clone()` may be inefficient: help: use `clone_from()`: `manifest.failures.clone_from(&errors)`
+src/assets/mod.rs:593:44: warning: item in documentation is missing backticks
+src/assets/mod.rs:620:31: warning: called `map(<f>).unwrap_or(<a>)` on an `Option` value
+src/recovery.rs:2:19: warning: item in documentation is missing backticks
+src/recovery.rs:2:50: warning: item in documentation is missing backticks
+src/recovery.rs:6:29: warning: constructing a `Duration` using a smaller unit when a larger unit would be more readable
+src/recovery.rs:44:44: warning: redundant closure: help: replace the closure with the method itself: `serde_json::Value::as_u64`
+src/recovery.rs:98:10: warning: this argument is passed by value, but not consumed in the function body
+src/recovery.rs:98:40: warning: this argument is passed by value, but not consumed in the function body: help: consider changing the type to: `&str`
+src/recovery.rs:98:58: warning: this argument is passed by value, but not consumed in the function body: help: consider changing the type to: `&str`
+src/recovery.rs:139:30: warning: called `map(<f>).unwrap_or(<a>)` on an `Option` value
+src/recovery.rs:141:25: warning: casting `u128` to `u64` may truncate the value
+src/recovery.rs:148:5: warning: consider using `sort_by_key`
+src/recovery.rs:160:44: warning: this argument is passed by value, but not consumed in the function body
+src/recovery.rs:166:10: warning: this argument is passed by value, but not consumed in the function body
+src/recovery.rs:166:41: warning: this argument is passed by value, but not consumed in the function body: help: consider changing the type to: `&str`
+src/recovery.rs:173:10: warning: this argument is passed by value, but not consumed in the function body
+src/recovery.rs:173:41: warning: this argument is passed by value, but not consumed in the function body: help: consider changing the type to: `&str`
+src/logging.rs:2:23: warning: item in documentation is missing backticks
+src/logging.rs:33:16: warning: casting `u64` to `i64` may wrap around the value: help: if this is intentional, use `cast_signed()` instead: `(unix / 86_400).cast_signed()`
+src/logging.rs:46:23: warning: boolean to int conversion using if: help: replace with from: `i64::from(month <= 2)`
+src/logging.rs:66:8: warning: called `map(<f>).unwrap_or(false)` on a `Result` value
+src/logging.rs:127:32: warning: this argument is passed by value, but not consumed in the function body
+src/logging.rs:127:48: warning: this argument is passed by value, but not consumed in the function body: help: consider changing the type to: `&str`
+src/logging.rs:127:65: warning: this argument is passed by value, but not consumed in the function body: help: consider changing the type to: `&str`
+src/logging.rs:137:34: warning: this argument is passed by value, but not consumed in the function body
+src/logging.rs:152:36: warning: this argument is passed by value, but not consumed in the function body
+src/logging.rs:152:60: warning: this argument is passed by value, but not consumed in the function body: help: consider changing the type to: `&str`
+src/input_devices.rs:6:23: warning: item in documentation is missing backticks
+src/project_file.rs:1:5: warning: item in documentation is missing backticks
+src/project_file.rs:1:62: warning: item in documentation is missing backticks
+src/project_file.rs:38:30: warning: casting `usize` to `u32` may truncate the value on targets with 64-bit wide pointers
+src/project_open.rs:38:48: warning: this argument is passed by value, but not consumed in the function body
+src/routing.rs:47:32: warning: this argument is passed by value, but not consumed in the function body
+src/routing.rs:62:1: warning: docs for function returning `Result` missing `# Errors` section
+src/routing.rs:71:34: warning: this argument is passed by value, but not consumed in the function body
+src/routing.rs:75:1: warning: docs for function returning `Result` missing `# Errors` section
+src/routing.rs:75:35: warning: this argument is passed by value, but not consumed in the function body
+src/routing.rs:94:1: warning: docs for function which may panic missing `# Panics` section
+src/routing.rs:94:1: warning: docs for function returning `Result` missing `# Errors` section
+src/routing.rs:94:35: warning: this argument is passed by value, but not consumed in the function body
+src/routing.rs:106:36: warning: this argument is passed by value, but not consumed in the function body
+src/lib.rs:16:41: warning: this argument is passed by value, but not consumed in the function body: help: consider changing the type to: `&str`
+src/lib.rs:39:26: warning: this argument is passed by value, but not consumed in the function body
+src/lib.rs:59:1: warning: this function's return value is unnecessary
+src/lib.rs:169:1: warning: docs for function which may panic missing `# Panics` section
+warning: `eddycraft` (lib) generated 127 warnings (9 duplicates) (run `cargo clippy --fix --lib -p eddycraft -- -W clippy::pedantic` to apply 56 suggestions)
+warning: `eddycraft` (lib test) generated 136 warnings (115 duplicates) (run `cargo clippy --fix --lib -p eddycraft --tests -- -W clippy::pedantic` to apply 9 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 02s
+exit 0
