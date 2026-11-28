@@ -1,7 +1,8 @@
-import { useMemo } from 'react';
+import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import * as THREE from 'three';
 import type { BoardDefinition, ComponentPlacement, PhysicalFootprint } from '../domain/document';
-import { componentLeadAttachments, type ComponentLeadAttachment } from '../domain/component-leads';
+import { componentLeadAttachments } from '../domain/component-leads';
+import { componentSolderInstances } from './component-solder-instances';
 import type { AssemblyDisplayStyle } from '../app/assembly-view-settings';
 
 const SOLDER_COLOR = '#CBCFD6';
@@ -20,77 +21,27 @@ function SolderSurface({color,displayStyle}:{
 }
 
 
-function LeadSegment({ from, to, radius, displayStyle }: {
-  from:[number,number,number];
-  to:[number,number,number];
-  radius:number;
+/** One instanced mesh per part type keeps a component at two draw calls,
+ * instead of one per lead segment and fillet. */
+function InstancedSolderParts({matrices,color,displayStyle,children}:{
+  matrices:readonly THREE.Matrix4[];
+  color:string;
   displayStyle:AssemblyDisplayStyle;
+  children:ReactNode;
 }) {
-  const geometry=useMemo(()=>{
-    const a=new THREE.Vector3(...from),b=new THREE.Vector3(...to);
-    const delta=b.clone().sub(a);
-    return {
-      center:a.add(b).multiplyScalar(0.5),
-      length:delta.length(),
-      quaternion:new THREE.Quaternion().setFromUnitVectors(
-        new THREE.Vector3(0,1,0),delta.normalize(),
-      ),
-    };
-  },[from[0],from[1],from[2],to[0],to[1],to[2]]);
-  if (geometry.length<0.01) return null;
-  return <mesh position={geometry.center} quaternion={geometry.quaternion}
+  const mesh=useRef<THREE.InstancedMesh>(null);
+  useLayoutEffect(()=>{
+    if(!mesh.current) return;
+    matrices.forEach((matrix,index)=>mesh.current!.setMatrixAt(index,matrix));
+    mesh.current.instanceMatrix.needsUpdate=true;
+    mesh.current.computeBoundingSphere();
+  },[matrices]);
+  if(!matrices.length) return null;
+  return <instancedMesh ref={mesh} args={[undefined,undefined,matrices.length]}
     raycast={()=>null}>
-    <cylinderGeometry args={[radius,radius,geometry.length,12]}/>
-    <SolderSurface color={LEAD_COLOR} displayStyle={displayStyle}/>
-  </mesh>;
-}
-
-/** A small illustrative bend connects the footprint pad axis to its nearest
- * available drilled hole. These are simple lead cylinders, NOT deformations
- * of an imported manufacturer's STEP/GLB model. */
-function BentComponentLead({ site, board, side, displayStyle }: {
-  site:ComponentLeadAttachment;
-  board:BoardDefinition;
-  side:ComponentPlacement['side'];
-  displayStyle:AssemblyDisplayStyle;
-}) {
-  const n=side==='top'?1:-1;
-  const surface=side==='top'?0:-board.thicknessMm;
-  const [px,,pz]=site.padWorld;
-  const [hx,,hz]=site.holeWorld;
-  const start:[number,number,number]=[px,surface+n*1.55,pz];
-  const knee:[number,number,number]=[px,surface+n*0.85,pz];
-  const entry:[number,number,number]=[hx,surface+n*0.26,hz];
-  const exit:[number,number,number]=[hx,surface-n*(board.thicknessMm+0.24),hz];
-  return <group>
-    {site.bent && <LeadSegment from={start} to={knee}
-      radius={site.leadRadiusMm} displayStyle={displayStyle}/>}
-    <LeadSegment from={site.bent?knee:start} to={entry}
-      radius={site.leadRadiusMm} displayStyle={displayStyle}/>
-    <LeadSegment from={entry} to={exit}
-      radius={site.leadRadiusMm} displayStyle={displayStyle}/>
-  </group>;
-}
-
-function SolderFillet({ site, board, displayStyle }: {
-  site:ComponentLeadAttachment;
-  board:BoardDefinition;
-  displayStyle:AssemblyDisplayStyle;
-}) {
-  const [x,,z]=site.holeWorld;
-  const radius=Math.min(board.padOuterRadiusMm*0.83,board.holeRadiusMm+0.30);
-  return <group position={[x,0,z]}>
-    <mesh position={[0,0.10,0]} scale={[radius,0.15,radius]}
-      raycast={()=>null}>
-      <sphereGeometry args={[1,24,12]}/>
-      <SolderSurface color={SOLDER_COLOR} displayStyle={displayStyle}/>
-    </mesh>
-    <mesh position={[0,-board.thicknessMm-0.10,0]}
-      scale={[radius,0.15,radius]} raycast={()=>null}>
-      <sphereGeometry args={[1,24,12]}/>
-      <SolderSurface color={SOLDER_COLOR} displayStyle={displayStyle}/>
-    </mesh>
-  </group>;
+    {children}
+    <SolderSurface color={color} displayStyle={displayStyle}/>
+  </instancedMesh>;
 }
 
 export function ComponentSolderJoints({board,placement,footprint,solderedSites,
@@ -104,22 +55,17 @@ export function ComponentSolderJoints({board,placement,footprint,solderedSites,
 }) {
   const attachments=useMemo(()=>componentLeadAttachments(board,placement,footprint),
     [board,placement,footprint]);
-  const solderFromWires=solderedSites;
-
-  // Ambiguous overlapping pads can occupy a single hole. Avoid stacked
-  // fillets even though placement validation already reports this issue.
-  const seenHoles=new Set<string>();
+  const {leads,fillets}=useMemo(()=>componentSolderInstances(
+    attachments,board,placement.side,solderedSites,showSolder),
+  [attachments,board,placement.side,solderedSites,showSolder]);
   return <group>
-    {attachments.map(site=>{
-      const key=`${site.hole.column}:${site.hole.row}`;
-      const first=!seenHoles.has(key);
-      seenHoles.add(key);
-      return <group key={site.padIndex}>
-        <BentComponentLead site={site} board={board}
-          side={placement.side} displayStyle={displayStyle}/>
-        {showSolder && first && !solderFromWires.has(key) &&
-          <SolderFillet site={site} board={board} displayStyle={displayStyle}/>}
-      </group>;
-    })}
+    <InstancedSolderParts matrices={leads} color={LEAD_COLOR}
+      displayStyle={displayStyle}>
+      <cylinderGeometry args={[1,1,1,12]}/>
+    </InstancedSolderParts>
+    <InstancedSolderParts matrices={fillets} color={SOLDER_COLOR}
+      displayStyle={displayStyle}>
+      <sphereGeometry args={[1,24,12]}/>
+    </InstancedSolderParts>
   </group>;
 }
