@@ -161,7 +161,7 @@ export function WireSegment({
           side={THREE.DoubleSide}/>
           : <WireSurfaceMaterial displayStyle={displayStyle} color={color} metal={metal||solderBridge}/>}
       </mesh>
-      <mesh><boxGeometry args={[transform.length,hitRadius*2,hitRadius*2]}/>
+      <mesh visible={false}><boxGeometry args={[transform.length,hitRadius*2,hitRadius*2]}/>
         <meshBasicMaterial transparent opacity={0} depthWrite={false} colorWrite={false}/></mesh>
     </group>
   );
@@ -184,8 +184,9 @@ export function WireSegment({
             opacity={displayStyle==='transparent-edges'?0.70:1}/>
         </mesh>}
       {/* Only one persistent hit mesh owns pointer events. Its diameter
-          never changes when the visible wire is selected or highlighted. */}
-      <mesh scale={[hitRadius,transform.length+0.03,hitRadius]}
+          never changes when the visible wire is selected or highlighted.
+          Hidden meshes still raycast, so this pick proxy costs no draw call. */}
+      <mesh visible={false} scale={[hitRadius,transform.length+0.03,hitRadius]}
         onClick={onClick ? (event) => { event.stopPropagation(); onClick(event); } : undefined}>
         <cylinderGeometry args={[1,1,1,12]}/>
         <meshBasicMaterial color="#fff" transparent opacity={0}
@@ -283,7 +284,7 @@ function WireVertex({wire,index,selected,color,showMarker=true}:{
       <meshBasicMaterial color={selected?'#facc15':hovered?'#ffe5a0':color}
         transparent opacity={selected||hovered?1:.48} depthTest/>
     </mesh>}
-    <mesh
+    <mesh visible={false}
       onPointerOver={event=>{event.stopPropagation();setHovered(true);}}
       onPointerOut={event=>{event.stopPropagation();setHovered(false);}}
       onClick={event=>{
@@ -1065,7 +1066,7 @@ function RedundantVertexCube({position,focused=false,review=false}:{
   return <group position={position}>
     {/* Gray reference cube consumes clicks outside review, never selects a
         vertex or accidentally selects the wire underneath. */}
-    {!review&&<mesh userData={{cadOccluder:true,editorPickPriority:120}}
+    {!review&&<mesh visible={false} userData={{cadOccluder:true,editorPickPriority:120}}
       onPointerDown={event=>event.stopPropagation()}
       onClick={event=>event.stopPropagation()}
       onPointerOver={event=>event.stopPropagation()}>

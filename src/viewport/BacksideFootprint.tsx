@@ -187,7 +187,7 @@ export function BacksideFootprint({
       {onSelect && ([
         ...(showComponentSide?[componentY+0.16]:[]),
         ...(showSolderSide?[solderY-0.16]:[]),
-      ]).map(y=><mesh key={'pick-'+y}
+      ]).map(y=><mesh key={'pick-'+y} visible={false}
         position={[pickCenterX,y,pickCenterZ]}
         rotation={[-Math.PI/2,0,0]}
         raycast={pickRaycast}

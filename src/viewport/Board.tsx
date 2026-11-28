@@ -319,7 +319,8 @@ function HoleHitTargets({ board, boardId }: { board: BoardDefinition; boardId:st
 
   return <>
     <>
-      <instancedMesh ref={top} args={[undefined,undefined,count]}
+      {/* Hidden meshes still raycast; the targets cost no draw call. */}
+      <instancedMesh ref={top} args={[undefined,undefined,count]} visible={false}
         userData={{cadPick:{kind:'hole',boardId,columns:board.columns,face:'top'}}}
         onPointerOver={onHover('top')}
         onPointerOut={()=>{setHovered(null);document.body.style.cursor='';}}
@@ -328,7 +329,7 @@ function HoleHitTargets({ board, boardId }: { board: BoardDefinition; boardId:st
           board.holeRadiusMm+.18,.2,12]}/>
         <meshBasicMaterial transparent opacity={.001} depthWrite={false}/>
       </instancedMesh>
-      <instancedMesh ref={bottom} args={[undefined,undefined,count]}
+      <instancedMesh ref={bottom} args={[undefined,undefined,count]} visible={false}
         userData={{cadPick:{kind:'hole',boardId,columns:board.columns,face:'bottom'}}}
         onPointerOver={onHover('bottom')}
         onPointerOut={()=>{setHovered(null);document.body.style.cursor='';}}
