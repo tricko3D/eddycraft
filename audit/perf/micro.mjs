@@ -92,6 +92,8 @@ try {
     await new Promise(r => setTimeout(r, 3000));
     const agree = p.getByText('I understand').first();
     if (await agree.count()) { await agree.click(); await p.getByRole('button', {name: 'Continue'}).first().click(); await new Promise(r => setTimeout(r, 3000)); }
+    const skip = p.getByRole('button', {name: 'Skip tour'}).first();
+    if (await skip.count()) { await skip.click(); await new Promise(r => setTimeout(r, 1500)); }
     const clicks = [];
     for (let i = 0; i < 8; i++) for (const label of ['Mark the board', 'Start assembly', 'Next substep']) {
       const b = p.locator(`button[aria-label="${label}"]:not([disabled])`).first();

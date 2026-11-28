@@ -5,21 +5,36 @@ Environment: headless Linux container, no GPU. No source file was modified. Scri
 
 Labels used throughout: **[Fact]** means measured or seen directly in code or tool output. **[Judgement]** means my opinion.
 
-> Sections 1–2 (executive summary, scorecard) are written last and sit at the top. Until then they are placeholders.
-
 ## 1. Executive summary
 
-_(pending, written at the end)_
+1. **The suspicion is half right.** Literal copy-paste is low (0.35 % of production TypeScript, 0.43 % of Rust, jscpd). The real duplication is conceptual: the same ideas (board transforms, hole keys, wire validity, wire and solder rendering, material switching) are implemented several times in different shapes (section 5). [Fact]
+2. **There is a genuine, well-tested domain core.** `src/domain`, `src/wiring/engine`, `src/domain/build-guide` and `src/editor` are pure TypeScript with 90–97 % line coverage; 607 Vitest tests and 66 Rust tests pass; TypeScript is `strict` with zero `any` in production code. [Fact]
+3. **Two god-modules carry everything else:** `App()` is one 2,699-line component (73 `useState`, 35 `useEffect`, 81 imports, 0 % covered) and the zustand store is one 2,007-line initializer that mixes the document, undo history, every tool's flags, hover and drag state. [Fact]
+4. **3D performance is the code, not the shell.** On a generated large board (8,000 holes, 99 parts, 360 wires) the scene costs **15,539 draw calls and 11.2 M triangles per frame**, with **14,483 unique geometries and 14,509 unique materials**: nearly one of each per mesh. 45 % of draw calls are footprint outline lines. [Fact]
+5. **Opening a large board spends 44.5 s of CPU building the drilled substrate** as one `ExtrudeGeometry` with 8,000 holes (800k triangles); a 10×15 cm board costs 2.5 s, and the cost grows faster than linearly. [Fact]
+6. **React does far too much work.** Orbiting the camera (24 mouse moves) re-rendered 47,302 components; each solder-side toggle ~35,800. Every store write, including a hover, runs two full-document `JSON.stringify` calls through the dirty-check selector: **10.4 ms per hover update**. Each pointer move raycasts 4,093 objects (**6.5 ms**). [Fact]
+7. **There is a leak:** each project reload keeps ~142 more GPU geometries and ~7.7 MB more heap, linearly over 10 reloads. The canvas also renders continuously when idle. [Fact]
+8. **Rust is in reasonable shape.** `routing-core` is a standalone, testable crate with a clean request/response/cancel API; user-reachable panics are essentially absent. Weak spots: per-probe cloning of the occupied-wire list, 12-argument functions, no rustfmt, no benchmark harness, and a KiCad "watcher" that re-hashes the project folder every 900 ms. [Fact]
+9. **Critical paths lack end-to-end tests:** no fully routed reference project, no real-project `.eddy` round-trip, no real KiCad fixture, no rendering or E2E test; lockfiles are not committed. [Fact]
+10. **Recommendation [Judgement]: stay on Tauri and fix the rendering and state code (roadmap M1–M3, ~3–5 weeks), then decompose `App`/store (M4).** No rewrite is justified by the evidence. The verdict is provisional until the owner runs `audit/perf/LOCAL_CHECK.md`.
 
 ## 2. Scorecard
 
-_(pending)_
+| Area | Score (1–5) | Justification |
+|---|---|---|
+| Architecture | 2 | Real pure domain layer, but a 2,700-line `App()` and a 150-member global store own all orchestration; domain imports three.js types. |
+| Reuse | 2 | Little copy-paste, but board transforms, hole keys, wire/solder renderers and materials exist in 3–6 versions each; techniques used in the build guide (merging, instancing) are not reused by the editor. |
+| Type safety | 4 | `strict`, 0 `any`, 84 casts in 24k lines; weakened at the Rust boundary (hand-mirrored types, JSON strings, 234-line hand-written validator). |
+| Error handling | 4 | Errors logged and surfaced; swallowed catches are only storage/pointer-capture; Rust unwraps guarded. Minor: no `fsync` on save. |
+| 3D performance | 1 | 15.5k draw calls/frame, 44 s substrate build, whole-scene React re-renders on camera moves, 10 ms per hover, a reload leak, continuous rendering. |
+| Tests | 3 | 607 behavioural tests, domain 90 %+; but 0 % on all scene/UI code, no E2E, no routed reference project, no real KiCad fixture. |
+| Rust quality | 3 | Clean crate split and APIs, guarded errors, tests pass; unformatted, dense hot loops, clone-heavy routing probes, polling watcher, no lockfile. |
 
 ---
 
-## 0. Orientation (Phase 0)
+## Architecture overview (Phase 0)
 
-### 0.1 Repository map [Fact]
+### A.1 Repository map [Fact]
 
 | Path | What it is | Size (code lines, cloc) |
 |---|---|---|
@@ -47,7 +62,7 @@ Entry points [Fact]:
 
 There is no `package-lock.json` in the repo [Fact]: `npm ci` fails, and every install resolves dependency ranges fresh. CI therefore is not reproducible.
 
-### 0.2 Actual stack [Fact]
+### A.2 Actual stack [Fact]
 
 From `package.json`: `three@^0.180`, `@react-three/fiber@^9.3`, `@react-three/drei@^10.7` (only `OrbitControls`, `GizmoHelper`, `GizmoViewport`, `Html` are used), `three-mesh-bvh@^0.9` (mesh collision), `zustand@^5` for state, `lucide-react` icons, `@tauri-apps/api` v2. No router, no form/query library, no CSS framework.
 
@@ -56,7 +71,7 @@ State: **two zustand stores**.
 - `useModelAssets` (`src/viewport/model-assets.ts:28`): decoded GLB scenes per footprint.
 - Plus a small loading-task registry (`src/app/loading-tasks.ts`) and lots of local `useState` in `App()` (73 `useState` calls in one function).
 
-### 0.3 Architecture overview
+### A.3 Modules and data flow
 
 ```
                ┌──────────────────────────── React (src/app) ─────────────────────────────┐
@@ -266,7 +281,31 @@ The pure modules are well covered. The whole React/three.js layer (App, viewport
 
 ## 4. Findings
 
-Severity scale: **Critical** (blocks the product goal or risks data), **High** (large measurable cost or structural blocker), **Medium**, **Low**. Phase 3 performance findings are added in section 6 and listed here by ID once measured.
+Severity scale: **Critical** (blocks the product goal or risks data), **High** (large measurable cost or structural blocker), **Medium**, **Low**.
+
+| ID | Severity | Category | One line | Details |
+|---|---|---|---|---|
+| F-PERF-1 | Critical | 3D performance | 15,539 draw calls/frame; ~one geometry + material per mesh; 6,993 outline lines | §6.3 |
+| F-PERF-2 | Critical | 3D performance | Drilled substrate = 44.5 s CPU, 800k triangles at 8,000 holes | §6.3 |
+| F-ARCH-1 | High | Architecture | `App()` is a 2,699-line god-component | below |
+| F-ARCH-2 | High | Architecture | One store for document, history, tools, hover, drag | below |
+| F-PERF-3 | High | 3D performance | Camera orbit re-renders 47k components; no memoisation; fresh `[]` on clear | §6.3 |
+| F-PERF-4 | High | 3D performance | Two full-document `JSON.stringify` per store write (10.4 ms per hover) | §6.3 |
+| F-PERF-5 | High | 3D performance | Wire tubes 7.46 M triangles, hidden copper core drawn | §6.3 |
+| F-PERF-6 | High | 3D performance | 6.5 ms raycast over 4,093 objects per pointer move | §6.3 |
+| F-ARCH-3 | Medium | Architecture | Domain depends on three.js scene types | below |
+| F-ARCH-4 | Medium | Architecture / bridge | Untyped command strings, hand-mirrored Rust types, JSON-string project transport | below |
+| F-ARCH-5 | Medium | Reuse | Wire validity rules in both TS and Rust | below |
+| F-ARCH-6 | Medium | Reuse | Board transforms and hole keys re-derived in many places | below |
+| F-ARCH-7 | Medium | Reuse | Material switching and solder/wire renderers re-implemented | below |
+| F-PERF-7 | Medium | 3D performance | +142 GPU geometries, +7.7 MB heap per reload | §6.3 |
+| F-PERF-8 | Medium | 3D performance | Continuous rendering when idle | §6.3 |
+| F-PERF-10 | Medium | Rust / background | KiCad watcher re-hashes the project folder every 900 ms | §6.3 |
+| F-TEST-1 | Medium | Tests | No routed reference project, real-project round trip, KiCad fixture, or E2E | Phase 4 below |
+| F-BUILD-1 | Medium | Build | `package-lock.json` and `src-tauri/Cargo.lock` not committed; `npm ci` fails | §3.7, §9 |
+| F-ARCH-8 | Low | Docs | AGENTS.md contradicts the code (autorouter, HUD toggle, `.protobo`) | below |
+| F-PERF-9 | Low | 3D performance | Camera buttons raise a blocking loading overlay | §6.3 |
+| F-RUST-1 | Low | Rust | No `fsync` before rename on save; unformatted crates; clone-heavy routing probes | below |
 
 ### Phase 2: architecture and reuse
 
@@ -324,7 +363,7 @@ There **is** a real domain layer, and it is the best part of the codebase: `src/
 - **Formatting:** neither crate is rustfmt-formatted (16 and 330 diff hunks).
 - **Reproducibility:** `src-tauri/Cargo.lock` and `package-lock.json` are not committed (`.gitignore` does not exclude them; they are simply absent). Release builds resolve fresh dependency versions every time.
 
-### Phase 4: test quality
+### F-TEST-1 · Medium · Tests · Phase 4: test quality
 
 **Sample [Fact].** I took every 20th test across all 116 Vitest files (30 tests, list reproducible with `grep -rnE "^\s*(it|test)\('" src --include=*.test.ts* | awk 'NR%20==3'`) and read the bodies, plus about a dozen others in store, planner, router, KiCad sync and persistence.
 
@@ -347,6 +386,30 @@ There **is** a real domain layer, and it is the best part of the codebase: `src/
 | 3D scene / React UI | None. Every `.tsx` in `src/viewport` and `App.tsx` is at 0 % line coverage. | No render test, no Playwright E2E. Nothing would catch "the board no longer renders" or a draw-call regression. |
 
 **End-to-end test with a fully routed reference project: none [Fact].** The only full projects in the repo (`benchmarks/botty-fisher/board.protobo`, `compact-unrouted.protobo`) have **0 wires**, and they are legacy JSON that the app refuses to open. The routed build-guide fixtures are excerpts. The audit harness in `audit/perf/` (mocked IPC + Playwright) is a working starting point for an E2E smoke test.
+
+---
+
+## 5. Duplication map and unifying abstractions
+
+Text-level copy-paste is low (0.35 % of production TS, section 3.2). The duplication is **conceptual**: the same idea implemented several times in different shapes. **[Fact]** for the copies listed; **[Judgement]** for the proposed abstraction.
+
+| Concept | Copies (evidence) | Proposed single abstraction |
+|---|---|---|
+| **Board ↔ world frame** (quarter-turn rotation, board position) | `domain/geometry/board-frames.ts:40-56`, `domain/board-replacement.ts:23-30`, `domain/placement-validation.ts:66-71`, Rust `routing-core/src/geometry.rs:23-33` (`Board::xz`); effective yaw re-derived in `PlacementGizmos.tsx:51,88`, `component-group-transform.ts:55`, `component-board-transfer.ts:17`, `physical-placement.ts:15` | `BoardFrame` in `domain/geometry/board-frames.ts`: `localToWorld`, `worldToLocal`, `holeWorld`, `effectiveYaw(placement, board)`. All other copies call it. |
+| **Hole identity** | 14 ad-hoc string keys in 3 formats (F-ARCH-6): `electrical.ts:45`, `selection-resolver.ts:43`, `native-autorouter.ts:39,226`, `wiring/engine/electrical.ts:57,102,112`, `Wires.tsx:240,1111`, `PlacedComponents.tsx:168`, `ComponentSolder.tsx:114`, `component-collisions.ts:23`, `place-all.ts:128`. Types: `BoardHole` (with transient `side`/`boardId`), `WireAnchor.hole`, Rust `Hole`/`Anchor`. | `type HoleKey = string & {__brand}` + `holeKey(boardId, hole)`; `BoardHole` without transient UI fields, and a separate `PickedHole = {hole, face}` for selection. |
+| **Primary board definition** | `ProjectDocument.board` *and* `boardInstances[0].definition` (`document.ts:177-200`, `assemblyBoards` fallback `document.ts:38-41`); validated twice inline in `isProjectDocument` (`document.ts:270-330`); `validationDocument` rewrites `board` per placement (`store.ts:237-243`). | `boardInstances` only. Migrate `board` on load; delete the duplicate validation. |
+| **Wire validity rules** | TS `wiring/engine/collisions.ts:17-367`; Rust `routing-core/src/geometry.rs:179-330` (F-ARCH-5). | Rust as the single implementation (command or WASM), with a shared fixture suite during the transition. |
+| **Wire rendering** | `WireSegment` (`Wires.tsx:129-218`), `ContinuousWireBody` (`Wires.tsx:349-381`), `StaticBuildGuideWires` (`Wires.tsx:386-418`, merged), `ExposedCopperSpan` (`Wires.tsx:327-350`), `FinishedWireSketch.tsx`, `BuildGuideWirePreparation.tsx`. | One `WireBatch` renderer: builds merged geometry for all wires with per-vertex colour (selected/hover/warning are colour changes, not new meshes), used by editor and guide. Picking via a separate merged pick mesh or analytic segment distance. |
+| **Solder joint rendering** | per-site meshes `SolderedTerminations` (`Wires.tsx:227-259`), instanced `StaticBuildGuideSolder` (`Wires.tsx:574-627`), per-lead `ComponentSolder.tsx:41-92`. | One instanced `SolderJoints` renderer fed by a domain list of joint sites (wire joints and component leads together). |
+| **Display-style materials** | Inline switches in `Board.tsx` (14 branches), `Wires.tsx` (13), `PhysicalComponent.tsx` (3), `ComponentSolder.tsx` (3), `display-material.ts`. | `useDisplayMaterial(style, role)` returning cached shared materials per (style, role, colour). |
+| **Model status / preparation** | `prepareProjectModels` vs `retryProjectModel` repeat the invoke-busy-retry, GLB decode loop and status derivation (`model-assets.ts:82-151` vs `163-202`). | `loadFootprintModel(footprint)` used by both. |
+| **Component transform commands** | `rotateSelectedComponent` / `flipSelectedComponent` identical bodies (`store.ts:1180-1220`, jscpd #5); single vs group transforms in `component-group-transform.ts`. | One `applyPlacementTransform(doc, ids, op)` domain command returning `{document, validation}`; store only commits. |
+| **Transient tool state reset** | Field list written out in `store.ts:323-330`, `store.ts:638-650`, `clearSelection` `store.ts:944-949`, `setDocument` `store.ts:2257-2266`. | Tool state as one discriminated-union field (`tool: {kind:'wire-cut', first}` …) so "reset" is one assignment. |
+| **Rust ↔ TS types** | `routing-core/src/types.rs` ↔ `src/routing/native-autorouter.ts:10-38`; `kicad/footprint.rs:9-50` ↔ `document.ts:72-101`; `kicad/mod.rs` ↔ `KiCadImport`. | Generate TS from Rust (`tauri-specta` or `ts-rs`). |
+
+Done well, for contrast: pointer dragging is already unified. `startPointerDrag` (`src/input/pointer-controller.ts`, 100 % covered) is used by `App.tsx:1669`, `Wires.tsx:952`, `PlacementGizmos.tsx:190` and `WireSegmentGizmo.tsx:104`.
+
+Dialogs and panels [Fact]: there is no shared `Dialog`/`Modal` component. 14 files render their own `role="dialog"` markup (`App.tsx`, `ApplicationLogDialog`, `BoardLibraryDialog`, `ConfirmUnplaceDialog`, `DiscardChangesDialog`, `KiCadAssetSetup`, `KiCadSourceReviewDialog`, `MissingFootprintDialog`, `ModelPreviewModal`, `PlaceAllDialog`, `RecentProjectsDialog`, `SaveMergeReviewDialog`, `SettingsDialog`, `StartupDialog`), each with its own backdrop, header, footer and Escape handling. `CadSelect` is the one shared control. A `Dialog` primitive (backdrop, title, footer actions, focus trap, Escape/stacking rules) would remove that repetition. [Judgement]
 
 ---
 
@@ -471,6 +534,11 @@ Ranked by measured cost. Each finding is also in section 4's ID scheme.
 - **Evidence [Fact]:** `viewportEpoch` includes `cameraCommand.revision` and `viewSide` (`Workspace3D.tsx:737`), and every epoch change starts a `blocking: true` "Preparing 3D viewport" task (`Workspace3D.tsx:741-748`) until two frames render. On a slow frame this shows as a blur flash on every camera button.
 - **Fix:** key the readiness gate on project identity and canvas remount only.
 
+#### F-PERF-10 · Medium · Background KiCad "watcher" re-reads the project folder every 900 ms
+- **Evidence [Fact, static; not measured here]:** `src-tauri/src/kicad/watch.rs:101-127` loops every 900 ms and calls `fingerprint` (`watch.rs:57-84`), which walks the KiCad project directory up to 6 levels and 5,000 files (`watch.rs:37-55`) and **reads and SHA-256-hashes the full contents** of every `.kicad_*`, STEP, WRL, GLB and OBJ file up to 16 MB, for the whole session.
+- **Why it matters:** a project folder with a local 3D library (tens or hundreds of MB of STEP files) is re-read every second, competing with the UI for CPU and disk, and draining laptop batteries.
+- **Fix:** use the `notify` crate (file-system events), or compare size+mtime first and hash only files whose metadata changed.
+
 ### 6.4 What transfers to a real GPU [Judgement]
 
 - The **CPU-side** numbers transfer: substrate triangulation (44.5 s), whole-document stringify per store write (10.4 ms per hover), raycasting (6.5 ms per move), React re-rendering tens of thousands of components per camera move, and three.js issuing 15,500 draw calls per frame. A modern desktop CPU might be 2–4× faster than this container, which still leaves each of these at or above a 16 ms frame budget on this board.
@@ -497,3 +565,93 @@ Why:
 **What would change the verdict:**
 - If LOCAL_CHECK shows the **same scene runs clearly faster in plain Chrome than in the Tauri window** (say ≥1.5× FPS) on the owner's machine, WebView2 or its GPU selection is part of the problem. First check the reported WebGL renderer string: if Tauri reports "Microsoft Basic Render Driver"/"SwiftShader", fix GPU selection (hybrid-graphics laptops often hand WebView2 the integrated GPU) before considering Electron.
 - If, **after** M1–M3 bring draw calls under ~1,000 and per-interaction CPU under a few ms, Tauri still lags while Chrome does not, then Electron becomes worth evaluating. A native rewrite is not justified by anything measured here.
+
+---
+
+## 8. Refactor roadmap
+
+Ordered: quick wins first, then structural work. Every milestone has a measurable gate using the harness in `audit/perf/` (extend `run.mjs` with assertions) or the test suite. Effort estimates are **[Judgement]** for one developer familiar with the code.
+
+### M0 · Guard rails (1–2 days, risk: none)
+- **Scope:** commit `package-lock.json` and `src-tauri/Cargo.lock`; add the audit ESLint config (or a stricter one) to CI; run `cargo fmt` on both crates; turn `audit/perf/run.mjs` into a CI-runnable smoke test with a reduced fixture that asserts counts (draw calls, scene objects, React renders on orbit, geometries after reload).
+- **Files:** `package.json`, `.github/workflows/verify.yml`, `audit/perf/*` → `e2e/perf/*`.
+- **Gate:** `npm ci` works; CI fails if draw calls on the fixture rise above the current baseline.
+
+### M1 · Quick wins in the render loop (3–5 days, risk: low)
+- **Scope:** F-PERF-4 (dirty flag by revision/identity instead of `JSON.stringify`); F-PERF-3 part 1 (`React.memo` on `WireMesh`, `WireSegment`, `PlacedModel`, `BacksideFootprint`, `ComponentSolder`; stable empty arrays in `clearSelection`/`selectTarget`; stable callbacks into `Scene`); F-PERF-8 (`frameloop="demand"` + `invalidate()` in animations); F-PERF-1 part 2 (invisible pick meshes `visible={false}`/layer); F-PERF-9 (readiness gate keyed on project only); F-PERF-5 (8 radial segments, no hidden copper core).
+- **Files:** `src/app/store.ts`, `src/app/WindowChrome.tsx`, `src/app/DiagnosticsStatusBar.tsx`, `src/editor/selection.ts`, `src/viewport/Wires.tsx`, `src/viewport/wire-tube-clean.ts`, `src/viewport/PlacedComponents.tsx`, `src/viewport/Workspace3D.tsx`, `src/viewport/Board.tsx`.
+- **Gate (large fixture):** one hover update < 1 ms sync; orbit drag causes **0** React component renders; draw calls < 13,000; wire triangles < 1 M; idle renders 0 frames per second when nothing changes. Native visual check by the owner that wires, solder and selection still look the same.
+
+### M2 · Board substrate and picking (3–5 days, risk: medium)
+- **Scope:** F-PERF-2 (box substrate + instanced hole walls / shader holes, reusing `HoleDots`); F-PERF-6 (analytic hole picking from the ray-plane hit via `board-projector.ts`, removing the two 8,000-instance hit meshes from R3F raycasting; BVH for remaining pick meshes); dispose-on-close for substrate/model caches (F-PERF-7).
+- **Files:** `src/viewport/Board.tsx`, `src/viewport/Workspace3D.tsx`, `src/cad-interaction/*`, `src/viewport/model-assets.ts`.
+- **Gate:** large fixture loads with < 2 s of substrate CPU (from 44.5 s); raycast per pointer move < 1 ms; 10 reload cycles leave renderer geometries and post-GC heap flat (±1 %); all hole-picking tests plus the AGENTS.md picking invariants (near face wins, underside clicks) still pass, verified natively by the owner.
+
+### M3 · Batched rendering for wires, solder, footprints, components (1–2 weeks, risk: medium)
+- **Scope:** F-PERF-1 parts 1, 3, 4, 5 and F-ARCH-7: one `WireBatch` (merged, per-vertex colour, selection as colour), one instanced `SolderJoints`, one `LineSegments` per footprint face (or outlines baked into the existing texture), shared display materials via `useDisplayMaterial`, instanced or batched GLB parts for repeated footprints. Editor and build guide use the same renderers.
+- **Files:** `src/viewport/Wires.tsx` (split into `wires/WireBatch.tsx`, `wires/WirePick.tsx`, `wires/WireGizmos.tsx`), `src/viewport/ComponentSolder.tsx`, `src/viewport/BacksideFootprint.tsx`, `src/viewport/PhysicalComponent.tsx`, `src/viewport/display-material.ts`.
+- **Gate:** large fixture < 1,000 draw calls per frame, < 2,000 scene objects, unique materials < 100; build-guide animation frames visually unchanged (owner check at t=0, mid, t=1 as AGENTS.md requires).
+
+### M4 · Store and App decomposition (2–3 weeks, risk: medium-high, do in slices)
+- **Scope:** F-ARCH-1, F-ARCH-2. Split the store into `document` (+history), `tool` (discriminated union), `hover/gesture` (transient), `ui`. Extract `BuildGuideController`, `RoutingController`, `DocumentLifecycle`, `KeyboardShortcuts` (command registry), `CameraCommands` out of `App()`. Move validate-then-commit logic (rotate/flip/etc.) into domain commands.
+- **Files:** `src/app/App.tsx`, `src/app/store.ts`, new `src/app/controllers/*`, `src/domain/commands/*`.
+- **Gate:** `App.tsx` < 400 lines, no function > 150 lines in `src/app`; the existing 607 tests pass unchanged in behaviour; new component tests for each extracted controller (Testing Library); no change in the harness counts.
+
+### M5 · One source of truth across the bridge (1–2 weeks, risk: medium)
+- **Scope:** F-ARCH-4, F-ARCH-5, F-ARCH-6. Generate TS types for commands and Rust structs; replace `isProjectDocument` with one schema; drop the legacy `board` field in favour of `boardInstances` (with load-time migration); `BoardFrame` and `HoleKey` modules; Rust as the only wire validator (command or WASM) with a shared fixture suite.
+- **Files:** `src-tauri/src/*`, `routing-core/src/types.rs`, `src/domain/document.ts`, `src/domain/geometry/board-frames.ts`, `src/wiring/engine/collisions.ts`, `src/routing/native-autorouter.ts`.
+- **Gate:** a real-project round-trip test (`benchmarks` converted to `.eddy` → `decode` → schema → deep-equal); TS build fails if a Rust field is renamed; zero duplicated board-transform code (jscpd clones #2–#4 gone).
+
+### M6 · Test the critical paths (ongoing, start alongside M1)
+- **Scope:** routed reference project committed as `.eddy`; E2E (Playwright + mocked IPC) for open → place → wire → save → reopen; autorouter benchmark in CI (`audit/routing-bench` → `routing-core/benches`, assert completion on the compact benchmark); real KiCad fixture project for the importer (`.kicad_pro`/`.kicad_sch`/`.kicad_pcb`); property tests for the build-guide planner.
+- **Gate:** coverage of `src/viewport` and `src/app` > 40 %; an E2E run in CI on every PR.
+
+### M7 · Background work hygiene (2–3 days, risk: low)
+- **Scope:** F-PERF-10 (replace 900 ms full re-hash polling with the `notify` crate or mtime/size checks plus hashing only changed files); `fsync` before rename in `save_project`; reduce allocation in `routing-core` hot paths (borrowed `&[Wire]` instead of `to_vec()`, interned ids).
+- **Gate:** idle CPU of the native process ≈ 0 with a project open; routing benchmark not slower.
+
+---
+
+## 9. Coverage log
+
+### Directories reviewed
+
+Every directory was covered by the automated tools (cloc, jscpd, knip, madge, tsc, audit ESLint config, Vitest coverage, clippy default + pedantic, cargo test). "Read" below means I read code by hand, beyond tool output.
+
+| Directory | Files | Depth of manual reading |
+|---|---|---|
+| `src/app/` | 79 | `App.tsx` structure, startup/open/save/import flows, runNative, Shortcuts, view-toggle, build-guide transport (selected ranges); `store.ts` types, selection/placement/clear actions, setDocument; `model`-related, recovery, project-file, loading-tasks, navigation-input, dirty check; dialogs only via grep (`role="dialog"`) |
+| `src/assets/` | 1 | listed only (one SVG) |
+| `src/cad-interaction/` | 9 | tool output + selection-resolver key format |
+| `src/domain/` (+`document/`, `geometry/`) | 52 | `document.ts` types and validator, `electrical.ts` graph/airwires, imports/layering, board-frames duplicates, collisions/place-all key usage |
+| `src/domain/build-guide/` (+`fixtures/`) | 35 | tests and fixtures sampled (planner, animations); planner by tests, not line by line |
+| `src/editor/`, `src/input/` | 10 | selection.ts, machine usage, pointer-controller usage |
+| `src/routing/` | 6 | `native-autorouter.ts` request builder, benchmark test |
+| `src/viewport/` (+`gizmos/`, `gizmos/assets/`) | 59 | Read in depth: `Workspace3D.tsx`, `Board.tsx`, `Wires.tsx` (rendering, WireMesh, Wires root, solder), `wire-tube-clean.ts`, `PhysicalComponent.tsx`, `PlacedComponents.tsx` (parts), `BacksideFootprint.tsx` (parts), `ComponentSolder.tsx`, `ElectricalOverlay.tsx`, `model-assets.ts`, `display-material.ts`, `PlacementGizmos.tsx` (drag path); all `useFrame` bodies |
+| `src/wiring/` (`editor/`, `engine/`, `model/`, `ui/`) | 30 | `wire.ts`, `collisions.ts` exports, `connections.ts` anchors |
+| `src-tauri/src/` | 12 | `lib.rs`, `project_file.rs`, `project_open.rs`, `routing.rs` fully; `recovery.rs` structure; `placement_print.rs`, `input_devices.rs`, `logging.rs` via unwrap/clippy scan only |
+| `src-tauri/src/kicad/` | 6 | `watch.rs` fully; `importer.rs` structure and tests; `mapping.rs`, `library_resolver.rs`, `footprint.rs` via clippy, struct definitions and tests |
+| `src-tauri/src/assets/` | 4 | via clippy, unwrap scan, jscpd clone #9 |
+| `routing-core/src/` | 4 | `types.rs` fully; `lib.rs` `solve`; `search.rs` route/route_net allocation paths; `geometry.rs` `valid_wire` |
+| `.github/` | 5 | workflows and runner Dockerfile (summary level) |
+| `benchmarks/botty-fisher/` | 5 | contents inspected; used as the fixture base |
+| `docs/` | | only where AGENTS.md claims were checked against code |
+
+### Skipped or limited, and why
+- **`src/styles.css` (2,808 lines):** not reviewed; out of scope for architecture/perf beyond noting it is one file.
+- **`scripts/`:** only `convert-protobo.py` read (to write LOCAL_CHECK). Release/CI helper scripts not reviewed.
+- **Build-guide planner internals, KiCad mapping/library resolver internals, asset conversion internals:** reviewed through tests, tools and signatures, not line by line. No findings are claimed about their internal correctness.
+- **Native visual behaviour:** not observable here. Every rendering fix in the roadmap needs the owner's native check.
+
+### Tools and builds in this environment
+| Item | Result |
+|---|---|
+| `npm ci` | **Failed**: no `package-lock.json` in the repo. Used `npm install` (resolved versions not pinned by the project). |
+| `tsc --noEmit`, Vitest, Vitest coverage (v8) | Ran. Coverage plugin `@vitest/coverage-v8@3.2.4` installed with `--no-save`. |
+| jscpd, knip, madge, cloc | Ran (installed globally). knip has one false positive (`include_str!` file). |
+| ESLint | **No repo config.** Ran with an audit-only config (`audit/eslint.audit.config.mjs`); packages installed with `--no-save`. |
+| `cargo test` routing-core | Ran, 18 pass. |
+| `cargo test` / `clippy` src-tauri | First attempt **failed**: `generate_context!` needs `src-tauri/icons/icon.png`, which is generated by `npm run tauri:icon` and not committed. Installed `libwebkit2gtk-4.1-dev` and friends via apt, generated icons with `npx tauri icon`, then 48 pass. The icon generation overwrote the tracked `src-tauri/icons/icon.ico`; I restored it with `git checkout` and did not commit any generated icon. |
+| Tauri desktop app | Not run (no display), as instructed. |
+| Perf harness | Ran in headless Chromium with SwiftShader. Frame rate meaningless and not used. The `W` key did not enter Wiring in the first runner (nothing selected), so Wiring-mode hover was measured separately in `micro.mjs` via the store's `setTool('wire')`. |
+| Routing benchmark (`audit/routing-bench`) | See section 6.5 if present; otherwise not run for lack of time. |
