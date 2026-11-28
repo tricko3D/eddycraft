@@ -476,3 +476,24 @@ Ranked by measured cost. Each finding is also in section 4's ID scheme.
 - The **CPU-side** numbers transfer: substrate triangulation (44.5 s), whole-document stringify per store write (10.4 ms per hover), raycasting (6.5 ms per move), React re-rendering tens of thousands of components per camera move, and three.js issuing 15,500 draw calls per frame. A modern desktop CPU might be 2–4× faster than this container, which still leaves each of these at or above a 16 ms frame budget on this board.
 - The **GPU-side** numbers (11 M triangles) would be fine on a discrete GPU and heavy on integrated graphics.
 - Conclusion: on this board the bottleneck is **the code's CPU work per frame and per interaction**, not the webview. Section 7 says what would change that.
+
+---
+
+## 7. Tauri verdict (provisional, Phase 5)
+
+**Verdict [Judgement]: the evidence points at the code, not at the Tauri shell. Stay on Tauri. Do not rewrite.** This is provisional until the owner runs `audit/perf/LOCAL_CHECK.md`.
+
+Why:
+1. The costs measured in section 6 happen **before anything reaches the webview's compositor**: 44.5 s of earcut triangulation for the board, 10.4 ms of `JSON.stringify` per hover, 6.5 ms of raycasting per pointer move, ~35,000 React component renders per view toggle, and three.js preparing 15,500 draw calls per frame. Each of these would cost the same in Electron (same V8, same three.js) and would still need rewriting in a native engine.
+2. The renderer's draw-call count is 15–50× what this scene needs (section 6.3). Fixing that is a few weeks of focused work in the existing code. Every fix is local to `src/viewport` and the store.
+3. The non-UI core is already in Rust (`routing-core`, KiCad import, file format), so a native rewrite would mostly redo the editor UI, which is the part with the least test coverage and the most domain behaviour.
+
+| Option | Expected performance gain | Rewrite cost | Risk |
+|---|---|---|---|
+| **Stay on Tauri, fix the code** (roadmap M1–M4) | Large. Removing F-PERF-1…6 should cut per-frame CPU by an order of magnitude and load time by ~45 s on this board. | 3–6 weeks for M1–M4 | Low. Incremental, each step measurable with the harness. |
+| Move to Electron | ~None for this problem: same V8 + WebGL + three.js. Chromium's GPU process can be more predictable than WebView2 on some drivers; that only matters if LOCAL_CHECK shows Tauri-only lag. | 1–2 weeks to port the shell (commands, menus, file association, single instance, dialogs, updater) | Low–medium. Bigger installer (~+100 MB), still carries all the code problems. |
+| Native Rust (wgpu + egui, or bevy) | Potentially highest ceiling, but only after re-solving the same batching/instancing problems in a new engine. | Many months: rewrite of ~31k TS lines of UI, editor, build-guide animation and 3D interaction, with 0 % UI test coverage to check parity | High. Long feature freeze, regression risk across every editor invariant in `AGENTS.md`. |
+
+**What would change the verdict:**
+- If LOCAL_CHECK shows the **same scene runs clearly faster in plain Chrome than in the Tauri window** (say ≥1.5× FPS) on the owner's machine, WebView2 or its GPU selection is part of the problem. First check the reported WebGL renderer string: if Tauri reports "Microsoft Basic Render Driver"/"SwiftShader", fix GPU selection (hybrid-graphics laptops often hand WebView2 the integrated GPU) before considering Electron.
+- If, **after** M1–M3 bring draw calls under ~1,000 and per-interaction CPU under a few ms, Tauri still lags while Chrome does not, then Electron becomes worth evaluating. A native rewrite is not justified by anything measured here.
