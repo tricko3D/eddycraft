@@ -1,0 +1,26 @@
+{"lines":40391,"dup":934,"pct":"2.31","clones":159}
+13L 181t app/edit-modes.test.ts:57-69  <->  app/edit-modes.test.ts:314-326
+9L 132t app/edit-modes.test.ts:143-151  <->  app/edit-modes.test.ts:212-220
+7L 130t domain/kicad-sync.test.ts:157-163  <->  domain/kicad-sync.test.ts:181-188
+7L 130t domain/kicad-sync.test.ts:157-163  <->  domain/kicad-sync.test.ts:204-210
+7L 130t domain/kicad-sync.test.ts:157-163  <->  domain/kicad-sync.test.ts:222-228
+7L 123t viewport/Wires.tsx:151-157  <->  viewport/Wires.tsx:171-177
+8L 121t app/edit-modes.test.ts:143-150  <->  app/store.test.ts:507-514
+8L 116t app/edit-modes.test.ts:143-150  <->  app/edit-modes.test.ts:182-189
+8L 103t domain/board-replacement.ts:23-30  <->  domain/geometry/board-frames.ts:49-56
+8L 102t app/edit-modes.test.ts:59-66  <->  app/edit-modes.test.ts:144-151
+13L 99t app/store.ts:1187-1199  <->  app/store.ts:1208-1220
+5L 89t wiring/engine/wiring-v2.test.ts:65-69  <->  wiring/engine/wiring-v2.test.ts:77-81
+7L 88t app/phase4-store.test.ts:221-227  <->  app/phase4-store.test.ts:242-248
+7L 87t domain/board-replacement.ts:24-30  <->  domain/geometry/board-frames.ts:40-46
+6L 85t domain/board-replacement.ts:24-29  <->  domain/placement-validation.ts:66-71
+7L 81t app/store.ts:552-558  <->  app/store.ts:612-619
+5L 80t app/phase5.33-wire-operations.test.ts:73-77  <->  app/phase5.33-wire-operations.test.ts:94-99
+6L 80t app/store.ts:325-330  <->  app/store.ts:639-649
+6L 78t app/edit-modes.test.ts:120-125  <->  app/edit-modes.test.ts:160-164
+5L 77t viewport/Board.tsx:254-258  <->  viewport/Board.tsx:259-263
+8L 76t assets/mod.rs:572-579  <->  assets/mod.rs:629-636
+8L 75t lib.rs:606-613  <->  lib.rs:684-691
+7L 75t domain/build-guide/wire-insertion.test.ts:21-27  <->  domain/build-guide/wire-insertion.test.ts:50-56
+7L 75t domain/build-guide/wire-insertion.test.ts:21-27  <->  domain/build-guide/wire-insertion.test.ts:89-95
+7L 75t domain/build-guide/wire-insertion.test.ts:21-27  <->  domain/build-guide/wire-insertion.test.ts:112-118

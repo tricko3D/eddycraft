@@ -1,0 +1,135 @@
+
+ RUN  v3.2.4 /home/user/protocad
+      Coverage enabled with v8
+
+ ✓ src/domain/build-guide/planner.test.ts (8 tests) 291ms
+ ✓ src/app/phase4-store.test.ts (14 tests) 128ms
+ ✓ src/domain/place-all.test.ts (6 tests) 647ms
+   ✓ Place All > time-slices the same deterministic placement plan and reports real progress  323ms
+ ✓ src/viewport/display-material.test.ts (6 tests) 131ms
+ ✓ src/domain/build-guide/wire-insertion.test.ts (7 tests) 114ms
+ ✓ src/routing/compact-benchmark.test.ts (2 tests) 116ms
+ ✓ src/app/store.test.ts (32 tests) 57ms
+ ✓ src/viewport/wire-tube-clean.test.ts (4 tests) 80ms
+ ✓ src/domain/build-guide/access.test.ts (4 tests) 46ms
+ ✓ src/app/edit-modes.test.ts (21 tests) 64ms
+ ✓ src/app/phase5.33-wire-operations.test.ts (5 tests) 50ms
+ ✓ src/domain/gizmo-movement.test.ts (11 tests) 37ms
+ ✓ src/app/phase5.33-contextual-vertex.test.ts (11 tests) 29ms
+ ✓ src/domain/build-guide/placement-dimensions.test.ts (7 tests) 26ms
+ ✓ src/app/phase7-joinery-store.test.ts (4 tests) 26ms
+ ✓ src/domain/build-guide/target-wire-excerpt.test.ts (5 tests) 16ms
+ ✓ src/viewport/model-pin-trimming.test.ts (5 tests) 35ms
+ ✓ src/wiring/engine/physical-joinery.test.ts (4 tests) 14ms
+ ✓ src/wiring/engine/wiring-v2.test.ts (17 tests) 13ms
+ ✓ src/domain/net-browser.test.ts (6 tests) 15ms
+ ✓ src/app/phase5.33-vertices-disconnect.test.ts (11 tests) 19ms
+ ✓ src/routing/native-autorouter.test.ts (6 tests) 21ms
+ ✓ src/wiring/engine/single-cut.test.ts (6 tests) 15ms
+ ✓ src/cad-interaction/selection-resolver.test.ts (14 tests) 15ms
+ ✓ src/domain/placement-validation.test.ts (17 tests) 21ms
+ ✓ src/domain/build-guide/placement-sheet.test.ts (2 tests) 24ms
+ ✓ src/domain/mesh-collisions.test.ts (5 tests) 12ms
+ ✓ src/domain/component-leads.test.ts (6 tests) 13ms
+ ✓ src/app/phase5-store.test.ts (6 tests) 23ms
+ ✓ src/app/contextual-move.test.ts (8 tests) 9ms
+ ✓ src/app/phase6-store.test.ts (6 tests) 10ms
+ ✓ src/app/phase5.33-selection-and-cut.test.ts (3 tests) 14ms
+ ✓ src/domain/kicad-sync.test.ts (16 tests) 21ms
+ ✓ src/domain/geometry/snap-solver.test.ts (6 tests) 18ms
+ ✓ src/domain/component-group-transform.test.ts (4 tests) 20ms
+ ✓ src/domain/board-assembly.test.ts (9 tests) 12ms
+ ✓ src/domain/backside-footprint.test.ts (8 tests) 13ms
+ ✓ src/app/select-all-wires.test.ts (4 tests) 11ms
+ ✓ src/viewport/build-guide-scene.test.ts (2 tests) 17ms
+ ✓ src/domain/build-guide/source.test.ts (5 tests) 11ms
+ ✓ src/domain/build-guide/access-focus.test.ts (6 tests) 8ms
+ ✓ src/app/board-naming.test.ts (5 tests) 9ms
+ ✓ src/editor/machine.test.ts (15 tests) 12ms
+ ✓ src/wiring/engine/vertices.test.ts (4 tests) 8ms
+ ✓ src/app/assembly-view-settings.test.ts (7 tests) 8ms
+ ✓ src/app/phase5.33-selection.test.ts (3 tests) 10ms
+ ✓ src/app/navigation-input.test.ts (5 tests) 4ms
+ ✓ src/viewport/board-pad-picking.test.ts (3 tests) 10ms
+ ✓ src/domain/component-board-transfer.test.ts (4 tests) 8ms
+ ✓ src/app/phase5.33-wire-join.test.ts (2 tests) 10ms
+ ✓ src/domain/diagnostics.test.ts (6 tests) 11ms
+ ✓ src/domain/build-guide/wire-preparation.test.ts (5 tests) 12ms
+ ✓ src/domain/component-collisions.test.ts (5 tests) 10ms
+ ✓ src/viewport/footprint-picking.test.ts (4 tests) 6ms
+ ✓ src/viewport/component-gizmo-layout.test.ts (4 tests) 5ms
+ ✓ src/editor/context-actions.test.ts (7 tests) 7ms
+ ✓ src/routing/routing-model.test.ts (4 tests) 5ms
+ ✓ src/wiring/engine/redundant-vertices.test.ts (4 tests) 6ms
+ ✓ src/wiring/engine/segment-groups.test.ts (3 tests) 5ms
+ ✓ src/app/command-availability.test.ts (10 tests) 6ms
+ ✓ src/app/native-context-menu.test.ts (3 tests) 5ms
+ ✓ src/domain/board-replacement.test.ts (4 tests) 13ms
+ ✓ src/wiring/engine/segments.test.ts (6 tests) 6ms
+ ✓ src/editor/selection.test.ts (3 tests) 7ms
+ ✓ src/domain/geometry.test.ts (7 tests) 8ms
+ ✓ src/app/wire-delete-tool.test.ts (2 tests) 6ms
+ ✓ src/input/pointer-controller.test.ts (3 tests) 6ms
+ ✓ src/domain/perfboard-library.test.ts (4 tests) 7ms
+ ✓ src/app/project-load-lifecycle.test.ts (3 tests) 6ms
+ ✓ src/viewport/dimension-label-layout.test.ts (2 tests) 5ms
+ ✓ src/app/phase5.33-pliers.test.ts (3 tests) 7ms
+ ✓ src/wiring/engine/segment-selection.test.ts (3 tests) 5ms
+ ✓ src/domain/build-guide/twist-animation.test.ts (2 tests) 6ms
+ ✓ src/wiring/engine/clearance.test.ts (4 tests) 7ms
+ ✓ src/domain/document/board-ownership.test.ts (3 tests) 5ms
+ ✓ src/domain/build-guide/reference-mark.test.ts (2 tests) 4ms
+ ✓ src/domain/build-guide/solder-focus.test.ts (4 tests) 4ms
+ ✓ src/viewport/wire-tube.test.ts (2 tests) 6ms
+ ✓ src/domain/build-guide/bridge-animation.test.ts (4 tests) 8ms
+ ✓ src/viewport/gizmos/world-frame.test.ts (3 tests) 5ms
+ ✓ src/cad-interaction/overlap-proximity.test.ts (4 tests) 4ms
+ ✓ src/viewport/camera-projection.test.ts (3 tests) 5ms
+ ✓ src/app/window-close.test.ts (3 tests) 6ms
+ ✓ src/domain/build-guide/sequence.test.ts (3 tests) 6ms
+ ✓ src/domain/build-guide/component-animation.test.ts (3 tests) 4ms
+ ✓ src/app/schematic-camera.test.ts (7 tests) 6ms
+ ✓ src/wiring/engine/stripping.test.ts (5 tests) 7ms
+ ✓ src/cad-interaction/overlap-cycler.test.ts (3 tests) 4ms
+ ✓ src/wiring/engine/floating-double-cut.test.ts (2 tests) 6ms
+ ✓ src/viewport/gizmos/gizmos.test.ts (4 tests) 5ms
+ ✓ src/viewport/component-interaction.test.ts (3 tests) 3ms
+ ✓ src/app/loading-tasks.test.ts (2 tests) 5ms
+ ✓ src/app/theme-preferences.test.ts (3 tests) 6ms
+ ✓ src/viewport/cad-axis-labels.test.ts (1 test) 3ms
+ ✓ src/viewport/ViewportErrorBoundary.test.ts (2 tests) 4ms
+ ✓ src/domain/wire-board-invariants.test.ts (3 tests) 6ms
+ ✓ src/app/project-file.test.ts (3 tests) 4ms
+ ✓ src/domain/physical-placement.test.ts (3 tests) 4ms
+ ✓ src/app/net-color-palette.test.ts (1 test) 5ms
+ ✓ src/domain/build-guide/navigation.test.ts (3 tests) 4ms
+ ✓ src/viewport/camera-view-side.test.ts (4 tests) 4ms
+ ✓ src/domain/document-integrity.test.ts (2 tests) 5ms
+ ✓ src/app/schematic-mapping.test.ts (5 tests) 3ms
+ ✓ src/domain/geometry/board-projector.test.ts (4 tests) 4ms
+ ✓ src/app/board-assignment.test.ts (2 tests) 6ms
+ ✓ src/domain/kicad-net-display.test.ts (3 tests) 4ms
+ ✓ src/viewport/viewport-theme.test.ts (2 tests) 4ms
+ ✓ src/viewport/guide-camera-pan.test.ts (5 tests) 4ms
+ ✓ src/viewport/wire-strip-preview.test.ts (5 tests) 5ms
+ ✓ src/viewport/camera-navigation.test.ts (3 tests) 3ms
+ ✓ src/domain/solder.test.ts (2 tests) 5ms
+ ✓ src/editor/selection-policy.test.ts (3 tests) 3ms
+ ✓ src/app/discard-confirmation.test.ts (3 tests) 3ms
+ ✓ src/app/colour-lock.test.ts (2 tests) 3ms
+ ✓ src/app/contextual-w.test.ts (4 tests) 3ms
+ ✓ src/app/persistence.test.ts (1 test) 4ms
+
+ Test Files  116 passed (116)
+      Tests  607 passed (607)
+   Start at  16:37:29
+   Duration  17.03s (transform 2.72s, setup 0ms, collect 10.76s, tests 2.70s, environment 29ms, prepare 10.72s)
+
+ % Coverage report from v8
+
+=============================== Coverage summary ===============================
+Statements   : 40.66% ( 8301/20413 )
+Branches     : 81.02% ( 4107/5069 )
+Functions    : 84.29% ( 558/662 )
+Lines        : 40.66% ( 8301/20413 )
+================================================================================

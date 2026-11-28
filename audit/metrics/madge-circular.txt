@@ -1,0 +1,10 @@
+- Finding files
+Processed 292 files (2.3s) (2 warnings)
+
+✖ Found 4 circular dependencies!
+
+1) domain/document.ts > domain/perfboard-library.ts
+2) domain/document.ts > wiring/model/wire.ts
+3) domain/build-guide/planner.ts > domain/build-guide/sequence.ts
+4) domain/build-guide/planner.ts > domain/build-guide/sequence.ts > domain/build-guide/session.ts
+

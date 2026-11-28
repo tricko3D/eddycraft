@@ -1,0 +1,1496 @@
+{
+  "../benchmarks/botty-fisher/compact-terminal-case.json": [],
+  "../benchmarks/botty-fisher/manual-bridge-case.json": [],
+  "app/App.tsx": [
+    "app/ApplicationLogDialog.tsx",
+    "app/AssemblyViewControls.tsx",
+    "app/BoardLibraryDialog.tsx",
+    "app/CadSelect.tsx",
+    "app/ComponentActions.tsx",
+    "app/ConfirmUnplaceDialog.tsx",
+    "app/CustomTooltip.tsx",
+    "app/DiagnosticsStatusBar.tsx",
+    "app/DiscardChangesDialog.tsx",
+    "app/ElectricalInspector.tsx",
+    "app/KiCadSourceReviewDialog.tsx",
+    "app/LoadingStatus.tsx",
+    "app/MissingFootprintDialog.tsx",
+    "app/ModelPreviewModal.tsx",
+    "app/PlaceAllDialog.tsx",
+    "app/PlacementPdf.tsx",
+    "app/RecentProjectsDialog.tsx",
+    "app/SaveMergeReviewDialog.tsx",
+    "app/SchematicViewer.tsx",
+    "app/SettingsDialog.tsx",
+    "app/StartupDialog.tsx",
+    "app/WindowChrome.tsx",
+    "app/app-logging.ts",
+    "app/assembly-view-settings.ts",
+    "app/command-availability.ts",
+    "app/contextual-w.ts",
+    "app/discard-confirmation.ts",
+    "app/loading-tasks.ts",
+    "app/navigation-input.ts",
+    "app/net-color-palette.ts",
+    "app/project-file.ts",
+    "app/project-load-lifecycle.ts",
+    "app/recent-projects.ts",
+    "app/recovery.ts",
+    "app/settings-preferences.ts",
+    "app/store.ts",
+    "app/theme-preferences.ts",
+    "app/use-command-context.ts",
+    "app/window-close.ts",
+    "domain/board-assembly.ts",
+    "domain/build-guide/access-focus.ts",
+    "domain/build-guide/access.ts",
+    "domain/build-guide/bridge-animation.ts",
+    "domain/build-guide/component-animation.ts",
+    "domain/build-guide/navigation.ts",
+    "domain/build-guide/placement-dimensions.ts",
+    "domain/build-guide/placement-sheet.ts",
+    "domain/build-guide/planner.ts",
+    "domain/build-guide/projection.ts",
+    "domain/build-guide/sequence.ts",
+    "domain/build-guide/session.ts",
+    "domain/build-guide/solder-focus.ts",
+    "domain/build-guide/source.ts",
+    "domain/build-guide/twist-animation.ts",
+    "domain/build-guide/wire-insertion.ts",
+    "domain/build-guide/wire-preparation.ts",
+    "domain/component-board-transfer.ts",
+    "domain/diagnostics.ts",
+    "domain/document.ts",
+    "domain/electrical.ts",
+    "domain/geometry.ts",
+    "domain/geometry/board-frames.ts",
+    "domain/kicad-nets.ts",
+    "domain/kicad-sync.ts",
+    "domain/mesh-collisions.ts",
+    "domain/net-browser.ts",
+    "domain/placement-validation.ts",
+    "editor/context-actions.ts",
+    "editor/machine.ts",
+    "editor/selection-policy.ts",
+    "editor/selection.ts",
+    "input/pointer-controller.ts",
+    "routing/RoutingPanels.tsx",
+    "routing/native-autorouter.ts",
+    "routing/routing-model.ts",
+    "viewport/FinishedWireSketch.tsx",
+    "viewport/Workspace3D.tsx",
+    "viewport/build-guide-scene.ts",
+    "viewport/camera-view-side.ts",
+    "viewport/model-assets.ts",
+    "wiring/editor/component-obstacles.ts"
+  ],
+  "app/ApplicationLogDialog.tsx": [],
+  "app/AssemblyViewControls.tsx": [
+    "app/assembly-view-settings.ts"
+  ],
+  "app/BoardLibraryDialog.tsx": [
+    "domain/board-assembly.ts",
+    "domain/document.ts",
+    "domain/perfboard-library.ts",
+    "viewport/Board.tsx"
+  ],
+  "app/CadSelect.tsx": [],
+  "app/ComponentActions.tsx": [
+    "domain/document.ts"
+  ],
+  "app/ComponentSnapshots.tsx": [
+    "domain/backside-footprint.ts",
+    "domain/document.ts",
+    "viewport/BacksideFootprint.tsx",
+    "viewport/model-assets.ts"
+  ],
+  "app/ConfirmUnplaceDialog.tsx": [],
+  "app/CustomTooltip.tsx": [],
+  "app/DiagnosticsStatusBar.tsx": [
+    "app/store.ts",
+    "domain/diagnostics.ts",
+    "viewport/model-assets.ts"
+  ],
+  "app/DiscardChangesDialog.tsx": [],
+  "app/ElectricalInspector.tsx": [
+    "app/store.ts",
+    "domain/electrical.ts",
+    "domain/kicad-nets.ts"
+  ],
+  "app/KiCadAssetSetup.tsx": [
+    "app/app-logging.ts"
+  ],
+  "app/KiCadSourceReviewDialog.tsx": [
+    "domain/kicad-sync.ts"
+  ],
+  "app/LoadingStatus.tsx": [
+    "app/loading-tasks.ts"
+  ],
+  "app/MissingFootprintDialog.tsx": [
+    "app/app-logging.ts",
+    "domain/document.ts"
+  ],
+  "app/ModelPreviewModal.tsx": [
+    "domain/backside-footprint.ts",
+    "domain/document.ts",
+    "viewport/BacksideFootprint.tsx",
+    "viewport/PhysicalComponent.tsx",
+    "viewport/model-assets.ts"
+  ],
+  "app/PlaceAllDialog.tsx": [
+    "app/CadSelect.tsx",
+    "app/ComponentSnapshots.tsx",
+    "domain/document.ts",
+    "domain/place-all.ts",
+    "viewport/model-assets.ts"
+  ],
+  "app/PlacementPdf.tsx": [
+    "domain/build-guide/placement-sheet.ts"
+  ],
+  "app/RecentProjectsDialog.tsx": [
+    "app/recent-projects.ts"
+  ],
+  "app/SaveMergeReviewDialog.tsx": [
+    "app/store.ts"
+  ],
+  "app/SchematicViewer.tsx": [
+    "app/CadSelect.tsx",
+    "app/schematic-camera.ts",
+    "app/schematic-mapping.ts",
+    "domain/document.ts"
+  ],
+  "app/SettingsDialog.tsx": [
+    "app/KiCadAssetSetup.tsx",
+    "app/navigation-input.ts",
+    "app/theme-preferences.ts"
+  ],
+  "app/StartupDialog.tsx": [
+    "app/loading-tasks.ts",
+    "app/recent-projects.ts",
+    "app/recovery.ts"
+  ],
+  "app/WindowChrome.tsx": [
+    "app/project-file.ts",
+    "app/store.ts"
+  ],
+  "app/app-logging.ts": [],
+  "app/assembly-view-settings.test.ts": [
+    "app/assembly-view-settings.ts"
+  ],
+  "app/assembly-view-settings.ts": [
+    "viewport/camera-projection.ts"
+  ],
+  "app/board-assignment.test.ts": [
+    "app/store.ts",
+    "domain/document.ts",
+    "domain/perfboard-library.ts"
+  ],
+  "app/board-naming.test.ts": [
+    "app/store.ts",
+    "domain/document.ts",
+    "domain/perfboard-library.ts"
+  ],
+  "app/colour-lock.test.ts": [
+    "app/net-color-palette.ts"
+  ],
+  "app/command-availability.test.ts": [
+    "app/command-availability.ts",
+    "domain/document.ts"
+  ],
+  "app/command-availability.ts": [
+    "domain/document.ts",
+    "editor/machine.ts",
+    "editor/selection-policy.ts"
+  ],
+  "app/contextual-move.test.ts": [
+    "app/store.ts",
+    "domain/document.ts"
+  ],
+  "app/contextual-w.test.ts": [
+    "app/contextual-w.ts"
+  ],
+  "app/contextual-w.ts": [
+    "editor/selection.ts"
+  ],
+  "app/discard-confirmation.test.ts": [
+    "app/discard-confirmation.ts",
+    "domain/document.ts"
+  ],
+  "app/discard-confirmation.ts": [],
+  "app/edit-modes.test.ts": [
+    "app/store.ts",
+    "domain/document.ts",
+    "domain/perfboard-library.ts"
+  ],
+  "app/loading-tasks.test.ts": [
+    "app/loading-tasks.ts"
+  ],
+  "app/loading-tasks.ts": [],
+  "app/native-context-menu.test.ts": [
+    "app/native-context-menu.ts"
+  ],
+  "app/native-context-menu.ts": [],
+  "app/navigation-input.test.ts": [
+    "app/navigation-input.ts"
+  ],
+  "app/navigation-input.ts": [],
+  "app/net-color-palette.test.ts": [
+    "app/net-color-palette.ts"
+  ],
+  "app/net-color-palette.ts": [
+    "domain/document.ts"
+  ],
+  "app/persistence.test.ts": [
+    "app/store.ts",
+    "domain/document.ts"
+  ],
+  "app/phase4-store.test.ts": [
+    "app/store.ts",
+    "domain/board-assembly.ts",
+    "domain/component-board-transfer.ts",
+    "domain/document.ts",
+    "domain/perfboard-library.ts"
+  ],
+  "app/phase5-store.test.ts": [
+    "app/store.ts",
+    "domain/document.ts",
+    "domain/geometry/board-frames.ts"
+  ],
+  "app/phase5.33-contextual-vertex.test.ts": [
+    "app/store.ts",
+    "domain/document.ts",
+    "domain/geometry/board-frames.ts",
+    "wiring/engine/redundant-vertices.ts",
+    "wiring/engine/segments.ts"
+  ],
+  "app/phase5.33-pliers.test.ts": [
+    "app/command-availability.ts",
+    "app/store.ts",
+    "domain/document.ts"
+  ],
+  "app/phase5.33-selection-and-cut.test.ts": [
+    "app/store.ts",
+    "cad-interaction/selection-resolver.ts",
+    "domain/document.ts",
+    "domain/geometry/board-frames.ts"
+  ],
+  "app/phase5.33-selection.test.ts": [
+    "app/contextual-w.ts",
+    "app/store.ts",
+    "domain/document.ts",
+    "editor/selection.ts"
+  ],
+  "app/phase5.33-vertices-disconnect.test.ts": [
+    "app/store.ts",
+    "domain/document.ts",
+    "domain/electrical.ts"
+  ],
+  "app/phase5.33-wire-join.test.ts": [
+    "app/store.ts",
+    "domain/document.ts",
+    "domain/geometry/board-frames.ts",
+    "wiring/model/wire.ts"
+  ],
+  "app/phase5.33-wire-operations.test.ts": [
+    "app/store.ts",
+    "domain/document.ts",
+    "domain/geometry/board-frames.ts"
+  ],
+  "app/phase6-store.test.ts": [
+    "app/store.ts",
+    "domain/document.ts"
+  ],
+  "app/phase7-joinery-store.test.ts": [
+    "app/store.ts",
+    "domain/document.ts",
+    "domain/geometry/board-frames.ts"
+  ],
+  "app/project-file.test.ts": [
+    "app/project-file.ts"
+  ],
+  "app/project-file.ts": [],
+  "app/project-load-lifecycle.test.ts": [
+    "app/loading-tasks.ts",
+    "app/project-load-lifecycle.ts",
+    "domain/document.ts"
+  ],
+  "app/project-load-lifecycle.ts": [
+    "app/loading-tasks.ts",
+    "domain/document.ts"
+  ],
+  "app/recent-projects.ts": [],
+  "app/recovery.ts": [
+    "domain/document.ts"
+  ],
+  "app/schematic-camera.test.ts": [
+    "app/schematic-camera.ts"
+  ],
+  "app/schematic-camera.ts": [],
+  "app/schematic-mapping.test.ts": [
+    "app/schematic-mapping.ts",
+    "domain/document.ts"
+  ],
+  "app/schematic-mapping.ts": [
+    "app/schematic-camera.ts",
+    "domain/document.ts"
+  ],
+  "app/select-all-wires.test.ts": [
+    "app/store.ts",
+    "domain/document.ts"
+  ],
+  "app/settings-preferences.ts": [],
+  "app/store.test.ts": [
+    "app/store.ts",
+    "domain/document.ts",
+    "domain/gizmo-movement.ts",
+    "wiring/engine/connections.ts"
+  ],
+  "app/store.ts": [
+    "app/loading-tasks.ts",
+    "app/net-color-palette.ts",
+    "domain/board-assembly.ts",
+    "domain/board-replacement.ts",
+    "domain/component-group-transform.ts",
+    "domain/document.ts",
+    "domain/document/board-ownership.ts",
+    "domain/electrical.ts",
+    "domain/geometry.ts",
+    "domain/kicad-nets.ts",
+    "domain/kicad-sync.ts",
+    "domain/perfboard-library.ts",
+    "domain/place-all.ts",
+    "domain/placement-validation.ts",
+    "domain/wire-board-invariants.ts",
+    "editor/machine.ts",
+    "editor/selection-policy.ts",
+    "editor/selection.ts",
+    "routing/routing-model.ts",
+    "viewport/model-assets.ts",
+    "wiring/editor/component-obstacles.ts",
+    "wiring/engine/collisions.ts",
+    "wiring/engine/connections.ts",
+    "wiring/engine/cut-snap.ts",
+    "wiring/engine/cutting.ts",
+    "wiring/engine/electrical.ts",
+    "wiring/engine/redundant-vertices.ts",
+    "wiring/engine/routing.ts",
+    "wiring/engine/segment-selection.ts",
+    "wiring/engine/segments.ts",
+    "wiring/engine/single-cut.ts",
+    "wiring/engine/stripping.ts",
+    "wiring/model/wire.ts"
+  ],
+  "app/theme-preferences.test.ts": [
+    "app/theme-preferences.ts"
+  ],
+  "app/theme-preferences.ts": [],
+  "app/use-command-context.ts": [
+    "app/command-availability.ts",
+    "app/store.ts"
+  ],
+  "app/window-close.test.ts": [
+    "app/window-close.ts"
+  ],
+  "app/window-close.ts": [],
+  "app/wire-delete-tool.test.ts": [
+    "app/store.ts",
+    "domain/document.ts"
+  ],
+  "cad-interaction/OverlapPicker.tsx": [
+    "cad-interaction/overlap-cycler.ts",
+    "cad-interaction/selection-resolver.ts",
+    "domain/document.ts"
+  ],
+  "cad-interaction/overlap-cycler.test.ts": [
+    "cad-interaction/overlap-cycler.ts"
+  ],
+  "cad-interaction/overlap-cycler.ts": [
+    "cad-interaction/selection-resolver.ts"
+  ],
+  "cad-interaction/overlap-proximity.test.ts": [
+    "cad-interaction/overlap-proximity.ts"
+  ],
+  "cad-interaction/overlap-proximity.ts": [],
+  "cad-interaction/pick-context.tsx": [
+    "cad-interaction/selection-resolver.ts"
+  ],
+  "cad-interaction/selection-resolver.test.ts": [
+    "cad-interaction/selection-resolver.ts",
+    "cad-interaction/wire-endpoint-hit.ts"
+  ],
+  "cad-interaction/selection-resolver.ts": [
+    "domain/document.ts"
+  ],
+  "cad-interaction/wire-endpoint-hit.ts": [
+    "domain/geometry.ts"
+  ],
+  "domain/backside-footprint.test.ts": [
+    "domain/backside-footprint.ts",
+    "domain/document.ts",
+    "domain/physical-placement.ts"
+  ],
+  "domain/backside-footprint.ts": [
+    "domain/document.ts"
+  ],
+  "domain/board-assembly.test.ts": [
+    "domain/board-assembly.ts",
+    "domain/document.ts",
+    "domain/perfboard-library.ts"
+  ],
+  "domain/board-assembly.ts": [
+    "domain/document.ts"
+  ],
+  "domain/board-replacement.test.ts": [
+    "domain/board-replacement.ts",
+    "domain/document.ts",
+    "domain/perfboard-library.ts",
+    "wiring/model/wire.ts"
+  ],
+  "domain/board-replacement.ts": [
+    "domain/document.ts",
+    "domain/geometry/board-frames.ts",
+    "wiring/engine/collisions.ts",
+    "wiring/model/wire.ts"
+  ],
+  "domain/build-guide/access-focus.test.ts": [
+    "domain/build-guide/access-focus.ts",
+    "wiring/engine/collisions.ts"
+  ],
+  "domain/build-guide/access-focus.ts": [
+    "domain/geometry.ts",
+    "wiring/engine/collisions.ts"
+  ],
+  "domain/build-guide/access.test.ts": [
+    "domain/build-guide/access.ts",
+    "domain/build-guide/fixtures/target-assembly.json",
+    "domain/build-guide/fixtures/target-wire-excerpt.json",
+    "domain/build-guide/source.ts",
+    "domain/document.ts"
+  ],
+  "domain/build-guide/access.ts": [
+    "domain/build-guide/source.ts",
+    "domain/geometry.ts",
+    "domain/geometry/board-frames.ts",
+    "domain/kicad-nets.ts",
+    "wiring/engine/collisions.ts"
+  ],
+  "domain/build-guide/bridge-animation.test.ts": [
+    "domain/build-guide/bridge-animation.ts",
+    "domain/build-guide/fixtures/target-wire-excerpt.json",
+    "domain/document.ts"
+  ],
+  "domain/build-guide/bridge-animation.ts": [
+    "domain/document.ts",
+    "domain/geometry.ts",
+    "domain/geometry/board-frames.ts"
+  ],
+  "domain/build-guide/component-animation.test.ts": [
+    "domain/build-guide/component-animation.ts"
+  ],
+  "domain/build-guide/component-animation.ts": [
+    "domain/build-guide/planner.ts"
+  ],
+  "domain/build-guide/fixtures/target-assembly.json": [],
+  "domain/build-guide/fixtures/target-wire-excerpt.json": [],
+  "domain/build-guide/navigation.test.ts": [
+    "domain/build-guide/navigation.ts"
+  ],
+  "domain/build-guide/navigation.ts": [
+    "domain/build-guide/planner.ts",
+    "domain/build-guide/wire-preparation.ts"
+  ],
+  "domain/build-guide/placement-dimensions.test.ts": [
+    "domain/build-guide/fixtures/target-assembly.json",
+    "domain/build-guide/placement-dimensions.ts",
+    "domain/build-guide/source.ts",
+    "domain/document.ts",
+    "domain/placement-validation.ts"
+  ],
+  "domain/build-guide/placement-dimensions.ts": [
+    "domain/board-assembly.ts",
+    "domain/build-guide/reference-mark.ts",
+    "domain/document.ts",
+    "domain/geometry.ts"
+  ],
+  "domain/build-guide/placement-sheet.test.ts": [
+    "domain/board-assembly.ts",
+    "domain/build-guide/placement-sheet.ts",
+    "domain/build-guide/reference-mark.ts",
+    "domain/build-guide/source.ts",
+    "domain/document.ts"
+  ],
+  "domain/build-guide/placement-sheet.ts": [
+    "domain/board-assembly.ts",
+    "domain/build-guide/reference-mark.ts",
+    "domain/build-guide/source.ts",
+    "domain/document.ts",
+    "domain/placement-validation.ts"
+  ],
+  "domain/build-guide/planner.test.ts": [
+    "domain/build-guide/fixtures/target-assembly.json",
+    "domain/build-guide/fixtures/target-wire-excerpt.json",
+    "domain/build-guide/planner.ts",
+    "domain/build-guide/projection.ts",
+    "domain/build-guide/session.ts",
+    "domain/build-guide/source.ts",
+    "domain/document.ts",
+    "wiring/model/wire.ts"
+  ],
+  "domain/build-guide/planner.ts": [
+    "domain/build-guide/sequence.ts",
+    "domain/build-guide/source.ts",
+    "domain/document.ts",
+    "wiring/engine/shared-wire-ends.ts"
+  ],
+  "domain/build-guide/projection.ts": [
+    "domain/build-guide/planner.ts",
+    "domain/build-guide/session.ts"
+  ],
+  "domain/build-guide/reference-mark.test.ts": [
+    "domain/board-assembly.ts",
+    "domain/build-guide/reference-mark.ts",
+    "domain/document.ts"
+  ],
+  "domain/build-guide/reference-mark.ts": [
+    "domain/board-assembly.ts",
+    "domain/document.ts",
+    "domain/geometry.ts"
+  ],
+  "domain/build-guide/sequence.test.ts": [
+    "domain/build-guide/planner.ts",
+    "domain/build-guide/sequence.ts"
+  ],
+  "domain/build-guide/sequence.ts": [
+    "domain/build-guide/planner.ts",
+    "domain/build-guide/session.ts"
+  ],
+  "domain/build-guide/session.ts": [
+    "domain/build-guide/planner.ts"
+  ],
+  "domain/build-guide/solder-focus.test.ts": [
+    "domain/build-guide/solder-focus.ts",
+    "domain/document.ts",
+    "domain/geometry/board-frames.ts"
+  ],
+  "domain/build-guide/solder-focus.ts": [
+    "domain/document.ts",
+    "domain/geometry.ts",
+    "domain/geometry/board-frames.ts"
+  ],
+  "domain/build-guide/source.test.ts": [
+    "domain/build-guide/source.ts",
+    "domain/document.ts",
+    "domain/geometry.ts",
+    "domain/geometry/board-frames.ts",
+    "wiring/model/wire.ts"
+  ],
+  "domain/build-guide/source.ts": [
+    "domain/build-guide/wire-preparation.ts",
+    "domain/component-leads.ts",
+    "domain/document.ts",
+    "domain/electrical.ts",
+    "domain/geometry.ts",
+    "domain/geometry/board-frames.ts",
+    "domain/geometry/pad-contacts.ts",
+    "domain/kicad-nets.ts",
+    "wiring/engine/geometry.ts",
+    "wiring/model/wire.ts"
+  ],
+  "domain/build-guide/target-wire-excerpt.test.ts": [
+    "domain/build-guide/fixtures/target-wire-excerpt.json",
+    "domain/build-guide/source.ts",
+    "domain/build-guide/wire-preparation.ts",
+    "domain/document.ts"
+  ],
+  "domain/build-guide/twist-animation.test.ts": [
+    "domain/build-guide/twist-animation.ts",
+    "wiring/model/wire.ts"
+  ],
+  "domain/build-guide/twist-animation.ts": [
+    "domain/geometry.ts",
+    "wiring/model/wire.ts"
+  ],
+  "domain/build-guide/wire-insertion.test.ts": [
+    "domain/board-assembly.ts",
+    "domain/build-guide/fixtures/target-assembly.json",
+    "domain/build-guide/planner.ts",
+    "domain/build-guide/projection.ts",
+    "domain/build-guide/session.ts",
+    "domain/build-guide/twist-animation.ts",
+    "domain/build-guide/wire-insertion.ts",
+    "domain/document.ts",
+    "domain/geometry/board-frames.ts"
+  ],
+  "domain/build-guide/wire-insertion.ts": [
+    "domain/build-guide/source.ts",
+    "domain/geometry.ts"
+  ],
+  "domain/build-guide/wire-preparation.test.ts": [
+    "domain/build-guide/wire-preparation.ts",
+    "domain/document.ts",
+    "domain/geometry.ts",
+    "domain/geometry/board-frames.ts",
+    "wiring/model/wire.ts"
+  ],
+  "domain/build-guide/wire-preparation.ts": [
+    "domain/document.ts",
+    "domain/geometry.ts",
+    "domain/geometry/board-frames.ts",
+    "wiring/engine/stripping.ts",
+    "wiring/engine/terminal-leads.ts",
+    "wiring/engine/wire-appearance.ts",
+    "wiring/model/wire.ts"
+  ],
+  "domain/component-board-transfer.test.ts": [
+    "domain/board-assembly.ts",
+    "domain/component-board-transfer.ts",
+    "domain/document.ts",
+    "domain/perfboard-library.ts"
+  ],
+  "domain/component-board-transfer.ts": [
+    "domain/document.ts",
+    "domain/geometry/board-frames.ts",
+    "domain/geometry/snap-solver.ts"
+  ],
+  "domain/component-collisions.test.ts": [
+    "domain/board-assembly.ts",
+    "domain/component-collisions.ts",
+    "domain/document.ts",
+    "domain/perfboard-library.ts"
+  ],
+  "domain/component-collisions.ts": [
+    "domain/document.ts",
+    "domain/mesh-collisions.ts",
+    "domain/placement-validation.ts",
+    "viewport/model-assets.ts"
+  ],
+  "domain/component-group-transform.test.ts": [
+    "domain/component-group-transform.ts",
+    "domain/document.ts"
+  ],
+  "domain/component-group-transform.ts": [
+    "domain/board-assembly.ts",
+    "domain/document.ts",
+    "domain/geometry/board-frames.ts",
+    "domain/geometry/snap-solver.ts",
+    "domain/physical-placement.ts"
+  ],
+  "domain/component-leads.test.ts": [
+    "domain/component-leads.ts",
+    "domain/document.ts",
+    "domain/placement-validation.ts"
+  ],
+  "domain/component-leads.ts": [
+    "domain/document.ts",
+    "domain/geometry/board-frames.ts",
+    "domain/physical-placement.ts"
+  ],
+  "domain/diagnostics.test.ts": [
+    "domain/diagnostics.ts",
+    "domain/document.ts"
+  ],
+  "domain/diagnostics.ts": [
+    "domain/board-assembly.ts",
+    "domain/component-collisions.ts",
+    "domain/document.ts",
+    "domain/electrical.ts",
+    "domain/perfboard-library.ts",
+    "domain/place-all.ts",
+    "domain/placement-validation.ts",
+    "viewport/model-assets.ts"
+  ],
+  "domain/document-integrity.test.ts": [
+    "domain/document.ts"
+  ],
+  "domain/document.ts": [
+    "domain/geometry.ts",
+    "domain/perfboard-library.ts",
+    "wiring/model/wire.ts"
+  ],
+  "domain/document/board-ownership.test.ts": [
+    "domain/board-assembly.ts",
+    "domain/document.ts",
+    "domain/document/board-ownership.ts",
+    "domain/perfboard-library.ts"
+  ],
+  "domain/document/board-ownership.ts": [
+    "domain/document.ts"
+  ],
+  "domain/electrical.ts": [
+    "domain/component-leads.ts",
+    "domain/document.ts",
+    "domain/geometry.ts",
+    "domain/geometry/board-frames.ts",
+    "domain/geometry/pad-contacts.ts",
+    "domain/kicad-nets.ts",
+    "domain/physical-placement.ts",
+    "wiring/engine/electrical.ts"
+  ],
+  "domain/geometry.test.ts": [
+    "domain/document.ts",
+    "domain/geometry.ts"
+  ],
+  "domain/geometry.ts": [],
+  "domain/geometry/board-frames.ts": [
+    "domain/board-assembly.ts",
+    "domain/document.ts"
+  ],
+  "domain/geometry/board-projector.test.ts": [
+    "domain/document.ts",
+    "domain/geometry/board-projector.ts"
+  ],
+  "domain/geometry/board-projector.ts": [
+    "domain/document.ts",
+    "domain/geometry.ts",
+    "domain/geometry/board-frames.ts",
+    "domain/placement-validation.ts"
+  ],
+  "domain/geometry/pad-contacts.ts": [
+    "domain/document.ts",
+    "domain/geometry/board-frames.ts",
+    "domain/physical-placement.ts"
+  ],
+  "domain/geometry/snap-solver.test.ts": [
+    "domain/board-assembly.ts",
+    "domain/document.ts",
+    "domain/geometry/board-frames.ts",
+    "domain/geometry/snap-solver.ts",
+    "domain/perfboard-library.ts"
+  ],
+  "domain/geometry/snap-solver.ts": [
+    "domain/document.ts",
+    "domain/geometry/board-frames.ts",
+    "domain/geometry/pad-contacts.ts"
+  ],
+  "domain/gizmo-movement.test.ts": [
+    "domain/gizmo-movement.ts"
+  ],
+  "domain/gizmo-movement.ts": [],
+  "domain/kicad-net-display.test.ts": [
+    "domain/kicad-nets.ts"
+  ],
+  "domain/kicad-nets.ts": [],
+  "domain/kicad-sync.test.ts": [
+    "domain/document.ts",
+    "domain/kicad-sync.ts"
+  ],
+  "domain/kicad-sync.ts": [
+    "domain/document.ts",
+    "domain/electrical.ts",
+    "domain/kicad-nets.ts"
+  ],
+  "domain/mesh-collisions.test.ts": [
+    "domain/component-collisions.ts",
+    "domain/document.ts",
+    "domain/mesh-collisions.ts",
+    "viewport/model-assets.ts"
+  ],
+  "domain/mesh-collisions.ts": [
+    "domain/document.ts",
+    "domain/physical-placement.ts",
+    "viewport/model-assets.ts",
+    "viewport/model-pin-trimming.ts"
+  ],
+  "domain/net-browser.test.ts": [
+    "domain/document.ts",
+    "domain/electrical.ts",
+    "domain/net-browser.ts"
+  ],
+  "domain/net-browser.ts": [
+    "domain/document.ts",
+    "domain/electrical.ts",
+    "domain/kicad-nets.ts"
+  ],
+  "domain/perfboard-library.test.ts": [
+    "domain/document.ts",
+    "domain/perfboard-library.ts"
+  ],
+  "domain/perfboard-library.ts": [
+    "domain/document.ts"
+  ],
+  "domain/physical-placement.test.ts": [
+    "domain/document.ts",
+    "domain/physical-placement.ts"
+  ],
+  "domain/physical-placement.ts": [
+    "domain/document.ts"
+  ],
+  "domain/pin-trimming.ts": [
+    "domain/component-leads.ts",
+    "domain/document.ts"
+  ],
+  "domain/place-all.test.ts": [
+    "domain/board-assembly.ts",
+    "domain/document.ts",
+    "domain/perfboard-library.ts",
+    "domain/place-all.ts",
+    "domain/placement-validation.ts"
+  ],
+  "domain/place-all.ts": [
+    "domain/board-assembly.ts",
+    "domain/document.ts",
+    "domain/mesh-collisions.ts",
+    "domain/placement-validation.ts",
+    "viewport/model-assets.ts"
+  ],
+  "domain/placement-validation.test.ts": [
+    "domain/document.ts",
+    "domain/geometry/board-frames.ts",
+    "domain/physical-placement.ts",
+    "domain/placement-validation.ts"
+  ],
+  "domain/placement-validation.ts": [
+    "domain/component-leads.ts",
+    "domain/document.ts",
+    "domain/geometry/board-frames.ts",
+    "domain/geometry/pad-contacts.ts",
+    "domain/physical-placement.ts"
+  ],
+  "domain/solder.test.ts": [
+    "domain/document.ts",
+    "domain/solder.ts"
+  ],
+  "domain/solder.ts": [
+    "domain/document.ts",
+    "wiring/engine/electrical.ts"
+  ],
+  "domain/wire-board-invariants.test.ts": [
+    "domain/document.ts",
+    "domain/wire-board-invariants.ts"
+  ],
+  "domain/wire-board-invariants.ts": [
+    "domain/document.ts"
+  ],
+  "editor/context-actions.test.ts": [
+    "editor/context-actions.ts"
+  ],
+  "editor/context-actions.ts": [],
+  "editor/machine.test.ts": [
+    "editor/machine.ts"
+  ],
+  "editor/machine.ts": [],
+  "editor/selection-policy.test.ts": [
+    "domain/document.ts",
+    "editor/selection-policy.ts"
+  ],
+  "editor/selection-policy.ts": [
+    "domain/document.ts"
+  ],
+  "editor/selection.test.ts": [
+    "editor/selection.ts"
+  ],
+  "editor/selection.ts": [
+    "domain/document.ts"
+  ],
+  "input/pointer-controller.test.ts": [
+    "input/pointer-controller.ts"
+  ],
+  "input/pointer-controller.ts": [],
+  "main.tsx": [
+    "app/App.tsx",
+    "app/app-logging.ts",
+    "app/native-context-menu.ts",
+    "app/theme-preferences.ts",
+    "styles.css"
+  ],
+  "routing/RoutingPanels.tsx": [
+    "app/CadSelect.tsx",
+    "app/CustomTooltip.tsx",
+    "domain/kicad-nets.ts",
+    "routing/routing-model.ts"
+  ],
+  "routing/compact-benchmark.test.ts": [
+    "../benchmarks/botty-fisher/compact-terminal-case.json",
+    "domain/document.ts",
+    "domain/electrical.ts",
+    "routing/native-autorouter.ts",
+    "routing/routing-model.ts",
+    "viewport/model-assets.ts",
+    "wiring/editor/component-obstacles.ts",
+    "wiring/engine/collisions.ts",
+    "wiring/engine/connections.ts",
+    "wiring/model/wire.ts"
+  ],
+  "routing/native-autorouter.test.ts": [
+    "domain/document.ts",
+    "domain/electrical.ts",
+    "domain/geometry/board-frames.ts",
+    "routing/native-autorouter.ts",
+    "routing/routing-model.ts",
+    "wiring/engine/collisions.ts",
+    "wiring/engine/connections.ts"
+  ],
+  "routing/native-autorouter.ts": [
+    "domain/board-assembly.ts",
+    "domain/document.ts",
+    "domain/electrical.ts",
+    "routing/routing-model.ts",
+    "wiring/engine/collisions.ts",
+    "wiring/model/wire.ts"
+  ],
+  "routing/routing-model.test.ts": [
+    "domain/document.ts",
+    "routing/routing-model.ts"
+  ],
+  "routing/routing-model.ts": [
+    "domain/document.ts",
+    "domain/electrical.ts",
+    "wiring/engine/collisions.ts",
+    "wiring/model/wire.ts"
+  ],
+  "styles.css": [],
+  "viewport/AutoRoutePreview.tsx": [
+    "domain/document.ts",
+    "domain/electrical.ts",
+    "domain/geometry.ts",
+    "viewport/SharedWireTwists.tsx",
+    "viewport/wire-appearance.ts",
+    "wiring/model/wire.ts"
+  ],
+  "viewport/BacksideFootprint.tsx": [
+    "domain/backside-footprint.ts",
+    "domain/document.ts",
+    "domain/physical-placement.ts",
+    "viewport/footprint-picking.ts"
+  ],
+  "viewport/Board.tsx": [
+    "app/assembly-view-settings.ts",
+    "app/store.ts",
+    "cad-interaction/pick-context.tsx",
+    "domain/board-assembly.ts",
+    "domain/document.ts",
+    "viewport/board-pad-picking.ts",
+    "viewport/copper-material.ts",
+    "viewport/display-material.ts"
+  ],
+  "viewport/BoardReferenceMark.tsx": [
+    "domain/build-guide/reference-mark.ts",
+    "domain/document.ts"
+  ],
+  "viewport/BoardsScene.tsx": [
+    "app/assembly-view-settings.ts",
+    "app/store.ts",
+    "domain/board-assembly.ts",
+    "domain/document.ts",
+    "viewport/Board.tsx",
+    "viewport/BoardReferenceMark.tsx"
+  ],
+  "viewport/BuildAccessOverlay.tsx": [
+    "app/assembly-view-settings.ts",
+    "domain/build-guide/access.ts",
+    "domain/document.ts"
+  ],
+  "viewport/BuildGuideSolderTarget.tsx": [
+    "domain/document.ts",
+    "domain/geometry/board-frames.ts"
+  ],
+  "viewport/BuildGuideWirePreparation.tsx": [
+    "app/assembly-view-settings.ts",
+    "domain/build-guide/source.ts",
+    "domain/build-guide/wire-preparation.ts",
+    "domain/geometry.ts",
+    "viewport/BoardReferenceMark.tsx",
+    "viewport/Wires.tsx"
+  ],
+  "viewport/CameraNormalGizmo.tsx": [
+    "viewport/camera-view-side.ts"
+  ],
+  "viewport/ComponentSolder.tsx": [
+    "app/assembly-view-settings.ts",
+    "domain/component-leads.ts",
+    "domain/document.ts"
+  ],
+  "viewport/ElectricalOverlay.tsx": [
+    "app/store.ts",
+    "domain/document.ts",
+    "domain/electrical.ts",
+    "domain/geometry.ts",
+    "domain/geometry/board-frames.ts",
+    "wiring/model/wire.ts"
+  ],
+  "viewport/FinishedWireSketch.tsx": [
+    "domain/build-guide/wire-preparation.ts",
+    "domain/geometry.ts"
+  ],
+  "viewport/PhysicalComponent.tsx": [
+    "app/assembly-view-settings.ts",
+    "domain/document.ts",
+    "viewport/display-material.ts",
+    "viewport/model-assets.ts"
+  ],
+  "viewport/PlacedComponents.tsx": [
+    "app/assembly-view-settings.ts",
+    "app/loading-tasks.ts",
+    "app/store.ts",
+    "cad-interaction/pick-context.tsx",
+    "domain/component-collisions.ts",
+    "domain/document.ts",
+    "domain/physical-placement.ts",
+    "domain/solder.ts",
+    "editor/selection-policy.ts",
+    "viewport/BacksideFootprint.tsx",
+    "viewport/ComponentSolder.tsx",
+    "viewport/PhysicalComponent.tsx",
+    "viewport/PlacementGizmos.tsx",
+    "viewport/component-gizmo-layout.ts",
+    "viewport/component-interaction.ts",
+    "viewport/gizmos/world-frame.ts",
+    "viewport/model-assets.ts",
+    "viewport/model-pin-trimming.ts"
+  ],
+  "viewport/PlacementDimensions.tsx": [
+    "domain/build-guide/placement-dimensions.ts",
+    "domain/document.ts",
+    "domain/geometry.ts",
+    "viewport/dimension-label-layout.ts"
+  ],
+  "viewport/PlacementGizmos.tsx": [
+    "app/store.ts",
+    "domain/component-board-transfer.ts",
+    "domain/document.ts",
+    "domain/gizmo-movement.ts",
+    "domain/physical-placement.ts",
+    "input/pointer-controller.ts",
+    "viewport/component-gizmo-layout.ts",
+    "viewport/gizmos/PlanarComponentControls.tsx",
+    "viewport/gizmos/gizmo-theme.ts",
+    "viewport/gizmos/screen-size.ts"
+  ],
+  "viewport/SharedWireTwists.tsx": [
+    "app/assembly-view-settings.ts",
+    "domain/build-guide/twist-animation.ts",
+    "viewport/copper-material.ts",
+    "viewport/wire-appearance.ts",
+    "wiring/model/wire.ts"
+  ],
+  "viewport/ViewportErrorBoundary.test.ts": [
+    "viewport/ViewportErrorBoundary.tsx"
+  ],
+  "viewport/ViewportErrorBoundary.tsx": [
+    "app/app-logging.ts",
+    "app/store.ts"
+  ],
+  "viewport/WireSegmentGizmo.tsx": [
+    "app/store.ts",
+    "domain/document.ts",
+    "domain/geometry.ts",
+    "input/pointer-controller.ts",
+    "viewport/gizmos/AxisHandleVisual.tsx",
+    "viewport/gizmos/gizmo-theme.ts",
+    "viewport/gizmos/screen-size.ts",
+    "wiring/editor/component-obstacles.ts",
+    "wiring/engine/collisions.ts",
+    "wiring/engine/segments.ts"
+  ],
+  "viewport/Wires.tsx": [
+    "app/assembly-view-settings.ts",
+    "app/store.ts",
+    "cad-interaction/pick-context.tsx",
+    "cad-interaction/selection-resolver.ts",
+    "cad-interaction/wire-endpoint-hit.ts",
+    "domain/build-guide/bridge-animation.ts",
+    "domain/build-guide/source.ts",
+    "domain/build-guide/twist-animation.ts",
+    "domain/build-guide/wire-insertion.ts",
+    "domain/document.ts",
+    "domain/electrical.ts",
+    "domain/geometry.ts",
+    "domain/geometry/board-frames.ts",
+    "domain/solder.ts",
+    "input/pointer-controller.ts",
+    "viewport/SharedWireTwists.tsx",
+    "viewport/WireSegmentGizmo.tsx",
+    "viewport/build-guide-scene.ts",
+    "viewport/copper-material.ts",
+    "viewport/gizmos/AxisHandleVisual.tsx",
+    "viewport/gizmos/gizmo-theme.ts",
+    "viewport/gizmos/screen-size.ts",
+    "viewport/wire-appearance.ts",
+    "viewport/wire-strip-preview.ts",
+    "viewport/wire-tube-clean.ts",
+    "wiring/editor/component-obstacles.ts",
+    "wiring/engine/cut-snap.ts",
+    "wiring/engine/redundant-vertices.ts",
+    "wiring/engine/routing.ts",
+    "wiring/engine/segment-selection.ts",
+    "wiring/engine/single-cut.ts"
+  ],
+  "viewport/Workspace3D.tsx": [
+    "app/assembly-view-settings.ts",
+    "app/loading-tasks.ts",
+    "app/navigation-input.ts",
+    "app/project-load-lifecycle.ts",
+    "app/store.ts",
+    "cad-interaction/OverlapPicker.tsx",
+    "cad-interaction/overlap-cycler.ts",
+    "cad-interaction/overlap-proximity.ts",
+    "cad-interaction/pick-context.tsx",
+    "cad-interaction/selection-resolver.ts",
+    "domain/board-assembly.ts",
+    "domain/build-guide/access.ts",
+    "domain/build-guide/component-animation.ts",
+    "domain/build-guide/reference-mark.ts",
+    "domain/build-guide/source.ts",
+    "domain/build-guide/twist-animation.ts",
+    "domain/document.ts",
+    "domain/geometry/board-frames.ts",
+    "domain/geometry/board-projector.ts",
+    "domain/mesh-collisions.ts",
+    "domain/placement-validation.ts",
+    "viewport/AutoRoutePreview.tsx",
+    "viewport/BoardsScene.tsx",
+    "viewport/BuildAccessOverlay.tsx",
+    "viewport/BuildGuideSolderTarget.tsx",
+    "viewport/BuildGuideWirePreparation.tsx",
+    "viewport/ElectricalOverlay.tsx",
+    "viewport/PlacedComponents.tsx",
+    "viewport/PlacementDimensions.tsx",
+    "viewport/SharedWireTwists.tsx",
+    "viewport/ViewportErrorBoundary.tsx",
+    "viewport/Wires.tsx",
+    "viewport/build-guide-scene.ts",
+    "viewport/cad-axis-labels.ts",
+    "viewport/camera-navigation.ts",
+    "viewport/camera-projection.ts",
+    "viewport/camera-view-side.ts",
+    "viewport/guide-camera-pan.ts",
+    "viewport/model-assets.ts",
+    "viewport/viewport-theme.ts",
+    "wiring/editor/component-obstacles.ts",
+    "wiring/model/wire.ts",
+    "wiring/ui/pencil-cursor.ts",
+    "wiring/ui/scissors-cursor.ts"
+  ],
+  "viewport/board-pad-picking.test.ts": [
+    "viewport/board-pad-picking.ts"
+  ],
+  "viewport/board-pad-picking.ts": [
+    "domain/document.ts"
+  ],
+  "viewport/build-guide-scene.test.ts": [
+    "domain/build-guide/fixtures/target-wire-excerpt.json",
+    "domain/build-guide/planner.ts",
+    "domain/build-guide/projection.ts",
+    "domain/document.ts",
+    "viewport/build-guide-scene.ts"
+  ],
+  "viewport/build-guide-scene.ts": [
+    "domain/build-guide/planner.ts",
+    "domain/build-guide/projection.ts",
+    "domain/build-guide/source.ts",
+    "domain/document.ts",
+    "wiring/engine/shared-wire-ends.ts"
+  ],
+  "viewport/cad-axis-labels.test.ts": [
+    "viewport/cad-axis-labels.ts"
+  ],
+  "viewport/cad-axis-labels.ts": [],
+  "viewport/camera-navigation.test.ts": [
+    "viewport/camera-navigation.ts"
+  ],
+  "viewport/camera-navigation.ts": [
+    "app/navigation-input.ts"
+  ],
+  "viewport/camera-projection.test.ts": [
+    "viewport/camera-projection.ts"
+  ],
+  "viewport/camera-projection.ts": [],
+  "viewport/camera-view-side.test.ts": [
+    "viewport/camera-view-side.ts"
+  ],
+  "viewport/camera-view-side.ts": [],
+  "viewport/component-gizmo-layout.test.ts": [
+    "domain/document.ts",
+    "viewport/component-gizmo-layout.ts",
+    "viewport/model-assets.ts"
+  ],
+  "viewport/component-gizmo-layout.ts": [
+    "domain/document.ts",
+    "domain/physical-placement.ts",
+    "viewport/model-assets.ts"
+  ],
+  "viewport/component-interaction.test.ts": [
+    "viewport/component-interaction.ts"
+  ],
+  "viewport/component-interaction.ts": [
+    "app/store.ts"
+  ],
+  "viewport/copper-material.ts": [],
+  "viewport/dimension-label-layout.test.ts": [
+    "viewport/dimension-label-layout.ts"
+  ],
+  "viewport/dimension-label-layout.ts": [],
+  "viewport/display-material.test.ts": [
+    "viewport/display-material.ts"
+  ],
+  "viewport/display-material.ts": [
+    "app/assembly-view-settings.ts"
+  ],
+  "viewport/footprint-picking.test.ts": [
+    "domain/document.ts",
+    "viewport/footprint-picking.ts"
+  ],
+  "viewport/footprint-picking.ts": [
+    "domain/document.ts"
+  ],
+  "viewport/gizmos/AxisHandleVisual.tsx": [
+    "viewport/gizmos/viewport-picking.ts"
+  ],
+  "viewport/gizmos/PlanarComponentControls.tsx": [
+    "viewport/gizmos/viewport-picking.ts"
+  ],
+  "viewport/gizmos/gizmo-theme.ts": [],
+  "viewport/gizmos/gizmos.test.ts": [
+    "viewport/gizmos/gizmo-theme.ts",
+    "viewport/gizmos/screen-size.ts",
+    "viewport/gizmos/viewport-picking.ts"
+  ],
+  "viewport/gizmos/screen-size.ts": [],
+  "viewport/gizmos/viewport-picking.ts": [
+    "cad-interaction/selection-resolver.ts",
+    "viewport/gizmos/gizmo-theme.ts"
+  ],
+  "viewport/gizmos/world-frame.test.ts": [
+    "domain/document.ts",
+    "viewport/component-gizmo-layout.ts",
+    "viewport/gizmos/world-frame.ts"
+  ],
+  "viewport/gizmos/world-frame.ts": [
+    "domain/document.ts",
+    "domain/geometry/board-frames.ts",
+    "viewport/component-gizmo-layout.ts"
+  ],
+  "viewport/guide-camera-pan.test.ts": [
+    "viewport/guide-camera-pan.ts"
+  ],
+  "viewport/guide-camera-pan.ts": [],
+  "viewport/model-assets.ts": [
+    "app/app-logging.ts",
+    "app/loading-tasks.ts",
+    "domain/document.ts"
+  ],
+  "viewport/model-pin-trimming.test.ts": [
+    "domain/document.ts",
+    "domain/mesh-collisions.ts",
+    "domain/pin-trimming.ts",
+    "viewport/model-assets.ts",
+    "viewport/model-pin-trimming.ts"
+  ],
+  "viewport/model-pin-trimming.ts": [
+    "domain/document.ts",
+    "domain/pin-trimming.ts",
+    "viewport/model-assets.ts"
+  ],
+  "viewport/viewport-theme.test.ts": [
+    "viewport/viewport-theme.ts"
+  ],
+  "viewport/viewport-theme.ts": [],
+  "viewport/wire-appearance.ts": [
+    "wiring/engine/shared-wire-ends.ts",
+    "wiring/engine/wire-appearance.ts"
+  ],
+  "viewport/wire-strip-preview.test.ts": [
+    "viewport/wire-strip-preview.ts"
+  ],
+  "viewport/wire-strip-preview.ts": [
+    "domain/geometry.ts"
+  ],
+  "viewport/wire-tube-clean.test.ts": [
+    "domain/document.ts",
+    "viewport/wire-tube-clean.ts",
+    "wiring/engine/terminal-leads.ts"
+  ],
+  "viewport/wire-tube-clean.ts": [
+    "domain/document.ts",
+    "domain/geometry.ts",
+    "viewport/copper-material.ts",
+    "viewport/wire-tube.ts",
+    "wiring/engine/terminal-leads.ts",
+    "wiring/engine/wire-appearance.ts"
+  ],
+  "viewport/wire-tube.test.ts": [
+    "viewport/wire-tube.ts"
+  ],
+  "viewport/wire-tube.ts": [
+    "domain/geometry.ts"
+  ],
+  "wiring/editor/component-obstacles.ts": [
+    "domain/document.ts",
+    "domain/mesh-collisions.ts",
+    "viewport/model-assets.ts",
+    "wiring/engine/collisions.ts"
+  ],
+  "wiring/engine/clearance.test.ts": [
+    "domain/document.ts",
+    "wiring/engine/collisions.ts",
+    "wiring/model/wire.ts"
+  ],
+  "wiring/engine/collisions.ts": [
+    "domain/board-assembly.ts",
+    "domain/document.ts",
+    "domain/electrical.ts",
+    "domain/geometry.ts",
+    "domain/geometry/board-frames.ts",
+    "wiring/engine/geometry.ts",
+    "wiring/model/wire.ts"
+  ],
+  "wiring/engine/connections.ts": [
+    "domain/document.ts",
+    "domain/geometry.ts",
+    "domain/geometry/board-frames.ts",
+    "wiring/engine/collisions.ts",
+    "wiring/engine/geometry.ts",
+    "wiring/model/wire.ts"
+  ],
+  "wiring/engine/cut-snap.ts": [
+    "domain/document.ts",
+    "domain/geometry.ts",
+    "domain/geometry/board-frames.ts",
+    "wiring/model/wire.ts"
+  ],
+  "wiring/engine/cutting.ts": [
+    "domain/geometry.ts",
+    "wiring/engine/geometry.ts",
+    "wiring/model/wire.ts"
+  ],
+  "wiring/engine/electrical.ts": [
+    "domain/document.ts",
+    "domain/geometry.ts",
+    "domain/geometry/board-frames.ts",
+    "wiring/engine/geometry.ts",
+    "wiring/model/wire.ts"
+  ],
+  "wiring/engine/floating-double-cut.test.ts": [
+    "domain/document.ts",
+    "domain/geometry/board-frames.ts",
+    "wiring/engine/cutting.ts",
+    "wiring/model/wire.ts"
+  ],
+  "wiring/engine/geometry.ts": [
+    "domain/geometry.ts"
+  ],
+  "wiring/engine/physical-joinery.test.ts": [
+    "../benchmarks/botty-fisher/manual-bridge-case.json",
+    "domain/document.ts",
+    "domain/electrical.ts",
+    "domain/geometry/board-frames.ts",
+    "wiring/engine/collisions.ts",
+    "wiring/model/wire.ts"
+  ],
+  "wiring/engine/redundant-vertices.test.ts": [
+    "domain/document.ts",
+    "domain/geometry.ts",
+    "domain/geometry/board-frames.ts",
+    "wiring/engine/redundant-vertices.ts",
+    "wiring/model/wire.ts"
+  ],
+  "wiring/engine/redundant-vertices.ts": [
+    "domain/document.ts",
+    "domain/geometry.ts",
+    "wiring/engine/geometry.ts",
+    "wiring/model/wire.ts"
+  ],
+  "wiring/engine/routing.ts": [
+    "domain/document.ts",
+    "domain/geometry.ts",
+    "domain/geometry/board-frames.ts",
+    "wiring/engine/collisions.ts",
+    "wiring/engine/connections.ts",
+    "wiring/engine/geometry.ts",
+    "wiring/model/wire.ts"
+  ],
+  "wiring/engine/segment-groups.test.ts": [
+    "domain/document.ts",
+    "domain/geometry/board-frames.ts",
+    "wiring/engine/routing.ts",
+    "wiring/engine/segments.ts",
+    "wiring/model/wire.ts"
+  ],
+  "wiring/engine/segment-selection.test.ts": [
+    "domain/document.ts",
+    "domain/geometry/board-frames.ts",
+    "wiring/engine/segment-selection.ts",
+    "wiring/engine/segments.ts",
+    "wiring/model/wire.ts"
+  ],
+  "wiring/engine/segment-selection.ts": [
+    "domain/geometry.ts",
+    "wiring/engine/geometry.ts",
+    "wiring/model/wire.ts"
+  ],
+  "wiring/engine/segments.test.ts": [
+    "domain/document.ts",
+    "domain/geometry/board-frames.ts",
+    "wiring/engine/collisions.ts",
+    "wiring/engine/segments.ts",
+    "wiring/model/wire.ts"
+  ],
+  "wiring/engine/segments.ts": [
+    "domain/document.ts",
+    "domain/geometry.ts",
+    "domain/geometry/board-frames.ts",
+    "wiring/engine/collisions.ts",
+    "wiring/engine/geometry.ts",
+    "wiring/model/wire.ts"
+  ],
+  "wiring/engine/shared-wire-ends.ts": [
+    "wiring/model/wire.ts"
+  ],
+  "wiring/engine/single-cut.test.ts": [
+    "domain/document.ts",
+    "domain/geometry/board-frames.ts",
+    "wiring/engine/routing.ts",
+    "wiring/engine/single-cut.ts",
+    "wiring/model/wire.ts"
+  ],
+  "wiring/engine/single-cut.ts": [
+    "domain/document.ts",
+    "domain/geometry.ts",
+    "domain/geometry/board-frames.ts",
+    "wiring/engine/cut-snap.ts",
+    "wiring/engine/geometry.ts",
+    "wiring/model/wire.ts"
+  ],
+  "wiring/engine/stripping.test.ts": [
+    "wiring/engine/stripping.ts",
+    "wiring/model/wire.ts"
+  ],
+  "wiring/engine/stripping.ts": [
+    "domain/geometry.ts",
+    "wiring/model/wire.ts"
+  ],
+  "wiring/engine/terminal-leads.ts": [
+    "domain/geometry.ts",
+    "wiring/model/wire.ts"
+  ],
+  "wiring/engine/vertices.test.ts": [
+    "domain/document.ts",
+    "domain/geometry/board-frames.ts",
+    "wiring/engine/routing.ts",
+    "wiring/engine/segments.ts",
+    "wiring/model/wire.ts"
+  ],
+  "wiring/engine/wire-appearance.ts": [
+    "domain/geometry.ts",
+    "wiring/engine/stripping.ts",
+    "wiring/engine/terminal-leads.ts",
+    "wiring/model/wire.ts"
+  ],
+  "wiring/engine/wiring-v2.test.ts": [
+    "domain/document.ts",
+    "domain/geometry.ts",
+    "domain/geometry/board-frames.ts",
+    "wiring/engine/collisions.ts",
+    "wiring/engine/connections.ts",
+    "wiring/engine/geometry.ts",
+    "wiring/engine/routing.ts",
+    "wiring/engine/segments.ts",
+    "wiring/model/wire.ts"
+  ],
+  "wiring/model/wire.ts": [
+    "domain/document.ts",
+    "domain/geometry.ts"
+  ],
+  "wiring/ui/pencil-cursor.ts": [],
+  "wiring/ui/scissors-cursor.ts": []
+}

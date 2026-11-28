@@ -1,0 +1,60 @@
+2699 src/app/App.tsx:1479-4177 App component 
+2007 src/app/store.ts:337-2343 <anonymous> fn 
+333 src/app/App.tsx:581-913 ProjectTree component 
+292 src/app/SchematicViewer.tsx:32-323 SchematicViewer component 
+285 src/app/App.tsx:963-1247 Inspector component 
+234 src/domain/document.ts:259-492 isProjectDocument fn 
+231 src/app/KiCadAssetSetup.tsx:46-276 KiCadAssetSetup component 
+209 src/viewport/Workspace3D.tsx:613-821 Workspace3D component 
+200 src/viewport/Wires.tsx:639-838 WireMesh component 
+194 src/domain/build-guide/planner.ts:45-238 planBuild fn 
+192 src/viewport/Wires.tsx:842-1033 GizmoHandle component 
+188 src/viewport/Wires.tsx:1097-1284 Wires component 
+184 src/viewport/PlacementGizmos.tsx:28-211 PlacementGizmos component 
+177 src/domain/place-all.ts:34-210 planPlaceAllSteps fn 
+175 src/viewport/PlacedComponents.tsx:146-320 PlacedComponents component 
+162 src/app/App.tsx:3101-3262 <anonymous> fn nested
+162 src/viewport/WireSegmentGizmo.tsx:37-198 SegmentHandle component 
+158 src/app/App.tsx:3102-3259 onKeyboard fn nested
+142 src/viewport/Workspace3D.tsx:470-611 Scene component 
+141 src/domain/build-guide/source.ts:26-166 deriveBuildSource fn 
+140 src/app/MissingFootprintDialog.tsx:25-164 MissingFootprintDialog component 
+136 src/domain/electrical.ts:89-224 analyzeElectrical fn 
+135 src/app/PlaceAllDialog.tsx:9-143 PlaceAllDialog component 
+132 src/viewport/Workspace3D.tsx:184-315 CameraController component 
+127 src/viewport/FinishedWireSketch.tsx:10-136 FinishedWireSketch component 
+124 src/viewport/PlacementGizmos.tsx:78-201 begin fn nested
+118 src/routing/RoutingPanels.tsx:38-155 RoutingManagerPanel component 
+118 src/viewport/BacksideFootprint.tsx:108-225 BacksideFootprint component 
+118 src/viewport/PlacedComponents.tsx:24-141 PlacedModel component 
+117 src/domain/build-guide/access.ts:18-134 findBuildAccess fn 
+117 src/domain/kicad-sync.ts:55-171 compareKiCadSources fn 
+115 src/routing/native-autorouter.ts:130-244 reviewNativeCandidate fn 
+114 src/app/App.tsx:2866-2979 <anonymous> fn nested
+111 src/viewport/Workspace3D.tsx:202-312 <anonymous> fn nested
+109 src/app/BoardLibraryDialog.tsx:25-133 BoardLibraryDialog component 
+107 src/app/App.tsx:2251-2357 <anonymous> fn nested
+105 src/app/store.ts:1588-1692 startWire fn nested
+104 src/app/CadSelect.tsx:19-122 CadSelect component 
+102 src/app/CustomTooltip.tsx:10-111 CustomTooltipLayer component 
+102 src/app/store.ts:538-639 addWireCutAt fn nested
+97 src/domain/diagnostics.ts:15-111 collectDiagnostics fn 
+95 src/domain/placement-validation.ts:176-270 validatePlacement fn 
+94 src/app/WindowChrome.tsx:13-106 WindowChrome component 
+93 src/app/CustomTooltip.tsx:15-107 <anonymous> fn nested
+93 src/routing/RoutingPanels.tsx:157-249 RoutingResultsPanel component 
+92 src/domain/backside-footprint.ts:120-211 buildBacksideFootprintLegend fn 
+92 src/viewport/Wires.tsx:719-810 <anonymous> fn nested
+91 src/app/App.tsx:811-901 <anonymous> fn nested
+90 src/app/App.tsx:435-524 Header component 
+90 src/viewport/Wires.tsx:129-218 WireSegment component 
+89 src/wiring/engine/collisions.ts:279-367 validateWireProposal fn 
+88 src/app/SettingsDialog.tsx:8-95 SettingsDialog component 
+86 src/app/DiagnosticsStatusBar.tsx:9-94 DiagnosticsStatusBar component 
+86 src/viewport/CameraNormalGizmo.tsx:27-112 CameraNormalGizmo component 
+84 src/app/store.ts:1010-1093 commitPlacementGesture fn nested
+82 src/app/AssemblyViewControls.tsx:28-109 AssemblyViewControls component 
+82 src/app/ComponentActions.tsx:20-101 ComponentContextMenu component 
+82 src/app/ComponentSnapshots.tsx:14-95 componentSnapshot fn 
+81 src/app/StartupDialog.tsx:8-88 StartupDialog component 
+81 src/viewport/Board.tsx:266-346 HoleHitTargets component 

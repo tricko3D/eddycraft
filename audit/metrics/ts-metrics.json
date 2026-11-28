@@ -1,0 +1,1045 @@
+{
+ "counts": {
+  "prod": {
+   "any": 0,
+   "as": 84,
+   "asUnknown": 5,
+   "nonNull": 149,
+   "tsIgnore": 0,
+   "tsExpectError": 0,
+   "eslintDisable": 1
+  },
+  "test": {
+   "any": 4,
+   "as": 94,
+   "asUnknown": 9,
+   "nonNull": 257,
+   "tsIgnore": 0,
+   "tsExpectError": 0,
+   "eslintDisable": 0
+  }
+ },
+ "files": 287,
+ "topFunctions": [
+  {
+   "file": "src/app/App.tsx",
+   "name": "App",
+   "start": 1479,
+   "end": 4177,
+   "lines": 2699,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/app/store.ts",
+   "name": "<anonymous>",
+   "start": 337,
+   "end": 2343,
+   "lines": 2007,
+   "component": false,
+   "nested": false
+  },
+  {
+   "file": "src/app/App.tsx",
+   "name": "ProjectTree",
+   "start": 581,
+   "end": 913,
+   "lines": 333,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/app/SchematicViewer.tsx",
+   "name": "SchematicViewer",
+   "start": 32,
+   "end": 323,
+   "lines": 292,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/app/App.tsx",
+   "name": "Inspector",
+   "start": 963,
+   "end": 1247,
+   "lines": 285,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/domain/document.ts",
+   "name": "isProjectDocument",
+   "start": 259,
+   "end": 492,
+   "lines": 234,
+   "component": false,
+   "nested": false
+  },
+  {
+   "file": "src/app/KiCadAssetSetup.tsx",
+   "name": "KiCadAssetSetup",
+   "start": 46,
+   "end": 276,
+   "lines": 231,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/viewport/Workspace3D.tsx",
+   "name": "Workspace3D",
+   "start": 613,
+   "end": 821,
+   "lines": 209,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/viewport/Wires.tsx",
+   "name": "WireMesh",
+   "start": 639,
+   "end": 838,
+   "lines": 200,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/domain/build-guide/planner.ts",
+   "name": "planBuild",
+   "start": 45,
+   "end": 238,
+   "lines": 194,
+   "component": false,
+   "nested": false
+  },
+  {
+   "file": "src/viewport/Wires.tsx",
+   "name": "GizmoHandle",
+   "start": 842,
+   "end": 1033,
+   "lines": 192,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/viewport/Wires.tsx",
+   "name": "Wires",
+   "start": 1097,
+   "end": 1284,
+   "lines": 188,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/viewport/PlacementGizmos.tsx",
+   "name": "PlacementGizmos",
+   "start": 28,
+   "end": 211,
+   "lines": 184,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/domain/place-all.ts",
+   "name": "planPlaceAllSteps",
+   "start": 34,
+   "end": 210,
+   "lines": 177,
+   "component": false,
+   "nested": false
+  },
+  {
+   "file": "src/viewport/PlacedComponents.tsx",
+   "name": "PlacedComponents",
+   "start": 146,
+   "end": 320,
+   "lines": 175,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/app/App.tsx",
+   "name": "<anonymous>",
+   "start": 3101,
+   "end": 3262,
+   "lines": 162,
+   "component": false,
+   "nested": true
+  },
+  {
+   "file": "src/viewport/WireSegmentGizmo.tsx",
+   "name": "SegmentHandle",
+   "start": 37,
+   "end": 198,
+   "lines": 162,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/app/App.tsx",
+   "name": "onKeyboard",
+   "start": 3102,
+   "end": 3259,
+   "lines": 158,
+   "component": false,
+   "nested": true
+  },
+  {
+   "file": "src/viewport/Workspace3D.tsx",
+   "name": "Scene",
+   "start": 470,
+   "end": 611,
+   "lines": 142,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/domain/build-guide/source.ts",
+   "name": "deriveBuildSource",
+   "start": 26,
+   "end": 166,
+   "lines": 141,
+   "component": false,
+   "nested": false
+  },
+  {
+   "file": "src/app/MissingFootprintDialog.tsx",
+   "name": "MissingFootprintDialog",
+   "start": 25,
+   "end": 164,
+   "lines": 140,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/domain/electrical.ts",
+   "name": "analyzeElectrical",
+   "start": 89,
+   "end": 224,
+   "lines": 136,
+   "component": false,
+   "nested": false
+  },
+  {
+   "file": "src/app/PlaceAllDialog.tsx",
+   "name": "PlaceAllDialog",
+   "start": 9,
+   "end": 143,
+   "lines": 135,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/viewport/Workspace3D.tsx",
+   "name": "CameraController",
+   "start": 184,
+   "end": 315,
+   "lines": 132,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/viewport/FinishedWireSketch.tsx",
+   "name": "FinishedWireSketch",
+   "start": 10,
+   "end": 136,
+   "lines": 127,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/viewport/PlacementGizmos.tsx",
+   "name": "begin",
+   "start": 78,
+   "end": 201,
+   "lines": 124,
+   "component": false,
+   "nested": true
+  },
+  {
+   "file": "src/routing/RoutingPanels.tsx",
+   "name": "RoutingManagerPanel",
+   "start": 38,
+   "end": 155,
+   "lines": 118,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/viewport/BacksideFootprint.tsx",
+   "name": "BacksideFootprint",
+   "start": 108,
+   "end": 225,
+   "lines": 118,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/viewport/PlacedComponents.tsx",
+   "name": "PlacedModel",
+   "start": 24,
+   "end": 141,
+   "lines": 118,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/domain/build-guide/access.ts",
+   "name": "findBuildAccess",
+   "start": 18,
+   "end": 134,
+   "lines": 117,
+   "component": false,
+   "nested": false
+  },
+  {
+   "file": "src/domain/kicad-sync.ts",
+   "name": "compareKiCadSources",
+   "start": 55,
+   "end": 171,
+   "lines": 117,
+   "component": false,
+   "nested": false
+  },
+  {
+   "file": "src/routing/native-autorouter.ts",
+   "name": "reviewNativeCandidate",
+   "start": 130,
+   "end": 244,
+   "lines": 115,
+   "component": false,
+   "nested": false
+  },
+  {
+   "file": "src/app/App.tsx",
+   "name": "<anonymous>",
+   "start": 2866,
+   "end": 2979,
+   "lines": 114,
+   "component": false,
+   "nested": true
+  },
+  {
+   "file": "src/viewport/Workspace3D.tsx",
+   "name": "<anonymous>",
+   "start": 202,
+   "end": 312,
+   "lines": 111,
+   "component": false,
+   "nested": true
+  },
+  {
+   "file": "src/app/BoardLibraryDialog.tsx",
+   "name": "BoardLibraryDialog",
+   "start": 25,
+   "end": 133,
+   "lines": 109,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/app/App.tsx",
+   "name": "<anonymous>",
+   "start": 2251,
+   "end": 2357,
+   "lines": 107,
+   "component": false,
+   "nested": true
+  },
+  {
+   "file": "src/app/store.ts",
+   "name": "startWire",
+   "start": 1588,
+   "end": 1692,
+   "lines": 105,
+   "component": false,
+   "nested": true
+  },
+  {
+   "file": "src/app/CadSelect.tsx",
+   "name": "CadSelect",
+   "start": 19,
+   "end": 122,
+   "lines": 104,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/app/CustomTooltip.tsx",
+   "name": "CustomTooltipLayer",
+   "start": 10,
+   "end": 111,
+   "lines": 102,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/app/store.ts",
+   "name": "addWireCutAt",
+   "start": 538,
+   "end": 639,
+   "lines": 102,
+   "component": false,
+   "nested": true
+  }
+ ],
+ "componentsOver300": [
+  {
+   "file": "src/app/App.tsx",
+   "name": "App",
+   "start": 1479,
+   "end": 4177,
+   "lines": 2699,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/app/App.tsx",
+   "name": "ProjectTree",
+   "start": 581,
+   "end": 913,
+   "lines": 333,
+   "component": true,
+   "nested": false
+  }
+ ],
+ "functionsOver80": [
+  {
+   "file": "src/app/App.tsx",
+   "name": "App",
+   "start": 1479,
+   "end": 4177,
+   "lines": 2699,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/app/store.ts",
+   "name": "<anonymous>",
+   "start": 337,
+   "end": 2343,
+   "lines": 2007,
+   "component": false,
+   "nested": false
+  },
+  {
+   "file": "src/app/App.tsx",
+   "name": "ProjectTree",
+   "start": 581,
+   "end": 913,
+   "lines": 333,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/app/SchematicViewer.tsx",
+   "name": "SchematicViewer",
+   "start": 32,
+   "end": 323,
+   "lines": 292,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/app/App.tsx",
+   "name": "Inspector",
+   "start": 963,
+   "end": 1247,
+   "lines": 285,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/domain/document.ts",
+   "name": "isProjectDocument",
+   "start": 259,
+   "end": 492,
+   "lines": 234,
+   "component": false,
+   "nested": false
+  },
+  {
+   "file": "src/app/KiCadAssetSetup.tsx",
+   "name": "KiCadAssetSetup",
+   "start": 46,
+   "end": 276,
+   "lines": 231,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/viewport/Workspace3D.tsx",
+   "name": "Workspace3D",
+   "start": 613,
+   "end": 821,
+   "lines": 209,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/viewport/Wires.tsx",
+   "name": "WireMesh",
+   "start": 639,
+   "end": 838,
+   "lines": 200,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/domain/build-guide/planner.ts",
+   "name": "planBuild",
+   "start": 45,
+   "end": 238,
+   "lines": 194,
+   "component": false,
+   "nested": false
+  },
+  {
+   "file": "src/viewport/Wires.tsx",
+   "name": "GizmoHandle",
+   "start": 842,
+   "end": 1033,
+   "lines": 192,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/viewport/Wires.tsx",
+   "name": "Wires",
+   "start": 1097,
+   "end": 1284,
+   "lines": 188,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/viewport/PlacementGizmos.tsx",
+   "name": "PlacementGizmos",
+   "start": 28,
+   "end": 211,
+   "lines": 184,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/domain/place-all.ts",
+   "name": "planPlaceAllSteps",
+   "start": 34,
+   "end": 210,
+   "lines": 177,
+   "component": false,
+   "nested": false
+  },
+  {
+   "file": "src/viewport/PlacedComponents.tsx",
+   "name": "PlacedComponents",
+   "start": 146,
+   "end": 320,
+   "lines": 175,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/app/App.tsx",
+   "name": "<anonymous>",
+   "start": 3101,
+   "end": 3262,
+   "lines": 162,
+   "component": false,
+   "nested": true
+  },
+  {
+   "file": "src/viewport/WireSegmentGizmo.tsx",
+   "name": "SegmentHandle",
+   "start": 37,
+   "end": 198,
+   "lines": 162,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/app/App.tsx",
+   "name": "onKeyboard",
+   "start": 3102,
+   "end": 3259,
+   "lines": 158,
+   "component": false,
+   "nested": true
+  },
+  {
+   "file": "src/viewport/Workspace3D.tsx",
+   "name": "Scene",
+   "start": 470,
+   "end": 611,
+   "lines": 142,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/domain/build-guide/source.ts",
+   "name": "deriveBuildSource",
+   "start": 26,
+   "end": 166,
+   "lines": 141,
+   "component": false,
+   "nested": false
+  },
+  {
+   "file": "src/app/MissingFootprintDialog.tsx",
+   "name": "MissingFootprintDialog",
+   "start": 25,
+   "end": 164,
+   "lines": 140,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/domain/electrical.ts",
+   "name": "analyzeElectrical",
+   "start": 89,
+   "end": 224,
+   "lines": 136,
+   "component": false,
+   "nested": false
+  },
+  {
+   "file": "src/app/PlaceAllDialog.tsx",
+   "name": "PlaceAllDialog",
+   "start": 9,
+   "end": 143,
+   "lines": 135,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/viewport/Workspace3D.tsx",
+   "name": "CameraController",
+   "start": 184,
+   "end": 315,
+   "lines": 132,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/viewport/FinishedWireSketch.tsx",
+   "name": "FinishedWireSketch",
+   "start": 10,
+   "end": 136,
+   "lines": 127,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/viewport/PlacementGizmos.tsx",
+   "name": "begin",
+   "start": 78,
+   "end": 201,
+   "lines": 124,
+   "component": false,
+   "nested": true
+  },
+  {
+   "file": "src/routing/RoutingPanels.tsx",
+   "name": "RoutingManagerPanel",
+   "start": 38,
+   "end": 155,
+   "lines": 118,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/viewport/BacksideFootprint.tsx",
+   "name": "BacksideFootprint",
+   "start": 108,
+   "end": 225,
+   "lines": 118,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/viewport/PlacedComponents.tsx",
+   "name": "PlacedModel",
+   "start": 24,
+   "end": 141,
+   "lines": 118,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/domain/build-guide/access.ts",
+   "name": "findBuildAccess",
+   "start": 18,
+   "end": 134,
+   "lines": 117,
+   "component": false,
+   "nested": false
+  },
+  {
+   "file": "src/domain/kicad-sync.ts",
+   "name": "compareKiCadSources",
+   "start": 55,
+   "end": 171,
+   "lines": 117,
+   "component": false,
+   "nested": false
+  },
+  {
+   "file": "src/routing/native-autorouter.ts",
+   "name": "reviewNativeCandidate",
+   "start": 130,
+   "end": 244,
+   "lines": 115,
+   "component": false,
+   "nested": false
+  },
+  {
+   "file": "src/app/App.tsx",
+   "name": "<anonymous>",
+   "start": 2866,
+   "end": 2979,
+   "lines": 114,
+   "component": false,
+   "nested": true
+  },
+  {
+   "file": "src/viewport/Workspace3D.tsx",
+   "name": "<anonymous>",
+   "start": 202,
+   "end": 312,
+   "lines": 111,
+   "component": false,
+   "nested": true
+  },
+  {
+   "file": "src/app/BoardLibraryDialog.tsx",
+   "name": "BoardLibraryDialog",
+   "start": 25,
+   "end": 133,
+   "lines": 109,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/app/App.tsx",
+   "name": "<anonymous>",
+   "start": 2251,
+   "end": 2357,
+   "lines": 107,
+   "component": false,
+   "nested": true
+  },
+  {
+   "file": "src/app/store.ts",
+   "name": "startWire",
+   "start": 1588,
+   "end": 1692,
+   "lines": 105,
+   "component": false,
+   "nested": true
+  },
+  {
+   "file": "src/app/CadSelect.tsx",
+   "name": "CadSelect",
+   "start": 19,
+   "end": 122,
+   "lines": 104,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/app/CustomTooltip.tsx",
+   "name": "CustomTooltipLayer",
+   "start": 10,
+   "end": 111,
+   "lines": 102,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/app/store.ts",
+   "name": "addWireCutAt",
+   "start": 538,
+   "end": 639,
+   "lines": 102,
+   "component": false,
+   "nested": true
+  },
+  {
+   "file": "src/domain/diagnostics.ts",
+   "name": "collectDiagnostics",
+   "start": 15,
+   "end": 111,
+   "lines": 97,
+   "component": false,
+   "nested": false
+  },
+  {
+   "file": "src/domain/placement-validation.ts",
+   "name": "validatePlacement",
+   "start": 176,
+   "end": 270,
+   "lines": 95,
+   "component": false,
+   "nested": false
+  },
+  {
+   "file": "src/app/WindowChrome.tsx",
+   "name": "WindowChrome",
+   "start": 13,
+   "end": 106,
+   "lines": 94,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/app/CustomTooltip.tsx",
+   "name": "<anonymous>",
+   "start": 15,
+   "end": 107,
+   "lines": 93,
+   "component": false,
+   "nested": true
+  },
+  {
+   "file": "src/routing/RoutingPanels.tsx",
+   "name": "RoutingResultsPanel",
+   "start": 157,
+   "end": 249,
+   "lines": 93,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/domain/backside-footprint.ts",
+   "name": "buildBacksideFootprintLegend",
+   "start": 120,
+   "end": 211,
+   "lines": 92,
+   "component": false,
+   "nested": false
+  },
+  {
+   "file": "src/viewport/Wires.tsx",
+   "name": "<anonymous>",
+   "start": 719,
+   "end": 810,
+   "lines": 92,
+   "component": false,
+   "nested": true
+  },
+  {
+   "file": "src/app/App.tsx",
+   "name": "<anonymous>",
+   "start": 811,
+   "end": 901,
+   "lines": 91,
+   "component": false,
+   "nested": true
+  },
+  {
+   "file": "src/app/App.tsx",
+   "name": "Header",
+   "start": 435,
+   "end": 524,
+   "lines": 90,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/viewport/Wires.tsx",
+   "name": "WireSegment",
+   "start": 129,
+   "end": 218,
+   "lines": 90,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/wiring/engine/collisions.ts",
+   "name": "validateWireProposal",
+   "start": 279,
+   "end": 367,
+   "lines": 89,
+   "component": false,
+   "nested": false
+  },
+  {
+   "file": "src/app/SettingsDialog.tsx",
+   "name": "SettingsDialog",
+   "start": 8,
+   "end": 95,
+   "lines": 88,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/app/DiagnosticsStatusBar.tsx",
+   "name": "DiagnosticsStatusBar",
+   "start": 9,
+   "end": 94,
+   "lines": 86,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/viewport/CameraNormalGizmo.tsx",
+   "name": "CameraNormalGizmo",
+   "start": 27,
+   "end": 112,
+   "lines": 86,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/app/store.ts",
+   "name": "commitPlacementGesture",
+   "start": 1010,
+   "end": 1093,
+   "lines": 84,
+   "component": false,
+   "nested": true
+  },
+  {
+   "file": "src/app/AssemblyViewControls.tsx",
+   "name": "AssemblyViewControls",
+   "start": 28,
+   "end": 109,
+   "lines": 82,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/app/ComponentActions.tsx",
+   "name": "ComponentContextMenu",
+   "start": 20,
+   "end": 101,
+   "lines": 82,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/app/ComponentSnapshots.tsx",
+   "name": "componentSnapshot",
+   "start": 14,
+   "end": 95,
+   "lines": 82,
+   "component": false,
+   "nested": false
+  },
+  {
+   "file": "src/app/StartupDialog.tsx",
+   "name": "StartupDialog",
+   "start": 8,
+   "end": 88,
+   "lines": 81,
+   "component": true,
+   "nested": false
+  },
+  {
+   "file": "src/viewport/Board.tsx",
+   "name": "HoleHitTargets",
+   "start": 266,
+   "end": 346,
+   "lines": 81,
+   "component": true,
+   "nested": false
+  }
+ ],
+ "topFilesByCasts": [
+  [
+   "src/domain/build-guide/wire-insertion.test.ts",
+   {
+    "any": 0,
+    "as": 0,
+    "nonNull": 24
+   }
+  ],
+  [
+   "src/app/store.ts",
+   {
+    "any": 0,
+    "as": 3,
+    "nonNull": 19
+   }
+  ],
+  [
+   "src/domain/build-guide/planner.test.ts",
+   {
+    "any": 0,
+    "as": 1,
+    "nonNull": 20
+   }
+  ],
+  [
+   "src/routing/compact-benchmark.test.ts",
+   {
+    "any": 0,
+    "as": 8,
+    "nonNull": 12
+   }
+  ],
+  [
+   "src/app/App.tsx",
+   {
+    "any": 0,
+    "as": 12,
+    "nonNull": 7
+   }
+  ],
+  [
+   "src/domain/placement-validation.test.ts",
+   {
+    "any": 0,
+    "as": 3,
+    "nonNull": 16
+   }
+  ],
+  [
+   "src/wiring/engine/wiring-v2.test.ts",
+   {
+    "any": 0,
+    "as": 0,
+    "nonNull": 18
+   }
+  ],
+  [
+   "src/app/store.test.ts",
+   {
+    "any": 0,
+    "as": 3,
+    "nonNull": 13
+   }
+  ],
+  [
+   "src/domain/kicad-sync.test.ts",
+   {
+    "any": 0,
+    "as": 0,
+    "nonNull": 16
+   }
+  ],
+  [
+   "src/input/pointer-controller.test.ts",
+   {
+    "any": 4,
+    "as": 10,
+    "nonNull": 0
+   }
+  ],
+  [
+   "src/wiring/engine/single-cut.test.ts",
+   {
+    "any": 0,
+    "as": 0,
+    "nonNull": 14
+   }
+  ],
+  [
+   "src/domain/build-guide/planner.ts",
+   {
+    "any": 0,
+    "as": 4,
+    "nonNull": 8
+   }
+  ]
+ ]
+}
