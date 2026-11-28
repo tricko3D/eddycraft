@@ -357,7 +357,7 @@ There **is** a real domain layer, and it is the best part of the codebase: `src/
 - `save_project` writes temp + rename but does not `fsync` (`lib.rs:24-28`). A crash during save can leave a truncated file on some filesystems; the SHA-256 would detect it on load but the user's last good file would already be replaced. Low severity.
 
 #### Rust crates [Fact unless marked]
-- **Layout:** `routing-core` is a clean standalone crate (only `serde`, `serde_json`), so the autorouter **can be tested and benchmarked in isolation**: `solve(input, token, run_id, emit)` is a pure function with a cancellation token and a progress callback. 18 tests. There is no benchmark harness (no `benches/`, no criterion), and the TS "benchmark" test (`src/routing/compact-benchmark.test.ts`) only builds a request, it never calls the router.
+- **Layout:** `routing-core` is a clean standalone crate (only `serde`, `serde_json`), so the autorouter **can be tested and benchmarked in isolation**: `solve(input, token, run_id, emit)` is a pure function with a cancellation token and a progress callback. 18 tests. There is no benchmark harness in the repo (no `benches/`, no criterion), and the TS "benchmark" test (`src/routing/compact-benchmark.test.ts`) only builds a request, it never calls the router. The audit added one outside the repo's crates (§6.5): it routes all 45 connections of the compact benchmark.
 - **API design [Judgement]:** good shape (request in, ranked candidates out, events for progress, generation counter for cancel). Weak points: settings use stringly-typed enums (`settings.side == "both"`, `lib.rs:293,316`), `route_net` takes 12 arguments (`search.rs:793`), and `solve` packs a 168-line multithreaded loop into dense one-line statements (`lib.rs:315-430`), which is hard to review.
 - **Allocation hot paths:** `SearchMemory` reuses stamped `distance/previous/stamp` buffers across searches (`search.rs:263-298`), which is the right design. But each route attempt clones the occupied wire list (`search.rs:469` `occupied.to_vec()` in `valid_bundle`, `search.rs:669` `q.occupied.to_vec()`, `lib.rs:363` `input.existing_wires.clone()` per iteration), and `Wire`/`Anchor` hold `String` ids, so each clone allocates per wire. With hundreds of existing wires this is O(wires) allocation per probe. Fix: pass `&[Wire]` plus a small "added" vector, or intern ids as `u32`.
 - **Formatting:** neither crate is rustfmt-formatted (16 and 330 diff hunks).
@@ -540,6 +540,17 @@ Ranked by measured cost. Each finding is also in section 4's ID scheme.
 - **Evidence [Fact, static; not measured here]:** `src-tauri/src/kicad/watch.rs:101-127` loops every 900 ms and calls `fingerprint` (`watch.rs:57-84`), which walks the KiCad project directory up to 6 levels and 5,000 files (`watch.rs:37-55`) and **reads and SHA-256-hashes the full contents** of every `.kicad_*`, STEP, WRL, GLB and OBJ file up to 16 MB, for the whole session.
 - **Why it matters:** a project folder with a local 3D library (tens or hundreds of MB of STEP files) is re-read every second, competing with the UI for CPU and disk, and draining laptop batteries.
 - **Fix:** use the `notify` crate (file-system events), or compare size+mtime first and hash only files whose metadata changed.
+
+### 6.5 Autorouter benchmark (standalone) [Fact]
+
+To check that `routing-core` can be benchmarked on its own, `audit/routing-bench/` builds the **real** request for `benchmarks/botty-fisher/compact-unrouted.protobo` with the app's own `buildNativeRequest` (`make-request.ts`; 25 nets, 45 connections, default settings, both sides, 4 levels) and runs `protobo_routing::solve` from a 40-line Rust binary, with no Tauri. Component 3D obstacles are empty because no models are loaded outside the app.
+
+| Budget | Wall time | Best candidate | Candidates | Expanded nodes | Route probes | Rip-ups |
+|---|---|---|---|---|---|---|
+| 10 s | 10.0 s | **45/45 connected**, 0 unrouted, 138 bends, 1,507 mm, 2 sides | 10 | 18.7 M | 12,430 | 9,373 |
+| 30 s | 30.0 s | **45/45 connected**, 211 bends, 1,748 mm, 1 side | 10 | 59.9 M | 38,778 | 30,018 |
+
+(4 cores in this container.) The router finds complete solutions and always runs to the full budget (it is an anytime search collecting alternatives), so the user waits the whole budget even when a complete route was found early. [Judgement] An early-exit option ("stop when N complete candidates exist") would make the common case faster. Raw output: `audit/metrics/routing-bench.jsonl`.
 
 ### 6.4 What transfers to a real GPU [Judgement]
 
