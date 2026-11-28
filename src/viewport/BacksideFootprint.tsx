@@ -8,6 +8,7 @@ import {
 } from '../domain/document';
 import { componentFrame } from '../domain/physical-placement';
 import {footprintBodyRaycast} from './footprint-picking';
+import {footprintOutlineSegmentPoints} from './footprint-outline-segments';
 
 import { buildBacksideFootprintLegend, footprintLegendLocalY,
   type BacksideFootprintLegend } from '../domain/backside-footprint';
@@ -102,6 +103,19 @@ function legendTexture(legend:BacksideFootprintLegend):THREE.CanvasTexture {
   return texture;
 }
 
+function FootprintOutlineLines({points,selected}:{
+  points:[number,number,number][];selected:boolean;
+}) {
+  if(!points.length) return null;
+  return <>
+    <Line points={points} segments color="#123442" lineWidth={3.8}
+      depthTest depthWrite={false} renderOrder={4} raycast={()=>{}}/>
+    <Line points={points} segments color={selected?'#00e58f':'#f6fcff'}
+      lineWidth={selected?2.9:2.0}
+      depthTest depthWrite={false} renderOrder={5} raycast={()=>{}}/>
+  </>;
+}
+
 /** Virtual silkscreen for either or both physical board sides.
  * Solder side (opposite the mounted component) is on by default.
  * Neither overlay changes KiCad's actual footprint or intercepts Wiring. */
@@ -157,6 +171,10 @@ export function BacksideFootprint({
   // automatically for a component mounted on the bottom of the board.
   const componentY=footprintLegendLocalY(board.thicknessMm,'component');
   const solderY=footprintLegendLocalY(board.thicknessMm,'solder');
+  const solderOutline=useMemo(()=>footprintOutlineSegmentPoints(
+    legend.outlines,solderY+0.006),[legend,solderY]);
+  const componentOutline=useMemo(()=>footprintOutlineSegmentPoints(
+    legend.outlines,componentY+0.006),[legend,componentY]);
   const sharedMaterial=<meshBasicMaterial map={texture} transparent
     opacity={preview?0.48:0.92} depthWrite={false}
     side={THREE.DoubleSide} toneMapped={false}/>;
@@ -164,23 +182,13 @@ export function BacksideFootprint({
     scale={[1,frame.normal,1]}>
     <group position={[-frame.anchor[0],0,-frame.anchor[1]]}>
       {/* Screen-width contour stays readable when zoomed out over large boards.
-          The source path remains the exact imported KiCad outline. */}
-      {(showSolderSide || showComponentSide) && legend.outlines.map((outline,index)=>{
-        const onFace=(y:number)=>{
-          const points=outline.points.map(([x,z])=>[x,y,z] as [number,number,number]);
-          return <group key={index+':'+y}>
-            <Line points={points} color="#123442" lineWidth={3.8}
-              depthTest depthWrite={false} renderOrder={4} raycast={()=>{}}/>
-            <Line points={points} color={selected?'#00e58f':'#f6fcff'}
-              lineWidth={selected?2.9:2.0}
-              depthTest depthWrite={false} renderOrder={5} raycast={()=>{}}/>
-          </group>;
-        };
-        return <group key={index}>
-          {showSolderSide&&onFace(solderY+0.006)}
-          {showComponentSide&&onFace(componentY+0.006)}
-        </group>;
-      })}
+          The source path remains the exact imported KiCad outline. All
+          outlines of a face share one segments line per pass, keeping a
+          footprint at two draw calls per face instead of two per outline. */}
+      {showSolderSide&&<FootprintOutlineLines points={solderOutline}
+        selected={selected}/>}
+      {showComponentSide&&<FootprintOutlineLines points={componentOutline}
+        selected={selected}/>}
       {/* Invisible footprint-body pick surfaces share the component selection.
           Custom raycasts ignore pad areas so the board hole picker remains
           reachable even when the footprint overlay itself is visible. */}
