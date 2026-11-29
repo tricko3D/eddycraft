@@ -93,6 +93,7 @@ import { WindowChrome } from './WindowChrome';
 import { PROJECT_DIALOG_NAME, PROJECT_EXTENSIONS, defaultProjectFilename, ensureEddySavePath, saveAsDefaultPath } from './project-file';
 import type { BoardProjector, CameraCommand, ViewPreset } from '../viewport/Workspace3D';
 import {toggleCameraViewSide,type CameraViewSide} from '../viewport/camera-view-side';
+import {useCameraFacingSide} from './camera-facing-side';
 import { isStagedOffBoard, placementExtent } from '../domain/placement-validation';
 import {componentPlacementAtBoardXZ} from '../domain/component-board-transfer';
 import {decideEditorCommand,modeFromSession} from '../editor/machine';
@@ -1476,6 +1477,13 @@ function BuildGuideTour({step, onStep, onFinish}: {
   </dialog>;
 }
 
+const setCameraFacingSide=useCameraFacingSide.getState().setSide;
+
+function CameraFacingSideLabel() {
+  const side=useCameraFacingSide(state=>state.side);
+  return <>{side==='solder'?'Solder Side':'Component Side'}</>;
+}
+
 export function App() {
   // A hidden native WebView may throttle requestAnimationFrame indefinitely.
   // Signal readiness after the React commit, with a brief timer fallback so
@@ -1543,7 +1551,6 @@ export function App() {
   const [assemblyView,setAssemblyView]=useState(()=>
     loadAssemblyViewSettings(key=>window.localStorage.getItem(key)));
   const [cameraViewSide,setCameraViewSide]=useState<CameraViewSide>('component');
-  const [cameraFacingSide,setCameraFacingSide]=useState<CameraViewSide>('component');
   const showBoard=assemblyView.visibility.board;
   const showGrid=assemblyView.visibility.grid;
   useEffect(()=>{
@@ -3464,7 +3471,7 @@ export function App() {
             </div>
             {show3D && <div className="document-face-label"
               role="status" aria-live="off">
-              {cameraFacingSide==='solder'?'Solder Side':'Component Side'}
+              <CameraFacingSideLabel/>
             </div>}
             <span className="document-tab-fill" />
             {show3D && <>
