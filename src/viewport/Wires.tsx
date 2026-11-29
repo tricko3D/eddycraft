@@ -32,7 +32,7 @@ import {snapSingleWireCut,type SingleWireCut} from '../wiring/engine/single-cut'
 import {snapWireCut} from '../wiring/engine/cut-snap';
 import {conductorSpans} from './wire-appearance';
 import {projectStripBoundary} from './wire-strip-preview';
-import {buildCleanWireTube} from './wire-tube-clean';
+import {buildCleanWireTube,mergeWireTubeParts} from './wire-tube-clean';
 import {COPPER_METALNESS,COPPER_ROUGHNESS,COPPER_WIRE_COLOR} from './copper-material';
 import {wireInsertionOffset, wireInsertionParts} from '../domain/build-guide/wire-insertion';
 import {buildJointKey, type deriveBuildSource} from '../domain/build-guide/source';
@@ -355,10 +355,10 @@ export function ContinuousWireBody({wire,primary,selected,selectedSegments,insul
   selectedSegments:readonly number[];selectedWhole:boolean;mismatch:boolean;
   displayStyle:AssemblyDisplayStyle;traced:boolean;constructionPreview:boolean;
 }){
-  const parts=useMemo(()=>buildCleanWireTube({
+  const parts=useMemo(()=>mergeWireTubeParts(buildCleanWireTube({
     ...wire,diameterMm:wire.diameterMm+(selected?.12:traced?.05:0),
   },{primary,mismatch,constructionPreview,
-    selectedSegments:selected?selectedSegments:[],selectedWhole:selected&&selectedWhole},insulation),
+    selectedSegments:selected?selectedSegments:[],selectedWhole:selected&&selectedWhole},insulation)),
     [wire,primary,mismatch,constructionPreview,selected,selectedSegments,selectedWhole,traced,insulation]);
   useEffect(()=>()=>parts.forEach(part=>part.geometry.dispose()),[parts]);
   if(!parts.length)return null;

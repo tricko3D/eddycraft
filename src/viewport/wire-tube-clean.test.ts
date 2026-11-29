@@ -2,7 +2,7 @@ import {describe,expect,it} from 'vitest';
 import * as THREE from 'three';
 import type {WirePath} from '../domain/document';
 import {terminalLeadLayout} from '../wiring/engine/terminal-leads';
-import {buildCleanWireTube} from './wire-tube-clean';
+import {buildCleanWireTube,mergeWireTubeParts} from './wire-tube-clean';
 
 function wire(points:WirePath['points'],construction:'insulated'|'bareWire'='insulated'):WirePath{
   return {id:'end-test',diameterMm:1,construction,
@@ -55,5 +55,40 @@ describe('straight copper downleads and clean insulation stops',()=>{
     }
     expect(sampled.size).toBe(1);
     parts.forEach(p=>p.geometry.dispose());
+  });
+});
+
+describe('per-finish wire tube merge',()=>{
+  const triangles=(geometry:THREE.BufferGeometry)=>
+    (geometry.index?.count ?? geometry.getAttribute('position').count)/3;
+  it('keeps every vertex, colour and triangle while drawing at most one mesh per finish',()=>{
+    const doc=wire([[0,-.06,0],[0,2,0],[10,2,0],[10,-.06,0]]);
+    const parts=buildCleanWireTube(doc,{primary:'#212121'});
+    const expected=[true,false].map(metal=>{
+      const group=parts.filter(part=>part.metal===metal);
+      return {metal,
+        vertices:group.reduce((sum,part)=>sum+part.geometry.getAttribute('position').count,0),
+        triangles:group.reduce((sum,part)=>sum+triangles(part.geometry),0),
+        colours:group.flatMap(part=>Array.from(part.geometry.getAttribute('color').array))};
+    });
+    expect(parts.length).toBeGreaterThan(2);
+    const merged=mergeWireTubeParts(parts);
+    expect(merged.map(part=>part.metal)).toEqual([true,false]);
+    merged.forEach((part,index)=>{
+      expect(part.geometry.getAttribute('position').count).toBe(expected[index].vertices);
+      expect(triangles(part.geometry)).toBe(expected[index].triangles);
+      expect(Array.from(part.geometry.getAttribute('color').array)).toEqual(expected[index].colours);
+    });
+    merged.forEach(part=>part.geometry.dispose());
+  });
+  it('leaves a single-part wire untouched',()=>{
+    const parts=buildCleanWireTube(wire([[0,2,0],[0,0,0]]),{primary:'#212121'});
+    const merged=mergeWireTubeParts(parts);
+    expect(merged).toHaveLength(1);
+    expect(merged[0].geometry).toBe(parts[0].geometry);
+    merged.forEach(part=>part.geometry.dispose());
+  });
+  it('returns nothing for an empty part list',()=>{
+    expect(mergeWireTubeParts([])).toEqual([]);
   });
 });

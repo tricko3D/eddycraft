@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {WirePath} from '../domain/document';
 import type {Vec3} from '../domain/geometry';
 import {terminalLeadLayout} from '../wiring/engine/terminal-leads';
@@ -137,4 +138,29 @@ export function buildCleanWireTube(wire:WirePath,look:TubeLook,sleeve?: readonly
     parts.push(copperElbow(wire.points[n-1],inner,hex));
   }
   return parts;
+}
+
+/**
+ * Merge a wire's tube parts into at most one geometry per surface finish
+ * (insulation and bare copper), so a wire draws with two calls instead of
+ * one per tube, cap, rim, lead and elbow. Vertex colours carry the per-part
+ * colouring, so the merged surface looks identical.
+ *
+ * Merged-away source geometries are disposed. If the parts of one finish
+ * cannot be merged, they are returned unchanged.
+ *
+ * @returns Copper parts first, then insulation; never more than one per
+ * finish unless merging failed.
+ */
+export function mergeWireTubeParts(parts:readonly WireTubePart[]):WireTubePart[]{
+  const merged:WireTubePart[]=[];
+  for(const metal of [true,false]){
+    const group=parts.filter(part=>part.metal===metal);
+    if(group.length<2){merged.push(...group);continue;}
+    const geometry=mergeGeometries(group.map(part=>part.geometry));
+    if(!geometry){merged.push(...group);continue;}
+    group.forEach(part=>part.geometry.dispose());
+    merged.push({geometry,metal});
+  }
+  return merged;
 }
