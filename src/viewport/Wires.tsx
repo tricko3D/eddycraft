@@ -1134,7 +1134,10 @@ export function Wires({displayStyle='shaded',showSolder=true}:{
   const bridgeMode=useEditor(state=>state.wireBridgeMode);
   const deleteMode=useEditor(state=>state.wireDeleteMode);
   const bridgeFirst=useEditor(state=>state.bridgeFirst);
-  const hoveredHole=useEditor(state=>state.hoveredHole);
+  // Hover only matters to the bridge preview. Selecting null otherwise keeps
+  // every pointer move over the board from re-rendering all wires.
+  const hoveredHole=useEditor(state=>
+    state.wireBridgeMode&&state.bridgeFirst?state.hoveredHole:null);
   const bridgePreview=useMemo(()=>{
     if(!bridgeMode||!bridgeFirst||!hoveredHole)return null;
     const board=assemblyBoards(project).find(item=>item.id===bridgeFirst.boardId);
