@@ -62,9 +62,18 @@ export interface PlacementGesture {
 }
 
 
+// Documents are replaced, never mutated, so one serialization per document
+// object answers every later check against the same saved snapshot. This
+// selector runs on every store update, including pointer hover.
+const dirtyCache=new WeakMap<ProjectDocument,{savedSnapshot:string;dirty:boolean}>();
+
 /** Snapshot equality, not wire count, defines whether the assembly is modified. */
 export function isDocumentDirty(state: Pick<EditorState, 'document' | 'savedSnapshot'>): boolean {
-  return JSON.stringify(state.document) !== state.savedSnapshot;
+  const cached=dirtyCache.get(state.document);
+  if(cached&&cached.savedSnapshot===state.savedSnapshot)return cached.dirty;
+  const dirty=JSON.stringify(state.document)!==state.savedSnapshot;
+  dirtyCache.set(state.document,{savedSnapshot:state.savedSnapshot,dirty});
+  return dirty;
 }
 
 const initialDocument = createDocument();
