@@ -1,0 +1,463 @@
+{
+  "duplicates": [
+    {
+      "firstFile": {
+        "end": 43,
+        "endLoc": {
+          "column": 6,
+          "line": 43,
+          "position": 1315
+        },
+        "name": "app/ComponentActions.tsx",
+        "start": 37,
+        "startLoc": {
+          "column": 13,
+          "line": 37,
+          "position": 1062
+        }
+      },
+      "format": "tsx",
+      "fragment": "    focusable?.focus();\n    const onKey = (event: KeyboardEvent) => {\n      if (event.key === 'Escape') { event.preventDefault(); onClose(); }\n    };\n    window.addEventListener('keydown', onKey);\n    return () => window.removeEventListener('keydown', onKey);\n  }, [menu.id, onClose]);",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 7,
+      "secondFile": {
+        "end": 119,
+        "endLoc": {
+          "column": 5,
+          "line": 119,
+          "position": 4541
+        },
+        "name": "app/ComponentActions.tsx",
+        "start": 113,
+        "startLoc": {
+          "column": 60,
+          "line": 113,
+          "position": 4305
+        }
+      },
+      "tokens": 62
+    },
+    {
+      "firstFile": {
+        "end": 331,
+        "endLoc": {
+          "column": 19,
+          "line": 331,
+          "position": 16844
+        },
+        "name": "app/store.ts",
+        "start": 325,
+        "startLoc": {
+          "column": 21,
+          "line": 325,
+          "position": 16377
+        }
+      },
+      "format": "typescript",
+      "fragment": "    activeWireId:null, selectedWireId:null, selectedWireIds:[],selectedNetId:null, pinLocator:null, selectedWireSegmentIndex:null,\n    selectedWireSegmentIndices:[],selectedWireVertexIndices:[],\n    selectedWireVertexIndex:null,selectedWholeWire:false,\n    hoveredWireInsertion:null,pendingWireVertex:null,\n    wireCutMode:false,wireVertexMode:false,wireCutFirst:null,\n    wireDeleteMode:false,wireStripMode:false,wireBridgeMode:false,stripFirst:null,bridgeFirst:null,\n    saveMergeReview:null,",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 7,
+      "secondFile": {
+        "end": 650,
+        "endLoc": {
+          "column": 21,
+          "line": 650,
+          "position": 31748
+        },
+        "name": "app/store.ts",
+        "start": 639,
+        "startLoc": {
+          "column": 3,
+          "line": 639,
+          "position": 31275
+        }
+      },
+      "tokens": 80
+    },
+    {
+      "firstFile": {
+        "end": 558,
+        "endLoc": {
+          "column": 20,
+          "line": 558,
+          "position": 27519
+        },
+        "name": "app/store.ts",
+        "start": 552,
+        "startLoc": {
+          "column": 61,
+          "line": 552,
+          "position": 27212
+        }
+      },
+      "format": "typescript",
+      "fragment": "        set({notice:'The wire cannot be split at this point.'});return;\n      }\n      const unrelated=state.document.wires.filter(other=>other.id!==wire.id);\n      if(pieces.some(piece=>validatePhysicalProposal(state.document,piece,[\n        ...unrelated,...pieces.filter(other=>other.id!==piece.id),\n      ],componentObstacles(state.document)))){\n        set({notice:'The cut would leave a conductor intersecting the board or another object.'});",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 7,
+      "secondFile": {
+        "end": 619,
+        "endLoc": {
+          "column": 18,
+          "line": 619,
+          "position": 30380
+        },
+        "name": "app/store.ts",
+        "start": 612,
+        "startLoc": {
+          "column": 79,
+          "line": 612,
+          "position": 30078
+        }
+      },
+      "tokens": 81
+    },
+    {
+      "firstFile": {
+        "end": 1199,
+        "endLoc": {
+          "column": 5,
+          "line": 1199,
+          "position": 59608
+        },
+        "name": "app/store.ts",
+        "start": 1187,
+        "startLoc": {
+          "column": 27,
+          "line": 1187,
+          "position": 59170
+        }
+      },
+      "format": "typescript",
+      "fragment": "      rotationDeg:undefined,\n    };\n    const validation=validatePlacement(validationDocument(state.document,updated),updated);\n    if (!validation.canPlace) return {notice:validation.errors.join('; ')};\n    return {\n      ...pushDocument(state,{\n        ...state.document,\n        placements:state.document.placements!.map(p=>p.componentId===id?updated:p),\n      }),\n      placementGesture:null,\n      notice:placementWarningText(validation.warnings),\n    };\n  }),",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 13,
+      "secondFile": {
+        "end": 1220,
+        "endLoc": {
+          "column": 5,
+          "line": 1220,
+          "position": 60553
+        },
+        "name": "app/store.ts",
+        "start": 1208,
+        "startLoc": {
+          "column": 59,
+          "line": 1208,
+          "position": 60115
+        }
+      },
+      "tokens": 99
+    },
+    {
+      "firstFile": {
+        "end": 30,
+        "endLoc": {
+          "column": 1,
+          "line": 30,
+          "position": 1324
+        },
+        "name": "domain/board-replacement.ts",
+        "start": 23,
+        "startLoc": {
+          "column": 20,
+          "line": 23,
+          "position": 1053
+        }
+      },
+      "format": "typescript",
+      "fragment": "function clampedHole(board:BoardDefinition,x:number,z:number):BoardHole{\n  return {\n    column:Math.max(0,Math.min(board.columns-1,\n      Math.round(x/board.pitchMm+(board.columns-1)/2))),\n    row:Math.max(0,Math.min(board.rows-1,\n      Math.round(z/board.pitchMm+(board.rows-1)/2))),\n  };\n}",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 8,
+      "secondFile": {
+        "end": 56,
+        "endLoc": {
+          "column": 1,
+          "line": 56,
+          "position": 2706
+        },
+        "name": "domain/geometry/board-frames.ts",
+        "start": 49,
+        "startLoc": {
+          "column": 34,
+          "line": 49,
+          "position": 2404
+        }
+      },
+      "tokens": 103
+    },
+    {
+      "firstFile": {
+        "end": 30,
+        "endLoc": {
+          "column": 1,
+          "line": 30,
+          "position": 1324
+        },
+        "name": "domain/board-replacement.ts",
+        "start": 24,
+        "startLoc": {
+          "column": 2,
+          "line": 24,
+          "position": 1108
+        }
+      },
+      "format": "typescript",
+      "fragment": "  return {\n    column:Math.max(0,Math.min(board.columns-1,\n      Math.round(x/board.pitchMm+(board.columns-1)/2))),\n    row:Math.max(0,Math.min(board.rows-1,\n      Math.round(z/board.pitchMm+(board.rows-1)/2))),\n  };\n}",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 7,
+      "secondFile": {
+        "end": 46,
+        "endLoc": {
+          "column": 1,
+          "line": 46,
+          "position": 2287
+        },
+        "name": "domain/geometry/board-frames.ts",
+        "start": 40,
+        "startLoc": {
+          "column": 2,
+          "line": 40,
+          "position": 2047
+        }
+      },
+      "tokens": 87
+    },
+    {
+      "firstFile": {
+        "end": 49,
+        "endLoc": {
+          "column": 15,
+          "line": 49,
+          "position": 2385
+        },
+        "name": "domain/geometry/board-frames.ts",
+        "start": 42,
+        "startLoc": {
+          "column": 27,
+          "line": 42,
+          "position": 2135
+        }
+      },
+      "format": "typescript",
+      "fragment": "      Math.round(x / board.pitchMm + (board.columns - 1) / 2))),\n    row: Math.max(0, Math.min(board.rows - 1,\n      Math.round(z / board.pitchMm + (board.rows - 1) / 2))),\n  };\n}\n\n/** Compatibility hole address for freely staged poses. Never constrains X/Z. */\nexport function nearestClampedHole(board: BoardDefinition, x: number, z: number): BoardHole {",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 8,
+      "secondFile": {
+        "end": 59,
+        "endLoc": {
+          "column": 15,
+          "line": 59,
+          "position": 2798
+        },
+        "name": "domain/geometry/board-frames.ts",
+        "start": 52,
+        "startLoc": {
+          "column": 27,
+          "line": 52,
+          "position": 2554
+        }
+      },
+      "tokens": 61
+    },
+    {
+      "firstFile": {
+        "end": 139,
+        "endLoc": {
+          "column": 21,
+          "line": 139,
+          "position": 6079
+        },
+        "name": "viewport/Board.tsx",
+        "start": 133,
+        "startLoc": {
+          "column": 55,
+          "line": 133,
+          "position": 5828
+        }
+      },
+      "format": "tsx",
+      "fragment": "      dummy.position.y = -board.thicknessMm - TOP_PAD_Y;\n      dummy.updateMatrix();\n      bottom.current?.setMatrixAt(i, dummy.matrix);\n    }\n    if (top.current) top.current.instanceMatrix.needsUpdate = true;\n    if (bottom.current) bottom.current.instanceMatrix.needsUpdate = true;\n  }, [board, count]);",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 7,
+      "secondFile": {
+        "end": 294,
+        "endLoc": {
+          "column": 19,
+          "line": 294,
+          "position": 12922
+        },
+        "name": "viewport/Board.tsx",
+        "start": 288,
+        "startLoc": {
+          "column": 47,
+          "line": 288,
+          "position": 12682
+        }
+      },
+      "tokens": 62
+    },
+    {
+      "firstFile": {
+        "end": 105,
+        "endLoc": {
+          "column": 23,
+          "line": 105,
+          "position": 4681
+        },
+        "name": "viewport/BoardsScene.tsx",
+        "start": 99,
+        "startLoc": {
+          "column": 33,
+          "line": 99,
+          "position": 4418
+        }
+      },
+      "format": "tsx",
+      "fragment": "      <mesh position={[-.65,0,.05]} scale={[.80,.88,1]}\n        renderOrder={2000}>\n        <shapeGeometry args={[shape]}/>\n        <meshBasicMaterial color=\"#dc962f\" side={THREE.DoubleSide}\n          depthTest={false} depthWrite={false} toneMapped={false}/>\n      </mesh>\n      <mesh position={[.65,0,.05]} rotation={[0,0,Math.PI]}",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 7,
+      "secondFile": {
+        "end": 111,
+        "endLoc": {
+          "column": 23,
+          "line": 111,
+          "position": 4978
+        },
+        "name": "viewport/BoardsScene.tsx",
+        "start": 105,
+        "startLoc": {
+          "column": 57,
+          "line": 105,
+          "position": 4715
+        }
+      },
+      "tokens": 73
+    },
+    {
+      "firstFile": {
+        "end": 157,
+        "endLoc": {
+          "column": 6,
+          "line": 157,
+          "position": 7055
+        },
+        "name": "viewport/Wires.tsx",
+        "start": 151,
+        "startLoc": {
+          "column": 81,
+          "line": 151,
+          "position": 6596
+        }
+      },
+      "format": "tsx",
+      "fragment": "      onClick={onClick?event=>{event.stopPropagation();onClick(event);}:undefined}\n      onDoubleClick={onDoubleClick?event=>{event.stopPropagation();onDoubleClick(event);}:undefined}\n      onPointerMove={onMove?event=>{event.stopPropagation();onMove(event);}:undefined}\n      onPointerOver={onHover?event=>{event.stopPropagation();onHover(true,event.nativeEvent.shiftKey,\n        [event.point.x,event.point.y,event.point.z]);}:undefined}\n      onPointerOut={onHover?event=>{event.stopPropagation();onHover(false,false);}:undefined}>\n      <mesh raycast={()=>null}><boxGeometry args={[transform.length,.04,radius*2]}/>",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 7,
+      "secondFile": {
+        "end": 177,
+        "endLoc": {
+          "column": 6,
+          "line": 177,
+          "position": 8277
+        },
+        "name": "viewport/Wires.tsx",
+        "start": 171,
+        "startLoc": {
+          "column": 50,
+          "line": 171,
+          "position": 7818
+        }
+      },
+      "tokens": 123
+    },
+    {
+      "firstFile": {
+        "end": 106,
+        "endLoc": {
+          "column": 7,
+          "line": 106,
+          "position": 4388
+        },
+        "name": "viewport/gizmos/PlanarComponentControls.tsx",
+        "start": 100,
+        "startLoc": {
+          "column": 13,
+          "line": 100,
+          "position": 4096
+        }
+      },
+      "format": "tsx",
+      "fragment": "      </group>)}\n    <mesh userData={GIZMO_PICK_DATA}\n      onPointerDown={event=>onBegin('rotate',event)}\n      onPointerOver={event=>{event.stopPropagation();onHover('rotate');}}\n      onPointerOut={event=>{event.stopPropagation();onHover(null);}}\n      onClick={event=>event.stopPropagation()}>\n      <ringGeometry args={[radius*.83,radius*1.17,96]}/>",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 7,
+      "secondFile": {
+        "end": 138,
+        "endLoc": {
+          "column": 7,
+          "line": 138,
+          "position": 5873
+        },
+        "name": "viewport/gizmos/PlanarComponentControls.tsx",
+        "start": 132,
+        "startLoc": {
+          "column": 12,
+          "line": 132,
+          "position": 5581
+        }
+      },
+      "tokens": 75
+    }
+  ],
+  "statistics": {
+    "detectionDate": "2026-11-28T16:38:00.123Z",
+    "formats": {
+      "tsx": {
+        "clones": 5,
+        "duplicatedLines": 35,
+        "duplicatedTokens": 395,
+        "lines": 12540,
+        "newClones": 0,
+        "newDuplicatedLines": 0,
+        "percentage": 0.27910685805422647,
+        "percentageTokens": 0.29805022334902814,
+        "sources": 52,
+        "tokens": 132528
+      },
+      "typescript": {
+        "clones": 6,
+        "duplicatedLines": 50,
+        "duplicatedTokens": 511,
+        "lines": 11720,
+        "newClones": 0,
+        "newDuplicatedLines": 0,
+        "percentage": 0.42662116040955633,
+        "percentageTokens": 0.4307075066165439,
+        "sources": 111,
+        "tokens": 118642
+      }
+    },
+    "total": {
+      "clones": 11,
+      "duplicatedLines": 85,
+      "duplicatedTokens": 906,
+      "lines": 24260,
+      "newClones": 0,
+      "newDuplicatedLines": 0,
+      "percentage": 0.3503709810387469,
+      "percentageTokens": 0.36071186845562764,
+      "sources": 163,
+      "tokens": 251170
+    }
+  }
+}

@@ -1,0 +1,15 @@
+# Audit-only benchmark: runs routing-core::solve on a real request, outside Tauri.
+[package]
+name = "routing-bench"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+protobo-routing = { path = "../../routing-core" }
+serde_json = "1"
+
+[profile.release]
+debug = false
+
+[workspace]

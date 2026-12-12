@@ -1,0 +1,185 @@
+{
+  "duplicates": [
+    {
+      "firstFile": {
+        "end": 613,
+        "endLoc": {
+          "column": 54,
+          "line": 613,
+          "position": 25485
+        },
+        "name": "lib.rs",
+        "start": 606,
+        "startLoc": {
+          "column": 65,
+          "line": 606,
+          "position": 25231
+        }
+      },
+      "format": "rust",
+      "fragment": "    fn insulated_fallback_does_not_expose_metal_over_foreign_pins() {\n        let mut input = fixture();\n        input.settings.max_levels = 1;\n        let start = a(4, 4);\n        let end = a(7, 4);\n        input.nets = vec![Net {\n            id: \"signal\".into(),\n            groups: vec![vec![start.clone()], vec![end.clone()]],",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 8,
+      "secondFile": {
+        "end": 691,
+        "endLoc": {
+          "column": 54,
+          "line": 691,
+          "position": 28432
+        },
+        "name": "lib.rs",
+        "start": 684,
+        "startLoc": {
+          "column": 59,
+          "line": 684,
+          "position": 28178
+        }
+      },
+      "tokens": 75
+    },
+    {
+      "firstFile": {
+        "end": 779,
+        "endLoc": {
+          "column": 9,
+          "line": 779,
+          "position": 31850
+        },
+        "name": "lib.rs",
+        "start": 773,
+        "startLoc": {
+          "column": 65,
+          "line": 773,
+          "position": 31575
+        }
+      },
+      "format": "rust",
+      "fragment": "                && w.construction.as_deref() == Some(\"insulated\")));\n        let obstacles = Obstacles::new(&input.obstacles);\n        let mut occupied=input.existing_wires.clone();\n        for wire in &best.wires{\n            assert!(valid_wire(&input,&obstacles,wire,&occupied).is_ok());\n            occupied.push(wire.clone());\n        }",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 7,
+      "secondFile": {
+        "end": 889,
+        "endLoc": {
+          "column": 9,
+          "line": 889,
+          "position": 37482
+        },
+        "name": "lib.rs",
+        "start": 883,
+        "startLoc": {
+          "column": 58,
+          "line": 883,
+          "position": 37209
+        }
+      },
+      "tokens": 71
+    },
+    {
+      "firstFile": {
+        "end": 81,
+        "endLoc": {
+          "column": 7,
+          "line": 81,
+          "position": 3142
+        },
+        "name": "assets/mod.rs",
+        "start": 75,
+        "startLoc": {
+          "column": 32,
+          "line": 75,
+          "position": 2911
+        }
+      },
+      "format": "rust",
+      "fragment": "        match fs::remove_dir_all(&path) {\n            Ok(()) => {},\n            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {},\n            Err(error) => return Err(format!(\"Could not clear {}: {error}\", path.display())),\n        }\n    }\n    for name in [\"catalog.json\", \"catalog.json.partial\"] {",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 7,
+      "secondFile": {
+        "end": 89,
+        "endLoc": {
+          "column": 6,
+          "line": 89,
+          "position": 3489
+        },
+        "name": "assets/mod.rs",
+        "start": 83,
+        "startLoc": {
+          "column": 29,
+          "line": 83,
+          "position": 3259
+        }
+      },
+      "tokens": 66
+    },
+    {
+      "firstFile": {
+        "end": 579,
+        "endLoc": {
+          "column": 11,
+          "line": 579,
+          "position": 25066
+        },
+        "name": "assets/mod.rs",
+        "start": 572,
+        "startLoc": {
+          "column": 27,
+          "line": 572,
+          "position": 24738
+        }
+      },
+      "format": "rust",
+      "fragment": ") -> Result<AssetInspection, String> {\n    let base = cache_base(&app)?;\n    let bulk_run = begin_bulk()?;\n    tauri::async_runtime::spawn_blocking(move || {\n        let _bulk_run = bulk_run;\n        let _guard = JOB_MUTEX.get_or_init(|| Mutex::new(())).try_lock()\n            .map_err(|_| \"Asset preparation is already running\".to_string())?;\n        let override_path = resolve_cli_override(&base, cli_override.clone());",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 8,
+      "secondFile": {
+        "end": 636,
+        "endLoc": {
+          "column": 11,
+          "line": 636,
+          "position": 27942
+        },
+        "name": "assets/mod.rs",
+        "start": 629,
+        "startLoc": {
+          "column": 25,
+          "line": 629,
+          "position": 27614
+        }
+      },
+      "tokens": 76
+    }
+  ],
+  "statistics": {
+    "detectionDate": "2026-11-28T16:38:00.209Z",
+    "formats": {
+      "rust": {
+        "clones": 4,
+        "duplicatedLines": 30,
+        "duplicatedTokens": 288,
+        "lines": 7034,
+        "newClones": 0,
+        "newDuplicatedLines": 0,
+        "percentage": 0.4264998578333807,
+        "percentageTokens": 0.4292357219506379,
+        "sources": 23,
+        "tokens": 67096
+      }
+    },
+    "total": {
+      "clones": 4,
+      "duplicatedLines": 30,
+      "duplicatedTokens": 288,
+      "lines": 7034,
+      "newClones": 0,
+      "newDuplicatedLines": 0,
+      "percentage": 0.4264998578333807,
+      "percentageTokens": 0.4292357219506379,
+      "sources": 23,
+      "tokens": 67096
+    }
+  }
+}

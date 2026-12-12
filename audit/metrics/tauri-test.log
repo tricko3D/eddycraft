@@ -1,0 +1,115 @@
+   Compiling eddycraft v0.3.0-beta.1.1 (/home/user/protocad/src-tauri)
+warning: variable does not need to be mutable
+   --> src/lib.rs:170:9
+    |
+170 |     let mut builder = tauri::Builder::default()
+    |         ----^^^^^^^
+    |         |
+    |         help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: enum `NativeDevice` is never used
+  --> src/input_devices.rs:16:6
+   |
+16 | enum NativeDevice {
+   |      ^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `classify_device` is never used
+  --> src/input_devices.rs:23:4
+   |
+23 | fn classify_device(line: &str) -> NativeDevice {
+   |    ^^^^^^^^^^^^^^^
+
+warning: function `inventory_from_lines` is never used
+  --> src/input_devices.rs:39:4
+   |
+39 | fn inventory_from_lines(lines: &str, available: bool) -> PointingDevices {
+   |    ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `queue` is never used
+  --> src/project_open.rs:12:15
+   |
+12 | pub(crate) fn queue(app: &AppHandle, path: PathBuf) {
+   |               ^^^^^
+
+warning: function `queue` is never used
+  --> src/project_open.rs:12:15
+   |
+12 | pub(crate) fn queue(app: &AppHandle, path: PathBuf) {
+   |               ^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `eddycraft` (lib test) generated 2 warnings (1 duplicate)
+warning: `eddycraft` (lib) generated 5 warnings (run `cargo fix --lib -p eddycraft` to apply 1 suggestion)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 20.25s
+     Running unittests src/lib.rs (target/debug/deps/eddycraft_lib-79b4c13d8fc3ebde)
+
+running 48 tests
+test assets::catalog::tests::empty_root_is_scannable_and_has_stable_signature ... ok
+test assets::convert::tests::ignores_invalid_and_empty_glb_files ... ok
+test assets::convert::tests::cancelled_conversion_does_not_write_a_cache_file ... ok
+test assets::convert::tests::rejects_missing_model_without_invoking_kicad ... ok
+test assets::convert::tests::refuses_glb_with_an_empty_mesh_list ... ok
+test assets::tests::cancellation_request_is_visible_and_resets_at_end ... ok
+test assets::catalog::tests::pairs_step_and_wrl_without_losing_aliases ... ok
+test assets::on_demand::tests::prefers_step_sibling_over_wrl ... ok
+test assets::tests::incomplete_catalogue_never_satisfies_mandatory_setup ... ok
+test assets::convert::tests::writes_single_footprint_scene_without_pads_or_wires ... ok
+test assets::tests::on_demand_model_cache_keys_must_be_exact_sha256 ... ok
+test input_devices::tests::classifies_separate_usb_mice_and_touchpad_only_systems ... ok
+test input_devices::tests::avoids_calling_synthetic_hid_mouse_external_mouse ... ok
+test input_devices::tests::finds_apple_builtin_trackpad_and_separate_magic_mouse ... ok
+test input_devices::tests::preserves_inconclusive_enumeration ... ok
+test kicad::footprint::tests::rejects_directory_traversal ... ok
+test kicad::footprint::tests::reads_pads_geometry_and_model_transforms ... ok
+test kicad::importer::tests::rejects_malformed_netlist ... ok
+test kicad::importer::tests::validates_file_types_and_reports_missing_schematic ... ok
+test assets::tests::hash_changes_for_modified_source_content ... ok
+test kicad::importer::tests::parses_components_and_pin_net_membership ... ok
+test assets::tests::clearing_generated_cache_preserves_configuration_and_diagnostics ... ok
+test kicad::library_resolver::tests::reads_project_library_table_and_resolves_relative_uri ... ok
+test kicad::mapping::tests::accepts_kicad_svg_11_doctype_and_mm_dimensions ... ok
+test kicad::mapping::tests::finds_reference_uuid_and_large_symbol_body ... ok
+test kicad::mapping::tests::handles_escaped_schematic_properties ... ok
+test kicad::library_resolver::tests::respects_manual_library_alias_mapping ... ok
+test kicad::mapping::tests::indexes_top_level_symbols_without_including_graphical_units ... ok
+test kicad::library_resolver::tests::nested_tables_resolve_library_nicknames ... ok
+test kicad::mapping::tests::rejects_unsupported_pages_instead_of_inventing_coordinates ... ok
+test kicad::library_resolver::tests::expands_configured_path_variables_from_kicad_common_json ... ok
+test kicad::mapping::tests::normalizes_inches_and_offset_viewbox_coordinates ... ok
+test kicad::mapping::tests::resolves_hierarchical_instance_reference_without_uuid_in_netlist ... ok
+test kicad::tests::does_not_report_unchanged_component ... ok
+test kicad::tests::identifies_added_removed_and_modified_by_stable_uuid ... ok
+test logging::tests::trims_long_messages ... ok
+test project_file::tests::binary_round_trip_preserves_document_and_unicode ... ok
+test project_file::tests::refuses_old_extension ... ok
+test logging::tests::logs_severity_and_component_in_one_file ... ok
+test project_file::tests::rejects_other_schema_and_versions ... ok
+test project_file::tests::rejects_plaintext_tampering_and_truncation ... ok
+test project_open::tests::starts_with_no_queued_file ... ok
+test logging::tests::timestamps_are_readable_utc ... ok
+test kicad::watch::tests::detects_local_schematic_changes_not_unrelated_files ... ok
+test recovery::tests::rejects_bad_paths_and_identity ... ok
+test recovery::tests::independent_history_does_not_touch_manual_saves ... ok
+test recovery::tests::manual_checkpoints_have_distinct_history_entries ... ok
+test recovery::tests::recovery_ids_are_not_kicad_ids ... ok
+
+test result: ok. 48 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/main.rs (target/debug/deps/eddycraft-22d4c20a757d2372)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests eddycraft_lib
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+exit 0

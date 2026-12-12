@@ -1,0 +1,7 @@
+errors 13 warnings 40
+   40    40 react-hooks/exhaustive-deps
+    5     5 no-case-declarations
+    4     0 @typescript-eslint/no-explicit-any
+    2     0 prefer-const
+    1     1 no-control-regex
+    1     1 @typescript-eslint/no-unused-vars

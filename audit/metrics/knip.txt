@@ -1,0 +1,48 @@
+Unused files (2)
+src-tauri/src/placement_print_macos.js: src-tauri/src/placement_print_macos.js
+src/viewport/CameraNormalGizmo.tsx: src/viewport/CameraNormalGizmo.tsx
+Unused exports (24)
+src/app/assembly-view-settings.ts: isAssemblyDisplayStyle
+src/app/navigation-input.ts: validNavigationPreference
+src/app/project-file.ts: PROJECT_EXTENSION
+src/cad-interaction/overlap-proximity.ts: OVERLAP_EXIT_MARGIN_PX
+src/cad-interaction/selection-resolver.ts: PICK_SURFACE_TOLERANCE_MM, PICK_LAYER_DEPTH_MM, cadHitPriority
+src/domain/backside-footprint.ts: FOOTPRINT_SURFACE_OFFSET_MM
+src/domain/board-assembly.ts: BOARD_JOIN_GAP_MM, ensureBoardInstances, primaryDefinition
+src/domain/electrical.ts: holeElectricalKey, wireTouchesPoint
+src/domain/geometry.ts: HORIZONTAL_STEP_MM, VERTICAL_STEP_MM, WIRE_BOARD_CLEARANCE_MM
+src/domain/perfboard-library.ts: PERFBOARD_MAX_HOLES
+src/domain/pin-trimming.ts: subtractTrimBox
+src/domain/placement-validation.ts: PAD_SNAP_TOLERANCE_MM
+src/viewport/PhysicalComponent.tsx: footprintAnchor
+src/viewport/PlacementGizmos.tsx: GIZMO_THICKNESS
+src/viewport/Wires.tsx: WireSegment
+src/viewport/camera-projection.ts: PERSPECTIVE_FOV_DEG
+src/viewport/gizmos/PlanarComponentControls.tsx: PLANAR_GIZMO_COLORS
+src/viewport/gizmos/gizmo-theme.ts: GIZMO_THICKNESS
+src/wiring/engine/collisions.ts: separatedAboveBridge
+src/wiring/engine/connections.ts: anchorBoard
+src/wiring/engine/electrical.ts: candidateSolderTaps, candidateHoleTaps, validateInterWireSeparation
+src/wiring/engine/geometry.ts: length
+src/wiring/engine/routing.ts: diameterOf
+src/wiring/engine/segments.ts: vertexAtSegment
+Unused exported types (15)
+src/app/store.ts: EditMode, PlacementGesture
+src/domain/backside-footprint.ts: LegendTextRole, LegendTextAlign, LegendText, LegendStroke
+src/domain/build-guide/placement-sheet.ts: SheetMark
+src/domain/build-guide/planner.ts: BuildOperationKind
+src/domain/diagnostics.ts: DiagnosticSeverity
+src/domain/document.ts: KiCadSheet
+src/domain/electrical.ts: ElectricalPin, ElectricalAirwire, ElectricalFault
+src/domain/geometry/snap-solver.ts: RigidPlacementMember
+src/domain/kicad-sync.ts: KiCadChangeKind, KiCadChangeEntity
+src/domain/net-browser.ts: NetBrowserPin, NetBrowserWire
+src/routing/native-autorouter.ts: NativeWireRejection
+src/routing/routing-model.ts: RouteSide, RouteStatistics
+src/viewport/model-assets.ts: ModelState
+src/wiring/engine/electrical.ts: SolderCandidate, HoleTapCandidate
+src/wiring/model/wire.ts: WireEndpoint, PhysicalSolder
+Duplicate exports (2)
+src/domain/geometry.ts: DEFAULT_WIRE_DIAMETER_MM, VERTICAL_STEP_MM
+src/wiring/engine/connections.ts: approachHoleDestination, undersideUpDestination
+exit 1

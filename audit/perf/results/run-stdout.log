@@ -1,0 +1,17 @@
+[A] load-large: wall 105745ms script 58816.2ms task 104841.4ms store 1 calls 15539
+[A] idle-3s: wall 3000ms script 472.5ms task 7535.2ms store 0 calls 15539
+[A] orbit-middle-drag: wall 60214ms script 9666.3ms task 62738.1ms store 8 calls 15814
+[A] pointer-sweep-select-tool: wall 87543ms script 11814.4ms task 88916.5ms store 0 calls 15820
+[A] pointer-sweep-wire-tool: wall 94574ms script 13177.8ms task 96004.2ms store 0 calls 15853
+[A] toggle-underside-x4: wall 102462ms script 26996.9ms task 103945.1ms store 0 calls 15814
+[A] build-guide-step-x6: wall 26809ms script 3929.7ms task 28455.9ms store 0 calls 15814
+[A] load-unload-x10: wall 1068391ms script 667327.2ms task 1050595.1ms store 20 calls 15814
+[B] load-large: wall 111881ms script 59789.8ms task 113241.2ms store 1 calls 15539 renders 170789
+[B] idle-3s: wall 3003ms script 695.3ms task 8908ms store 0 calls 15539 renders 0
+[B] orbit-middle-drag: wall 58991ms script 9938.7ms task 64335ms store 8 calls 15814 renders 47302
+[B] pointer-sweep-select-tool: wall 82016ms script 11502ms task 86403.4ms store 0 calls 15853 renders 2573
+[B] pointer-sweep-wire-tool: wall 89832ms script 11681.2ms task 93594.8ms store 0 calls 15853 renders 2848
+[B] toggle-underside-x4: wall 96073ms script 25766.9ms task 101613.3ms store 0 calls 15814 renders 143073
+[B] build-guide-step-x6: wall 24528ms script 3957.7ms task 29289.8ms store 0 calls 15814 renders 0
+[B] load-unload-x2: wall 184116ms script 127655ms task 184052.5ms store 4 calls 15814 renders 419086
+exit 0

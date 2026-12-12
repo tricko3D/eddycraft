@@ -1,0 +1,15 @@
+      1 warning: X (lib) generated 12 warnings (9 duplicates)
+      1 warning: X (lib test) generated 12 warnings (run X to apply 4 suggestions)
+      1 src/recovery.rs:148:5: warning: consider using X
+      1 src/project_open.rs:12:15: warning: function X is never used
+      1 src/lib.rs:170:9: warning: variable does not need to be mutable
+      1 src/kicad/mapping.rs:460:21: warning: replacing text with itself
+      1 src/kicad/mapping.rs:420:5: warning: consider using X
+      1 src/kicad/mapping.rs:312:11: warning: struct update has no effect, all the fields in the struct have already been specified
+      1 src/kicad/library_resolver.rs:163:1: warning: this function has too many arguments (8/7)
+      1 src/input_devices.rs:39:4: warning: function X is never used
+      1 src/input_devices.rs:23:4: warning: function X is never used
+      1 src/input_devices.rs:16:6: warning: enum X is never used
+      1 src/assets/mod.rs:405:1: warning: this function has too many arguments (10/7)
+      1 src/assets/mod.rs:345:1: warning: this function has too many arguments (10/7)
+      1 src/assets/convert.rs:196:15: warning: manual implementation of X: help: replace with: X

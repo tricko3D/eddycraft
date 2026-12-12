@@ -1,0 +1,32 @@
+src/app                        2198 / 8991   24.4%
+src/cad-interaction             155 / 225    68.9%
+src/domain                     2393 / 2585   92.6%
+src/domain/build-guide         1174 / 1249   94.0%
+src/editor                      118 / 122    96.7%
+src/input                        46 / 46     100.0%
+src/main.tsx                      0 / 16     0.0%
+src/routing                     220 / 460    47.8%
+src/viewport                    728 / 5316   13.7%
+src/wiring                     1269 / 1403   90.4%
+
+Lowest-covered files >150 lines:
+0% 3909 src/app/App.tsx
+0% 230 src/app/KiCadAssetSetup.tsx
+0% 154 src/app/ModelPreviewModal.tsx
+0% 275 src/app/SchematicViewer.tsx
+0% 232 src/routing/RoutingPanels.tsx
+0% 175 src/viewport/BacksideFootprint.tsx
+0% 326 src/viewport/Board.tsx
+0% 188 src/viewport/BoardsScene.tsx
+0% 219 src/viewport/PhysicalComponent.tsx
+0% 269 src/viewport/PlacedComponents.tsx
+0% 175 src/viewport/PlacementGizmos.tsx
+0% 235 src/viewport/WireSegmentGizmo.tsx
+0% 1071 src/viewport/Wires.tsx
+0% 693 src/viewport/Workspace3D.tsx
+12.65% 158 src/viewport/model-assets.ts
+81.14% 228 src/domain/electrical.ts
+82.19% 2073 src/app/store.ts
+82.47% 194 src/domain/place-all.ts
+84.78% 184 src/domain/build-guide/planner.ts
+86.06% 287 src/domain/document.ts

@@ -1,0 +1,10 @@
+      1 warning: X (lib) generated 14 warnings (14 duplicates)
+      1 warning: X (lib test) generated 15 warnings (run X to apply 12 suggestions)
+      1 src/search.rs:793:1: warning: this function has too many arguments (12/7)
+      1 src/search.rs:751:44: warning: this expression creates a reference which is immediately dereferenced by the compiler: help: change this to: X
+      1 src/search.rs:750:55: warning: this expression creates a reference which is immediately dereferenced by the compiler: help: change this to: X
+      1 src/search.rs:747:39: warning: this expression creates a reference which is immediately dereferenced by the compiler: help: change this to: X
+      1 src/search.rs:746:40: warning: this expression creates a reference which is immediately dereferenced by the compiler: help: change this to: X
+      1 src/search.rs:745:51: warning: this expression creates a reference which is immediately dereferenced by the compiler: help: change this to: X
+      1 src/search.rs:742:27: warning: this expression creates a reference which is immediately dereferenced by the compiler: help: change this to: X
+      1 src/lib.rs:849:34: warning: this looks like you are trying to use X, but you really are doing X

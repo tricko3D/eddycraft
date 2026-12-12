@@ -1,0 +1,48 @@
+Top fan-out (prod):
+  81 app/App.tsx
+  44 viewport/Workspace3D.tsx
+  33 app/store.ts
+  31 viewport/Wires.tsx
+  18 viewport/PlacedComponents.tsx
+  10 domain/build-guide/source.ts
+  10 viewport/PlacementGizmos.tsx
+  10 viewport/WireSegmentGizmo.tsx
+  8 domain/diagnostics.ts
+  8 domain/electrical.ts
+Top fan-in (from prod files):
+  86 domain/document.ts
+  41 domain/geometry.ts
+  27 domain/geometry/board-frames.ts
+  26 wiring/model/wire.ts
+  16 app/store.ts
+  16 viewport/model-assets.ts
+  15 domain/board-assembly.ts
+  13 app/assembly-view-settings.ts
+  13 domain/electrical.ts
+  11 wiring/engine/collisions.ts
+  10 wiring/engine/geometry.ts
+  10 domain/physical-placement.ts
+Layering edges domain->app/viewport and viewport->app:
+  domain/component-collisions.ts -> viewport/model-assets.ts
+  domain/diagnostics.ts -> viewport/model-assets.ts
+  domain/mesh-collisions.ts -> viewport/model-assets.ts
+  domain/mesh-collisions.ts -> viewport/model-pin-trimming.ts
+  domain/place-all.ts -> viewport/model-assets.ts
+  viewport/Board.tsx -> app/store.ts
+  viewport/BoardsScene.tsx -> app/store.ts
+  viewport/ElectricalOverlay.tsx -> app/store.ts
+  viewport/PlacedComponents.tsx -> app/loading-tasks.ts
+  viewport/PlacedComponents.tsx -> app/store.ts
+  viewport/PlacementGizmos.tsx -> app/store.ts
+  viewport/ViewportErrorBoundary.tsx -> app/app-logging.ts
+  viewport/ViewportErrorBoundary.tsx -> app/store.ts
+  viewport/WireSegmentGizmo.tsx -> app/store.ts
+  viewport/Wires.tsx -> app/store.ts
+  viewport/Workspace3D.tsx -> app/loading-tasks.ts
+  viewport/Workspace3D.tsx -> app/navigation-input.ts
+  viewport/Workspace3D.tsx -> app/project-load-lifecycle.ts
+  viewport/Workspace3D.tsx -> app/store.ts
+  viewport/camera-navigation.ts -> app/navigation-input.ts
+  viewport/component-interaction.ts -> app/store.ts
+  viewport/model-assets.ts -> app/app-logging.ts
+  viewport/model-assets.ts -> app/loading-tasks.ts
