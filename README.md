@@ -1,42 +1,25 @@
 # EddyCraft
 
-EddyCraft is a Windows-first, native, 3D-first electronics prototyping CAD application. **KiCad defines the circuit; EddyCraft defines its physical construction.**
+EddyCraft is a 3D CAD application for designing the physical construction of electronic prototypes. It bridges the gap between circuit schematics and real-world assemblies, making it possible to plan component placement, wiring and soldering on perfboards and other prototyping boards before building them.
 
-## Status (19 November 2026)
+**KiCad defines the circuit; EddyCraft defines its physical construction.**
 
-**Current milestone: EddyCraft 0.3.0-beta.1, first source-only GitHub prerelease.**
-This is an early beta of the existing physical CAD, manual wiring, KiCad sync,
-conventional autorouter and Interactive Build Guide, not the final 0.5 export release.
-Phase 9 was integrated into `dev` on 19 November. Phase 10 remains the broader
-release-hardening and full-scene GLB export milestone.
+> **Alpha disclaimer:** EddyCraft is in alpha and has plenty of bugs, rough edges and unfinished features. I will most likely rebuild it in the future if I find the motivation to revisit it. For now, I've decided to open-source it because I think it's too cool to keep to myself. Treat it as an experimental project, not a production-ready CAD tool.
 
-The native application imports KiCad projects read-only, supports physical
-component placement and multi-board assemblies, explicit insulated/bare wiring
-and solder bridges, electrical connectivity/Problems, automatic routing,
-source-change review, private recovery checkpoints, and a 3D Interactive Build
-Guide with a 1:1 placement PDF preview.
+## Features
 
-**Known beta limitations:** Full-assembly GLB export is not yet available,
-Build Guide progress is not persisted across project reloads,
-the Windows native PDF Print dialog requires retesting,
-macOS printing requires acceptance, and populated Build Guide views have
-a known underside-orbit performance problem. Native install and end-to-end
-electrical/DRC acceptance are not yet complete. The project file format remains
-schema version 2; application versioning does not change that document schema.
+- Read-only KiCad project import and synchronization.
+- 3D component placement and multi-board assemblies.
+- Manual wiring, solder bridges and automatic routing.
+- Electrical connectivity checks and problem reporting.
+- Interactive Build Guide with a 1:1 placement PDF preview.
+- Versioned `.eddy` project files with integrity checking.
 
-**Project format:** EddyCraft uses the `.eddy` extension and a versioned
-MessagePack binary project container with integrity checking. Older `.protobo`
-JSON documents are not supported or migrated. Native file associations register
-`.eddy` on Windows and macOS. The existing Tauri application identifier is
-unchanged to avoid changing the installed application's OS identity.
+## Current limitations
 
-Unsigned Windows NSIS and macOS DMG build jobs are defined in
-[the release workflow](.github/workflows/release.yml).
-See the [0.3 beta release notes](docs/releases/0.3.0-beta.1.md) for
-current scope, limitations, and verification status. The initial GitHub
-prerelease contains **source archives only**, not a Windows installer or
-macOS disk image. Native installers remain blocked until successful
-platform-specific packaging and acceptance.
+Full-assembly GLB export and persistent Build Guide progress are not yet available. Printing, native packaging and end-to-end electrical validation remain incomplete, and complex Build Guide views may have performance issues.
+
+The existing [prerelease notes](docs/releases/0.3.0-beta.1.md) document the historical milestone and its verification status. The initial GitHub prerelease contains source archives only. Unsigned Windows NSIS and macOS DMG build jobs are defined in the [release workflow](.github/workflows/release.yml), but native installers have not been fully validated.
 
 ## On-demand GitHub Actions Docker verification
 
