@@ -1,6 +1,6 @@
 # EddyCraft
 
-EddyCraft is a 3D CAD application for designing the physical construction of electronic prototypes. It bridges the gap between circuit schematics and real-world assemblies, making it possible to plan component placement, wiring and soldering on perfboards and other prototyping boards before building them.
+EddyCraft is an open-source 3D CAD application for designing and prototyping electronic circuits on perfboards (perforated prototyping boards). Import a KiCad schematic, arrange components on one or more perfboards, route wires in 3D, and plan solder connections before picking up a soldering iron. An interactive build guide helps translate the virtual layout into a physical circuit.
 
 **KiCad defines the circuit; EddyCraft defines its physical construction.**
 
@@ -9,7 +9,7 @@ EddyCraft is a 3D CAD application for designing the physical construction of ele
 ## Features
 
 - Read-only KiCad project import and synchronization.
-- 3D component placement and multi-board assemblies.
+- 3D component placement with hole snapping, custom perfboard sizes and multi-board assemblies.
 - Manual wiring, solder bridges and automatic routing.
 - Electrical connectivity checks and problem reporting.
 - Interactive Build Guide with a 1:1 placement PDF preview.
