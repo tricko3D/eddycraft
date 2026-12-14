@@ -200,7 +200,7 @@ jobs:
             const note = [
               '# EddyCraft ' + manifest.version,
               '',
-              'Compiled native application installers only. The proprietary application source is private and is not included.',
+              'Compiled native application installers only. EddyCraft is open source under the MIT license; its source is available at https://github.com/tricko3D/eddycraft.',
               'Windows: run the attached .exe installer. macOS (when provided): open the .dmg disk image.',
               'These are currently unsigned beta builds; OS security warnings may appear.',
               'The auto-generated GitHub Source code archives refer only to this public documentation repository, not to the EddyCraft application.',
